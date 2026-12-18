@@ -28,3 +28,23 @@ void imp_g_slist_append(void) {
   if (!head) { RV(n); return; }
   u32 p = head; while (LD32(p + 4)) p = LD32(p + 4); ST32(p + 4, (u32)(unsigned long)n); RV(head);
 }
+
+/* ---- fake GObject-ish world: unique type ids, zeroed objects, one screen/monitor ---- */
+u32 rt_type_id(const char *n) { static const char *seen[1024]; static int ns;
+  for (int i = 0; i < ns; i++) if (seen[i] == n) return 0x1000 + 4 * i;
+  if (ns < 1024) seen[ns++] = n; return 0x1000 + 4 * (ns - 1); }
+u32 rt_obj(void) { return (u32)(unsigned long)calloc(1, 1024); }
+static u32 singleton(u32 *slot) { if (!*slot) *slot = rt_obj(); return *slot; }
+static u32 g_screen, g_display, g_root;
+void imp_gdk_screen_get_default(void) { rt_log_import("gdk_screen_get_default"); RV(singleton(&g_screen)); }
+void imp_gdk_display_get_default(void) { rt_log_import("gdk_display_get_default"); RV(singleton(&g_display)); }
+void imp_gdk_display_get_default_screen(void) { rt_log_import("gdk_display_get_default_screen"); RV(singleton(&g_screen)); }
+void imp_gtk_widget_get_screen(void) { rt_log_import("gtk_widget_get_screen"); RV(singleton(&g_screen)); }
+void imp_gdk_get_default_root_window(void) { rt_log_import("gdk_get_default_root_window"); RV(singleton(&g_root)); }
+void imp_gdk_screen_get_width(void) { RV(1280); }
+void imp_gdk_screen_get_height(void) { RV(720); }
+void imp_gdk_screen_get_n_monitors(void) { RV(1); }
+void imp_gdk_screen_get_monitor_at_window(void) { RV(0); }
+void imp_gdk_screen_get_monitor_geometry(void) { u32 r = ARG(2); if (r) { ST32(r, 0); ST32(r + 4, 0); ST32(r + 8, 1280); ST32(r + 12, 720); } }
+void imp_gdk_x11_drawable_get_xid(void) { RV(0x400001); }
+void imp_gdk_x11_drawable_get_xdisplay(void) { RV(0x300000); }

@@ -241,3 +241,11 @@ void imp_fputs(void) { RV(fputs(STR(0), PTR(1))); }
 void imp_fputc(void) { RV(fputc(ARG(0), PTR(1))); }
 void imp_putc(void) { RV(fputc(ARG(0), PTR(1))); }
 void imp_getcwd(void) { RV(getcwd(PTR(0), ARG(1))); }
+
+/* no process spawning in a wasm sandbox: fail like a missing binary */
+void imp_popen(void) { RV(0); }
+void imp_pclose(void) { RV(-1); }
+void imp_system(void) { RV(-1); }
+void imp_fork(void) { RV(-1); }
+void imp_execv(void) { RV(-1); }
+void imp_execvp(void) { RV(-1); }

@@ -93,5 +93,5 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
   dv().setUint32(TLS, TLS, true);         // %gs:0 self pointer
   const fn = ex['f_' + entry.toString(16).padStart(8, '0')];
   console.error('running entry', entry.toString(16));
-  try { fn(); } catch (e) { console.error('wasm exception:', e.message); process.exitCode = 1; }
+  try { fn(); } catch (e) { console.error('wasm exception:', e.message); console.error((e.stack||'').split('\n').slice(0,8).join('\n')); const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true); console.error('eip-ish regs eax=%s esp=%s ebp=%s esi=%s edi=%s', g('eax')?.toString(16), g('esp')?.toString(16), g('ebp')?.toString(16), g('esi')?.toString(16), g('edi')?.toString(16)); const hx=(a,n)=>{try{return Array.from({length:n},(_, i)=>dv().getUint32(a+4*i,true).toString(16).padStart(8,'0')).join(' ')}catch(e){return '?'}}; const eb=g('ebp'); const ec=dv().getUint32(eb+8,true); console.error('ecx=%s obj: %s', ec?.toString(16), hx(ec,8)); console.error('master [ecx+c]: %s', hx(dv().getUint32(ec+12,true),8)); if (ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-40); i<n; i++) r.push(dv().getUint32(ex.rt_ring.value+4*(i&255),true).toString(16)); console.error('last funcs:', r.join(' ')); } process.exitCode = 1; }
 });

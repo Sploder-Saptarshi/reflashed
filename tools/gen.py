@@ -165,6 +165,7 @@ def fixup(lines, fn, funcs, img, leaders, table_cache):
     return out
 
 TRACE = False
+TRACE_FUNCS = False
 def emit_function(L, img, f, body, funcs, mask_for_ind):
     leaders = {f}
     e2i = {a + i.size: i for a, i in body.items()}
@@ -182,7 +183,8 @@ def emit_function(L, img, f, body, funcs, mask_for_ind):
             tbl = jump_table(img, ins, f)
             if tbl: leaders.update(tbl)
     leaders = {l for l in leaders if l in body}
-    out = [f'void f_{f:08x}(void){{ CCVARS;' + (f' rt_trace(0x{f:x}u);' if TRACE else '')]
+    out = [f'void f_{f:08x}(void){{ CCVARS;' + (f' rt_trace(0x{f:x}u);' if (TRACE or TRACE_FUNCS) else '')]
+    if body and min(body) != f: out.append(f'goto L_{f:08x};')
     for a in sorted(body):
         ins = body[a]
         if a in leaders: out.append(f'L_{a:08x}:;' + (f' rt_trace(0x{a:x}u);' if TRACE else ''))
@@ -231,9 +233,10 @@ def main():
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--no-data-seeds', action='store_true')
     ap.add_argument('--trace', action='store_true')
+    ap.add_argument('--trace-funcs', action='store_true')
     a = ap.parse_args()
-    global TRACE
-    TRACE = a.trace
+    global TRACE, TRACE_FUNCS
+    TRACE = a.trace; TRACE_FUNCS = a.trace_funcs
     img = Image(a.elf)
     cache = {}
     seeds = {img.entry}
