@@ -34,7 +34,7 @@ int rt_npn_call(u32 t) {
     case 8: RV(calloc(1, ARG(0) ? ARG(0) : 1)); break;
     case 9: free((void *)(unsigned long)ARG(0)); break;
     case 10: eax = 0; break;
-    case 16: { u32 v = ARG(1), p = ARG(2); eax = 0;
+    case 16: { u32 v = ARG(1) & 0xffffff, p = ARG(2); eax = 0; { char q[64]; snprintf(q, 64, "getvalue var=%u p=%x", v, p); host_log(q); }
       switch (v) { case 13: ST32(p, 2); break; case 14: ST32(p, 1); break; case 17: ST32(p, 1); break; case 3: ST32(p, 0x400001); break; case 18: ST32(p, 0); break;
         case 2: ST32(p, 0x300000); break; default: ST32(p, 0); eax = 1; } break; }
     case 17: eax = 0; break;

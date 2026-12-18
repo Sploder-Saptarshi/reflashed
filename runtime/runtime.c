@@ -9,6 +9,7 @@ IMPORT_NOTE("host_trap") void host_trap(const char *what, u32 addr);
 void rt_unimpl(const char *w, u32 a) { host_trap(w, a); __builtin_trap(); }
 void rt_trap(const char *w) { host_trap(w, 0); __builtin_trap(); }
 int rt_native_call(u32 t);
+void call_ind_miss_r(u32 t) { if (t >= 0xf0000000u && rt_native_call(t)) return; host_trap("call_ind_miss", t); __builtin_trap(); }
 void call_ind_miss(u32 t) { if (t >= 0xf0000000u && rt_native_call(t)) return; host_trap("call_ind_miss", t); __builtin_trap(); }
 
 u64x2 psadbw16(u8x16 a, u8x16 b) {

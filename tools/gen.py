@@ -94,6 +94,8 @@ def discover(img, seeds, cache):
 
 def looks_like_start(img, v):
     if v % 16 == 0: return True
+    b5 = img.read(v - 5, 1)
+    if b5 and b5[0] == 0xe9: return True
     pb = img.read(v - 1, 1)
     return bool(pb) and pb[0] in (0xc3, 0x90, 0xcc)
 
@@ -344,12 +346,12 @@ def main():
     with open(f'{a.outdir}/funcs.h', 'w') as fh:
         for f in sorted(funcs): fh.write(f'void f_{f:08x}(void);\n')
     with open(f'{a.outdir}/dispatch.c', 'w') as fh:
-        fh.write('#include "rt.h"\n#include "funcs.h"\n')
+        fh.write('#include "rt.h"\n#include "funcs.h"\nvoid call_ind_miss_r(u32 t);\n')
         for f in funcs - set(order): fh.write(f'void f_{f:08x}(void){{ UNIMPL("notlifted",0x{f:x}); }}\n')
         fh.write('void call_ind(u32 t){ switch(t){\n')
         for f in sorted(funcs): fh.write(f'case 0x{f:x}u: f_{f:08x}(); return;\n')
         for pa, nm in sorted(img.plt.items()): fh.write(f'case 0x{pa:x}u: imp_{nm}(); esp+=4; return;\n')
-        fh.write('default: call_ind_miss(t);} }\n')
+        fh.write('default: call_ind_miss_r(t);} }\n')
         fh.write('void tail_ind(u32 t){ call_ind(t); }\n')
         # import stubs
         fh.write(f'const u32 ENTRY=0x{img.entry:x}u;\n')
