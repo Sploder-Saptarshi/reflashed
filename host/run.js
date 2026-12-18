@@ -17,22 +17,54 @@ for (let i = 0; i < phnum; i++) {
   u8().set(elf.subarray(off, off + fsz), va);
 }
 
-const enc = new TextEncoder();
+
+const FS = new Map(); let nextFd = 4;               // fd -> {h, path, pos, dir}
+const rstr = (p, n) => Buffer.from(u8().subarray(p, p + n)).toString();
+const errno = (e) => ({ ENOENT: 44, EACCES: 2, EEXIST: 20, EISDIR: 31, ENOTDIR: 54 }[e.code] || 29);
 const wasi = new Proxy({
   fd_write: (fd, iovs, n, nw) => { let t = 0; const m = u8(), d = dv(); for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
-      (fd === 2 ? process.stderr : process.stdout).write(Buffer.from(m.subarray(p, p + l))); t += l; } d.setUint32(nw, t, true); return 0; },
-  fd_read: () => 8, fd_close: () => 0, fd_seek: () => 70, fd_sync: () => 0,
-  fd_fdstat_get: (fd, p) => { dv().setUint8(p, fd < 3 ? 2 : 4); return 0; },
-  fd_prestat_get: () => 8, fd_prestat_dir_name: () => 8,
+      const buf = Buffer.from(m.subarray(p, p + l));
+      if (fd <= 2) (fd === 2 ? process.stderr : process.stdout).write(buf); else { const f = FS.get(fd); if (!f) return 8; fs.writeSync(f.h, buf, 0, l, f.pos); f.pos += l; }
+      t += l; } d.setUint32(nw, t, true); return 0; },
+  fd_read: (fd, iovs, n, nr) => { const f = FS.get(fd); if (!f) return fd === 0 ? (dv().setUint32(nr, 0, true), 0) : 8; let t = 0; const d = dv();
+    for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
+      const got = fs.readSync(f.h, u8(), p, l, f.pos); f.pos += got; t += got; if (got < l) break; }
+    d.setUint32(nr, t, true); return 0; },
+  fd_close: (fd) => { const f = FS.get(fd); if (f) { if (f.h !== null) fs.closeSync(f.h); FS.delete(fd); } return 0; },
+  fd_seek: (fd, off, wh, np) => { const f = FS.get(fd); if (!f) return 70; off = Number(off);
+    f.pos = wh === 0 ? off : wh === 1 ? f.pos + off : fs.fstatSync(f.h).size + off; dv().setBigUint64(np, BigInt(f.pos), true); return 0; },
+  fd_tell: (fd, p) => { const f = FS.get(fd); if (!f) return 8; dv().setBigUint64(p, BigInt(f.pos), true); return 0; },
+  fd_sync: () => 0,
+  fd_fdstat_get: (fd, p) => { const d = dv(); const f = FS.get(fd);
+    d.setUint8(p, fd < 3 ? 2 : f && f.dir ? 3 : 4); d.setUint16(p + 2, 0, true); d.setBigUint64(p + 8, 0x1fffffffn, true); d.setBigUint64(p + 16, 0x1fffffffn, true); return 0; },
+  fd_prestat_get: (fd, p) => { if (fd !== 3) return 8; dv().setUint8(p, 0); dv().setUint32(p + 4, 1, true); return 0; },
+  fd_prestat_dir_name: (fd, p, n) => { u8()[p] = 47; return 0; },
+  fd_filestat_get: (fd, p) => { const f = FS.get(fd); if (!f) return 8; return fillStat(fs.fstatSync(f.h), p); },
+  path_filestat_get: (dfd, flags, pp, pl, p) => { try { return fillStat(fs.statSync(rstr(pp, pl)), p); } catch (e) { return errno(e); } },
+  path_open: (dfd, dflags, pp, pl, oflags, rb, ri, fdflags, outp) => {
+    const path = rstr(pp, pl); let fl = 'r'; const wr = (rb & 0x40n) || (rb & 0x2n);
+    try { let h; const st = fs.existsSync(path) ? fs.statSync(path) : null;
+      if (st && st.isDirectory()) { const fd = nextFd++; FS.set(fd, { h: null, path, pos: 0, dir: true }); dv().setUint32(outp, fd, true); return 0; }
+      if (oflags & 1) fl = (oflags & 4) || (st === null) ? (oflags & 8 ? 'w+' : 'a+') : 'r+'; else fl = wr ? 'r+' : 'r';
+      if ((oflags & 1) && st && (oflags & 4)) return 20;
+      h = fs.openSync(path, (oflags & 8) ? 'w+' : (oflags & 1) ? (st ? 'r+' : 'w+') : wr ? 'r+' : 'r');
+      const fd = nextFd++; FS.set(fd, { h, path, pos: 0 }); dv().setUint32(outp, fd, true); return 0;
+    } catch (e) { return errno(e); } },
+  path_unlink_file: (d, pp, pl) => { try { fs.unlinkSync(rstr(pp, pl)); return 0; } catch (e) { return errno(e); } },
+  path_create_directory: (d, pp, pl) => { try { fs.mkdirSync(rstr(pp, pl)); return 0; } catch (e) { return errno(e); } },
   environ_sizes_get: (c, s) => { dv().setUint32(c, 0, true); dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
   args_sizes_get: (c, s) => { dv().setUint32(c, 0, true); dv().setUint32(s, 0, true); return 0; }, args_get: () => 0,
   clock_time_get: (id, prec, p) => { dv().setBigUint64(p, id === 0 ? BigInt(Date.now()) * 1000000n : process.hrtime.bigint(), true); return 0; },
   clock_res_get: (id, p) => { dv().setBigUint64(p, 1000n, true); return 0; },
   random_get: (p, n) => { require('crypto').randomFillSync(u8().subarray(p, p + n)); return 0; },
   proc_exit: (c) => process.exit(c),
-  path_open: () => 44, path_filestat_get: () => 44, path_unlink_file: () => 44, path_create_directory: () => 44,
   sched_yield: () => 0, poll_oneoff: () => 58,
 }, { get: (t, k) => t[k] || (() => 52) });
+function fillStat(st, p) { const d = dv();
+  d.setBigUint64(p, BigInt(st.dev), true); d.setBigUint64(p + 8, BigInt(st.ino), true);
+  d.setUint8(p + 16, st.isDirectory() ? 3 : st.isSymbolicLink() ? 7 : 4); d.setBigUint64(p + 24, BigInt(st.nlink), true);
+  d.setBigUint64(p + 32, BigInt(st.size), true); d.setBigUint64(p + 40, BigInt(Math.floor(st.atimeMs * 1e6)), true);
+  d.setBigUint64(p + 48, BigInt(Math.floor(st.mtimeMs * 1e6)), true); d.setBigUint64(p + 56, BigInt(Math.floor(st.ctimeMs * 1e6)), true); return 0; }
 const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { console.error('exit', c); process.exit(c); },

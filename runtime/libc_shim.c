@@ -9,6 +9,8 @@
 #include <errno.h>
 #include <unistd.h>
 #include <wchar.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include "rt.h"
 
 #define ARG(n) LD32(esp + 4 + 4 * (n))
@@ -162,13 +164,7 @@ void imp_vsnprintf(void) { RV(x86_vformat(PTR(0), ARG(1), STR(2), ARG(3))); }
 void imp_vsprintf(void) { RV(x86_vformat(PTR(0), 0x7fffffff, STR(1), ARG(2))); }
 void imp_printf(void) { static char b[4096]; x86_vformat(b, sizeof b, STR(0), esp + 8); RV(fputs(b, stdout) >= 0 ? (int)strlen(b) : -1); }
 void imp_puts(void) { RV(puts(STR(0))); }
-void imp_putc(void) { RV(ARG(0)); }
-void imp_fputs(void) { RV(0); }
-void imp_fputc(void) { RV(ARG(0)); }
 void imp_fprintf(void) { static char b[4096]; int n = x86_vformat(b, sizeof b, STR(1), esp + 12); u32 fp = ARG(0); (void)fp; fputs(b, stderr); RV(n); }
-void imp_fflush(void) { RV(0); }
-void imp_fwrite(void) { RV(ARG(2)); }
-void imp_fclose(void) { RV(0); }
 void imp_getenv(void) { RV(0); }
 void imp_sysconf(void) { switch (ARG(0)) { case 30: RV(4096); break; case 84: case 83: RV(1); break; default: RV(-1); } }
 void imp_getpid(void) { RV(1000); }
@@ -202,3 +198,46 @@ void imp_pthread_create(void) { RV(11 /*EAGAIN*/); }
 void imp__setjmp(void) { RV(0); }
 void imp_longjmp(void) { rt_trap("longjmp unsupported"); }
 void imp__longjmp(void) { rt_trap("longjmp unsupported"); }
+
+/* ---- files: wasi-libc backed; stat results converted to i386 struct stat64 ---- */
+static void fill_stat64(u32 p, const struct stat *s) {
+  memset((void *)(unsigned long)p, 0, 96);
+  ST32(p, (u32)s->st_dev); ST32(p + 12, (u32)s->st_ino);
+  u32 mode = S_ISDIR(s->st_mode) ? 040755 : 0100644; ST32(p + 16, mode); ST32(p + 20, (u32)s->st_nlink);
+  ST64(p + 44, (u64)s->st_size); ST32(p + 52, 4096); ST64(p + 56, ((u64)s->st_size + 511) / 512);
+  ST32(p + 64, (u32)(s->st_atim.tv_nsec ? s->st_atim.tv_sec : s->st_atim.tv_sec)); ST32(p + 72, (u32)s->st_mtim.tv_sec); ST32(p + 80, (u32)s->st_ctim.tv_sec);
+  ST64(p + 88, (u64)s->st_ino);
+}
+static void do_stat(const char *path, u32 buf, int follow) { struct stat st; int r = stat(path, &st); if (r == 0) fill_stat64(buf, &st); RV(r); }
+void imp___xstat64(void) { do_stat(STR(1), ARG(2), 1); }
+void imp___xstat(void) { do_stat(STR(1), ARG(2), 1); }
+void imp___lxstat64(void) { do_stat(STR(1), ARG(2), 0); }
+void imp_access(void) { struct stat st; RV(stat(STR(0), &st)); }
+void imp_euidaccess(void) { struct stat st; RV(stat(STR(0), &st)); }
+void imp_open(void) { int fl = ARG(1), wf = 0; if ((fl & 3) == 1) wf = O_WRONLY; else if ((fl & 3) == 2) wf = O_RDWR; else wf = O_RDONLY; if (fl & 0100) wf |= O_CREAT; if (fl & 01000) wf |= O_TRUNC; if (fl & 0200) wf |= O_EXCL; RV(open(STR(0), wf, 0644)); }
+void imp_close(void) { RV(close(ARG(0))); }
+void imp_read(void) { RV(read(ARG(0), PTR(1), ARG(2))); }
+void imp_write(void) { RV(write(ARG(0), PTR(1), ARG(2))); }
+void imp_lseek(void) { RV(lseek(ARG(0), (s32)ARG(1), ARG(2))); }
+void imp_unlink(void) { RV(unlink(STR(0))); }
+void imp_mkdir(void) { RV(mkdir(STR(0), 0755)); }
+void imp_fopen(void) { RV(fopen(STR(0), STR(1))); }
+void imp_fopen64(void) { RV(fopen(STR(0), STR(1))); }
+void imp_fclose(void) { RV(fclose(PTR(0))); }
+void imp_fread(void) { RV(fread(PTR(0), ARG(1), ARG(2), PTR(3))); }
+void imp_fwrite(void) { RV(fwrite(PTR(0), ARG(1), ARG(2), PTR(3))); }
+void imp_fgets(void) { RV(fgets(PTR(0), ARG(1), PTR(2))); }
+void imp_fgetc(void) { RV(fgetc(PTR(0))); }
+void imp_getc(void) { RV(fgetc(PTR(0))); }
+void imp_ungetc(void) { RV(ungetc(ARG(0), PTR(1))); }
+void imp_feof(void) { RV(feof(PTR(0))); }
+void imp_fseek(void) { RV(fseek(PTR(0), (s32)ARG(1), ARG(2))); }
+void imp_fseeko64(void) { RV(fseeko(PTR(0), (long long)LD64(esp + 8), ARG(3))); }
+void imp_ftell(void) { RV(ftell(PTR(0))); }
+void imp_ftello64(void) { long long p = ftello(PTR(0)); eax = (u32)p; edx = (u32)(p >> 32); }
+void imp_rewind(void) { rewind(PTR(0)); }
+void imp_fflush(void) { RV(fflush(PTR(0))); }
+void imp_fputs(void) { RV(fputs(STR(0), PTR(1))); }
+void imp_fputc(void) { RV(fputc(ARG(0), PTR(1))); }
+void imp_putc(void) { RV(fputc(ARG(0), PTR(1))); }
+void imp_getcwd(void) { RV(getcwd(PTR(0), ARG(1))); }
