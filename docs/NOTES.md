@@ -156,3 +156,6 @@ Native reference = `tools/native/host.c` running the original plugin under Xvfb/
 - difftest/native_ref read tools/tests/<n>.evs for injected events.
 - JIT question: AS3JIT must be off because NanoJIT output is generated at run time and cannot be lifted ahead of time; a wasm JIT would need a
   runtime x86->wasm translator (WebAssembly.instantiate of generated modules) - possible in principle, not attempted.
+- Update: after lifting 0x8223dba, st3d.swf in wasm WMODE=direct/window runs clean (no traps) but presents a blank (white) frame and issues no gdk_draw_image, same as native
+  (blank in my host). Direct mode dlopens libvdpau (shimmed as absent). Whether Context3D was created is still unknown: next step is an AS3-side signal that survives
+  without drawing (e.g. URLLoader request to a marker URL on CONTEXT3D_CREATE / ERROR, visible in the NPN trace natively and in wasm) instead of pixels.
