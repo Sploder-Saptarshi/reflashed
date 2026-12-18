@@ -14,9 +14,13 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
   if (process.env.GLSRC) await pg.addInitScript(() => { for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) { const o = C.prototype.shaderSource; C.prototype.shaderSource = function (sh, src) { console.log('SHADER:\n' + src); return o.call(this, sh, src); }; const d = C.prototype.drawElements; C.prototype.drawElements = function (...a) { console.log('DRAWEL ' + a.join(',') + ' err=' + this.getError()); return d.apply(this, a); }; const e = C.prototype.getProgramParameter; } });
   await pg.goto(`${base}/pp.html?swf=/tests/${swf}${process.env.PPB_TRACE ? '&trace=1' : ''}${process.env.QS || ''}`);
   await pg.waitForTimeout(+process.env.WAIT || 20000);
+  if (process.env.CLICK) { const [cx, cy] = process.env.CLICK.split(',').map(Number); await pg.locator('#stage').click({ position: { x: cx, y: cy } }); await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
+  if (process.env.KEYS) { for (const k of process.env.KEYS.split(',')) { await pg.keyboard.press(k); await pg.waitForTimeout(300); } await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
   console.log('log:', (await pg.locator('#log').textContent()).split(/(?=import call:|\[pp\]|TRAP)/).filter((l) => !/mmap addr|PPB_GetInterface/.test(l)).join('').slice(-(+process.env.LOGN || 2500)));
   console.log('canvas:', JSON.stringify(await pg.evaluate(() => ({ ...document.getElementById('stage').dataset, glCalls: window.player && window.player.glCalls }))));
   if (process.env.GLLOG) console.log('gllog:', await pg.evaluate(() => (window.player.glLog || []).join(' ')));
   console.log('px:', JSON.stringify(await pg.evaluate(() => { const g = window.player.gl; const b = new Uint8Array(4); g.readPixels(160, 120, 1, 1, g.RGBA, g.UNSIGNED_BYTE, b); return Array.from(b); })));
+  if (process.env.PX) console.log('pxs:', JSON.stringify(await pg.evaluate((l) => { const g = window.player.gl, H = window.player.canvas.height; return l.split(';').map((q) => { const [x, y] = q.split(',').map(Number); const b = new Uint8Array(4); g.readPixels(x, H - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, b); return [x, y, ...b]; }); }, process.env.PX)));
+  console.log('events:', await pg.evaluate(() => document.getElementById('stage').dataset.events));
   await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close();
 })();

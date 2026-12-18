@@ -34,8 +34,8 @@ static u32 new_str(const char *s, u32 len) { int i = nvars++ % 256; if (!i) i = 
 static void ret_str(u32 sret, const char *s) { ret_var(sret, V_STRING, new_str(s, strlen(s))); }
 
 /* ---- resources ---- */
-enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW };
-struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; };
+enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT };
+struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; };
 static struct res res_[256]; static int nres = 1;
 static u32 res_new(int t, u32 inst) { int i = nres++; if (i >= 256) i = nres = 2; memset(&res_[i], 0, sizeof res_[i]); res_[i].type = t; res_[i].rc = 1; res_[i].inst = inst; return 100 + i; }
 static struct res *R(u32 id) { static struct res nil; return id >= 100 && id < 356 ? &res_[id - 100] : &nil; }
@@ -224,6 +224,24 @@ H(ms_unmap) { u32 mem = ARG(1); for (int i = 0; i < 16; i++) if (maps_[i].mem ==
     free((void *)(unsigned long)mem); maps_[i].mem = 0; break; }
   eax = 0; return 0; }
 
+
+/* ---- input events (PPP_InputEvent.HandleInputEvent): the host builds an event resource with rt_ppb_input_new, then calls the plugin ---- */
+/* ev[0]=type ev[1]=modifiers ev[2]=button ev[3]=x ev[4]=y ev[5]=clickcount ev[6]=keycode ev[7]=movement(packed x,y shorts) */
+u32 rt_ppb_input_new(int type, int mods, int button, int x, int y, int clicks, int keycode, const char *text) {
+  u32 r = res_new(R_INPUT, 1); struct res *e = R(r); e->ev[0] = type; e->ev[1] = mods; e->ev[2] = button; e->ev[3] = x; e->ev[4] = y; e->ev[5] = clicks; e->ev[6] = keycode;
+  if (text) snprintf(e->evtext, sizeof e->evtext, "%s", text); return r; }
+H(in_req) { lg("InputEvent Request classes=%x", ARG(1)); eax = 0; return 0; }
+H(in_is) { eax = R(ARG(0))->type == R_INPUT; return 0; }
+H(in_type) { eax = R(ARG(0))->ev[0]; return 0; }
+H(in_ts) { FPUSH(now_ms() / 1000.0); return 0; }
+H(in_mods) { eax = R(ARG(0))->ev[1]; return 0; }
+H(in_button) { eax = R(ARG(0))->ev[2]; return 0; }
+H(in_pos) { struct res *e = R(ARG(1)); ST32(ARG(0), e->ev[3]); ST32(ARG(0) + 4, e->ev[4]); eax = ARG(0); return 1; }
+H(in_clicks) { eax = R(ARG(0))->ev[5]; return 0; }
+H(in_move) { ST32(ARG(0), 0); ST32(ARG(0) + 4, 0); eax = ARG(0); return 1; }
+H(in_keycode) { eax = R(ARG(0))->ev[6]; return 0; }
+H(in_text) { ret_str(ARG(0), R(ARG(1))->evtext); return 1; }
+H(in_code) { ret_str(ARG(0), ""); return 1; }
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_CharSet(Dev)", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet(Dev)", "CharSetToUTF16", cs_to_utf16}, {"PPB_CharSet_Trusted", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet_Trusted", "CharSetToUTF16", cs_to_utf16},
   {"PPB_CharSet(Dev)", "GetDefaultCharSet", cs_default}, {"PPB_CharSet_Trusted", "GetDefaultCharSet", cs_default},
@@ -255,6 +273,12 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_URLUtil(Dev)", "GetDocumentURL", url_doc}, {"PPB_URLUtil(Dev)", "GetPluginInstanceURL", url_plugin}, {"PPB_Crypto(Dev)", "GetRandomBytes", crypto_rand},
   {"PPB_FlashFullscreen", "GetScreenSize", fs_screen}, {"PPB_FlashFullscreen", "IsFullscreen", h_ret0},
   {"PPB_Var(Deprecated)", "GetProperty", vd_getprop}, {"PPB_Instance_Private", "GetWindowObject", win_get},
+  {"PPB_InputEvent", "RequestInputEvents", in_req}, {"PPB_InputEvent", "RequestFilteringInputEvents", in_req}, {"PPB_InputEvent", "ClearInputEventRequest", h_nop},
+  {"PPB_InputEvent", "IsInputEvent", in_is}, {"PPB_InputEvent", "GetType", in_type}, {"PPB_InputEvent", "GetTimeStamp", in_ts}, {"PPB_InputEvent", "GetModifiers", in_mods},
+  {"PPB_MouseInputEvent", "IsMouseInputEvent", in_is}, {"PPB_MouseInputEvent", "GetButton", in_button}, {"PPB_MouseInputEvent", "GetPosition", in_pos},
+  {"PPB_MouseInputEvent", "GetClickCount", in_clicks}, {"PPB_MouseInputEvent", "GetMovement", in_move},
+  {"PPB_KeyboardInputEvent", "IsKeyboardInputEvent", in_is}, {"PPB_KeyboardInputEvent", "GetKeyCode", in_keycode}, {"PPB_KeyboardInputEvent", "GetCharacterText", in_text},
+  {"PPB_KeyboardInputEvent", "GetCode", in_code}, {"PPB_WheelInputEvent", "IsWheelInputEvent", h_ret0},
   {0, 0, 0}
 };
 

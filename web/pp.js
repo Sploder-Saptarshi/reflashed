@@ -38,15 +38,41 @@ class PepperPlayer extends FlashPlayer {
     await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn());
     const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1'));
     const an = alloc(16), av = alloc(16); [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
+    this.pppInst = ppp; this.pppInput = await callx(ex_.PPP_GetInterface, str('PPP_InputEvent;0.1'));
     const ld = ex.rt_ppb_doc_loader(str('/' + swfName));
     await callx(dv().getUint32(ppp, true), 1, 4, an, av);
     await callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()); await callx(dv().getUint32(ppp + 12, true), 1, 1);
     await callx(dv().getUint32(ppp + 16, true), 1, ld);
     this.running = true; this.tick();
   }
+  // PPP_InputEvent: DOM events -> PP_InputEvent resources (rt_ppb_input_new) -> HandleInputEvent, serialised with the pump in tick()
+  attach() {
+    const c = this.canvas; this.evq = []; c.tabIndex = 0;
+    const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) | (e.buttons & 1 ? 64 : 0) | (e.buttons & 4 ? 128 : 0) | (e.buttons & 2 ? 256 : 0);
+    const pos = (e) => { const r = c.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * c.width / r.width), Math.floor((e.clientY - r.top) * c.height / r.height)]; };
+    const btn = (e) => [0, 1, 2][e.button] ?? 0;
+    const mouse = (type) => (e) => { const [x, y] = pos(e); this.evq.push([type, mods(e), btn(e), x, y, type <= 1 ? (e.detail || 1) : 0, 0, null]); e.preventDefault(); };
+    c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', mouse(1)); c.addEventListener('mousemove', mouse(2));
+    c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4)); c.addEventListener('contextmenu', (e) => e.preventDefault());
+    const key = (e) => { if (e.type === 'keyup') { this.evq.push([8, mods(e), 0, 0, 0, 0, e.keyCode, null]); return; }
+      this.evq.push([6, mods(e) | (e.repeat ? 32 : 0), 0, 0, 0, 0, e.keyCode, null]);   // RAWKEYDOWN
+      if (e.key.length === 1) this.evq.push([9, mods(e), 0, 0, 0, 0, e.key.charCodeAt(0), e.key]);   // CHAR
+      else if (e.key === 'Enter') this.evq.push([9, mods(e), 0, 0, 0, 0, 13, '\r']);
+      e.preventDefault(); };
+    c.addEventListener('keydown', key); c.addEventListener('keyup', key);
+    c.addEventListener('focus', () => this.evq.push('focus1')); c.addEventListener('blur', () => this.evq.push('focus0'));
+  }
+  async deliver(ev) { // runs on the main plugin context, only from tick() while no other host call is active
+    const d = this.dv(), EX = this.EX;
+    if (typeof ev === 'string') { if (this.pppInst) await this.rhc(0, d.getUint32(this.pppInst + 12, true), 2, 1, ev === 'focus1' ? 1 : 0, 0, 0); return; }
+    if (!this.pppInput) return;
+    const r = EX.rt_ppb_input_new(ev[0], ev[1], ev[2], ev[3], ev[4], ev[5], ev[6], ev[7] === null ? 0 : this.str(ev[7]));
+    const h = d.getUint32(this.pppInput, true); this.lastInput = (await this.rhc(0, h, 2, 1, r, 0, 0)) >>> 0; this.nev = (this.nev || 0) + 1; this.canvas.dataset.events = this.nev;
+  }
   tick() {
     if (!this.running) return;
-    if (!this.busy) { this.busy = true; this.rhc(1, 0, 0, 0, 0, 0, 0).then(() => { this.busy = false; }, (e) => { this.log('pump failed: ' + e.message + '\n'); this.busy = false; }); }
+    if (!this.busy && this.evq && this.evq.length) { this.busy = true; const ev = this.evq.shift(); this.deliver(ev).then(() => { this.busy = false; }, (e) => { this.log('input failed: ' + e.message + '\n'); this.busy = false; }); }
+    else if (!this.busy) { this.busy = true; this.rhc(1, 0, 0, 0, 0, 0, 0).then(() => { this.busy = false; }, (e) => { this.log('pump failed: ' + e.message + '\n'); this.busy = false; }); }
     this.timer = setTimeout(() => this.tick(), 5);
   }
 }

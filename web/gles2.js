@@ -49,6 +49,9 @@ function glExtensions(gl) {
       GetBooleanv: (a) => { const r = ((a) => { u8(a[2], 1)[0] = gl.getParameter(a[1]) ? 1 : 0;  })(a); while (gl.getError()); return r; },
       GetBufferParameteriv: (a) => dvf().setInt32(a[3], gl.getBufferParameter(a[1], a[2]) | 0, true), GetRenderbufferParameteriv: (a) => dvf().setInt32(a[3], gl.getRenderbufferParameter(a[1], a[2]) | 0, true),
       GetFramebufferAttachmentParameteriv: (a) => { const v = gl.getFramebufferAttachmentParameter(a[1], a[2], a[3]); dvf().setInt32(a[4], v && v !== true ? (objs.indexOf(v) > 0 ? objs.indexOf(v) : v | 0) : +v || 0, true); },
+      // WebGL has no default (name 0) texture: Flash sets parameters while texture 0 is bound; skip those (they only raise INVALID_OPERATION)
+      TexParameteri: (a) => { if (a[2] >= 0x2800 && a[2] <= 0x2803 && gl.getParameter(a[1] === 0x8513 ? gl.TEXTURE_BINDING_CUBE_MAP : gl.TEXTURE_BINDING_2D)) gl.texParameteri(a[1], a[2], a[3]); },
+      TexParameterf: (a) => { if (a[2] >= 0x2800 && a[2] <= 0x2803 && gl.getParameter(a[1] === 0x8513 ? gl.TEXTURE_BINDING_CUBE_MAP : gl.TEXTURE_BINDING_2D)) gl.texParameterf(a[1], a[2], a[3]); },
       GetTexParameteriv: (a) => dvf().setInt32(a[3], gl.getTexParameter(a[1], a[2]) | 0, true),
       GetShaderPrecisionFormat: (a) => { const r = gl.getShaderPrecisionFormat(a[1], a[2]) || { rangeMin: 0, rangeMax: 0, precision: 0 }; const D = dvf(); D.setInt32(a[3], r.rangeMin, true); D.setInt32(a[3] + 4, r.rangeMax, true); D.setInt32(a[4], r.precision, true); },
       GetAttachedShaders: () => 0, Flush: () => gl.flush(), Finish: () => gl.finish(), IsEnabled: (a) => +gl.isEnabled(a[1]),
