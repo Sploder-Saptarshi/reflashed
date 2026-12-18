@@ -51,3 +51,11 @@ Headless test (builds nothing, needs a built flash.wasm in GEN):
 It serves assets, opens shapes.swf, as3.swf and click.swf in Chromium (Playwright), screenshots the canvas to docs/web-*.png and clicks
 (100,100) in click.swf (red stage turns green in the click area; the test checks the pixel). Takes about 90 s.
 Rebuild test SWFs: `python3 tools/mktests.py` (hand-built SWFs) and `tools/mkhx.sh` (AS3 via haxe).
+
+## PPAPI player (FP 32.0.0.403, for Stage3D/WebGL)
+Target dirs: ELF /home/user/work/pp403/pp.elf (+pp.json), gendir /home/user/work/gen_pp (lift ~4 min, needs ~9 GB RAM, run alone; full build ~8 min, incremental ~1.5 min).
+- Regenerate PPB tables (needs the Pepper headers, see NOTES): `python3 -I tools/gen_ppb.py <ppapi/c dir> runtime/ppb_names.h host/gles2_sigs.json`.
+- Build + run: `tools/pp.sh [swf]` (env WMODE=direct, RUN_SECS, NOBUILD=1; PPB_TRACE=1 logs handled PPB calls; GL_TRACE=1 logs GLES2 calls; RT_DBG=1 logs file opens).
+- Missed indirect targets: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt G=/home/user/work/gen_pp ELF=/home/user/work/pp403/pp.elf WMODE=direct tools/iter.sh N`.
+  Bulk lift of switch-table cases: `objdump -d --no-show-raw-insn -M intel -j .text pp.elf > /tmp/pp.dis; python3 -I tools/jt_scan.py /tmp/pp.dis pp.elf > /tmp/jt.txt` then `python3 tools/gen.py pp.elf gen_pp --add $(cat /tmp/jt.txt)` (filter to instruction boundaries first).
+- Browser: `node web/pptest.js st3d.swf docs/pp-st3d.png` (GEN=/home/user/work/gen_pp ELF_DIR=/home/user/work/pp403); serves web/pp.html (PepperPlayer, WebGL canvas).

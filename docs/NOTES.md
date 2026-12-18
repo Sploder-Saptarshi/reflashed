@@ -210,3 +210,39 @@ Next steps for PPAPI:
   (c) PPB_Graphics3D.Create/SwapBuffers + PPB_OpenGLES2 slots (alphabetical GLES2 API, first arg PP_Resource ctx) -> host imports -> WebGL in web/player.js; test st3d.swf in headless Chromium, screenshot to docs/.
   Chromium ppapi headers were not reachable offline (raw.githubusercontent 404); get slot orders from the PPB_* trace (slot indices are logged) plus knowledge of the generated headers.
 - JIT note: PPAPI also reads /etc/adobe/mms.cfg? Not verified; AS3JIT must still be off (NanoJIT). Check PPAPI honours an mms.cfg path, else set via PPB_Flash GetSetting.
+
+## PPAPI player: real PPB layer (session 5)
+Headers: googlesource serves chromium/src only per tag (ppapi was removed from main): `https://chromium.googlesource.com/chromium/src/+archive/refs/tags/80.0.3987.0/ppapi/c.tar.gz`
+(tag 120 lacks private/ppb_flash.h; tag 80 has it). Extracted in an empty dir (/home/user/work/pphdr/src); read only with `python3 -I`.
+- tools/gen_ppb.py <ppapi/c> runtime/ppb_names.h host/gles2_sigs.json: parses every `struct PPB_X_maj_min` -> slot-name tables (136 interfaces) + return kind per slot
+  ('v' = returns PP_Var by value (hidden sret pointer, callee pops it: `ret $4`), 'd' = double/float in st0) + GLES2 signatures (142). Dispatch tables are generated, not hand-written.
+  Not parsed (struct without version suffix): PPB_Var(Deprecated);0.3 -> hand table `vdep_if` in ppb_shim.c.
+- runtime/ppb_shim.c: registry (interface base name, slot name) -> handler; resource table (loop/request/loader/response/G2D/image/G3D/view), var table (strings),
+  completion-callback queue (rt_ppb_pump, exported; host calls it from its event loop), PP_Var by value = 4 stack words (type, pad, value lo/hi), PP_CompletionCallback = 3 words.
+  Real semantics: Core, Var (strings), Instance (BindGraphics, IsFullFrame), View, MessageLoop, Flash;13.0 (GetSetting: 3D/Stage3D/baseline enabled, language "en", 1 core, LSO none;
+  GetLocalTimeZoneOffset 0), Flash_File_ModuleLocal (fails cleanly -2), FlashFullscreen, URLUtil(Dev) (document / plugin instance URL), Crypto, Console, URLRequestInfo/URLLoader/URLResponseInfo
+  (file paths via fopen; rt_ppb_doc_loader builds the already-opened loader for PPP_Instance.HandleDocumentLoad), ImageData + Graphics2D (software frames -> host_present),
+  Graphics3D (Create/Resize/Swap -> host_gl("#create"/"#resize"/"#swap")), PPB_OpenGLES2;1.0 (every slot -> `host_gl(name, argp)`, argp = stack args, arg0 = context).
+  Unhandled slots log "PPB call iface[slot] name"; unhandled PP_Var-returning slots return undefined with the sret pop. `PPB_TRACE=1` (run.js) logs every handled call.
+- Page scripting is minimal (window{1}.top/self/parent, .location{2}.href/protocol, .document{3}.URL); the player does `window.top.location.href` in DidCreate.
+- web/gles2.js: shared PPB_OpenGLES2 -> WebGL dispatcher (object-id tables, Gen/Delete, ShaderSource, BufferData, TexImage2D, uniforms, Get*). host/run.js uses it with a recording mock gl
+  (GL_TRACE=1 prints calls); web/pp.js (PepperPlayer, subclass of FlashPlayer) + web/pp.html + web/pptest.js (headless Chromium, swiftshader args) use a real WebGL context.
+  web/player.js: elfName/jsonName options, lazy 2d context (so the canvas can become WebGL), host_gl import. NOT yet run in Chromium (no frame from the player yet).
+- tools/jt_scan.py: bulk lift of PIC switch tables (`mov R,ebx; sub R,[ebx+i*4-D]; jmp R`; ebx = 0x8f12ff4). 620 sites -> 6305 valid case entries, added in one gen.py --add (47 s);
+  this replaced hundreds of one-miss-per-iteration cycles. Remaining misses were ordinary missed targets (iter.sh, extra_entries_pp.txt).
+- Cycle script: tools/pp.sh [swf] (build + run, NOBUILD=1 to skip the build; log in /tmp/pp.log). Each incremental build+run is ~1.5 min.
+
+### Result
+- PPP_Instance.DidCreate now returns 1 (PP_TRUE), DidChangeView/DidChangeFocus run, Graphics2D frames are presented ([present] frame N 320 240, blank), no traps, no call_ind_miss.
+- Wall: the SWF is never read. HandleDocumentLoad(inst, loader) (called like Blink does for <embed src>) returns 0: it AddRefs the loader, calls URLUtil.GetPluginInstanceURL + VarToUtf8,
+  pthread_create (fn 80e1af8, a timed-wait thread: timespec math at 0x80e1c44), CallOnMainThread(80f37c2 trampoline), releases and returns false. No GetResponseInfo/ReadResponseBody/Open ever
+  follow, no URLLoader request is made by DidCreate either (IsFullFrame 0 or 1 makes no difference), and the main thread then re-posts the 80f37c2 trampoline forever (~300k/3 s).
+  Tried without effect: page/plugin URL as http://localhost/..., window.top chain, IsFullFrame=1, GrantUniversalAccess.
+- Next steps (in order): (1) find why HandleDocumentLoad is false: trace the virtual PepperInstance::HandleDocumentLoad (vtable+0x1c of the object found by the std::map lookup at 0x8c8fdc0;
+  tools/itrace.py on the callee, or a ring dump: rt_ring is empty in this build) - suspect a state/flag set by a PPB the player probes and we return 0 for (PPB_Messaging/PPP_Messaging,
+  PPB_Fullscreen, PPB_InputEvent.RequestInputEvents result, PPB_MessageLoop.GetCurrent on the main thread, PPB_Flash GetSetting values), or a cooperative-thread issue (threads restart from the top at each
+  blocked slice; a worker that needs a cond_signal from main never resumes). (2) Once the loader is read, lift remaining misses with tools/pp.sh/iter.sh, expect PPB_Graphics3D.Create/SwapBuffers and
+  OpenGLES2 calls (host_gl counts printed at exit as `gl calls {...}`). (3) st3d: run web/pptest.js in headless Chromium and commit the screenshot. (4) driverInfo marker request.
+- AS3JIT in the PPAPI player: strings show "mms.cfg" and "AS3JIT" but an open() trace (RT_DBG=1) shows NO attempt to open /etc/adobe/mms.cfg or any other settings file; pep_module.cpp(63) logs
+  "SANDBOXED" at init, i.e. the player believes it is sandboxed and expects settings from the browser (PPB_Flash GetSetting / PPB_Flash_File_ModuleLocal). So AS3JIT=0 is NOT yet enforced in this build;
+  find the "SANDBOXED" test (what makes pep_module think it is sandboxed) and make it take the unsandboxed path (reads mms.cfg), or serve mms.cfg through Flash_File_ModuleLocal.OpenFile.

@@ -19,7 +19,8 @@ static char *ifname[PPB_MAXIF]; static const struct ppb_iface *ifdef_[PPB_MAXIF]
 typedef int (*ppb_h)(u32 esp);        /* args via ARG(n); set eax; return 1 if the callee also pops a hidden struct-return pointer */
 static ppb_h handlers[PPB_MAXIF][PPB_NSLOT];
 static const char *slotname[PPB_MAXIF][PPB_NSLOT];
-static int logall;
+static int logall, trace_all;
+void rt_ppb_trace(int on) { trace_all = on; }
 static void lg(const char *f, ...) { char b[256]; __builtin_va_list ap; __builtin_va_start(ap, f); vsnprintf(b, sizeof b, f, ap); __builtin_va_end(ap); host_log(b); }
 
 /* ---- vars (strings only are refcounted objects) ---- */
@@ -63,7 +64,7 @@ H(h_ret1) { eax = 1; return 0; }
 H(h_nop) { return 0; }
 H(core_gettime) { FPUSH(now_ms() / 1000.0); return 0; }
 H(core_ismain) { eax = 1; return 0; }
-H(core_callmain) { queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
+H(core_callmain) { if (logall < 40) { logall++; lg("CallOnMainThread func=%x user=%x delay=%d", ARG(1), ARG(2), (int)ARG(0)); } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
 H(core_addref) { R(ARG(0))->rc++; return 0; }
 H(core_release) { R(ARG(0))->rc--; return 0; }
 H(var_addref) { if (ARG(0) == V_STRING) vars[ARG(2) % 256].rc++; return 0; }
@@ -77,7 +78,7 @@ H(view_point) { ST32(ARG(1), 0); ST32(ARG(1) + 4, 0); eax = 1; return 0; }
 H(loop_create) { eax = res_new(R_LOOP, 0); return 0; }
 H(loop_main) { static u32 m; if (!m) m = res_new(R_LOOP, 0); eax = m; return 0; }
 H(loop_run) { for (int g = 0; g < 100000 && nq; g++) rt_ppb_pump(); eax = 0; return 0; }
-H(loop_post) { queue_cb(ARG(1), ARG(2), 0, (double)(int64_t)(ARG(3) | ((u64)ARG(4) << 32))); return 0; }
+H(loop_post) { queue_cb(ARG(1), ARG(2), 0, (double)(int32_t)ARG(4)); if (logall < 40) { logall++; lg("PostWork func=%x user=%x delay=%d", ARG(1), ARG(2), (int)ARG(4)); } return 0; }
 H(flash_tz) { FPUSH(0.0); return 0; }
 H(flash_args) { ret_str(ARG(0), ""); return 1; }
 H(flash_noproxy) { ret_var(ARG(0), V_UNDEF, 0); return 1; }
@@ -106,7 +107,7 @@ H(ldr_resp) { u32 r = res_new(R_RESP, 0); strcpy(R(r)->url, R(ARG(0))->url); R(r
 H(ldr_read) { struct res *l = R(ARG(0)); u32 n = ARG(2); if (n > l->size - l->pos) n = l->size - l->pos; memcpy((void *)(unsigned long)ARG(1), l->data + l->pos, n); l->pos += n; eax = n; return 0; }
 H(ldr_progress) { struct res *l = R(ARG(0)); if (ARG(1)) { ST32(ARG(1), l->pos); ST32(ARG(1) + 4, 0); } if (ARG(2)) { ST32(ARG(2), l->size); ST32(ARG(2) + 4, 0); } eax = 1; return 0; }
 H(resp_getprop) { struct res *r = R(ARG(1)); u32 sr = ARG(0);
-  switch (ARG(2)) { case 0: ret_str(sr, r->url); break; case 3: ret_var(sr, V_INT, 200); break; case 4: ret_str(sr, "HTTP/1.1 200 OK"); break;
+  switch (ARG(2)) { case 0: { char b[600]; const char *bn = strrchr(r->url, '/'); snprintf(b, sizeof b, "http://localhost/%s", bn ? bn + 1 : r->url); ret_str(sr, b); } break; case 3: ret_var(sr, V_INT, 200); break; case 4: ret_str(sr, "HTTP/1.1 200 OK"); break;
     case 5: { char b[200]; snprintf(b, sizeof b, "Content-Type: application/x-shockwave-flash\nContent-Length: %u\n", r->size); ret_str(sr, b); } break;
     default: ret_var(sr, V_UNDEF, 0); }
   return 1; }
@@ -131,18 +132,40 @@ H(g3d_maxval) { if (ARG(2)) ST32(ARG(2), 8192); eax = 0; return 0; }
 H(g3d_create) { u32 r = res_new(R_G3D, ARG(0)); lg("Graphics3D Create inst=%u -> %u", ARG(0), r); host_gl("#create", 0); eax = r; return 0; }
 H(g3d_resize) { lg("Graphics3D ResizeBuffers %u %u", ARG(1), ARG(2)); host_gl("#resize", esp + 4); eax = 0; return 0; }
 H(g3d_swap) { host_gl("#swap", esp + 4); eax = finish(1, 0); return 0; }
-static char page_url[600] = "file:///page.html";
+/* a URLLoader already opened on the document (what the browser hands to PPP_Instance.HandleDocumentLoad for an <embed src=...>) */
+u32 rt_ppb_doc_loader(const char *url) {
+  u32 id = res_new(R_LOADER, 1); struct res *l = R(id); strncpy(l->url, url, 511); const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7;
+  FILE *f = fopen(p, "rb"); if (!f) return 0; fseek(f, 0, SEEK_END); l->size = ftell(f); fseek(f, 0, SEEK_SET); l->data = malloc(l->size + 1); fread(l->data, 1, l->size, f); fclose(f);
+  { const char *bn = strrchr(l->url, '/'); snprintf(swf_url, sizeof swf_url, "http://localhost/%s", bn ? bn + 1 : l->url); }
+  { char b[600]; snprintf(b, sizeof b, "doc loader %s: %u bytes", l->url, l->size); host_log(b); } return id;
+}
+static char swf_url[600] = "http://localhost/movie.swf";
+static char page_url[600] = "http://localhost/page.html";
+static const char *const vdep_names[] = {"AddRef","Release","VarFromUtf8","VarToUtf8","HasProperty","HasMethod","GetProperty","GetAllPropertyNames","SetProperty","RemoveProperty","Call","Construct","IsInstanceOf","CreateObject","CreateObjectWithModuleDeprecated"};
+static const struct ppb_iface vdep_if = {"PPB_Var(Deprecated);0.3", 15, vdep_names, "--v---v---vv-vv"};
+
 void rt_ppb_set_page(const char *u) { strncpy(page_url, u, 599); }
+H(url_plugin) { if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), swf_url); return 1; }
 H(url_doc) { if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), page_url); return 1; }
 H(crypto_rand) { unsigned char *p = (unsigned char *)(unsigned long)ARG(0); for (u32 i = 0; i < ARG(1); i++) p[i] = (unsigned char)(rand() >> 7); return 0; }
 H(fs_screen) { ST32(ARG(1), 1024); ST32(ARG(1) + 4, 768); eax = 1; return 0; }
+/* minimal page scripting: window{1}.location{2}.href, window.document{3}.URL; everything else undefined */
+H(win_get) { ret_var(ARG(0), 6, 1); return 1; }
+H(vd_getprop) { u32 obj = ARG(3), sr = ARG(0); const char *n = ARG(5) == V_STRING ? vars[ARG(7) % 256].s : ""; lg("scripting GetProperty obj=%u '%s'", obj, n);
+  if (ARG(1) == 6 && obj == 1 && (!strcmp(n, "top") || !strcmp(n, "parent") || !strcmp(n, "self") || !strcmp(n, "window"))) ret_var(sr, 6, 1);
+  else if (ARG(1) == 6 && obj == 1 && !strcmp(n, "location")) ret_var(sr, 6, 2);
+  else if (ARG(1) == 6 && obj == 2 && !strcmp(n, "protocol")) ret_str(sr, "file:"); else if (ARG(1) == 6 && obj == 1 && !strcmp(n, "document")) ret_var(sr, 6, 3);
+  else if (ARG(1) == 6 && obj == 3 && !strcmp(n, "location")) ret_var(sr, 6, 2);
+  else if (ARG(1) == 6 && ((obj == 2 && !strcmp(n, "href")) || (obj == 3 && (!strcmp(n, "URL") || !strcmp(n, "baseURI"))))) ret_str(sr, page_url);
+  else ret_var(sr, V_UNDEF, 0);
+  return 1; }
 H(gl_generic) { return 0; }   /* replaced per slot in ppb_get */
 
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Core", "AddRefResource", core_addref}, {"PPB_Core", "ReleaseResource", core_release}, {"PPB_Core", "GetTime", core_gettime}, {"PPB_Core", "GetTimeTicks", core_gettime},
   {"PPB_Core", "CallOnMainThread", core_callmain}, {"PPB_Core", "IsMainThread", core_ismain},
   {"PPB_Var", "AddRef", var_addref}, {"PPB_Var", "Release", var_release}, {"PPB_Var", "VarFromUtf8", var_fromutf8}, {"PPB_Var", "VarToUtf8", var_toutf8},
-  {"PPB_Instance", "BindGraphics", inst_bind},
+  {"PPB_Instance", "BindGraphics", inst_bind}, {"PPB_Instance", "IsFullFrame", h_ret1},
   {"PPB_View", "IsView", h_ret1}, {"PPB_View", "GetRect", view_getrect}, {"PPB_View", "IsVisible", h_ret1}, {"PPB_View", "IsPageVisible", h_ret1}, {"PPB_View", "GetClipRect", view_getrect},
   {"PPB_View", "GetDeviceScale", view_scale}, {"PPB_View", "GetCSSScale", view_scale}, {"PPB_View", "GetScrollOffset", view_point},
   {"PPB_MessageLoop", "Create", loop_create}, {"PPB_MessageLoop", "GetForMainThread", loop_main}, {"PPB_MessageLoop", "GetCurrent", loop_main},
@@ -154,7 +177,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Flash_File_ModuleLocal", "GetDirContents", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "CreateTemporaryFile", flfile_fail},
   {"PPB_Console", "Log", console_log},
   {"PPB_URLRequestInfo", "Create", req_create}, {"PPB_URLRequestInfo", "SetProperty", req_setprop}, {"PPB_URLRequestInfo", "IsURLRequestInfo", h_ret1},
-  {"PPB_URLLoader", "Create", ldr_create}, {"PPB_URLLoader", "Open", ldr_open}, {"PPB_URLLoader", "GetResponseInfo", ldr_resp}, {"PPB_URLLoader", "ReadResponseBody", ldr_read},
+  {"PPB_URLLoader", "Create", ldr_create}, {"PPB_URLLoader", "Open", ldr_open}, {"PPB_URLLoader", "GetResponseInfo", ldr_resp}, {"PPB_URLLoaderTrusted", "GrantUniversalAccess", h_ret0}, {"PPB_URLLoader", "ReadResponseBody", ldr_read},
   {"PPB_URLLoader", "GetDownloadProgress", ldr_progress}, {"PPB_URLLoader", "IsURLLoader", h_ret1},
   {"PPB_URLResponseInfo", "GetProperty", resp_getprop}, {"PPB_URLResponseInfo", "IsURLResponseInfo", h_ret1},
   {"PPB_ImageData", "GetNativeImageDataFormat", img_fmt}, {"PPB_ImageData", "IsImageDataFormatSupported", h_ret1}, {"PPB_ImageData", "Create", img_create},
@@ -163,8 +186,9 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Graphics2D", "ReplaceContents", g2d_replace}, {"PPB_Graphics2D", "Flush", g2d_flush}, {"PPB_Graphics2D", "IsGraphics2D", h_ret1},
   {"PPB_Graphics3D", "GetAttribMaxValue", g3d_maxval}, {"PPB_Graphics3D", "Create", g3d_create}, {"PPB_Graphics3D", "IsGraphics3D", h_ret1},
   {"PPB_Graphics3D", "ResizeBuffers", g3d_resize}, {"PPB_Graphics3D", "SwapBuffers", g3d_swap},
-  {"PPB_URLUtil(Dev)", "GetDocumentURL", url_doc}, {"PPB_URLUtil(Dev)", "GetPluginInstanceURL", url_doc}, {"PPB_Crypto(Dev)", "GetRandomBytes", crypto_rand},
+  {"PPB_URLUtil(Dev)", "GetDocumentURL", url_doc}, {"PPB_URLUtil(Dev)", "GetPluginInstanceURL", url_plugin}, {"PPB_Crypto(Dev)", "GetRandomBytes", crypto_rand},
   {"PPB_FlashFullscreen", "GetScreenSize", fs_screen}, {"PPB_FlashFullscreen", "IsFullscreen", h_ret0},
+  {"PPB_Var(Deprecated)", "GetProperty", vd_getprop}, {"PPB_Instance_Private", "GetWindowObject", win_get},
   {0, 0, 0}
 };
 
@@ -179,6 +203,7 @@ static u32 ppb_get(const char *name) {
     if (nif >= PPB_MAXIF) return 0;
     ifname[nif++] = strdup(name); ifdef_[i] = 0;
     for (int k = 0; k < PPB_NIFACES; k++) if (!strcmp(ppb_ifaces[k].name, name)) ifdef_[i] = &ppb_ifaces[k];
+    if (!ifdef_[i] && !strcmp(name, vdep_if.name)) ifdef_[i] = &vdep_if;
     char base[64]; strncpy(base, name, 63); char *sc = strchr(base, ';'); if (sc) *sc = 0;
     int gl = !strncmp(name, "PPB_OpenGLES2", 13) && !strcmp(base, "PPB_OpenGLES2");
     if (ifdef_[i]) for (int s = 0; s < ifdef_[i]->n && s < PPB_NSLOT; s++) {
@@ -202,6 +227,7 @@ int rt_ppb_call(u32 t) {
   }
   u32 k = (t - PPB_BASE) / 16; if (k >= PPB_MAXIF * PPB_NSLOT) return 0;
   int ii = k / PPB_NSLOT, ss = k % PPB_NSLOT; const char *sn = slotname[ii][ss];
+  if (trace_all && handlers[ii][ss] && strcmp(ifname[ii], "PPB_Flash;13.0")) lg("PPB %s.%s a0=%x a1=%x a2=%x", ifname[ii], sn ? sn : "?", ARG(0), ARG(1), ARG(2));
   if (handlers[ii][ss]) { int sret = handlers[ii][ss](esp); esp += 4 + (sret ? 4 : 0); return 1; }
   if (!strncmp(ifname[ii], "PPB_OpenGLES2;", 14) && sn) { eax = host_gl(sn, esp + 4); esp += 4; return 1; }
   snprintf(b, sizeof b, "PPB call %s[%u]%s%s a0=%x a1=%x a2=%x", ifname[ii], ss, sn ? " " : "", sn ? sn : "", ARG(0), ARG(1), ARG(2)); host_log(b);

@@ -162,7 +162,7 @@ function pluginMode(ex, J, sp0, args) {
   try {
     console.error('[esp before init]', g('esp').toString(16)); step('init', () => callx(J.init)); console.error('[esp after init]', g('esp').toString(16));
     for (const f of J.init_array) if (f && f !== 0xffffffff) step('init_array ' + f.toString(16), () => callx(f));
-    if (ex_.PPP_InitializeModule) { // PPAPI plugin (libpepflashplayer.so): PPP_InitializeModule + PPP_GetInterface
+    if (ex_.PPP_InitializeModule) { if (process.env.PPB_TRACE && ex.rt_ppb_trace) ex.rt_ppb_trace(1); // PPAPI plugin (libpepflashplayer.so): PPP_InitializeModule + PPP_GetInterface
       step('PPP_InitializeModule', () => callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()));
       for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1', 'PPP_Instance_Private;0.1', 'PPP_Graphics3D;1.0']) step('PPP_GetInterface ' + n, () => callx(ex_.PPP_GetInterface, str(n)).toString(16));
       { const ppp = callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1')), swf0 = args[0] || '';
@@ -170,6 +170,7 @@ function pluginMode(ex, J, sp0, args) {
         step('PPP_Instance.DidCreate', () => callx(dv().getUint32(ppp, true), 1, 4, an, av));
         step('PPP_Instance.DidChangeView', () => callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()));
         step('PPP_Instance.DidChangeFocus', () => callx(dv().getUint32(ppp + 12, true), 1, 1));
+        if (swf0) { const ld = ex.rt_ppb_doc_loader(str(swf0)); const rn0 = ex.rt_ring && globalThis.ringN ? globalThis.ringN() : 0; step('PPP_Instance.HandleDocumentLoad', () => callx(dv().getUint32(ppp + 16, true), 1, ld)); if (ex.rt_ring && globalThis.dumpFrom) globalThis.dumpFrom(rn0, '/tmp/ring_hdl.txt'); }
         const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0;
         while (Date.now() - t0 < secs * 1000) { try { ran += ex.rt_ppb_pump(); if (ex.rt_pump) ex.rt_pump(); } catch (e) { console.error('[pp] pump FAILED: ' + e.message); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; break; }
           if (!ex.rt_ppb_pending()) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }

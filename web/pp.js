@@ -26,6 +26,7 @@ class PepperPlayer extends FlashPlayer {
     const an = alloc(16), av = alloc(16); [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
     callx(dv().getUint32(ppp, true), 1, 4, an, av);
     callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()); callx(dv().getUint32(ppp + 12, true), 1, 1);
+    callx(dv().getUint32(ppp + 16, true), 1, ex.rt_ppb_doc_loader(str('/' + swfName)));
     this.running = true; this.tick();
   }
   tick() {
