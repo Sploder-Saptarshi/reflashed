@@ -108,6 +108,7 @@ static void fire(const char *name, u32 evtype) {
 int rt_np_timers(void);
 static void poll_async(void);
 /* one event-loop iteration: threads, glib sources, NPAPI timers */
+double rt_gtk_next(void) { double b = 1e18; for (int i = 0; i < nsrc; i++) if (srcs[i].next < b) b = srcs[i].next; return b; }
 int rt_pump(void) {
   int n = 0; rt_run_threads(); double t = now_ms();
   for (int i = 0; i < nsrc; i++) if (srcs[i].next <= t) {

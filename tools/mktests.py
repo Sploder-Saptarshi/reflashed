@@ -56,6 +56,13 @@ def font2():
 et = struct.pack('<H', 6) + rect(0, 200 * 20, 0, 60 * 20) + bytes([0x8d, 0x09]) + struct.pack('<HH', 5, 40 * 20) + rgba((200, 0, 0, 255)) + b'\0ABBA\0'
 T['text'] = movie([bgcolor((255, 255, 255)), font2(), tag(37, et), place(1, 6, 20 * 20, 30 * 20), SHOW, end()])
 
+# (g) sound: 1 s 440 Hz sine, 22.05 kHz mono 16-bit PCM (format 3 = little-endian), started on frame 1
+import math
+pcm = b''.join(struct.pack('<h', int(12000 * math.sin(2 * math.pi * 440 * i / 22050))) for i in range(22050))
+T['sound'] = movie([bgcolor((255, 255, 255)), rect_shape(1, 100 * 20, 60 * 20, GREEN),
+    tag(14, struct.pack('<HBI', 1, (3 << 4) | (2 << 2) | 2 | 0, 22050) + pcm),
+    place(1, 1, 20 * 20, 20 * 20), tag(15, struct.pack('<HB', 1, 0)), SHOW, end()])
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     for n, d in T.items(): open(f'{OUT}/{n}.swf', 'wb').write(d)

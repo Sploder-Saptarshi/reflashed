@@ -41,6 +41,17 @@ void imp__longjmp(void) { do_longjmp(ARG(0), ARG(1)); }
 void imp___longjmp_chk(void) { do_longjmp(ARG(0), ARG(1)); }
 void imp_siglongjmp(void) { do_longjmp(ARG(0), ARG(1)); }
 
+// cooperative threads (libc_shim.c): blocking aborts the thread with a wasm exception (cheap) instead of a trap.
+// The thrown buffer has owner id 0, so every sj_run frame on the thread's stack rethrows it.
+void rt_thread_body(void);
+static u32 abort_buf[8];
+void rt_thread_abort(void) { lj_buf = (u32)(unsigned long)abort_buf; __builtin_wasm_throw(0, &lj_buf); }
+void rt_thread_entry(void) {
+  u32 sp = get_sp(), sc = sj_cur; bool aborted = false;
+  try { rt_thread_body(); } catch (...) { aborted = true; }
+  if (aborted) { set_sp(sp); sj_cur = sc; }
+}
+
 void sj_run(void (*body)(void)) {
   u32 me = ++sj_ctr, prev = sj_cur, sp = get_sp();
   for (;;) {

@@ -159,13 +159,15 @@ class FlashPlayer {
     try {
       this.serveAll(); ex.rt_pump();
       const now = performance.now();
-      if (now - this.lastExp > 100) { this.lastExp = now;
+      const inval = ex.rt_np_inval ? ex.rt_np_inval() : 0;
+      if (inval || now - this.lastExp > 1000) { this.lastExp = now;
         dv.setUint32(ev, 13, true); dv.setUint32(ev + 12, this.disp, true); dv.setUint32(ev + 16, 0x400001, true);
         dv.setInt32(ev + 20, 0, true); dv.setInt32(ev + 24, 0, true); dv.setInt32(ev + 28, 320, true); dv.setInt32(ev + 32, 240, true);
         this.callx(this.pfn(9), this.npp, ev); }
       ex.rt_present();
     } catch (e) { this.log('tick failed: ' + e.message); this.running = false; return; }
-    this.timer = setTimeout(() => this.tick(), 16);
+    const w = ex.rt_wake_ms ? ex.rt_wake_ms() : 16;
+    this.timer = setTimeout(() => this.tick(), Math.min(w, 20));
   }
   // ---- input: GDK event structs delivered through the plugin's gtk "event" signal ----
   input(kind, x, y, arg, state) {

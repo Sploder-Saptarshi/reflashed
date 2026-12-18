@@ -30,6 +30,11 @@ static const char *UA = "Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.36 (KHTML
 typedef struct { u32 npp, ms, fn, id; int rep; double next; } NpTimer;
 static NpTimer tms[32]; static int ntm, next_tm = 1;
 static double np_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
+static int np_inval;
+int rt_np_inval(void) { int r = np_inval; np_inval = 0; return r; }
+double rt_gtk_next(void);
+/* ms until the next scheduled timer/source (0 if due, 1000 if none) */
+int rt_wake_ms(void) { double t = np_now(), best = t + 1000; for (int i = 0; i < ntm; i++) if (tms[i].next < best) best = tms[i].next; double g = rt_gtk_next(); if (g < best) best = g; return best <= t ? 0 : (int)(best - t); }
 /* fire due NPN_ScheduleTimer callbacks; returns number fired */
 int rt_np_timers(void) {
   int n = 0; double t = np_now();
@@ -60,6 +65,7 @@ int rt_npn_call(u32 t) {
   switch (k) {
     case 0: np_req(ARG(0), ARG(1), 0); eax = 0; break;
     case 14: np_req(ARG(0), ARG(1), ARG(3)); eax = 0; break;
+    case 18: case 19: case 20: np_inval = 1; break;
     case 7: RV(UA); break;
     case 8: RV(calloc(1, ARG(0) ? ARG(0) : 1)); break;
     case 9: free((void *)(unsigned long)ARG(0)); break;

@@ -197,7 +197,8 @@ void rt_log_import(const char *); /* ---- restartable cooperative threads ----
 __attribute__((import_module("env"), import_name("host_try"))) int host_try(void);
 typedef struct { u32 fn, arg, sp, done; } Thr;
 static Thr thr[16]; static int nthr, cur_thr = -1, in_sched, thr_blocked;
-void rt_thread_entry(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }
+void rt_thread_body(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }
+void rt_thread_abort(void);
 static void run_thread(int i) {
   u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; int prev = cur_thr; cur_thr = i; thr_blocked = 0;
   esp = thr[i].sp; host_try(); cur_thr = prev;
@@ -212,7 +213,7 @@ void rt_run_threads(void) {
   in_sched = 0;
 }
 /* returns only on the main thread */
-static void block_here(void) { if (cur_thr >= 0) { thr_blocked = 1; __builtin_trap(); } run_threads(); }
+static void block_here(void) { if (cur_thr >= 0) { thr_blocked = 1; rt_thread_abort(); } run_threads(); }
 void imp_usleep(void) { block_here(); RV(0); }
 void imp_sleep(void) { block_here(); RV(0); }
 void imp_nanosleep(void) { block_here(); RV(0); }

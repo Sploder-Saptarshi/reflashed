@@ -1,5 +1,5 @@
 // Node host: loads ELF PT_LOAD segments into wasm memory and runs the lifted entry point.
-const fs = require('fs'); const path = require('path');
+globalThis.tStart = Date.now(); const fs = require('fs'); const path = require('path');
 const [,, wasmPath, elfPath, ...args] = process.argv;
 const elf = fs.readFileSync(elfPath);
 const memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 }); // 256MB start
@@ -70,7 +70,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_npn: () => 0,
-  host_present: (p, w, h) => { const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
+  host_present: (p, w, h) => { if (process.env.PERF) { globalThis.frames = (globalThis.frames || 0) + 1; if (globalThis.frames === 1) globalThis.tFirst = Date.now(); globalThis.tLast = Date.now(); return; } const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
     globalThis.frames = (globalThis.frames || 0) + 1; fs.writeFileSync('/tmp/frame.ppm', Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), out])); console.error('[present] frame', globalThis.frames, w, h); },
   host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
   host_log: (p) => { const m = cstr(p); console.error('import call:', m); if (process.env.RT_RING && (m === 'gtk_main enter' || m.startsWith('fired map-event'))) dumpRing(); },
@@ -215,20 +215,23 @@ function pluginMode(ex, J, sp0, args) {
     if (process.env.DUMPAT) { const [a,n]=process.env.DUMPAT.split(':').map(x=>parseInt(x,16)); const r=[]; for(let i=0;i<n;i+=4) r.push(dv().getUint32(a+i,true).toString(16)); console.error('[dump] %s: %s', a.toString(16), r.join(' ')); const p=dv().getUint32(a+0x20,true); if (p) { console.error('[dump] [+20]=%s -> %s', p.toString(16), Array.from({length:8},(_,i)=>dv().getUint32(p+4*i,true).toString(16)).join(' ')); } console.error('[dump] [+26c]=%s [+11d]=%s', dv().getUint32(a+0x26c,true).toString(16), dv().getUint8(a+0x11d)); }
     // event loop: pump timers/sources, send expose events to the windowless plugin
     const ev = alloc(96);
-    if (process.env.EVTS) for (const t of process.env.EVTS.split(',').map(Number)) { dv().setUint32(ev, t, true); dv().setUint32(ev + 12, disp, true); dv().setUint32(ev + 16, 0x400001, true); globalThis.covMark && globalThis.covMark('event ' + t); try { callx(pfn(EVENT), npp, ev); } catch (e) { console.error('evt fail', t, e.message); } } let fired = 0; const t0 = Date.now(); let lastExp = 0;
+    if (process.env.EVTS) for (const t of process.env.EVTS.split(',').map(Number)) { dv().setUint32(ev, t, true); dv().setUint32(ev + 12, disp, true); dv().setUint32(ev + 16, 0x400001, true); globalThis.covMark && globalThis.covMark('event ' + t); try { callx(pfn(EVENT), npp, ev); } catch (e) { console.error('evt fail', t, e.message); } } let fired = 0; const t0 = Date.now(); globalThis.tStart = globalThis.tStart || t0; let lastExp = 0;
     const secs = +(process.env.RUN_SECS || 5);
     while (Date.now() - t0 < secs * 1000) {
       serveAll();
       try { fired += ex.rt_pump(); } catch (e) { console.error('[np] pump FAILED: ' + e.message); try { const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true).toString(16); console.error('regs eax=%s esp=%s esi=%s edi=%s', g('eax'),g('esp'),g('esi'),g('edi')); } catch(_){} console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; }
-      if (Date.now() - lastExp > 100) { lastExp = Date.now();
+      const inval = ex.rt_np_inval ? ex.rt_np_inval() : 0;
+      if (inval || Date.now() - lastExp > (ex.rt_np_inval ? 1000 : 100)) { lastExp = Date.now();
         dv().setUint32(ev, 13, true); dv().setUint32(ev + 12, disp, true); dv().setUint32(ev + 16, 0x400001, true);
         dv().setInt32(ev + 20, 0, true); dv().setInt32(ev + 24, 0, true); dv().setInt32(ev + 28, 320, true); dv().setInt32(ev + 32, 240, true);
         const rne = ex.rt_ring ? globalThis.ringN() : 0;
         try { callx(pfn(EVENT), npp, ev); if (ex.rt_ring && !globalThis.evDumped) { globalThis.evDumped = 1; globalThis.dumpFrom(rne, '/tmp/ring_event.txt'); } } catch (e) { console.error('[np] HandleEvent FAILED: ' + e.message); console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; } }
       if (process.env.WMODE === 'window' && Date.now() - lastExp < 5 && ex.rt_gtk_expose) ex.rt_gtk_expose(320, 240);
       if (ex.rt_present) ex.rt_present();
+      if (ex.rt_wake_ms && !process.env.SPIN) { const w = ex.rt_wake_ms(); if (w > 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(w, 20)); }
     }
     if (ex.rt_cov_count) { globalThis.covMark('end'); const n = ex.rt_cov_count(); const L = []; const M = globalThis.covM || []; let mi = 0; for (let i = 0; i < n; i++) { while (mi < M.length && M[mi][1] <= i) L.push('## ' + M[mi++][0]); L.push(ex.rt_cov_at(i).toString(16)); } while (mi < M.length) L.push('## ' + M[mi++][0]); fs.writeFileSync('/tmp/cov.txt', L.join('\n')); console.error('[cov] %d functions', n); }
+    if (process.env.PERF) { const f = globalThis.frames || 0; console.error(`[perf] frames=${f} first_frame_ms=${globalThis.tFirst ? globalThis.tFirst - globalThis.tStart : -1} fps=${f > 1 ? ((f - 1) * 1000 / (globalThis.tLast - globalThis.tFirst)).toFixed(1) : 0}`); }
     console.error('[np] timers fired', fired);
     if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[np] ring entries', n); }
     console.error('[np] done');
