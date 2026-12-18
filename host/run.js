@@ -209,6 +209,7 @@ function pluginMode(ex, J, sp0, args) {
     if (process.env.WMODE === 'window') ex.rt_gtk_activate(320, 240);
     if (process.env.RESET) step('NPP_SetWindow#2', () => callx(pfn(SETWIN), npp, win));
     { const c = dv().getUint32(0x8e8f520, true); console.error('[np] core=%s state=%s', c.toString(16), c ? dv().getUint32(c + 0x5818, true) : -1); }
+    if (process.env.FORCE_STATE) { const c = dv().getUint32(0x8e8f520, true); dv().setUint32(c + 0x5818, +process.env.FORCE_STATE, true); }
     if (process.env.DUMPAT) { const [a,n]=process.env.DUMPAT.split(':').map(x=>parseInt(x,16)); const r=[]; for(let i=0;i<n;i+=4) r.push(dv().getUint32(a+i,true).toString(16)); console.error('[dump] %s: %s', a.toString(16), r.join(' ')); const p=dv().getUint32(a+0x20,true); if (p) { console.error('[dump] [+20]=%s -> %s', p.toString(16), Array.from({length:8},(_,i)=>dv().getUint32(p+4*i,true).toString(16)).join(' ')); } console.error('[dump] [+26c]=%s [+11d]=%s', dv().getUint32(a+0x26c,true).toString(16), dv().getUint8(a+0x11d)); }
     // event loop: pump timers/sources, send expose events to the windowless plugin
     const ev = alloc(96);
