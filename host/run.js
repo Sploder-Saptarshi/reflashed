@@ -77,7 +77,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   host_audio_write: (p, frames, rate, ch, bytes) => { const A = globalThis.audio = globalThis.audio || { rate, ch, bytes, chunks: [], frames: 0 }; A.chunks.push(Buffer.from(new Uint8Array(memory.buffer, p, frames * ch * bytes))); A.frames += frames; if (process.env.AUDIO_DBG) { const i16 = new Int16Array(memory.buffer.slice(p, p + frames * ch * bytes)); let m = 0; for (const v of i16) m = Math.max(m, Math.abs(v)); console.error(`[audio] write ${frames} fr max ${m} t=${Date.now() - globalThis.tStart}`); } },
   host_present: (p, w, h) => { if (process.env.PERF) { globalThis.frames = (globalThis.frames || 0) + 1; if (globalThis.frames === 1) globalThis.tFirst = Date.now(); globalThis.tLast = Date.now(); return; } const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
     globalThis.frames = (globalThis.frames || 0) + 1; fs.writeFileSync('/tmp/frame.ppm', Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), out])); console.error('[present] frame', globalThis.frames, w, h); },
-  host_block: new WebAssembly.Suspending((key, ms) => new Promise((res) => { if (process.env.JDBG) console.error('[block] key', key.toString(16), 'ms', ms); let t, w = null; const fin = (v) => { if (w === null) return; w = null; clearTimeout(t); res(v); };
+  host_block: (WebAssembly.Suspending ? (f) => new WebAssembly.Suspending(f) : (f) => f)((key, ms) => new Promise((res) => { if (process.env.JDBG) console.error('[block] key', key.toString(16), 'ms', ms); let t, w = null; const fin = (v) => { if (w === null) return; w = null; clearTimeout(t); res(v); };
     const rec = { fin: (v) => fin(v) }; w = rec; if (key) { let l = globalThis.waiters.get(key); if (!l) globalThis.waiters.set(key, l = []); l.push(rec); rec.key = key; }
     if (ms >= 0) t = setTimeout(() => { if (key) { const l = globalThis.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); }, ms); })),
   host_wake: (key, n) => { if (process.env.JDBG) console.error('[wake] key', key.toString(16), 'n', n, 'waiters', (globalThis.waiters.get(key) || []).length); const l = globalThis.waiters.get(key); if (!l) return; const k = n < 0 ? l.length : Math.min(n, l.length); for (const r of l.splice(0, k)) r.fin(0); },
@@ -289,13 +289,14 @@ async function ppMode(ex, J, args) {
   for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1']) await step('PPP_GetInterface ' + n, async () => (await callx(ex_.PPP_GetInterface, str(n))).toString(16));
   const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1')), swf0 = args[0] || '';
   const an = alloc(16), av = alloc(16); [['src', swf0], ['width', '320'], ['height', '240'], ['wmode', process.env.WMODE || 'direct']].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
-  const fnp = (o) => dv().getUint32(ppp + o, true);
+  const fnp = (o) => dv().getUint32(ppp + o, true); console.error('[pp] PPP_Instance fns', [0,4,8,12,16].map((o) => fnp(o).toString(16)).join(' '));
   await step('PPP_Instance.DidCreate', () => callx(fnp(0), 1, 4, an, av));
   await step('PPP_Instance.DidChangeView', () => callx(fnp(8), 1, ex.rt_ppb_view()));
   await step('PPP_Instance.DidChangeFocus', () => callx(fnp(12), 1, 1));
   if (swf0 && !process.env.NODOC) { const ld = ex.rt_ppb_doc_loader(str(swf0)); await step('PPP_Instance.HandleDocumentLoad', () => callx(fnp(16), 1, ld)); }
   const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0, busy = false;
   while (Date.now() - t0 < secs * 1000) { if (!busy) { busy = true; rhc(1, 0, 0, 0, 0, 0, 0).then((n) => { ran += n; busy = false; }, (e) => { console.error('[pp] pump FAILED: ' + e.message); busy = false; process.exitCode = 1; }); } await sleep(5); }
+  if (process.env.DUMPAT) for (const a of process.env.DUMPAT.split(',')) { const ad = parseInt(a, 16); const w = Array.from({length: 12}, (_, i) => dv().getUint32(ad + 4 * i, true).toString(16).padStart(8, '0')).join(' '); console.error('[dump]', a, w); }
   console.error('[pp] callbacks run', ran, 'gl calls', JSON.stringify(globalThis.glc || {}));
   process.exit(process.exitCode || 0);
 }

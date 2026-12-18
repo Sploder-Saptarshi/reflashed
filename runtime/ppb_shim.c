@@ -64,7 +64,7 @@ H(h_ret1) { eax = 1; return 0; }
 H(h_nop) { return 0; }
 H(core_gettime) { FPUSH(now_ms() / 1000.0); return 0; }
 H(core_ismain) { eax = 1; return 0; }
-H(core_callmain) { if (logall < 40) { logall++; lg("CallOnMainThread func=%x user=%x delay=%d", ARG(1), ARG(2), (int)ARG(0)); } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
+H(core_callmain) { if (logall < 40) { logall++; lg("CallOnMainThread ret=%x func=%x user=%x delay=%d", LD32(esp), ARG(1), ARG(2), (int)ARG(0)); } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
 H(core_addref) { R(ARG(0))->rc++; return 0; }
 H(core_release) { R(ARG(0))->rc--; return 0; }
 H(var_addref) { if (ARG(0) == V_STRING) vars[ARG(2) % 256].rc++; return 0; }
@@ -146,7 +146,7 @@ static const char *const vdep_names[] = {"AddRef","Release","VarFromUtf8","VarTo
 static const struct ppb_iface vdep_if = {"PPB_Var(Deprecated);0.3", 15, vdep_names, "--v---v---vv-vv"};
 
 void rt_ppb_set_page(const char *u) { strncpy(page_url, u, 599); }
-H(url_plugin) { if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), swf_url); return 1; }
+H(url_plugin) { { u32 f = ebp; char b[200]; int n = 0; for (int i = 0; i < 6 && f > 0x1000; i++) { n += snprintf(b + n, 200 - n, " %x", LD32(f + 4)); f = LD32(f); } lg("GetPluginInstanceURL bt:%s", b); } if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), swf_url); return 1; }
 H(url_doc) { if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), page_url); return 1; }
 H(crypto_rand) { unsigned char *p = (unsigned char *)(unsigned long)ARG(0); for (u32 i = 0; i < ARG(1); i++) p[i] = (unsigned char)(rand() >> 7); return 0; }
 H(fs_screen) { ST32(ARG(1), 1024); ST32(ARG(1) + 4, 768); eax = 1; return 0; }

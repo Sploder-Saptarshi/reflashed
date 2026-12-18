@@ -240,7 +240,7 @@ static void jcreate(void) {
   int idx = nthr++; u32 stk = (u32)(unsigned long)aligned_alloc(16, 1 << 20);
   thr[idx].fn = fn; thr[idx].arg = arg; thr[idx].sp = stk + (1 << 20) - 64; thr[idx].done = 0; thj[idx].shadow = (u32)(unsigned long)aligned_alloc(16, 512 << 10);
   if (tid) ST32(tid, 100 + idx);
-  { char b[64]; snprintf(b, 64, "jspi pthread_create fn=%x arg=%x idx=%d", fn, arg, idx); host_log(b); }
+  { char b[96]; snprintf(b, 96, "jspi pthread_create ret=%x fn=%x arg=%x idx=%d", LD32(esp), fn, arg, idx); host_log(b); }
   Ctx c; ctx_save(&c); host_spawn(idx); ctx_load(&c); RV(0);
 }
 /* host -> guest call entry: runs fn on a fresh x86 + shadow stack as its own coroutine. kind 0: guest function with nargs stack args; 1: rt_ppb_pump */
