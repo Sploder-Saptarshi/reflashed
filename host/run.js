@@ -70,6 +70,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_npn: () => 0,
+  host_gl: (np, argp) => { const n = np < 4 ? '#' + np : cstr(np); if (!globalThis.glc) globalThis.glc = {}; globalThis.glc[n] = (globalThis.glc[n] || 0) + 1; if (process.env.GL_TRACE) console.error('[gl]', n, Array.from({length: 6}, (_, i) => dv().getUint32(argp + 4 * i, true).toString(16)).join(' ')); return 0; },
   host_audio_write: (p, frames, rate, ch, bytes) => { const A = globalThis.audio = globalThis.audio || { rate, ch, bytes, chunks: [], frames: 0 }; A.chunks.push(Buffer.from(new Uint8Array(memory.buffer, p, frames * ch * bytes))); A.frames += frames; if (process.env.AUDIO_DBG) { const i16 = new Int16Array(memory.buffer.slice(p, p + frames * ch * bytes)); let m = 0; for (const v of i16) m = Math.max(m, Math.abs(v)); console.error(`[audio] write ${frames} fr max ${m} t=${Date.now() - globalThis.tStart}`); } },
   host_present: (p, w, h) => { if (process.env.PERF) { globalThis.frames = (globalThis.frames || 0) + 1; if (globalThis.frames === 1) globalThis.tFirst = Date.now(); globalThis.tLast = Date.now(); return; } const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
     globalThis.frames = (globalThis.frames || 0) + 1; fs.writeFileSync('/tmp/frame.ppm', Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), out])); console.error('[present] frame', globalThis.frames, w, h); },
@@ -163,7 +164,13 @@ function pluginMode(ex, J, sp0, args) {
       for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1', 'PPP_Instance_Private;0.1', 'PPP_Graphics3D;1.0']) step('PPP_GetInterface ' + n, () => callx(ex_.PPP_GetInterface, str(n)).toString(16));
       { const ppp = callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1')), swf0 = args[0] || '';
         const an = alloc(16), av = alloc(16); [['src', swf0], ['width', '320'], ['height', '240'], ['wmode', process.env.WMODE || 'direct']].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
-        step('PPP_Instance.DidCreate', () => callx(dv().getUint32(ppp, true), 1, 4, an, av)); }
+        step('PPP_Instance.DidCreate', () => callx(dv().getUint32(ppp, true), 1, 4, an, av));
+        step('PPP_Instance.DidChangeView', () => callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()));
+        step('PPP_Instance.DidChangeFocus', () => callx(dv().getUint32(ppp + 12, true), 1, 1));
+        const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0;
+        while (Date.now() - t0 < secs * 1000) { try { ran += ex.rt_ppb_pump(); if (ex.rt_pump) ex.rt_pump(); } catch (e) { console.error('[pp] pump FAILED: ' + e.message); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; break; }
+          if (!ex.rt_ppb_pending()) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }
+        console.error('[pp] callbacks run', ran, 'gl calls', JSON.stringify(globalThis.glc || {})); }
       return;
     }
     step('NP_GetMIMEDescription', () => cstr(callx(ex_.NP_GetMIMEDescription)));

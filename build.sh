@@ -2,7 +2,7 @@
 # usage: build.sh <gen_dir> ; compiles chunks (parallel), runtime, shims and links flash.wasm
 set -e
 G=${1:?gen dir}; R=$(cd "$(dirname "$0")" && pwd)/runtime
-for f in rt.h runtime.c libc_shim.c gtk_shim.c np_shim.c ppb_shim.c cxx_pp.c gdk_draw.c cxx_shim.c alsa_shim.c sjlj.cpp; do cmp -s $R/$f $G/$f || cp $R/$f $G/$f; done
+for f in rt.h runtime.c libc_shim.c gtk_shim.c np_shim.c ppb_shim.c ppb_names.h cxx_pp.c gdk_draw.c cxx_shim.c alsa_shim.c sjlj.cpp; do cmp -s $R/$f $G/$f || cp $R/$f $G/$f; done
 python3 $R/../tools/gen_stubs.py $G
 python3 $R/../tools/got.py ${ELF:-/home/user/work/fp11/install_flash_player_linux_sa/flashplayer} $G/got.json
 cd $G
