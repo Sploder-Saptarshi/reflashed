@@ -2,6 +2,7 @@
    Slot names come from the real Pepper headers (tools/gen_ppb.py -> ppb_names.h). Each (interface, slot) gets a fake address
    (PPB_BASE + (iface*NSLOT+slot)*16); calls reach rt_ppb_call(), which runs a handler from the registry below, or logs and returns 0.
    Resources/vars live in small tables here; completion callbacks are queued and run by rt_ppb_pump() from the host event loop. */
+#include <strings.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -172,7 +173,45 @@ H(vd_getprop) { u32 obj = ARG(3), sr = ARG(0); const char *n = ARG(5) == V_STRIN
   return 1; }
 H(gl_generic) { return 0; }   /* replaced per slot in ppb_get */
 
+/* ---- PPB_CharSet(Dev): UTF16ToCharSet / CharSetToUTF16 (the plugin converts mms.cfg text through it) ---- */
+static int cs_kind(const char *n) {   /* 0 utf8, 1 utf16le, 2 utf16be, 3 latin1/ascii */
+  if (!n) return 0;
+  if (!strncasecmp(n, "utf-16be", 8)) return 2;
+  if (!strncasecmp(n, "utf-16", 6) || !strncasecmp(n, "ucs-2", 5)) return 1;
+  if (!strncasecmp(n, "iso-8859", 8) || !strncasecmp(n, "latin", 5) || !strncasecmp(n, "us-ascii", 8) || !strncasecmp(n, "ascii", 5) || !strncasecmp(n, "windows-125", 11)) return 3;
+  return 0;
+}
+H(cs_to_utf16) {   /* u16 *CharSetToUTF16(inst, const char *in, u32 len, const char *cs, u32 on_err, u32 *outlen) */
+  const unsigned char *in = (const unsigned char *)(unsigned long)ARG(1); u32 len = ARG(2); int k = cs_kind((const char *)(unsigned long)ARG(3));
+  unsigned short *o = malloc(2 * (len + 2)); u32 n = 0, i = 0;
+  while (i < len) {
+    u32 c;
+    if (k == 0) { unsigned b = in[i++]; if (b < 0x80) c = b; else if (b >= 0xc0 && b < 0xe0 && i < len) c = ((b & 0x1f) << 6) | (in[i++] & 0x3f); else if (b >= 0xe0 && b < 0xf0 && i + 1 < len) { c = ((b & 0xf) << 12) | ((in[i] & 0x3f) << 6) | (in[i + 1] & 0x3f); i += 2; } else if (b >= 0xf0 && i + 2 < len) { c = ((b & 7) << 18) | ((in[i] & 0x3f) << 12) | ((in[i + 1] & 0x3f) << 6) | (in[i + 2] & 0x3f); i += 3; } else c = 0xfffd; }
+    else if (k == 3) c = in[i++];
+    else { if (i + 1 >= len) break; c = k == 1 ? in[i] | (in[i + 1] << 8) : (in[i] << 8) | in[i + 1]; i += 2; }
+    if (c >= 0x10000) { c -= 0x10000; o = realloc(o, 2 * (len + 4 + n)); o[n++] = 0xd800 + (c >> 10); o[n++] = 0xdc00 + (c & 0x3ff); } else o[n++] = c;
+  }
+  o[n] = 0; if (ARG(5)) ST32(ARG(5), n); eax = (u32)(unsigned long)o; return 0;
+}
+H(cs_from_utf16) { /* char *UTF16ToCharSet(inst, const u16 *in, u32 len, const char *cs, u32 on_err, u32 *outlen) */
+  const unsigned short *in = (const unsigned short *)(unsigned long)ARG(1); u32 len = ARG(2); int k = cs_kind((const char *)(unsigned long)ARG(3));
+  unsigned char *o = malloc(4 * len + 4); u32 n = 0;
+  for (u32 i = 0; i < len; i++) {
+    u32 c = in[i]; if (c >= 0xd800 && c < 0xdc00 && i + 1 < len) c = 0x10000 + ((c - 0xd800) << 10) + (in[++i] - 0xdc00);
+    if (k == 0) { if (c < 0x80) o[n++] = c; else if (c < 0x800) { o[n++] = 0xc0 | (c >> 6); o[n++] = 0x80 | (c & 0x3f); } else if (c < 0x10000) { o[n++] = 0xe0 | (c >> 12); o[n++] = 0x80 | ((c >> 6) & 0x3f); o[n++] = 0x80 | (c & 0x3f); } else { o[n++] = 0xf0 | (c >> 18); o[n++] = 0x80 | ((c >> 12) & 0x3f); o[n++] = 0x80 | ((c >> 6) & 0x3f); o[n++] = 0x80 | (c & 0x3f); } }
+    else if (k == 3) o[n++] = c < 256 ? c : '?';
+    else if (k == 1) { o[n++] = c & 255; o[n++] = c >> 8; } else { o[n++] = c >> 8; o[n++] = c & 255; }
+  }
+  o[n] = o[n + 1] = o[n + 2] = o[n + 3] = 0; if (ARG(5)) ST32(ARG(5), n); eax = (u32)(unsigned long)o; return 0;
+}
+H(cs_default) { ret_str(ARG(0), "UTF-8"); return 1; }
+H(mem_alloc) { eax = (u32)(unsigned long)malloc(ARG(0)); return 0; }
+H(mem_free) { free((void *)(unsigned long)ARG(0)); return 0; }
+
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
+  {"PPB_CharSet(Dev)", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet(Dev)", "CharSetToUTF16", cs_to_utf16}, {"PPB_CharSet_Trusted", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet_Trusted", "CharSetToUTF16", cs_to_utf16},
+  {"PPB_CharSet(Dev)", "GetDefaultCharSet", cs_default}, {"PPB_CharSet_Trusted", "GetDefaultCharSet", cs_default},
+  {"PPB_Memory(Dev)", "MemAlloc", mem_alloc}, {"PPB_Memory(Dev)", "MemFree", mem_free},
   {"PPB_Core", "AddRefResource", core_addref}, {"PPB_Core", "ReleaseResource", core_release}, {"PPB_Core", "GetTime", core_gettime}, {"PPB_Core", "GetTimeTicks", core_gettime},
   {"PPB_Core", "CallOnMainThread", core_callmain}, {"PPB_Core", "IsMainThread", core_ismain},
   {"PPB_Var", "AddRef", var_addref}, {"PPB_Var", "Release", var_release}, {"PPB_Var", "VarFromUtf8", var_fromutf8}, {"PPB_Var", "VarToUtf8", var_toutf8},
