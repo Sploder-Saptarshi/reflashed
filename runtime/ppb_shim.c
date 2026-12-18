@@ -131,6 +131,10 @@ H(g3d_maxval) { if (ARG(2)) ST32(ARG(2), 8192); eax = 0; return 0; }
 H(g3d_create) { u32 r = res_new(R_G3D, ARG(0)); lg("Graphics3D Create inst=%u -> %u", ARG(0), r); host_gl("#create", 0); eax = r; return 0; }
 H(g3d_resize) { lg("Graphics3D ResizeBuffers %u %u", ARG(1), ARG(2)); host_gl("#resize", esp + 4); eax = 0; return 0; }
 H(g3d_swap) { host_gl("#swap", esp + 4); eax = finish(1, 0); return 0; }
+static char page_url[600] = "file:///page.html";
+void rt_ppb_set_page(const char *u) { strncpy(page_url, u, 599); }
+H(url_doc) { if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), page_url); return 1; }
+H(crypto_rand) { unsigned char *p = (unsigned char *)(unsigned long)ARG(0); for (u32 i = 0; i < ARG(1); i++) p[i] = (unsigned char)(rand() >> 7); return 0; }
 H(gl_generic) { return 0; }   /* replaced per slot in ppb_get */
 
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
@@ -158,6 +162,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Graphics2D", "ReplaceContents", g2d_replace}, {"PPB_Graphics2D", "Flush", g2d_flush}, {"PPB_Graphics2D", "IsGraphics2D", h_ret1},
   {"PPB_Graphics3D", "GetAttribMaxValue", g3d_maxval}, {"PPB_Graphics3D", "Create", g3d_create}, {"PPB_Graphics3D", "IsGraphics3D", h_ret1},
   {"PPB_Graphics3D", "ResizeBuffers", g3d_resize}, {"PPB_Graphics3D", "SwapBuffers", g3d_swap},
+  {"PPB_URLUtil(Dev)", "GetDocumentURL", url_doc}, {"PPB_URLUtil(Dev)", "GetPluginInstanceURL", url_doc}, {"PPB_Crypto(Dev)", "GetRandomBytes", crypto_rand},
   {0, 0, 0}
 };
 

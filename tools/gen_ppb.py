@@ -30,3 +30,18 @@ lines.append('static const struct ppb_iface ppb_ifaces[] = {%s};' % ',\n'.join(e
 lines.append('#define PPB_NIFACES %d' % len(ents))
 open(out, 'w').write('\n'.join(lines) + '\n')
 print(len(ents), 'interfaces')
+# optional 3rd arg: JSON of GLES2 signatures {name: {ret, params:[[type,name]...]}} for the host-side WebGL dispatcher
+if len(sys.argv) > 3:
+    import json
+    t = open(os.path.join(src, 'ppb_opengles2.h'), errors='replace').read()
+    t = re.sub(r'/\*.*?\*/', '', t, flags=re.S)
+    m = re.search(r'struct\s+PPB_OpenGLES2_1_0\s*\{(.*?)\n\};', t, flags=re.S)
+    sigs = {}
+    for ret, name, args in re.findall(r'([\w\s\*]+?)\(\s*\*\s*(\w+)\s*\)\s*\((.*?)\)\s*;', m.group(1), flags=re.S):
+        ps = []
+        for a in [x.strip() for x in args.replace('\n', ' ').split(',')][1:]:   # drop PP_Resource context
+            if a == 'void': continue
+            mm = re.match(r'(.*?)(\w+)$', a); ps.append([mm.group(1).strip(), mm.group(2)])
+        sigs[name] = {'ret': ret.strip(), 'params': ps}
+    json.dump(sigs, open(sys.argv[3], 'w'), indent=0)
+    print(len(sigs), 'gles2 sigs')
