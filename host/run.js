@@ -178,30 +178,37 @@ function pluginMode(ex, J, sp0, args) {
     step('NPP_SetWindow', () => callx(pfn(SETWIN), npp, win));
     if (ex.rt_ring) globalThis.dumpFrom(rn0, '/tmp/ring_setwin.txt');
     if (process.env.GOTQ) for (const a of process.env.GOTQ.split(',')) { const v = dv().getUint32(parseInt(a,16), true); const nm = Object.entries(J.imports||{}).find(([k,x])=>x===v); console.error('[got] %s = %s %s', a, v.toString(16), nm?nm[0]:''); }
-    if (swf && fs.existsSync(swf)) {
-      const data = fs.readFileSync(swf), strm = alloc(64);
-      dv().setUint32(strm + 8, str('file://' + swf), true); dv().setUint32(strm + 12, data.length, true);
-      const seek = alloc(4), stype = alloc(4); dv().setUint32(stype, 1, true);
-      const rn1 = ex.rt_ring ? globalThis.ringN() : 0;
-      step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, str('application/x-shockwave-flash'), strm, 0, stype));
-      if (ex.rt_ring) globalThis.dumpFrom(rn1, '/tmp/ring_newstream.txt');
-      const rn2 = ex.rt_ring ? globalThis.ringN() : 0;
+    // serve URL requests the plugin makes (NPN_GetURL / GetURLNotify) as NPAPI streams
+    const PAGE = 'file://' + require('path').dirname(swf || '/x') + '/page.html';
+    const serve = (url, notify) => {
+      let data, mime = 'application/x-shockwave-flash';
+      if (url.startsWith('javascript:')) { data = Buffer.from(PAGE + '__flashplugin_unique__'); mime = 'text/plain'; }
+      else { const f = url.replace(/^file:\/\//, ''); data = fs.existsSync(f) ? fs.readFileSync(f) : null; }
+      const strm = alloc(64); dv().setUint32(strm + 4, str(url), true); dv().setUint32(strm + 8, str(url), true); dv().setUint32(strm + 12, data ? data.length : 0, true); dv().setUint32(strm + 24, notify, true);
+      if (!data) { console.error('[np] request failed: ' + url); step('NPP_URLNotify', () => callx(pfn(URLNOTIFY), npp, str(url), 1, notify)); return; }
+      const stype = alloc(4); dv().setUint32(stype, 1, true);
+      step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, str(mime), strm, 0, stype));
       let off = 0; const buf = alloc(data.length + 16); u8().set(data, buf);
       while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write', () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
-      if (ex.rt_ring) globalThis.dumpFrom(rn2, '/tmp/ring_write.txt');
       step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
-    }
+      step('NPP_URLNotify', () => callx(pfn(URLNOTIFY), npp, str(url), 0, notify));
+    };
+    const serveAll = () => { let guard = 0; while (ex.rt_np_nreq() && guard++ < 16) { const n = ex.rt_np_nreq(); const reqs = []; for (let i = 0; i < n; i++) reqs.push([cstr(ex.rt_np_req_url(i)), ex.rt_np_req_notify(i)]); ex.rt_np_req_clear(); for (const [u, nf] of reqs) serve(u, nf); } };
+    if (swf) serve('file://' + swf, 0);   // the browser opens the src stream by itself
+    serveAll();
     { const c = dv().getUint32(0x8e8f520, true); console.error('[np] core=%s state=%s', c.toString(16), c ? dv().getUint32(c + 0x5818, true) : -1); }
     if (process.env.DUMPAT) { const [a,n]=process.env.DUMPAT.split(':').map(x=>parseInt(x,16)); const r=[]; for(let i=0;i<n;i+=4) r.push(dv().getUint32(a+i,true).toString(16)); console.error('[dump] %s: %s', a.toString(16), r.join(' ')); const p=dv().getUint32(a+0x20,true); if (p) { console.error('[dump] [+20]=%s -> %s', p.toString(16), Array.from({length:8},(_,i)=>dv().getUint32(p+4*i,true).toString(16)).join(' ')); } console.error('[dump] [+26c]=%s [+11d]=%s', dv().getUint32(a+0x26c,true).toString(16), dv().getUint8(a+0x11d)); }
     // event loop: pump timers/sources, send expose events to the windowless plugin
     const ev = alloc(96); let fired = 0; const t0 = Date.now(); let lastExp = 0;
     const secs = +(process.env.RUN_SECS || 5);
     while (Date.now() - t0 < secs * 1000) {
+      serveAll();
       try { fired += ex.rt_pump(); } catch (e) { console.error('[np] pump FAILED: ' + e.message); try { const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true).toString(16); console.error('regs eax=%s esp=%s esi=%s edi=%s', g('eax'),g('esp'),g('esi'),g('edi')); } catch(_){} console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; }
       if (Date.now() - lastExp > 100) { lastExp = Date.now();
         dv().setUint32(ev, 13, true); dv().setUint32(ev + 12, disp, true); dv().setUint32(ev + 16, 0x400001, true);
         dv().setInt32(ev + 20, 0, true); dv().setInt32(ev + 24, 0, true); dv().setInt32(ev + 28, 320, true); dv().setInt32(ev + 32, 240, true);
-        try { callx(pfn(EVENT), npp, ev); } catch (e) { console.error('[np] HandleEvent FAILED: ' + e.message); console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; } }
+        const rne = ex.rt_ring ? globalThis.ringN() : 0;
+        try { callx(pfn(EVENT), npp, ev); if (ex.rt_ring && !globalThis.evDumped) { globalThis.evDumped = 1; globalThis.dumpFrom(rne, '/tmp/ring_event.txt'); } } catch (e) { console.error('[np] HandleEvent FAILED: ' + e.message); console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; } }
       if (ex.rt_present) ex.rt_present();
     }
     console.error('[np] timers fired', fired);

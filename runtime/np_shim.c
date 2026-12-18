@@ -37,12 +37,27 @@ int rt_np_timers(void) {
   }
   return n;
 }
+/* URL requests made by the plugin (NPN_GetURL / GetURLNotify); the host answers them with streams */
+typedef struct { u32 npp, notify; char url[512]; } NpReq;
+static NpReq reqs[32]; static int nreq;
+u32 rt_np_nreq(void) { return nreq; }
+u32 rt_np_req_npp(u32 i) { return reqs[i].npp; }
+u32 rt_np_req_notify(u32 i) { return reqs[i].notify; }
+const char *rt_np_req_url(u32 i) { return reqs[i].url; }
+void rt_np_req_clear(void) { nreq = 0; }
+static void np_req(u32 npp, u32 url, u32 notify) {
+  if (nreq >= 32) return; NpReq *r = &reqs[nreq++]; r->npp = npp; r->notify = notify;
+  strncpy(r->url, (const char *)(unsigned long)url, 511); r->url[511] = 0;
+  char b[600]; snprintf(b, sizeof b, "request url=%s", r->url); host_log(b);
+}
 int rt_npn_call(u32 t) {
   u32 k = (t - NPN_BASE) / 16;
   if (k >= NNPN) return 0;
   char b[96]; snprintf(b, sizeof b, "NPN_%s", NPN_NAMES[k]); host_log(b);
   eax = 0;
   switch (k) {
+    case 0: np_req(ARG(0), ARG(1), 0); eax = 0; break;
+    case 14: np_req(ARG(0), ARG(1), ARG(3)); eax = 0; break;
     case 7: RV(UA); break;
     case 8: RV(calloc(1, ARG(0) ? ARG(0) : 1)); break;
     case 9: free((void *)(unsigned long)ARG(0)); break;
