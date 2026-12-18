@@ -97,3 +97,22 @@ Native reference = `tools/native/host.c` running the original plugin under Xvfb/
   in-memory VFS with mms.cfg and `rt_libc_init` (preopen fd 3); (2) the first click test passed vacuously because click.swf did not exist
   (white pixel); the check now requires green dominant. GDK "event" signal is never connected by the plugin in windowless mode, hence XEvents.
 - click.swf needed one more lifted function (0x822463f), recorded in tools/extra_entries.txt.
+
+## Session 3: speed, audio, release build
+
+### Event-driven loop (speed)
+- Symptom: perf.swf (60 fps AS3) ran at ~10 fps; thread blocking was a wasm trap.
+- Evidence: host used a fixed 100 ms expose timer; each blocking wait in the player's threads trapped and was retried.
+- Root cause: no wake-up mechanism. Fix: `NPN_InvalidateRect` (np_shim.c) now drives the host expose; `rt_wake_ms` drives sleeping/timed waits;
+  thread abort (a thread blocking forever) is done with a wasm EH exception instead of a trap.
+- Verified: node 59.8 fps, browser 58-60 fps, first frame 1.3-2.4 s; difftest 9/9.
+
+### ALSA shim
+- runtime/alsa_shim.c implements the libasound entry points the player dlopens; PCM writes go to `host_audio_write`
+  (node: WAV dump via AUDIO_WAV; browser: WebAudio). tone.swf (SampleDataEvent, 440 Hz) -> 440 Hz verified in the WAV.
+- Timeline PCM sound (sound.swf) never opens ALSA, natively either (not a bug).
+
+### Release build
+- `EXPORTS=min RELEASE=1 ./build.sh` into /home/user/work/gen32r (-O1). 93.3 MB raw, gzip-9 14.85 MB, brotli-9 8.67 MB.
+  -O2/-Oz only save 1-3% per chunk; -O2 stalls on 4-8 MB chunks. Dead-function elimination impossible (call_ind references everything).
+- tools/pack.sh writes flash.wasm.gz/.br; web/player.js loads .gz via DecompressionStream else raw (WASM_ENC=gz|br in web/test.js).
