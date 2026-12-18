@@ -192,6 +192,7 @@ function pluginMode(ex, J, sp0, args) {
       step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
     }
     { const c = dv().getUint32(0x8e8f520, true); console.error('[np] core=%s state=%s', c.toString(16), c ? dv().getUint32(c + 0x5818, true) : -1); }
+    if (process.env.DUMPAT) { const [a,n]=process.env.DUMPAT.split(':').map(x=>parseInt(x,16)); const r=[]; for(let i=0;i<n;i+=4) r.push(dv().getUint32(a+i,true).toString(16)); console.error('[dump] %s: %s', a.toString(16), r.join(' ')); const p=dv().getUint32(a+0x20,true); if (p) { console.error('[dump] [+20]=%s -> %s', p.toString(16), Array.from({length:8},(_,i)=>dv().getUint32(p+4*i,true).toString(16)).join(' ')); } console.error('[dump] [+26c]=%s [+11d]=%s', dv().getUint32(a+0x26c,true).toString(16), dv().getUint8(a+0x11d)); }
     // event loop: pump timers/sources, send expose events to the windowless plugin
     const ev = alloc(96); let fired = 0; const t0 = Date.now(); let lastExp = 0;
     const secs = +(process.env.RUN_SECS || 5);
