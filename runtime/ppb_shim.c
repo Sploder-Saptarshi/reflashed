@@ -135,6 +135,7 @@ static char page_url[600] = "file:///page.html";
 void rt_ppb_set_page(const char *u) { strncpy(page_url, u, 599); }
 H(url_doc) { if (ARG(2)) memset((void *)(unsigned long)ARG(2), 0, 80); ret_str(ARG(0), page_url); return 1; }
 H(crypto_rand) { unsigned char *p = (unsigned char *)(unsigned long)ARG(0); for (u32 i = 0; i < ARG(1); i++) p[i] = (unsigned char)(rand() >> 7); return 0; }
+H(fs_screen) { ST32(ARG(1), 1024); ST32(ARG(1) + 4, 768); eax = 1; return 0; }
 H(gl_generic) { return 0; }   /* replaced per slot in ppb_get */
 
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
@@ -163,6 +164,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Graphics3D", "GetAttribMaxValue", g3d_maxval}, {"PPB_Graphics3D", "Create", g3d_create}, {"PPB_Graphics3D", "IsGraphics3D", h_ret1},
   {"PPB_Graphics3D", "ResizeBuffers", g3d_resize}, {"PPB_Graphics3D", "SwapBuffers", g3d_swap},
   {"PPB_URLUtil(Dev)", "GetDocumentURL", url_doc}, {"PPB_URLUtil(Dev)", "GetPluginInstanceURL", url_doc}, {"PPB_Crypto(Dev)", "GetRandomBytes", crypto_rand},
+  {"PPB_FlashFullscreen", "GetScreenSize", fs_screen}, {"PPB_FlashFullscreen", "IsFullscreen", h_ret0},
   {0, 0, 0}
 };
 
@@ -203,6 +205,8 @@ int rt_ppb_call(u32 t) {
   if (handlers[ii][ss]) { int sret = handlers[ii][ss](esp); esp += 4 + (sret ? 4 : 0); return 1; }
   if (!strncmp(ifname[ii], "PPB_OpenGLES2;", 14) && sn) { eax = host_gl(sn, esp + 4); esp += 4; return 1; }
   snprintf(b, sizeof b, "PPB call %s[%u]%s%s a0=%x a1=%x a2=%x", ifname[ii], ss, sn ? " " : "", sn ? sn : "", ARG(0), ARG(1), ARG(2)); host_log(b);
+  if (ifdef_[ii] && ss < ifdef_[ii]->n && ifdef_[ii]->rets[ss] == 'v') { ret_var(ARG(0), V_UNDEF, 0); esp += 8; return 1; }   /* unhandled PP_Var-returning call: undefined */
+  if (ifdef_[ii] && ss < ifdef_[ii]->n && ifdef_[ii]->rets[ss] == 'd') FPUSH(0.0);
   eax = 0; esp += 4; return 1;
 }
 u32 rt_ppp_init(u32 fn) {
