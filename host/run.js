@@ -156,11 +156,11 @@ function pluginMode(ex, J, sp0, args) {
   const step = (name, f) => { try { const r = f(); console.error(`[np] ${name} -> ${r}`); return r; } catch (e) { console.error(`[np] ${name} FAILED: ${e.message}`); try { const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true).toString(16); console.error('regs eax=%s ecx=%s edx=%s ebx=%s esp=%s ebp=%s esi=%s edi=%s', g('eax'),g('ecx'),g('edx'),g('ebx'),g('esp'),g('ebp'),g('esi'),g('edi')); } catch(_){} console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; throw e; } };
   const ex_ = J.exports;
   try {
-    step('init', () => callx(J.init));
+    console.error('[esp before init]', g('esp').toString(16)); step('init', () => callx(J.init)); console.error('[esp after init]', g('esp').toString(16));
     for (const f of J.init_array) if (f && f !== 0xffffffff) step('init_array ' + f.toString(16), () => callx(f));
     if (ex_.PPP_InitializeModule) { // PPAPI plugin (libpepflashplayer.so): PPP_InitializeModule + PPP_GetInterface
-      step('PPP_InitializeModule', () => ex.rt_ppp_init(ex_.PPP_InitializeModule));
-      for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1', 'PPP_Instance_Private;0.1', 'PPP_Graphics3D;1.0']) step('PPP_GetInterface ' + n, () => ex.rt_ppp_getif(ex_.PPP_GetInterface, str(n)));
+      step('PPP_InitializeModule', () => callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()));
+      for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1', 'PPP_Instance_Private;0.1', 'PPP_Graphics3D;1.0']) step('PPP_GetInterface ' + n, () => callx(ex_.PPP_GetInterface, str(n)).toString(16));
       return;
     }
     step('NP_GetMIMEDescription', () => cstr(callx(ex_.NP_GetMIMEDescription)));

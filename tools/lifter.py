@@ -85,7 +85,10 @@ class Image:
             if b[:2] == b'\xff\x25':       # jmp *got
                 g = struct.unpack('<I', b[2:6])[0]
                 if g in got2name: res[a] = got2name[g]
-            a += 4 if False else 1
+            elif b[:2] == b'\xff\xa3':     # PIC plt: jmp *disp32(%ebx), ebx = .got.plt
+                g = (self.elf.get_section_by_name('.got.plt')['sh_addr'] + struct.unpack('<i', b[2:6])[0]) & 0xffffffff
+                if g in got2name: res[a] = got2name[g]
+            a += 1
         return res
 
 md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
@@ -367,6 +370,7 @@ class Lifter(SimdMixin):
     def i_call(self, i, ops, m, nxt, fn, rep):
         o = ops[0]
         if o.type == X.X86_OP_IMM:
+            if o.imm == nxt: return [f'esp-=4; ST32(esp,{nxt}u);']   # call .+5 (get-pc idiom): just push the address
             return [f'CALL_T({o.imm},{nxt});']
         return [f'CALL_IND({self.rd(i, o, 32)},{nxt});']
     def i_ret(self, i, ops, *_):
