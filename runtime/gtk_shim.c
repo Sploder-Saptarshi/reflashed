@@ -241,3 +241,13 @@ void imp_g_hash_table_foreach(void) { HT *t = ht_of(ARG(0)); u32 fn = ARG(1), da
 static void poll_async(void) {
   for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, "perform_async")) { u32 a[2] = { conns[i].inst, conns[i].data }; callN(conns[i].fn, 2, a); }
 }
+
+/* ---- minimal Xlib visual info (24-bit TrueColor) ---- */
+void imp_XVisualIDFromVisual(void) { RV(0x21); }
+void imp_XGetVisualInfo(void) {
+  u32 vi = (u32)(unsigned long)calloc(1, 64);
+  ST32(vi, ARG(0) ? 0x310000 : 0); ST32(vi + 4, 0x21); ST32(vi + 8, 0); ST32(vi + 12, 24); ST32(vi + 16, 4);
+  ST32(vi + 20, 0xff0000); ST32(vi + 24, 0xff00); ST32(vi + 28, 0xff); ST32(vi + 32, 256); ST32(vi + 36, 8);
+  if (ARG(3)) ST32(ARG(3), 1);
+  RV(vi);
+}

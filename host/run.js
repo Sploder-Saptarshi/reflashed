@@ -171,7 +171,7 @@ function pluginMode(ex, J, sp0, args) {
     dv().setUint32(argn + 12, str('wmode'), true); dv().setUint32(argv + 12, str('transparent'), true);
     step('NPP_New', () => callx(pfn(NEWP), str('application/x-shockwave-flash'), npp, 1, 4, argn, argv, 0));
     const win = alloc(64), cb = alloc(32), disp = 0x300000;
-    dv().setUint32(cb + 4, disp, true); dv().setUint32(cb + 16, 24, true);
+    dv().setUint32(cb + 4, disp, true); dv().setUint32(cb + 8, 0x310000, true); dv().setUint32(cb + 12, 0x320000, true); dv().setUint32(cb + 16, 24, true);
     dv().setInt32(win + 4, 0, true); dv().setUint32(win + 12, 320, true); dv().setUint32(win + 16, 240, true);
     dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win, 0x400001, true); dv().setUint32(win + 32, 2, true);
     const rn0 = ex.rt_ring ? globalThis.ringN() : 0;
