@@ -269,3 +269,5 @@ void rt_gtk_activate(int w, int h) {
   fire_event_sig(14, w, h); fire_event_sig(13, w, h); fire_event_sig(10, w, h);
 }
 void rt_gtk_expose(int w, int h) { fire_event_sig(2, w, h); }
+
+void imp_gtk_clipboard_get(void) { static u32 cb; if (!cb) cb = (u32)(unsigned long)calloc(1, 64); RV(cb); }
