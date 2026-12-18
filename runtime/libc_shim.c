@@ -28,7 +28,9 @@ static void call3(u32 fn, u32 a0, u32 a1, u32 a2) {
   esp -= 4; ST32(esp, a2); esp -= 4; ST32(esp, a1); esp -= 4; ST32(esp, a0); esp -= 4; ST32(esp, 0);
   call_ind(fn); esp += 12; /* callee's RET already popped the return slot */
 }
+int __wasilibc_register_preopened_fd(int fd, const char *path);
 void imp___libc_start_main(void) {
+  __wasilibc_register_preopened_fd(3, "/");
   u32 main_ = ARG(0), argc = ARG(1), argv = ARG(2), init = ARG(3);
   u32 envp = argv + 4 * (argc + 1);
   if (init) call3(init, argc, argv, envp);
@@ -208,7 +210,7 @@ static void fill_stat64(u32 p, const struct stat *s) {
   ST32(p + 64, (u32)(s->st_atim.tv_nsec ? s->st_atim.tv_sec : s->st_atim.tv_sec)); ST32(p + 72, (u32)s->st_mtim.tv_sec); ST32(p + 80, (u32)s->st_ctim.tv_sec);
   ST64(p + 88, (u64)s->st_ino);
 }
-static void do_stat(const char *path, u32 buf, int follow) { struct stat st; int r = stat(path, &st); if (r == 0) fill_stat64(buf, &st); RV(r); }
+static void do_stat(const char *path, u32 buf, int follow) { struct stat st; int r = stat(path, &st); fprintf(stderr, "[stat %s -> %d]\n", path, r); if (r == 0) fill_stat64(buf, &st); RV(r); }
 void imp___xstat64(void) { do_stat(STR(1), ARG(2), 1); }
 void imp___xstat(void) { do_stat(STR(1), ARG(2), 1); }
 void imp___lxstat64(void) { do_stat(STR(1), ARG(2), 0); }

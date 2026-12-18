@@ -19,14 +19,14 @@ for (let i = 0; i < phnum; i++) {
 
 
 const FS = new Map(); let nextFd = 4;               // fd -> {h, path, pos, dir}
-const rstr = (p, n) => Buffer.from(u8().subarray(p, p + n)).toString();
+const rstr = (p, n) => { const t = Buffer.from(u8().subarray(p, p + n)).toString(); return t.startsWith('/') ? t : '/' + t; };  // preopen fd 3 is '/'
 const errno = (e) => ({ ENOENT: 44, EACCES: 2, EEXIST: 20, EISDIR: 31, ENOTDIR: 54 }[e.code] || 29);
 const wasi = new Proxy({
   fd_write: (fd, iovs, n, nw) => { let t = 0; const m = u8(), d = dv(); for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
       const buf = Buffer.from(m.subarray(p, p + l));
       if (fd <= 2) (fd === 2 ? process.stderr : process.stdout).write(buf); else { const f = FS.get(fd); if (!f) return 8; fs.writeSync(f.h, buf, 0, l, f.pos); f.pos += l; }
       t += l; } d.setUint32(nw, t, true); return 0; },
-  fd_read: (fd, iovs, n, nr) => { const f = FS.get(fd); if (!f) return fd === 0 ? (dv().setUint32(nr, 0, true), 0) : 8; let t = 0; const d = dv();
+  fd_read: (fd, iovs, n, nr) => { const f = FS.get(fd); if (!f) return fd === 0 ? (dv().setUint32(nr, 0, true), 0) : 8; if (f.h === null) return 31; let t = 0; const d = dv();
     for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
       const got = fs.readSync(f.h, u8(), p, l, f.pos); f.pos += got; t += got; if (got < l) break; }
     d.setUint32(nr, t, true); return 0; },
@@ -40,7 +40,7 @@ const wasi = new Proxy({
   fd_prestat_get: (fd, p) => { if (fd !== 3) return 8; dv().setUint8(p, 0); dv().setUint32(p + 4, 1, true); return 0; },
   fd_prestat_dir_name: (fd, p, n) => { u8()[p] = 47; return 0; },
   fd_filestat_get: (fd, p) => { const f = FS.get(fd); if (!f) return 8; return fillStat(fs.fstatSync(f.h), p); },
-  path_filestat_get: (dfd, flags, pp, pl, p) => { try { return fillStat(fs.statSync(rstr(pp, pl)), p); } catch (e) { return errno(e); } },
+  path_filestat_get: (dfd, flags, pp, pl, p) => { try { if (process.env.RT_DBG) console.error("[pfg]", dfd, rstr(pp, pl)); return fillStat(fs.statSync(rstr(pp, pl)), p); } catch (e) { return errno(e); } },
   path_open: (dfd, dflags, pp, pl, oflags, rb, ri, fdflags, outp) => {
     const path = rstr(pp, pl); let fl = 'r'; const wr = (rb & 0x40n) || (rb & 0x2n);
     try { let h; const st = fs.existsSync(path) ? fs.statSync(path) : null;
