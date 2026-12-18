@@ -40,7 +40,7 @@ const wasi = new Proxy({
   fd_prestat_get: (fd, p) => { if (fd !== 3) return 8; dv().setUint8(p, 0); dv().setUint32(p + 4, 1, true); return 0; },
   fd_prestat_dir_name: (fd, p, n) => { u8()[p] = 47; return 0; },
   fd_filestat_get: (fd, p) => { const f = FS.get(fd); if (!f) return 8; return fillStat(fs.fstatSync(f.h), p); },
-  path_filestat_get: (dfd, flags, pp, pl, p) => { try { if (process.env.RT_DBG) console.error("[pfg]", dfd, rstr(pp, pl)); return fillStat(fs.statSync(rstr(pp, pl)), p); } catch (e) { return errno(e); } },
+  path_filestat_get: (dfd, flags, pp, pl, p) => { try { if (process.env.RT_DBG) console.error("[pfg]", dfd, rstr(pp, pl)); if (process.env.RT_RING && rstr(pp,pl).endsWith(".swf")) dumpRing(); return fillStat(fs.statSync(rstr(pp, pl)), p); } catch (e) { return errno(e); } },
   path_open: (dfd, dflags, pp, pl, oflags, rb, ri, fdflags, outp) => {
     const path = rstr(pp, pl); let fl = 'r'; const wr = (rb & 0x40n) || (rb & 0x2n);
     try { let h; const st = fs.existsSync(path) ? fs.statSync(path) : null;
@@ -67,7 +67,7 @@ function fillStat(st, p) { const d = dv();
   d.setBigUint64(p + 48, BigInt(Math.floor(st.mtimeMs * 1e6)), true); d.setBigUint64(p + 56, BigInt(Math.floor(st.ctimeMs * 1e6)), true); return 0; }
 const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
-  host_exit: (c) => { console.error('exit', c); process.exit(c); },
+  host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-128); i<n; i++) r.push(dv().getUint32(ex.rt_ring.value+4*(i&255),true).toString(16)); console.error('last funcs:', r.join(' ')); } console.error('exit', c); process.exit(c); },
   host_log: (p) => { console.error('import call:', cstr(p)); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
   fmod: (a, b) => a % b, fminf: Math.min, fmaxf: Math.max,
@@ -79,6 +79,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
 }};
 WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) => {
   const ex = instance.exports;
+  globalThis.dumpRing = () => { if (!ex.rt_ring) return; const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-256); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&255),true).toString(16); if (v!=='8059a93') r.push(v); } console.error('ring@swf:', r.join(' ')); };
   const sym = (n) => ex[n] instanceof WebAssembly.Global ? ex[n].value : undefined;
   const w32 = (name, v) => dv().setUint32(sym(name), v >>> 0, true);
   // stack + TLS

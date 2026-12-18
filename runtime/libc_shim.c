@@ -195,7 +195,8 @@ void imp_pthread_key_create(void) { ST32(ARG(0), tsd_n++); RV(0); }
 void imp_pthread_key_delete(void) { RV(0); }
 void imp_pthread_getspecific(void) { RV(tsd[ARG(0) & 63]); }
 void imp_pthread_setspecific(void) { tsd[ARG(0) & 63] = ARG(1); RV(0); }
-void imp_pthread_create(void) { RV(11 /*EAGAIN*/); }
+void rt_log_import(const char *); static u32 thr_next = 100;
+void imp_pthread_create(void) { u32 tid = ARG(0), fn = ARG(2), arg = ARG(3); char b[64]; snprintf(b, 64, "pthread_create fn=%x arg=%x", fn, arg); host_log(b); if (tid) ST32(tid, thr_next++); u32 save = eax; (void)save; call3(fn, arg, 0, 0); esp -= 0; RV(0); }
 /* TODO: real setjmp/longjmp via wasm exception handling. For now setjmp returns 0, longjmp traps. */
 void imp__setjmp(void) { RV(0); }
 void imp_longjmp(void) { rt_trap("longjmp unsupported"); }

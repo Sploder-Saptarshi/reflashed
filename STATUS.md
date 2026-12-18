@@ -16,3 +16,12 @@ Not done (the real remaining work)
 - Correctness testing of the lifter (planned: differential tests against unicorn).
 - Speed: registers are globals; plan is wasm locals + register-passing signatures, wasm-opt -O3.
 - Other Flash versions/platforms (only this one binary has been attempted).
+
+
+## Update: startup, arg parsing and GTK loop
+
+- The player (FP 11.2.202.236 linux-i386) now runs its whole startup under wasm: C++ init, `main`, argument parsing, creation of the window/menu object graph (fake GTK objects) and a minimal `gtk_main` that fires realize/map/configure/expose signals and runs g_timeout/g_idle sources.
+- WASI preopen registration fixed: `stat()` of the .swf now succeeds, so "Invalid SWF file name" is gone.
+- `pthread_create` runs the thread function synchronously (cooperative approximation).
+- NOT working yet: the movie is never actually loaded or rendered. After the expose handler validates the file name, the open-file path (`0x84e0d10` family) does not reach a file `open`. Next: trace why (likely a missing player-object field / X window state), then real X11 drawing -> canvas, WebGL (glX via dlopen shim) and performance work.
+- Debug aids: `RT_DBG=1` (stat/path logging), `RT_RING=1` (function-entry ring, needs a `--trace-funcs` build).
