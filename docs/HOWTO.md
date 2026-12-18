@@ -59,3 +59,6 @@ Target dirs: ELF /home/user/work/pp403/pp.elf (+pp.json), gendir /home/user/work
 - Missed indirect targets: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt G=/home/user/work/gen_pp ELF=/home/user/work/pp403/pp.elf WMODE=direct tools/iter.sh N`.
   Bulk lift of switch-table cases: `objdump -d --no-show-raw-insn -M intel -j .text pp.elf > /tmp/pp.dis; python3 -I tools/jt_scan.py /tmp/pp.dis pp.elf > /tmp/jt.txt` then `python3 tools/gen.py pp.elf gen_pp --add $(cat /tmp/jt.txt)` (filter to instruction boundaries first).
 - Browser: `node web/pptest.js st3d.swf docs/pp-st3d.png` (GEN=/home/user/work/gen_pp ELF_DIR=/home/user/work/pp403); serves web/pp.html (PepperPlayer, WebGL canvas).
+
+## PPAPI JSPI runs (session 6)
+Use node 24: `NODE="/home/user/work/node24/node_modules/node/bin/node --wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000"` (default in tools/pp.sh). Options: NODOC=1, PPURL=, PPPAGE=, DUMPAT=addr,addr, TRACE_RING=1 (/tmp/ring.txt), JDBG=1 (block/wake log), RUN_SECS, NOBUILD=1.

@@ -63,7 +63,8 @@ H(h_ret0) { eax = 0; return 0; }
 H(h_ret1) { eax = 1; return 0; }
 H(h_nop) { return 0; }
 H(core_gettime) { FPUSH(now_ms() / 1000.0); return 0; }
-H(core_ismain) { eax = 1; return 0; }
+int rt_is_main(void);
+H(core_ismain) { eax = rt_is_main(); return 0; }
 H(core_callmain) { if (logall < 40) { logall++; lg("CallOnMainThread ret=%x func=%x user=%x delay=%d", LD32(esp), ARG(1), ARG(2), (int)ARG(0)); } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
 H(core_addref) { R(ARG(0))->rc++; return 0; }
 H(core_release) { R(ARG(0))->rc--; return 0; }
@@ -98,8 +99,9 @@ H(console_log) { if (ARG(2) == V_STRING) lg("PPB_Console: %s", vars[ARG(4) % 256
 H(req_create) { eax = res_new(R_REQ, ARG(0)); return 0; }
 H(req_setprop) { struct res *r = R(ARG(0)); if (ARG(1) == 0 && ARG(2) == V_STRING) { strncpy(r->url, vars[ARG(4) % 256].s, 511); } eax = 1; return 0; }
 H(ldr_create) { eax = res_new(R_LOADER, ARG(0)); return 0; }
+static char swf_dir[512];
 H(ldr_open) { struct res *l = R(ARG(0)), *rq = R(ARG(1)); strcpy(l->url, rq->url); lg("URLLoader open %s", l->url);
-  const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7;
+  char pb[1100]; const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7; else if (!strncmp(p, "http://localhost/", 17)) { snprintf(pb, sizeof pb, "%s/%s", swf_dir, p + 17); p = pb; }
   FILE *f = fopen(p, "rb"); if (!f) { eax = finish(2, -2); return 0; }
   fseek(f, 0, SEEK_END); l->size = ftell(f); fseek(f, 0, SEEK_SET); l->data = malloc(l->size + 1); fread(l->data, 1, l->size, f); fclose(f); l->pos = 0;
   eax = finish(2, 0); return 0; }
@@ -137,11 +139,12 @@ extern char swf_url[600];
 u32 rt_ppb_doc_loader(const char *url) {
   u32 id = res_new(R_LOADER, 1); struct res *l = R(id); strncpy(l->url, url, 511); const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7;
   FILE *f = fopen(p, "rb"); if (!f) return 0; fseek(f, 0, SEEK_END); l->size = ftell(f); fseek(f, 0, SEEK_SET); l->data = malloc(l->size + 1); fread(l->data, 1, l->size, f); fclose(f);
-  { const char *bn = strrchr(l->url, '/'); snprintf(swf_url, sizeof swf_url, "http://localhost/%s", bn ? bn + 1 : l->url); }
+  { const char *bn = strrchr(l->url, '/'); if (bn) { snprintf(swf_dir, sizeof swf_dir, "%.*s", (int)(bn - l->url), l->url); } snprintf(swf_url, sizeof swf_url, "http://localhost/%s", bn ? bn + 1 : l->url); }
   { char b[600]; snprintf(b, sizeof b, "doc loader %s: %u bytes", l->url, l->size); host_log(b); } return id;
 }
 char swf_url[600] = "http://localhost/movie.swf";
 static char page_url[600] = "http://localhost/page.html";
+void rt_ppb_set_url(const char *u, const char *pg) { if (u && *u) snprintf(swf_url, sizeof swf_url, "%s", u); if (pg && *pg) snprintf(page_url, sizeof page_url, "%s", pg); }
 static const char *const vdep_names[] = {"AddRef","Release","VarFromUtf8","VarToUtf8","HasProperty","HasMethod","GetProperty","GetAllPropertyNames","SetProperty","RemoveProperty","Call","Construct","IsInstanceOf","CreateObject","CreateObjectWithModuleDeprecated"};
 static const struct ppb_iface vdep_if = {"PPB_Var(Deprecated);0.3", 15, vdep_names, "--v---v---vv-vv"};
 

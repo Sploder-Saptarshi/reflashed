@@ -28,3 +28,6 @@ Known limits
 - NPAPI FP32.142 has no GL/GPU backend. Switched to PPAPI FP32.0.0.403 Linux i386 (libpepflashplayer.so, GPU via PPB_Graphics3D/PPB_OpenGLES2 -> WebGL).
 - Lifted+built in /home/user/work/gen_pp. Real PPB layer generated from the Pepper headers (tools/gen_ppb.py, runtime/ppb_shim.c, web/gles2.js WebGL dispatcher, web/pp.js browser host). DidCreate -> true, DidChangeView and Graphics2D frames run, no traps.
 - Blocked: PPP_Instance.HandleDocumentLoad returns false so the SWF is never read; no GL calls yet; AS3JIT=0 not enforced in the PPAPI build (it never opens mms.cfg). Details and next steps: docs/NOTES.md 'PPAPI player: real PPB layer (session 5)'.
+
+## PPAPI (FP 32.0.0.403) status
+Threads: JSPI coroutines working (node 24 required). SWF still not loaded: HandleDocumentLoad returns 0 because 83dbc50 returns true (see docs/NOTES.md session 6). GPU/Stage3D, AS3JIT=0 and PP=1 difftest pending. NPAPI (gen32p) unchanged.

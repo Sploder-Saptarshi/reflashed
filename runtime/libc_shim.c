@@ -210,6 +210,7 @@ u32 rt_sj_get(void); void rt_sj_set(u32);
 #define JOINKEY 0x70000000u
 static int jspi; static u32 co_ctr = 1, cur_id = 1;
 void rt_set_jspi(int v) { jspi = v; }
+int rt_is_main(void) { return cur_slot == 0; }
 typedef struct { u32 r[8], sp, sj, id; int slot; } Ctx;
 static void ctx_save(Ctx *c) { c->r[0] = eax; c->r[1] = ecx; c->r[2] = edx; c->r[3] = ebx; c->r[4] = esp; c->r[5] = ebp; c->r[6] = esi; c->r[7] = edi; c->sp = GET_SP(); c->sj = rt_sj_get(); c->id = cur_id; c->slot = cur_slot; }
 static void ctx_load(Ctx *c) { SET_SP(c->sp); eax = c->r[0]; ecx = c->r[1]; edx = c->r[2]; ebx = c->r[3]; esp = c->r[4]; ebp = c->r[5]; esi = c->r[6]; edi = c->r[7]; rt_sj_set(c->sj); cur_id = c->id; cur_slot = c->slot; }
@@ -225,7 +226,7 @@ void imp_pthread_mutex_unlock(void) { if (jspi) { Mx *m = mxf(ARG(0)); if (m && 
 void imp_pthread_cond_signal(void) { if (jspi) host_wake(ARG(0), 1); RV(0); }
 void imp_pthread_cond_broadcast(void) { if (jspi) host_wake(ARG(0), -1); RV(0); }
 void imp_pthread_self(void) { RV(cur_slot ? 100 + cur_slot - 1 : 1); }
-static int jcond(u32 cond, u32 mtx, int ms) { u32 c = mtx ? mx_release_all(mtx) : 0; int r = jblock(cond, 0, ms); if (mtx && c) mx_lock(mtx, c); return r; }
+static int jcond(u32 cond, u32 mtx, int ms) { { static int nb; if (nb < 6) { nb++; u32 f = ebp; char b[160]; int n = 0; for (int i = 0; i < 7 && f > 0x1000; i++) { n += snprintf(b + n, 160 - n, " %x", LD32(f + 4)); f = LD32(f); } char l[220]; snprintf(l, 220, "cond_wait slot=%d ms=%d bt:%s", cur_slot, ms, b); host_log(l); } } u32 c = mtx ? mx_release_all(mtx) : 0; int r = jblock(cond, 0, ms); if (mtx && c) mx_lock(mtx, c); return r; }
 static int abs_ms(u32 ts) { struct timespec n; double t = LD32(ts) * 1000.0 + LD32(ts + 4) / 1e6; clock_gettime(CLOCK_REALTIME, &n); double d = t - (n.tv_sec * 1000.0 + n.tv_nsec / 1e6);
   if (d > 3.6e6 || d < -3.6e6) { clock_gettime(CLOCK_MONOTONIC, &n); d = t - (n.tv_sec * 1000.0 + n.tv_nsec / 1e6); if (d > 3.6e6 || d < -3.6e6) d = 100; } return d < 0 ? 0 : (int)d; }
 typedef struct { u32 shadow; } Thj; static Thj thj[64];

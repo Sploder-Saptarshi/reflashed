@@ -246,3 +246,30 @@ Headers: googlesource serves chromium/src only per tag (ppapi was removed from m
 - AS3JIT in the PPAPI player: strings show "mms.cfg" and "AS3JIT" but an open() trace (RT_DBG=1) shows NO attempt to open /etc/adobe/mms.cfg or any other settings file; pep_module.cpp(63) logs
   "SANDBOXED" at init, i.e. the player believes it is sandboxed and expects settings from the browser (PPB_Flash GetSetting / PPB_Flash_File_ModuleLocal). So AS3JIT=0 is NOT yet enforced in this build;
   find the "SANDBOXED" test (what makes pep_module think it is sandboxed) and make it take the unsandboxed path (reads mms.cfg), or serve mms.cfg through Flash_File_ModuleLocal.OpenFile.
+
+## Session 6 (PPAPI): JSPI coroutine threads, HandleDocumentLoad investigation
+
+### Thread model (solved for PPAPI)
+- Symptom: blocked guest threads were aborted by a wasm exception and restarted from their entry point (old libc_shim model), wrong for Chromium-style threads.
+- Fix: JSPI coroutines. Needs node 24 (V8 13.6; node 22 has no WebAssembly.Suspending/promising). Installed at /home/user/work/node24/node_modules/node/bin/node (`npm i node@24` in an empty dir).
+  Required flags: `--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000`
+  (default TurboFan dies with "Fatal process out of memory: Zone" on huge lifted functions; liftoff-only recurses deep through call_ind/tail_ind, hence the big stacks). tools/pp.sh default NODE has these.
+- Design (runtime/libc_shim.c, host/run.js ppMode): every guest thread and every host->guest call (rt_host_call kind 0 = call guest fn, kind 1 = rt_ppb_pump) is a `WebAssembly.promising` coroutine with its own wasm
+  stack. Blocking imports (usleep/cond_wait/timedwait/join/pthread_create...) are `Suspending` (host_block/host_wake/host_spawn). On every suspension C saves/restores eax..edi, `__stack_pointer`, setjmp
+  state (rt_sj_get/set) and cur_id/cur_slot (Ctx). Each coroutine has its own x86 stack (1 MB) + wasm shadow stack. Mutexes are a C hash table (recursive); condvars are JS waiter queues keyed by address.
+  Everything is gated by the `jspi` flag (rt_set_jspi), so NPAPI behaviour is unchanged (player.js has stub imports).
+- Verified: pthread_create idx 0 (Flash player loop thread 0x80e1af8) starts; 17 ms / 1000 ms timed waits and wakes work across coroutines; ~80-220 CallOnMainThread callbacks in 3-4 s; no traps.
+- Also fixed: PPB_Core.IsMainThread now rt_is_main() (cur_slot==0); swf_url extern/definition compile error in ppb_shim.c.
+
+### HandleDocumentLoad still returns 0 (OPEN, root cause narrowed)
+- Debug env (host/run.js): NODOC=1 skip HandleDocumentLoad (src=http://localhost/<basename>), PPURL/PPPAGE override instance/page URL (rt_ppb_set_url), DUMPAT=a,b dump words, TRACE_RING=1 writes /tmp/ring.txt
+  (rt_trace ring). ldr_open maps http://localhost/NAME to the SWF dir. itrace.py does not work on this gen (no `case` labels): inject `rt_trace(0x<addr>u);` after `L_xxxxxxxx:;` labels by hand in /home/user/work/gen_pp chunks (see chunk_04064/0406e/041ed edits) and rebuild at O0.
+- Block trace of f_080c9fb0 (HandleDocumentLoad impl): 80c9fb0 80ca2ed 80ca012 80ca325 80ca02b 80ca059 [83dbc50: 83dbc7d 83dbd37 83dbc99 83dbd27 83dbcb7 83dbc75] 80ca2ce 80ca039 80ca367 80ca378 80ca042 -> return false.
+  I.e. after GetPluginInstanceURL it calls 83dbc50(obj,[esi+0x20],url) which returns TRUE, then 8562e48(core,url) (stores url at +0x568, creates stream obj) and returns false. Same with instance URL == src.
+  Success path (80ca088, 80dd702, 80dd120, 8c929e2 = URLLoader.GetResponseInfo) is never reached; no URLLoader/URLResponseInfo calls occur.
+- 83dbc50 returns 0 if [this+0x200]==0; else calls 8412138(url,str), 83db700 (traced), checks [this+0x202]. Trace above shows it takes the 83dbc99/83dbd27/83dbcb7 branch, then 83dbc75. Next: disassemble blocks 83dbc7d..83dbd37 to
+  find the compared string / flag (likely the "is this URL the one already being loaded / same-origin" check fed by a PPB answer, e.g. PPB_URLUtil or GetDocumentURL/PluginInstanceURL components) and fix the PPB answer.
+- Best next step remains a native ground truth host (tools/native/pphost.c, gcc -m32 dlopen of original libpepflashplayer.so under gdb) to see real PPB answers. NOT done this session.
+
+### Not done this session
+GPU/WebGL run of st3d (GL_TRACE, web/pptest.js screenshot, driverInfo marker), AS3JIT=0 enforcement ("SANDBOXED" path, see above), PP=1 difftest. NPAPI difftest not re-run (gen32p untouched; only jspi-flag-off code paths changed).
