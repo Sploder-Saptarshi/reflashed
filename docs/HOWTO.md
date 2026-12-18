@@ -58,6 +58,7 @@ Target dirs: ELF /home/user/work/pp403/pp.elf (+pp.json), gendir /home/user/work
 - Build + run: `tools/pp.sh [swf]` (env WMODE=direct, RUN_SECS, NOBUILD=1; PPB_TRACE=1 logs handled PPB calls; GL_TRACE=1 logs GLES2 calls; RT_DBG=1 logs file opens).
 - Missed indirect targets: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt G=/home/user/work/gen_pp ELF=/home/user/work/pp403/pp.elf WMODE=direct tools/iter.sh N`.
   Bulk lift of switch-table cases: `objdump -d --no-show-raw-insn -M intel -j .text pp.elf > /tmp/pp.dis; python3 -I tools/jt_scan.py /tmp/pp.dis pp.elf > /tmp/jt.txt` then `python3 tools/gen.py pp.elf gen_pp --add $(cat /tmp/jt.txt)` (filter to instruction boundaries first).
+- Full switch-table scan (capstone, ~80 s): `python3 -I tools/jt_scan2.py /home/user/work/pp403/pp.elf > /tmp/jt3.txt`, then `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py /home/user/work/pp403/pp.elf /home/user/work/gen_pp --add @/tmp/jt3.txt` (@file accepted) and rebuild incrementally.
 - Browser: `node web/pptest.js st3d.swf docs/pp-st3d.png` (GEN=/home/user/work/gen_pp ELF_DIR=/home/user/work/pp403); serves web/pp.html (PepperPlayer, WebGL canvas).
 
 ## PPAPI JSPI runs (session 6)

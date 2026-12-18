@@ -281,3 +281,26 @@ Fix: hosts (host/run.js, web/player.js) report a wall clock fixed at 2020-12-01 
 time (FAKE_DATE=0 turns this off). After the fix, HandleDocumentLoad -> 1 and frames are presented.
 The st3d.swf frame is 0x2222cc. That is the SWF's own Stage3D ERROR fallback colour, not a
 channel swap. Next blocker: TRAP call_ind_miss @0x8a64a18 during requestContext3D.
+
+## Session 7 (PPAPI): GetSetting enum, switch tables, mms.cfg via ModuleLocal, JIT blocker
+- PP_FlashSetting enum starts at 1 (3DENABLED=1, INCOGNITO=2, STAGE3DENABLED=3, LANGUAGE=4, NUMCORES=5, LSORESTRICTIONS=6, STAGE3DBASELINEENABLED=7;
+  /home/user/work/pphdr/src/private/ppb_flash.h). runtime/ppb_shim.c had it 0-based (incognito=true, language=int, ...). Fixed. This removed the `call_ind_miss @0x8a64a18`
+  and the plugin now creates Graphics3D contexts, compiles the 10 Stage3D helper shaders (GL_TRACE counts in the exit line) before any SWF code runs.
+- Missed indirect targets were PIC switch-table cases. tools/jt_scan.py (objdump text) loses sync after inline tables, so it missed every table located right after another table.
+  New tools/jt_scan2.py (capstone, skips known tables and re-sweeps, accepts ja/jbe/jae/jb bounds; ~80 s):
+  `python3 -I tools/jt_scan2.py /home/user/work/pp403/pp.elf > /tmp/jt3.txt; GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <elf> /home/user/work/gen_pp --add @/tmp/jt3.txt`
+  (gen.py --add now accepts @file; 27895 targets, 9369 new functions, wasm 100 -> 182 MB, incremental build of the new chunks ~23 min once). Remaining known gap: a second table
+  following the one at 0x81af59c (cases 81af67e/68d/697/6a8/6b2, lifted by hand) has no discovered jump site; there may be more such tables, then lift misses with --add.
+- Sandboxed settings: the plugin does not open /etc/adobe/mms.cfg. It calls PPB_Flash_File_ModuleLocal.OpenFile(instance, "System/mms.cfg", mode=1 read, PP_FileHandle*)
+  (also System/oem.cfg, System/mm.cfg, System/ss.sgn, UserHome/telemetry.cfg, CacheWritableAdobeRoot/AssetCache ...). ppb_shim.c flfile_open now returns an fd for
+  "System/mms.cfg" backed by the virtual /etc/adobe/mms.cfg (host VFILES; AS3JIT=0) and -7 (FILENOTFOUND) for the rest; imp_fdopen is now a real fdopen (the plugin does fdopen + ftello + fread).
+  Verified: log `OpenFile System/mms.cfg -> fd 5`, and fread returned the 30 bytes "AS3JIT=0...".
+- BLOCKER (JIT still on): after the file is read, the AVM still emits NanoJIT code. Trap: `call_ind_miss @0x1b64f50` in f_0818fba0 (`call [eax+4]` = MethodInfo implGPR; eax=MethodInfo,
+  [eax+4]=0x1b64f50 in a fresh 64 KB RW mmap, bytes 55 8b ec 83 ec 28 89 5d fc ... = generated code, not present in the ELF). runtime.c now logs `MISS t=.. regs ... code=` on such misses.
+  The setting parser (key compare chain with the "AS3JIT" string at 0x8d7da8e, in the f_083dd7f0 / 0x83dbd60 chain, handler stores [obj+0x158]: 0 -> 2, 2 -> 1, else 0) is NEVER executed
+  (checked with log injection: neither 0x83dd7f0 nor 0x83dbd60 is entered); 0x83dd7f0 is a thunk (`jmp 83dbd60`) with no direct callers and no 4-byte data pointer, so it is reached
+  through a vtable built via GOT-relative address. The reader (f_080f9a3c, fdopen/ftello/fread helper) does read the bytes, so the parse is gated by something else
+  (sandbox flag from pep_module.cpp(63) "SANDBOXED", or a missing vtable call/hook). Next step: breakpoint-style trace (rt_trace injection) of what f_080f9a3c's caller does with the buffer
+  (callers: find with `grep -n "call.*80f9a3c" /tmp/pp.dis`), find the call that should reach 0x83dd7f0, and print which condition skips it; or write the native pphost reference (gdb) to compare.
+  Alternative if the parse stays unreachable: poke the settings object field directly ([obj+0x158]=2) after DidCreate.
+- Stage3D therefore not yet verified: Context3D, driverInfo, docs/pp-st3d.png are still pending.

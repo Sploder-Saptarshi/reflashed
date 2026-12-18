@@ -31,3 +31,6 @@ Known limits
 
 ## PPAPI (FP 32.0.0.403) status
 Threads: JSPI coroutines working (node 24 required). SWF still not loaded: HandleDocumentLoad returns 0 because 83dbc50 returns true (see docs/NOTES.md session 6). GPU/Stage3D, AS3JIT=0 and PP=1 difftest pending. NPAPI (gen32p) unchanged.
+
+## PPAPI update (session 7)
+Fixed PPB_Flash.GetSetting numbering (enum is 1-based), lifted all PIC switch-table cases (tools/jt_scan2.py, gen.py --add @file), serve System/mms.cfg through PPB_Flash_File_ModuleLocal.OpenFile, real fdopen. Stage3D init now reaches Graphics3D + shader compile. Blocked: AVM still JITs (setting parser never reached), trap call_ind_miss @0x1b64f50; see docs/NOTES.md Session 7. NPAPI difftest unchanged.

@@ -342,7 +342,7 @@ def main():
         import re
         txt = open(f'{a.outdir}/funcs.h').read()
         known = {int(x, 16) for x in re.findall(r'void f_([0-9a-f]{8})\(void\);', txt)}
-        req = {int(x, 16) for x in a.add.split(',')}
+        req = {int(x, 16) for x in (open(a.add[1:]).read().strip() if a.add.startswith('@') else a.add).split(',')}
         save_extra(load_extra() | req)
         newseeds = req - known
         f2, b2 = discover(img, newseeds, cache, known)

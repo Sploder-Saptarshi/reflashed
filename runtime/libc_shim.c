@@ -226,7 +226,7 @@ void imp_pthread_mutex_unlock(void) { if (jspi) { Mx *m = mxf(ARG(0)); if (m && 
 void imp_pthread_cond_signal(void) { if (jspi) host_wake(ARG(0), 1); RV(0); }
 void imp_pthread_cond_broadcast(void) { if (jspi) host_wake(ARG(0), -1); RV(0); }
 void imp_pthread_self(void) { RV(cur_slot ? 100 + cur_slot - 1 : 1); }
-static int jcond(u32 cond, u32 mtx, int ms) { { static int nb; if (nb < 6) { nb++; u32 f = ebp; char b[160]; int n = 0; for (int i = 0; i < 7 && f > 0x1000; i++) { n += snprintf(b + n, 160 - n, " %x", LD32(f + 4)); f = LD32(f); } char l[220]; snprintf(l, 220, "cond_wait slot=%d ms=%d bt:%s", cur_slot, ms, b); host_log(l); } } u32 c = mtx ? mx_release_all(mtx) : 0; int r = jblock(cond, 0, ms); if (mtx && c) mx_lock(mtx, c); return r; }
+static int jcond(u32 cond, u32 mtx, int ms) { u32 c = mtx ? mx_release_all(mtx) : 0; int r = jblock(cond, 0, ms); if (mtx && c) mx_lock(mtx, c); return r; }
 static int abs_ms(u32 ts) { struct timespec n; double t = LD32(ts) * 1000.0 + LD32(ts + 4) / 1e6; clock_gettime(CLOCK_REALTIME, &n); double d = t - (n.tv_sec * 1000.0 + n.tv_nsec / 1e6);
   if (d > 3.6e6 || d < -3.6e6) { clock_gettime(CLOCK_MONOTONIC, &n); d = t - (n.tv_sec * 1000.0 + n.tv_nsec / 1e6); if (d > 3.6e6 || d < -3.6e6) d = 100; } return d < 0 ? 0 : (int)d; }
 typedef struct { u32 shadow; } Thj; static Thj thj[64];
@@ -429,7 +429,7 @@ FAIL(inet_ntop) FAIL(ioctl) FAIL(select)
 void imp_freeaddrinfo(void) {}
 void imp_poll(void) { RV(0); }
 void imp_fcntl(void) { RV(0); }
-void imp_fdopen(void) { RV(0); }
+void imp_fdopen(void) { RV(fdopen(ARG(0), STR(1))); }
 void imp_opendir(void) { RV(0); } void imp_readdir(void) { RV(0); } void imp_closedir(void) { RV(0); }
 void imp_setmntent(void) { RV(0); } void imp_getmntent(void) { RV(0); } void imp_endmntent(void) { RV(0); }
 void imp_getpwuid(void) { RV(0); }

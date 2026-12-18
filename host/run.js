@@ -29,7 +29,7 @@ const wasi = new Proxy({
       const buf = Buffer.from(m.subarray(p, p + l));
       if (fd <= 2) (fd === 2 ? process.stderr : process.stdout).write(buf); else { const f = FS.get(fd); if (!f) return 8; fs.writeSync(f.h, buf, 0, l, f.pos); f.pos += l; }
       t += l; } d.setUint32(nw, t, true); return 0; },
-  fd_read: (fd, iovs, n, nr) => { const f = FS.get(fd); if (!f) return fd === 0 ? (dv().setUint32(nr, 0, true), 0) : 8; if (f.h === null) return 31; let t = 0; const d = dv();
+  fd_read: (fd, iovs, n, nr) => { const f = FS.get(fd); if (process.env.RT_DBG && f) console.error("[read]", fd, f.path); if (!f) return fd === 0 ? (dv().setUint32(nr, 0, true), 0) : 8; if (f.h === null) return 31; let t = 0; const d = dv();
     for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
       const got = fs.readSync(f.h, u8(), p, l, f.pos); f.pos += got; t += got; if (got < l) break; }
     d.setUint32(nr, t, true); return 0; },

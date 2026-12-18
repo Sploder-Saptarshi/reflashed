@@ -6,6 +6,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "rt.h"
 #include "ppb_names.h"
 #define ARG(n) LD32(esp + 4 + 4 * (n))
@@ -84,16 +86,21 @@ H(flash_tz) { FPUSH(0.0); return 0; }
 H(flash_args) { ret_str(ARG(0), ""); return 1; }
 H(flash_noproxy) { ret_var(ARG(0), V_UNDEF, 0); return 1; }
 H(flash_getsetting) { u32 s = ARG(2), sr = ARG(0); switch (s) {
-    case 0: ret_var(sr, V_BOOL, 1); break;                    /* 3DENABLED */
-    case 1: ret_var(sr, V_BOOL, 0); break;                    /* INCOGNITO */
-    case 2: ret_var(sr, V_BOOL, 1); break;                    /* STAGE3DENABLED */
-    case 3: ret_str(sr, "en"); break;                         /* LANGUAGE */
-    case 4: ret_var(sr, V_INT, 1); break;                     /* NUMCORES */
-    case 5: ret_var(sr, V_INT, 1); break;                     /* LSORESTRICTIONS none */
-    case 6: ret_var(sr, V_BOOL, 1); break;                    /* STAGE3DBASELINEENABLED */
+    case 1: ret_var(sr, V_BOOL, 1); break;                    /* 3DENABLED */
+    case 2: ret_var(sr, V_BOOL, 0); break;                    /* INCOGNITO */
+    case 3: ret_var(sr, V_BOOL, 1); break;                    /* STAGE3DENABLED */
+    case 4: ret_str(sr, "en-US"); break;                      /* LANGUAGE */
+    case 5: ret_var(sr, V_INT, 1); break;                     /* NUMCORES */
+    case 6: ret_var(sr, V_INT, 1); break;                     /* LSORESTRICTIONS none */
+    case 7: ret_var(sr, V_BOOL, 1); break;                    /* STAGE3DBASELINEENABLED */
     default: ret_var(sr, V_UNDEF, 0); }
   lg("PPB_Flash GetSetting %u", s); return 1; }
-H(flfile_fail) { eax = (u32)-2; return 0; }
+H(flfile_fail) { char *p = (char *)(unsigned long)ARG(1); lg("Flash_File_ModuleLocal call a1=%x path=%.100s a2=%x a3=%x", ARG(1), (ARG(1) > 0x10000 && ARG(1) < 0x20000000) ? p : "", ARG(2), ARG(3)); eax = (u32)-2; return 0; }
+/* PPB_Flash_File_ModuleLocal.OpenFile(instance, path, mode, PP_FileHandle*): the sandboxed plugin reads its settings through
+ * this call ("System/mms.cfg"); serve the virtual /etc/adobe/mms.cfg (AS3JIT=0, host VFILES / web VFS). */
+H(flfile_open) { const char *p = (const char *)(unsigned long)ARG(1);
+  if (p && !strcmp(p, "System/mms.cfg") && ARG(3)) { int fd = open("/etc/adobe/mms.cfg", O_RDONLY); lg("OpenFile %s -> fd %d", p, fd); if (fd >= 0) { ST32(ARG(3), (u32)fd); eax = 0; return 0; } }
+  lg("OpenFile %s mode=%x -> notfound", p ? p : "?", ARG(2)); eax = (u32)-7; return 0; }
 H(console_log) { if (ARG(2) == V_STRING) lg("PPB_Console: %s", vars[ARG(4) % 256].s); return 0; }
 /* URL loading: file paths only (file:// or plain); "marker" URLs are just logged and fail */
 H(req_create) { eax = res_new(R_REQ, ARG(0)); return 0; }
@@ -176,7 +183,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_MessageLoop", "Run", loop_run}, {"PPB_MessageLoop", "PostWork", loop_post},
   {"PPB_Flash", "GetLocalTimeZoneOffset", flash_tz}, {"PPB_Flash", "GetCommandLineArgs", flash_args}, {"PPB_Flash", "GetProxyForURL", flash_noproxy},
   {"PPB_Flash", "GetSetting", flash_getsetting}, {"PPB_Flash", "IsRectTopmost", h_ret1}, {"PPB_Flash", "SetCrashData", h_ret1},
-  {"PPB_Flash_File_ModuleLocal", "CreateThreadAdapterForInstance", h_ret1}, {"PPB_Flash_File_ModuleLocal", "OpenFile", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "QueryFile", flfile_fail},
+  {"PPB_Flash_File_ModuleLocal", "CreateThreadAdapterForInstance", h_ret1}, {"PPB_Flash_File_ModuleLocal", "OpenFile", flfile_open}, {"PPB_Flash_File_ModuleLocal", "QueryFile", flfile_fail},
   {"PPB_Flash_File_ModuleLocal", "RenameFile", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "DeleteFileOrDir", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "CreateDir", flfile_fail},
   {"PPB_Flash_File_ModuleLocal", "GetDirContents", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "CreateTemporaryFile", flfile_fail},
   {"PPB_Console", "Log", console_log},
