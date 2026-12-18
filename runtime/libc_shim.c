@@ -122,10 +122,6 @@ void imp_lrint(void) { RV(lrint(DARG(0))); }
 void imp_time(void) { time_t t = time(0); if (ARG(0)) ST32(ARG(0), (u32)t); RV(t); }
 void imp_gettimeofday(void) { struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); if (ARG(0)) { ST32(ARG(0), ts.tv_sec); ST32(ARG(0) + 4, ts.tv_nsec / 1000); } RV(0); }
 void imp_clock_gettime(void) { struct timespec ts; clock_gettime(ARG(0) == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &ts); ST32(ARG(1), ts.tv_sec); ST32(ARG(1) + 4, ts.tv_nsec); RV(0); }
-void imp_usleep(void) { RV(0); }
-void imp_sleep(void) { RV(0); }
-void imp_nanosleep(void) { RV(0); }
-void imp_sched_yield(void) { RV(0); }
 
 /* ---- printf family with i386 va layout ---- */
 static int x86_vformat(char *out, size_t cap, const char *f, u32 ap) {
@@ -187,16 +183,49 @@ P0(pthread_mutexattr_init) P0(pthread_mutexattr_settype) P0(pthread_mutexattr_de
 P0(pthread_cond_init) P0(pthread_cond_signal) P0(pthread_cond_broadcast) P0(pthread_cond_destroy) P0(pthread_condattr_init) P0(pthread_condattr_setclock)
 P0(pthread_attr_init) P0(pthread_attr_destroy) P0(pthread_attr_setdetachstate) P0(pthread_attr_setstacksize) P0(pthread_attr_setguardsize)
 void imp_pthread_self(void) { RV(1); }
-void imp_pthread_cond_wait(void) { RV(0); }
-void imp_pthread_cond_timedwait(void) { RV(110 /*ETIMEDOUT*/); }
 void imp_pthread_once(void) { u32 o = ARG(0), fn = ARG(1); if (!LD32(o)) { ST32(o, 1); esp -= 4; ST32(esp, 0); call_ind(fn); } RV(0); }
 static u32 tsd[64]; static u32 tsd_n = 1;
 void imp_pthread_key_create(void) { ST32(ARG(0), tsd_n++); RV(0); }
 void imp_pthread_key_delete(void) { RV(0); }
 void imp_pthread_getspecific(void) { RV(tsd[ARG(0) & 63]); }
 void imp_pthread_setspecific(void) { tsd[ARG(0) & 63] = ARG(1); RV(0); }
-void rt_log_import(const char *); static u32 thr_next = 100;
-void imp_pthread_create(void) { u32 tid = ARG(0), fn = ARG(2), arg = ARG(3); char b[64]; snprintf(b, 64, "pthread_create fn=%x arg=%x", fn, arg); host_log(b); if (tid) ST32(tid, thr_next++); u32 save = eax; (void)save; call3(fn, arg, 0, 0); esp -= 0; RV(0); }
+void rt_log_import(const char *); /* ---- restartable cooperative threads ----
+   A thread runs on its own x86 stack. When it would block (cond wait / sleep) it is aborted by a wasm trap that
+   the host catches; it is restarted from its entry point later. Worker loops keep their state in memory, so a restart
+   resumes at the loop head. The main thread's own blocking calls run all pending threads once instead. */
+__attribute__((import_module("env"), import_name("host_try"))) int host_try(void);
+typedef struct { u32 fn, arg, sp, done; } Thr;
+static Thr thr[16]; static int nthr, cur_thr = -1, in_sched, thr_blocked;
+void rt_thread_entry(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }
+static void run_thread(int i) {
+  u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; int prev = cur_thr; cur_thr = i; thr_blocked = 0;
+  esp = thr[i].sp; host_try(); cur_thr = prev;
+  eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7];
+  if (!thr[i].done && !thr_blocked) { char b[64]; snprintf(b, 64, "thread %d crashed", i); host_log(b); thr[i].done = 1; }
+}
+static void run_threads(void) {
+  if (cur_thr >= 0 || in_sched) return; in_sched = 1;
+  for (int i = 0; i < nthr; i++) if (!thr[i].done) run_thread(i);
+  in_sched = 0;
+}
+/* returns only on the main thread */
+static void block_here(void) { if (cur_thr >= 0) { thr_blocked = 1; __builtin_trap(); } run_threads(); }
+void imp_usleep(void) { block_here(); RV(0); }
+void imp_sleep(void) { block_here(); RV(0); }
+void imp_nanosleep(void) { block_here(); RV(0); }
+void imp_sched_yield(void) { block_here(); RV(0); }
+void imp_pthread_cond_wait(void) { block_here(); RV(0); }
+void imp_pthread_cond_timedwait(void) { block_here(); RV(110); }
+void imp_pthread_create(void) {
+  u32 tid = ARG(0), fn = ARG(2), arg = ARG(3);
+  if (nthr >= 16) { RV(11); return; }
+  u32 stk = (u32)(unsigned long)aligned_alloc(16, 1 << 20);
+  thr[nthr].fn = fn; thr[nthr].arg = arg; thr[nthr].sp = stk + (1 << 20) - 64; thr[nthr].done = 0;
+  if (tid) ST32(tid, 100 + nthr);
+  { char b[64]; snprintf(b, 64, "pthread_create fn=%x arg=%x", fn, arg); host_log(b); }
+  int idx = nthr++; run_thread(idx); RV(0);
+}
+void imp_pthread_join(void) { run_threads(); RV(0); }
 /* TODO: real setjmp/longjmp via wasm exception handling. For now setjmp returns 0, longjmp traps. */
 void imp__setjmp(void) { RV(0); }
 void imp_longjmp(void) { rt_trap("longjmp unsupported"); }
@@ -350,9 +379,9 @@ void imp_pthread_attr_getstacksize(void) { ST32(ARG(1), 8u << 20); RV(0); }
 void imp_pthread_attr_getguardsize(void) { ST32(ARG(1), 4096); RV(0); }
 void imp_pthread_attr_getstack(void) { ST32(ARG(1), 0x0e800000); ST32(ARG(2), 8u << 20); RV(0); }
 void imp_pthread_getattr_np(void) { RV(0); }
-void imp_pthread_detach(void) { RV(0); } void imp_pthread_join(void) { RV(0); } void imp_pthread_kill(void) { RV(0); }
+void imp_pthread_detach(void) { RV(0); } void imp_pthread_kill(void) { RV(0); }
 void imp_pthread_getschedparam(void) { ST32(ARG(1), 0); ST32(ARG(2), 0); RV(0); } void imp_pthread_setschedparam(void) { RV(0); }
-void imp_pthread_exit(void) { host_exit(0); }
+void imp_pthread_exit(void) { if (cur_thr >= 0) { thr[cur_thr].done = 1; __builtin_trap(); } host_exit(0); }
 /* ---- sscanf: common subset ---- */
 void imp_sscanf(void) {
   const char *s = STR(0), *f = STR(1); u32 ap = esp + 12; int n = 0, conv = 0;

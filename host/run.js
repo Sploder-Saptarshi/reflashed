@@ -67,7 +67,8 @@ function fillStat(st, p) { const d = dv();
   d.setBigUint64(p + 48, BigInt(Math.floor(st.mtimeMs * 1e6)), true); d.setBigUint64(p + 56, BigInt(Math.floor(st.ctimeMs * 1e6)), true); return 0; }
 const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
-  host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-128); i<n; i++) r.push(dv().getUint32(ex.rt_ring.value+4*(i&255),true).toString(16)); console.error('last funcs:', r.join(' ')); } console.error('exit', c); process.exit(c); },
+  host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
+  host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
   host_log: (p) => { console.error('import call:', cstr(p)); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
   fmod: (a, b) => a % b, fminf: Math.min, fmaxf: Math.max,
@@ -78,8 +79,8 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
     dv().setInt32(p, e, true); return f; },
 }};
 WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) => {
-  const ex = instance.exports;
-  globalThis.dumpRing = () => { if (!ex.rt_ring) return; const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-256); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&255),true).toString(16); if (v!=='8059a93') r.push(v); } console.error('ring@swf:', r.join(' ')); };
+  const ex = instance.exports; globalThis.EX = ex;
+  globalThis.dumpRing = () => { if (!ex.rt_ring) return; const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-256); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if (v!=='8059a93') r.push(v); } console.error('ring@swf:', r.join(' ')); };
   const sym = (n) => ex[n] instanceof WebAssembly.Global ? ex[n].value : undefined;
   const w32 = (name, v) => dv().setUint32(sym(name), v >>> 0, true);
   // stack + TLS
@@ -126,5 +127,5 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
   dv().setUint32(TLS, TLS, true);         // %gs:0 self pointer
   const fn = ex['f_' + entry.toString(16).padStart(8, '0')];
   console.error('running entry', entry.toString(16));
-  try { fn(); } catch (e) { console.error('wasm exception:', e.message); console.error((e.stack||'').split('\n').slice(0,8).join('\n')); const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true); console.error('eip-ish regs eax=%s esp=%s ebp=%s esi=%s edi=%s', g('eax')?.toString(16), g('esp')?.toString(16), g('ebp')?.toString(16), g('esi')?.toString(16), g('edi')?.toString(16)); const hx=(a,n)=>{try{return Array.from({length:n},(_, i)=>dv().getUint32(a+4*i,true).toString(16).padStart(8,'0')).join(' ')}catch(e){return '?'}}; const eb=g('ebp'); const ec=dv().getUint32(eb+8,true); console.error('ecx=%s obj: %s', ec?.toString(16), hx(ec,8)); console.error('master [ecx+c]: %s', hx(dv().getUint32(ec+12,true),8)); if (ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-40); i<n; i++) r.push(dv().getUint32(ex.rt_ring.value+4*(i&255),true).toString(16)); console.error('last funcs:', r.join(' ')); } process.exitCode = 1; }
+  try { fn(); } catch (e) { console.error('wasm exception:', e.message); console.error((e.stack||'').split('\n').slice(0,8).join('\n')); const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true); console.error('eip-ish regs eax=%s esp=%s ebp=%s esi=%s edi=%s', g('eax')?.toString(16), g('esp')?.toString(16), g('ebp')?.toString(16), g('esi')?.toString(16), g('edi')?.toString(16)); const hx=(a,n)=>{try{return Array.from({length:n},(_, i)=>dv().getUint32(a+4*i,true).toString(16).padStart(8,'0')).join(' ')}catch(e){return '?'}}; const eb=g('ebp'); const ec=dv().getUint32(eb+8,true); console.error('ecx=%s obj: %s', ec?.toString(16), hx(ec,8)); console.error('master [ecx+c]: %s', hx(dv().getUint32(ec+12,true),8)); if (ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-65000); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } process.exitCode = 1; }
 });
