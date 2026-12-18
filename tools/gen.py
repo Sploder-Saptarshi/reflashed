@@ -344,7 +344,7 @@ def main():
         except OSError: pass
         open(name, 'w').write(txt)
     for old in glob.glob(f'{a.outdir}/chunk_*'):
-        if old not in keep:
+        if old not in keep and not (old.endswith('.o') and old[:-2] + '.c' in keep) and os.path.exists(old):
             os.remove(old)
             if old.endswith('.c') and os.path.exists(old[:-2] + '.o'): os.remove(old[:-2] + '.o')
     nfiles = len(keep)
