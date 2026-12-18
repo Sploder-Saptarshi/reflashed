@@ -109,6 +109,7 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
       for (const g of JSON.parse(fs.readFileSync(gotPath))) {
         let v;
         if (g.addr !== undefined) v = g.addr;
+        else if (/^(__gmon_start__|_ITM_|_Jv_)/.test(g.name)) v = 0;
         else if (g.kind === 'func') v = fake(g.name);
         else switch (g.name) {
           case 'stdout': v = cell(ex.rt_stdout_ptr()); break;

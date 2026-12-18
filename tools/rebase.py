@@ -28,7 +28,9 @@ def fake(name):
     return imports[name]
 def sval(i):
     s = syms[i]
-    if s['st_shndx'] == 'SHN_UNDEF': return fake(s.name)
+    if s['st_shndx'] == 'SHN_UNDEF':
+        if s['st_info']['bind'] == 'STB_WEAK' and s['st_info']['type'] == 'STT_NOTYPE': return 0
+        return fake(s.name)
     return s['st_value'] + BASE
 stats = {}
 for secname in ('.rel.dyn', '.rel.plt'):
