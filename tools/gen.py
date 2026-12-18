@@ -231,7 +231,7 @@ def strip_flag_sets(line):
             elif line[j] == ')': depth -= 1
             j += 1
         if j < n and line[j] == ';': j += 1
-        i = j
+        i = j; out.append(';')
     return ''.join(out)
 
 def emit_function(L, img, f, body, funcs, mask_for_ind):
