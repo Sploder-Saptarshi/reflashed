@@ -95,7 +95,7 @@ def discover(img, seeds, cache):
 def looks_like_start(img, v):
     if v % 16 == 0: return True
     b5 = img.read(v - 5, 1)
-    if b5 and b5[0] == 0xe9: return True
+    if b5 and b5[0] == 0xe9 and any(0 <= e - v < 0x400 for e in img.exports.values()): return True
     pb = img.read(v - 1, 1)
     return bool(pb) and pb[0] in (0xc3, 0x90, 0xcc)
 
