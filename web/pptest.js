@@ -9,11 +9,11 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 (async () => {
   await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`;
-  const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const pg = await br.newPage();
+  const br = await chromium.launch({ args: ['--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const pg = await br.newPage();
   pg.on('console', (m) => console.log('[page]', m.text().slice(0, 300))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
   await pg.goto(`${base}/pp.html?swf=/tests/${swf}`);
   await pg.waitForTimeout(+process.env.WAIT || 20000);
-  console.log('log:', (await pg.locator('#log').textContent()).slice(-1500));
+  console.log('log:', (await pg.locator('#log').textContent()).split(/(?=import call:|\[pp\]|TRAP)/).filter((l) => !/mmap addr|PPB_GetInterface/.test(l)).join('').slice(-(+process.env.LOGN || 2500)));
   console.log('canvas:', JSON.stringify(await pg.evaluate(() => ({ ...document.getElementById('stage').dataset, glCalls: window.player && window.player.glCalls }))));
   await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close();
 })();

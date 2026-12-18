@@ -5,8 +5,8 @@
 <pre id="log" style="max-height:8em;overflow:auto"></pre>
 <script src="gles2.js"></script><script src="player.js"></script><script src="pp.js"></script>
 <script>
-const logEl = document.getElementById('log'); const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
+const logEl = document.getElementById('log'); const log = (s) => { if (!/mmap addr|PPB_GetInterface/.test(s)) console.log('[L] ' + s.trim()); logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
 const q = new URLSearchParams(location.search).get('swf');
 (async () => { const p = window.player = new PepperPlayer(document.getElementById('stage'), { log, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });
-  await p.load(); p.attach && p.attach(); const b = new Uint8Array(await (await fetch(q)).arrayBuffer()); await p.startPP(b, q.split('/').pop()); log('started\n'); })().catch((e) => log('ERR ' + e.message + '\n'));
+  await p.load(); p.attach && p.attach(); const b = new Uint8Array(await (await fetch(q)).arrayBuffer()); await p.startPP(b, q.split('/').pop()); log('started\n'); })().catch((e) => log('ERR ' + e.message + ' ' + (e.stack||'').split('\n').slice(0,8).join(' | ') + '\n'));
 </script>

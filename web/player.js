@@ -65,6 +65,7 @@ class FlashPlayer {
         while (Math.abs(f) < 0.5) { f *= 2; e--; } while (Math.abs(f) >= 1) { f /= 2; e++; }
         self.dv().setInt32(p, e, true); return f; },
     } };
+    if (self.envOverrides) Object.assign(imports.env, self.envOverrides());
     const { instance } = await WebAssembly.instantiate(wasm, imports);
     this.EX = instance.exports; this.loadElf(); this.setupGot();
   }
