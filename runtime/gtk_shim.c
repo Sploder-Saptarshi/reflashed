@@ -48,3 +48,65 @@ void imp_gdk_screen_get_monitor_at_window(void) { RV(0); }
 void imp_gdk_screen_get_monitor_geometry(void) { u32 r = ARG(2); if (r) { ST32(r, 0); ST32(r + 4, 0); ST32(r + 8, 1280); ST32(r + 12, 720); } }
 void imp_gdk_x11_drawable_get_xid(void) { RV(0x400001); }
 void imp_gdk_x11_drawable_get_xdisplay(void) { RV(0x300000); }
+
+/* ---- minimal GLib/GTK main loop: signal table, timeouts/idles, synthetic events ---- */
+#include <time.h>
+#include <stdio.h>
+static void callN(u32 fn, int n, const u32 *a) {
+  for (int i = n - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); }
+  esp -= 4; ST32(esp, 0);
+  call_ind(fn); esp += 4 * n;
+}
+typedef struct { char name[32]; u32 inst, fn, data; } Conn;
+static Conn conns[256]; static int nconn;
+static u32 filt_fn[8], filt_data[8]; static int nfilt;
+static int quit_flag;
+typedef struct { u32 fn, data, ms; double next; int idle, id; } Src;
+static Src srcs[64]; static int nsrc, next_id = 1;
+static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
+
+void imp_g_signal_connect_data(void) {
+  const char *nm = (const char *)(unsigned long)ARG(1);
+  if (nconn < 256) { Conn *c = &conns[nconn++]; strncpy(c->name, nm, 31); c->name[31] = 0; c->inst = ARG(0); c->fn = ARG(2); c->data = ARG(3); }
+  char b[96]; snprintf(b, sizeof b, "signal %s fn=%x data=%x", nm, ARG(2), ARG(3)); host_log(b);
+  RV(nconn);
+}
+void imp_gdk_window_add_filter(void) { if (nfilt < 8) { filt_fn[nfilt] = ARG(1); filt_data[nfilt++] = ARG(2); } }
+static int add_src(u32 ms, u32 fn, u32 data, int idle) {
+  if (nsrc >= 64) return 0; Src *s = &srcs[nsrc++]; s->fn = fn; s->data = data; s->ms = ms; s->idle = idle; s->next = now_ms() + ms; s->id = next_id++;
+  char b[64]; snprintf(b, sizeof b, "source %s ms=%u fn=%x", idle ? "idle" : "timeout", ms, fn); host_log(b);
+  return s->id;
+}
+void imp_g_timeout_add(void) { RV(add_src(ARG(0), ARG(1), ARG(2), 0)); }
+void imp_gdk_threads_add_timeout(void) { RV(add_src(ARG(0), ARG(1), ARG(2), 0)); }
+void imp_g_idle_add(void) { RV(add_src(0, ARG(0), ARG(1), 1)); }
+void imp_gdk_threads_add_idle(void) { RV(add_src(0, ARG(0), ARG(1), 1)); }
+void imp_g_source_remove(void) { u32 id = ARG(0); for (int i = 0; i < nsrc; i++) if (srcs[i].id == (int)id) { srcs[i] = srcs[--nsrc]; RV(1); return; } RV(0); }
+void imp_gtk_main_quit(void) { quit_flag = 1; }
+void imp_gtk_main_iteration(void) { RV(0); }
+void imp_gtk_events_pending(void) { RV(0); }
+
+static void fire(const char *name, u32 evtype) {
+  u32 ev = rt_obj(); if (evtype == 0xfffffffeu) { ST32(ev + 8, 320); ST32(ev + 12, 240); evtype = 0; } else ST32(ev, evtype);
+  if (evtype == 32) ST32(ev + 20, 0); /* new_window_state: MAXIMIZED? keep 0 */
+  for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, name)) {
+    int ev_sig = evtype != 0xffffffffu;
+    u32 a[3] = { conns[i].inst, ev_sig ? ev : conns[i].data, conns[i].data };
+    callN(conns[i].fn, ev_sig ? 3 : 2, a);
+    char b[64]; snprintf(b, sizeof b, "fired %s -> %u", name, eax); host_log(b);
+  }
+}
+void imp_gtk_main(void) {
+  fire("realize", 0xffffffffu); fire("map", 0xffffffffu); fire("show", 0xffffffffu);
+  fire("size-allocate", 0xfffffffeu);
+  fire("configure-event", 13); fire("window-state-event", 32); fire("map-event", 14); fire("focus-in-event", 10); fire("focus_in_event", 10); fire("expose-event", 2); fire("expose_event", 2);
+  double t0 = now_ms();
+  while (!quit_flag && nsrc && now_ms() - t0 < 30000) {
+    double t = now_ms();
+    for (int i = 0; i < nsrc && !quit_flag; i++) if (srcs[i].next <= t) {
+      u32 a[1] = { srcs[i].data }; u32 fn = srcs[i].fn; int id = srcs[i].id; callN(fn, 1, a);
+      int keep = eax & 0xff;
+      for (int j = 0; j < nsrc; j++) if (srcs[j].id == id) { if (keep) srcs[j].next = now_ms() + srcs[j].ms; else srcs[j] = srcs[--nsrc]; break; }
+    }
+  }
+}
