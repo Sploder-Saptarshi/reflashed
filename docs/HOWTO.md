@@ -66,3 +66,9 @@ Use node 24: `NODE="/home/user/work/node24/node_modules/node/bin/node --wasm-sta
 
 - `gen.py --add @file`: the file must be ONE comma-separated line. Incremental lift of a miss: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <elf> <gen> --add <hex>` (<1 s) then `tools/pp.sh`. PPAPI GOT base is 0x8f12ff4.
 - Debug-print from a lifted chunk: add `extern void rt_dbg(unsigned,unsigned,unsigned);` and `rt_dbg(tag,a,b);` (log line `dbg <hex>`) to gen_pp/chunk_XXXXX.c, rerun tools/pp.sh (rebuilds it); restore the chunk afterwards.
+
+## PPAPI browser run with Stage3D (session 9)
+`node web/pptest.js st3d.swf docs/pp-st3d.png` (also st3dd.swf diagnostic, st3dtri.swf AGAL triangle; GEN/ELF_DIR default to gen_pp/pp403). Needs Chromium with JSPI (Playwright's 158 works).
+Env: WAIT=ms, PPB_TRACE=1, GLLOG=1, GLSRC=1, QS='&glerr=1'. Output lines `px:` (center pixel via readPixels) and `canvas:`; `[page] [L] ...` is the plugin log. Rebuild test SWFs:
+`haxe -swf out.swf -main Main -swf-version 11.8 -D swf-header=320:240:12:ffffff` on tools/tests/hx/*.hx (mkhx.sh uses version 11; use 11.8 for Stage3D). Misses: lift with
+`GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <pp.elf> <gen_pp> --add <addr>` then `ELF=... ./build.sh <gen_pp>` (about 3 min wasm link).

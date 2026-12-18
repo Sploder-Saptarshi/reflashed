@@ -17,21 +17,25 @@ class Main extends flash.display.Sprite {
     super();
     var s3 = flash.Lib.current.stage.stage3Ds[0];
     s3.addEventListener(flash.events.Event.CONTEXT3D_CREATE, function(_) {
+      var step = 'start';
+      try {
       var c = s3.context3D;
       c.configureBackBuffer(320, 240, 0, false);
-      var vb = c.createVertexBuffer(3, 6);
+      step = 'buf'; var vb = c.createVertexBuffer(3, 6);
       var v = new flash.Vector<Float>(); for (x in [-0.8,-0.8,0, 1,0,0,  0.8,-0.8,0, 0,1,0,  0,0.8,0, 0,0,1]) v.push(x);
-      vb.uploadFromVector(v, 0, 3);
-      var ib = c.createIndexBuffer(3); var iv = new flash.Vector<UInt>(); iv.push(0); iv.push(1); iv.push(2); ib.uploadFromVector(iv, 0, 3);
-      var p = c.createProgram();
+      step = 'vbup'; vb.uploadFromVector(v, 0, 3); step = 'ib';
+      var ib = c.createIndexBuffer(3); var iv = new flash.Vector<UInt>(); iv.push(0); iv.push(1); iv.push(2); step = 'ibup'; ib.uploadFromVector(iv, 0, 3);
+      step = 'prog'; var p = c.createProgram();
       p.upload(agal(true, [[0, 0, 0xf, 3, 0, 0], [0, 0, 0xf, 4, 1, 0]]),   // mov op,va0 ; mov v0,va1
                agal(false, [[0, 0, 0xf, 3, 0, 4]]));                        // mov oc,v0
-      c.clear(0, 0, 0, 1);
+      step = 'upload-ok'; c.clear(0, 0, 0, 1); step = 'draw';
       c.setProgram(p);
       c.setVertexBufferAt(0, vb, 0, Context3DVertexBufferFormat.FLOAT_3);
       c.setVertexBufferAt(1, vb, 3, Context3DVertexBufferFormat.FLOAT_3);
       c.drawTriangles(ib);
-      c.present();
+      step = 'drawn'; c.present(); step = 'presented';
+      } catch (e:Dynamic) { new flash.net.URLLoader().load(new flash.net.URLRequest('http://localhost/ERR/' + step + '/' + StringTools.urlEncode(Std.string(e) + (e.errorID != null ? ' id=' + e.errorID : '')))); }
+      new flash.net.URLLoader().load(new flash.net.URLRequest('http://localhost/DONE/' + step));
     });
     s3.requestContext3D();
   }

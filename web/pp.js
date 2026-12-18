@@ -21,7 +21,7 @@ class PepperPlayer extends FlashPlayer {
     if (name === '#resize') { const d = this.dv(); const w = d.getUint32(argp + 4, true), h = d.getUint32(argp + 8, true); this.canvas.width = w; this.canvas.height = h; this.gl && this.gl.viewport(0, 0, w, h); return 0; }
     if (name === '#swap') { this.frames++; this.canvas.dataset.frames = this.frames; return 0; }
     if (!this.gles) return 0;
-    this.glCalls++; (this.glLog = this.glLog || []).push(name); try { return this.gles.call(name, argp); } catch (e) { this.log('[gl] ' + name + ' failed: ' + e.message + '\n'); return 0; }
+    this.glErr = /[?&]glerr/.test(location.search); this.glCalls++; (this.glLog = this.glLog || []).push(name); try { const r = this.gles.call(name, argp); if (this.glErr && name !== 'GetError') { const e = this.gl.getError(); if (e) { this.glLog.push('!' + name + '=0x' + e.toString(16)); } } return r; } catch (e) { this.log('[gl] ' + name + ' failed: ' + e.message + '\n'); return 0; }
   }
   async startPP(swfBytes, swfName = 'movie.swf') {
     this.sigs = await (await fetch(this.base + 'gles2_sigs.json')).json(); this.sigsP = true;

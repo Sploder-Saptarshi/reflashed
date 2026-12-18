@@ -333,3 +333,26 @@ channel swap. Next blocker: TRAP call_ind_miss @0x8a64a18 during requestContext3
   the PPB_Graphics3D;1.0 table slot Create from the first probe: `PPB_TRACE=1` bt of "Graphics3D Create" -> caller addresses) and see which condition (3DENABLED, STAGE3D settings, wmode=direct, a
   PPB_Instance.BindGraphics, a main-thread message loop (PPB_MessageLoop.Run on a render thread) or a CallOnMainThread completion that is never serviced) blocks the request. Candidate: the
   80f37c2 CallOnMainThread callback chain (three users) runs but the awaited main-thread work item may be waiting for a PPB_MessageLoop.PostWork/Run on another thread.
+
+## Session 9 (PPAPI): Context3D works (driverInfo "OpenGL"), GPU compositor + AGAL triangle through WebGL
+Root causes, in order (nothing was wrong with the lifted code; it was host data):
+1. The node host's GL mock (host/run.js) returned empty strings / 0 for GetString/GetIntegerv, so Flash's GPU probe (Graphics3D 103: VERSION, VENDOR, MAX_TEXTURE_SIZE, MAX_RENDERBUFFER_SIZE, EXTENSIONS)
+   failed and it never used the GPU. With plausible mock values Flash switches to the GPU compositor (wmode=direct): Graphics3D (the 3rd Create) is bound to the instance, frames go through
+   PPB_Graphics3D.SwapBuffers + DrawArrays/DrawElements instead of Graphics2D. (So `host_present` is no longer called; node cannot show pixels, use Chromium.)
+2. The browser host had no JSPI threads (host_block/host_spawn were stubs, "Maximum call stack size exceeded"). web/pp.js now runs the PPAPI driver like host/run.js (WebAssembly.promising rt_host_call,
+   Suspending host_block, waiters, host_spawn; `envOverrides()` hook in web/player.js). Chromium 158 has JSPI. pptest.js launches with `--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000`.
+3. PPB_OpenGLES2ChromiumMapSub was an unhandled stub returning NULL; the compositor uploads bitmaps with MapTexSubImage2DCHROMIUM, so everything was black. runtime/ppb_shim.c now implements slots 0-3
+   (malloc'd map; upload via BufferSubData/TexSubImage2D on Unmap). PPB_GLESChromiumTextureMapping(Dev) is still offered (Flash does not use it). Result: red Sprite (204,34,34) rendered by the GPU compositor.
+4. THE Stage3D GATE: Context3D.driverInfo was "Software Hw_disabled=unavailable" because WebGL getParameter(GL_EXTENSIONS) is INVALID_ENUM (returned ''). web/gles2.js GetString(GL_EXTENSIONS) now builds a
+   Chromium-style list (GL_OES_packed_depth_stencil, GL_EXT_texture_format_BGRA8888, GL_CHROMIUM_map_sub, ... plus the mapped WebGL extensions). With it: CONTEXT3D_CREATE fires, driverInfo == "OpenGL".
+   (st3dd.swf reports driverInfo through URLLoader URLs: `URLLoader open http://localhost/DI/<urlencoded driverInfo>` in the log.)
+5. First createVertexBuffer threw ArgumentError #3672: a stale GL error (INVALID_ENUM from an unsupported GetFloatv pname; TexParameteri on unbound texture 0 also leaves errors) was returned by Flash's
+   GetError after BufferData. gles2.js GetIntegerv/GetFloatv/GetBooleanv now drain gl.getError().
+Lifted by hand-found misses: 80f237c, 80eef2f (SwapBuffers callback), 80f42b2 (tools/extra_entries_pp.txt).
+Evidence (headless Chromium, `node web/pptest.js <swf> <png>`): st3d.swf center pixel (26,153,51) = green clear (docs/pp-st3d.png; st3d.hx now calls graphics.clear() in CONTEXT3D_CREATE since Stage3D is
+drawn BEHIND the display list, a full-stage red Sprite hides it); st3dtri.swf (hand-assembled AGAL mov op,va0 / mov v0,va1 / mov oc,v0, 3 vertices, index buffer) draws a red/green/blue gradient triangle
+(docs/pp-st3dtri.png, center (63,64,128)); GL calls: CreateShader/LinkProgram/BufferSubData/VertexAttribPointer/DrawElements from the Stage3D context.
+Debug helpers added: pptest env PPB_TRACE=1, GLLOG=1 (list of GL calls, with `QS='&glerr=1'` errors after each call), GLSRC=1 (shader sources, DRAWEL errors), WAIT, LOGN; pp.html mirrors the log to console `[L]`.
+Known/remaining: TexParameteri on texture 0 (WebGL has no default texture) emits INVALID_OPERATION noise; GL_RENDERER is the masked "WebKit WebGL"; node run.js cannot verify pixels (mock GL);
+ppb_shim.c CallOnMainThread logs an ebp backtrace (the 80f37c2 ping-pong is the normal 12 fps player-thread/main-thread frame handshake, not a stall). Next: input events to Stage3D content, depth/stencil/texture tests,
+wmode=window default and timing/size (wasm 183.7 MB, still unoptimised).

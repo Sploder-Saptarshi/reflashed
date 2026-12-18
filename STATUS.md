@@ -40,3 +40,7 @@ Root cause of the JIT blocker: unimplemented PPB_CharSet(Dev) (mms.cfg text is c
 GOT-relative function pointers and `sub`-form switch tables lifted (+980 functions). st3d.swf runs trap-free, HandleDocumentLoad -> 1, red SWF frame presented (204,34,34).
 Still blocked: Context3D never requested from the plugin (no 3rd Graphics3D.Create, no CONTEXT3D_CREATE/ERROR) so no green frame / driverInfo yet; see docs/NOTES.md Session 8 for the next step.
 Size (unoptimised -O1 gen_pp build): 183.7 MB wasm, gzip -9 22.05 MB (brotli not installed, wasm-opt not run); the 15 MB goal needs the release flags + wasm-opt.
+
+## PPAPI update (session 9)
+Stage3D works in headless Chromium through WebGL: Context3D.driverInfo "OpenGL", CONTEXT3D_CREATE fires, st3d.swf clears to green (26,153,51) (docs/pp-st3d.png), an AGAL vertex+fragment program draws a colour
+triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENSIONS string, ChromiumMapSub, GL error draining, JSPI threads in web/pp.js. Details: docs/NOTES.md Session 9.

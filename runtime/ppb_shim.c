@@ -68,7 +68,7 @@ H(h_nop) { return 0; }
 H(core_gettime) { FPUSH(now_ms() / 1000.0); return 0; }
 int rt_is_main(void);
 H(core_ismain) { eax = rt_is_main(); return 0; }
-H(core_callmain) { if (logall < 40) { logall++; lg("CallOnMainThread ret=%x func=%x user=%x delay=%d", LD32(esp), ARG(1), ARG(2), (int)ARG(0)); } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
+H(core_callmain) { if (logall < 40) { logall++; { u32 f = ebp; char b[160]; int n = 0; for (int i = 0; i < 8 && f > 0x1000; i++) { n += snprintf(b + n, 160 - n, " %x", LD32(f + 4)); f = LD32(f); } lg("CallOnMainThread ret=%x func=%x user=%x delay=%d bt:%s", LD32(esp), ARG(1), ARG(2), (int)ARG(0), b); } } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
 H(core_addref) { R(ARG(0))->rc++; return 0; }
 H(core_release) { R(ARG(0))->rc--; return 0; }
 H(var_addref) { if (ARG(0) == V_STRING) vars[ARG(2) % 256].rc++; return 0; }
