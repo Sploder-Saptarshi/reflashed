@@ -139,7 +139,7 @@ def seeds_from_data(img):
         d = sec.data()
         for o in range(0, len(d) - 3, 4):
             v = struct.unpack_from('<I', d, o)[0]
-            if img.in_text(v): s.add(v)
+            if img.in_text(v) and (name != '.rodata' or looks_like_start(img, v)): s.add(v)
     return s
 
 def fixup(lines, fn, funcs, img, leaders, table_cache):
