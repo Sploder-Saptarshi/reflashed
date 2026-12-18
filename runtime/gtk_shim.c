@@ -271,3 +271,10 @@ void rt_gtk_activate(int w, int h) {
 void rt_gtk_expose(int w, int h) { fire_event_sig(2, w, h); }
 
 void imp_gtk_clipboard_get(void) { static u32 cb; if (!cb) cb = (u32)(unsigned long)calloc(1, 64); RV(cb); }
+
+static u32 g_vis;
+static u32 sysvis(void) { if (!g_vis) { u32 v = rt_obj(); ST32(v + 12, 4); ST32(v + 16, 24); ST32(v + 20, 0); ST32(v + 24, 256); ST32(v + 28, 8); ST32(v + 32, 0xff0000); ST32(v + 36, 16); ST32(v + 40, 8); ST32(v + 44, 0xff00); ST32(v + 48, 8); ST32(v + 52, 8); ST32(v + 56, 0xff); ST32(v + 60, 0); ST32(v + 64, 8); g_vis = v; } return g_vis; }
+void imp_gdk_drawable_get_display(void) { rt_log_import("gdk_drawable_get_display"); RV(singleton(&g_display)); }
+void imp_gdk_drawable_get_screen(void) { rt_log_import("gdk_drawable_get_screen"); RV(singleton(&g_screen)); }
+void imp_gdk_visual_get_system(void) { RV(sysvis()); }
+void imp_gdk_drawable_get_colormap(void) { static u32 cm; if (!cm) cm = rt_obj(); RV(cm); }

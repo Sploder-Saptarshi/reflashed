@@ -69,7 +69,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_npn: () => 0,
-  host_present: (p, w, h) => { const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = v & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = (v >> 16) & 255; }
+  host_present: (p, w, h) => { const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
     globalThis.frames = (globalThis.frames || 0) + 1; fs.writeFileSync('/tmp/frame.ppm', Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), out])); console.error('[present] frame', globalThis.frames, w, h); },
   host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
   host_log: (p) => { const m = cstr(p); console.error('import call:', m); if (process.env.RT_RING && (m === 'gtk_main enter' || m.startsWith('fired map-event'))) dumpRing(); },
