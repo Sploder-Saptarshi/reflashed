@@ -87,6 +87,13 @@ class SimdMixin:
             return lambda i, ops, *_: self._unpack(i, ops, m)
         if m.startswith('pack'):
             return lambda i, ops, *_: self._pack(i, ops, m)
+        import re as _re
+        mm_ = _re.fullmatch(r'(add|sub|mul|div|min|max|sqrt)(ss|sd)', m)
+        if mm_:
+            return lambda i, ops, *_: self._sarith(i, ops, mm_.group(2) == 'sd', mm_.group(1))
+        mm_ = _re.fullmatch(r'cmp(eq|lt|le|unord|neq|nlt|nle|ord)(ss|sd|ps|pd)', m)
+        if mm_:
+            return lambda i, ops, *_: self._cmpgen(i, ops, self.PREDS[mm_.group(1)], 's' if mm_.group(2)[1] == 's' else 'p', mm_.group(2)[1] == 'd' if mm_.group(2)[0] != 'p' else mm_.group(2) == 'pd')
         if m.startswith('cmov') or m.startswith('set'):
             raise AttributeError(name)
         raise AttributeError(name)
@@ -257,10 +264,63 @@ class SimdMixin:
         return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; {self.W(i, ops[0], "__builtin_convertvector(__builtin_elementwise_rint(a_),s32x4)")} }}']
     def i_sqrtps(self, i, ops, *_):
         return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; {self.W(i, ops[0], "__builtin_elementwise_sqrt(a_)")} }}']
-    def i_addss(self, i, ops, *_):
-        s = f'u32tof32(((u32x4)xmm[{regnum(i, ops[1])}])[0])' if is_xmm(i, ops[1]) else f'ldf32({self.addr(i, ops[1])})'
-        n = regnum(i, ops[0])
-        return [f'{{ f32x4 a_=(f32x4)xmm[{n}]; a_[0]+={s}; xmm[{n}]=(u64x2)a_; }}']
+    # ---- scalar SSE/SSE2 float ----
+    def _sf(self, i, op, d):   # read scalar float/double from xmm lane0 or memory
+        if is_xmm(i, op): n = regnum(i, op); return f'u32tof32(((u32x4)xmm[{n}])[0])' if not d else f'u64tof64(xmm[{n}][0])'
+        a = self.addr(i, op); return f'ldf64({a})' if d else f'ldf32({a})'
+    def _sw(self, i, op, d, e):  # write lane0
+        n = regnum(i, op); T = 'f64x2' if d else 'f32x4'
+        return f'{{ {T} a_=({T})xmm[{n}]; a_[0]={e}; xmm[{n}]=(u64x2)a_; }}'
+    def _sarith(self, i, ops, d, kind):
+        a = self._sf(i, ops[0], d); b = self._sf(i, ops[1], d)
+        T = 'double' if d else 'float'; sq = '__builtin_sqrt' if d else '__builtin_sqrtf'
+        e = {'add': f'a__+b__', 'sub': 'a__-b__', 'mul': 'a__*b__', 'div': 'a__/b__',
+             'min': '(a__<b__?a__:b__)', 'max': '(a__>b__?a__:b__)', 'sqrt': f'{sq}(b__)'}[kind]
+        return [f'{{ {T} a__={a}; {T} b__={b}; {self._sw(i, ops[0], d, e)} }}']
+    def _cmpf(self, i, ops, d):
+        pass
+    def i_ucomiss(self, i, ops, *_): return [f'FCOMI((double)({self._sf(i, ops[0], False)}),(double)({self._sf(i, ops[1], False)}));']
+    def i_ucomisd(self, i, ops, *_): return [f'FCOMI({self._sf(i, ops[0], True)},{self._sf(i, ops[1], True)});']
+    i_comiss = i_ucomiss; i_comisd = i_ucomisd
+    def i_cvtsi2ss(self, i, ops, *_): return [self._sw(i, ops[0], False, f'(float)(s32){self.rd(i, ops[1], 32)}')]
+    def i_cvtsi2sd(self, i, ops, *_): return [self._sw(i, ops[0], True, f'(double)(s32){self.rd(i, ops[1], 32)}')]
+    def i_cvtss2sd(self, i, ops, *_): return [self._sw(i, ops[0], True, f'(double){self._sf(i, ops[1], False)}')]
+    def i_cvtsd2ss(self, i, ops, *_): return [self._sw(i, ops[0], False, f'(float){self._sf(i, ops[1], True)}')]
+    def i_cvtss2si(self, i, ops, *_): return [self.wr(i, ops[0], f'cvtt_d2i(__builtin_rint((double){self._sf(i, ops[1], False)}))', 32)]
+    def i_cvtsd2si(self, i, ops, *_): return [self.wr(i, ops[0], f'cvtt_d2i(__builtin_rint({self._sf(i, ops[1], True)}))', 32)]
+    def i_cvttps2dq(self, i, ops, *_):
+        return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; s32x4 r_; for(int k_=0;k_<4;k_++) r_[k_]=cvtt_d2i((double)a_[k_]); {self.W(i, ops[0], "r_")} }}']
+    def i_unpcklps(self, i, ops, *_):
+        return [f'{{ u32x4 a_={self.V(i, ops[0], "u32x4")}, b_={self.V(i, ops[1], "u32x4")}; {self.W(i, ops[0], "__builtin_shufflevector(a_,b_,0,4,1,5)")} }}']
+    def i_unpckhps(self, i, ops, *_):
+        return [f'{{ u32x4 a_={self.V(i, ops[0], "u32x4")}, b_={self.V(i, ops[1], "u32x4")}; {self.W(i, ops[0], "__builtin_shufflevector(a_,b_,2,6,3,7)")} }}']
+    def i_pmovmskb(self, i, ops, *_):
+        if is_xmm(i, ops[1]): return [self.wr(i, ops[0], f'(u32)__builtin_wasm_bitmask_i8x16((s8x16)xmm[{regnum(i, ops[1])}])', 32)]
+        return [self.wr(i, ops[0], f'(u32)(__builtin_wasm_bitmask_i8x16((s8x16)__builtin_shufflevector((u8x8)mm[{regnum(i, ops[1])}],(u8x8)mm[{regnum(i, ops[1])}],0,1,2,3,4,5,6,7,0,1,2,3,4,5,6,7))&0xff)', 32)]
+    def i_movmskps(self, i, ops, *_): return [self.wr(i, ops[0], f'(u32)__builtin_wasm_bitmask_i32x4((s32x4)xmm[{regnum(i, ops[1])}])', 32)]
+    def i_movmskpd(self, i, ops, *_): return [self.wr(i, ops[0], f'(u32)__builtin_wasm_bitmask_i64x2((s64x2)xmm[{regnum(i, ops[1])}])', 32)]
+    def i_rcpps(self, i, ops, *_): return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; {self.W(i, ops[0], "1.0f/a_")} }}']
+    def i_rsqrtps(self, i, ops, *_): return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; {self.W(i, ops[0], "1.0f/__builtin_elementwise_sqrt(a_)")} }}']
+    def i_movsldup(self, i, ops, *_): return [f'{{ u32x4 a_={self.V(i, ops[1], "u32x4")}; {self.W(i, ops[0], "__builtin_shufflevector(a_,a_,0,0,2,2)")} }}']
+    def i_cmpps(self, i, ops, *_): return self._cmpgen(i, ops[:2], int(ops[2].imm), 'p', False)
+    def i_cmppd(self, i, ops, *_): return self._cmpgen(i, ops[:2], int(ops[2].imm), 'p', True)
+    def i_cmpss(self, i, ops, *_): return self._cmpgen(i, ops[:2], int(ops[2].imm), 's', False)
+    def i_cmpsd(self, i, ops, *_):
+        if len(ops) == 3 and ops[0].type == X.X86_OP_REG and is_xmm(i, ops[0]): return self._cmpgen(i, ops[:2], int(ops[2].imm), 's', True)
+        raise AttributeError('cmpsd')
+    PREDS = {'eq': 0, 'lt': 1, 'le': 2, 'unord': 3, 'neq': 4, 'nlt': 5, 'nle': 6, 'ord': 7}
+    def _cmpgen(self, i, ops, pred, kind, d):
+        P = ['a_==b_', 'a_<b_', 'a_<=b_', '(a_!=a_)|(b_!=b_)', 'a_!=b_', '!(a_<b_)', '!(a_<=b_)', '(a_==a_)&(b_==b_)'][pred]
+        if kind == 's':
+            T = 'double' if d else 'float'; U = 'u64' if d else 'u32'; VU = 'u64x2' if d else 'u32x4'
+            a = self._sf(i, ops[0], d); b = self._sf(i, ops[1], d); n = regnum(i, ops[0])
+            return [f'{{ {T} a_={a}, b_={b}; {VU} r_=({VU})xmm[{n}]; r_[0]=({P})?({U})-1:0; xmm[{n}]=(u64x2)r_; }}']
+        T = 'f64x2' if d else 'f32x4'; VU = 's64x2' if d else 's32x4'
+        P = ['a_==b_', 'a_<b_', 'a_<=b_', '(a_!=a_)|(b_!=b_)', 'a_!=b_', '!(a_<b_)', '!(a_<=b_)', '(a_==a_)&(b_==b_)'][pred]
+        if pred in (5, 6): P = ['', '', '', '', '', '~(a_<b_)', '~(a_<=b_)', ''][pred]
+        if pred == 3: P = '(a_!=a_)|(b_!=b_)'
+        if pred == 7: P = '(a_==a_)&(b_==b_)'
+        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], f"({VU})({P})")} }}']
 
     # ================= x87 =================
     def st(self, i, op):

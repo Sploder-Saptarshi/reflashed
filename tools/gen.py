@@ -37,8 +37,8 @@ def discover(img, seeds, cache):
                         v = None
                         if o.type == X.X86_OP_IMM: v = o.imm & 0xffffffff
                         elif o.type == X.X86_OP_MEM and m == 'lea' and o.mem.base == 0 and o.mem.index == 0: v = o.mem.disp & 0xffffffff
-                        elif o.type == X.X86_OP_MEM and m == 'lea' and o.mem.base == X.X86_REG_EBX and o.mem.index == 0: v = (GOTPLT + o.mem.disp) & 0xffffffff
-                        if v is not None and img.in_text(v) and v not in img.plt and v not in funcs and v >= 0x8059460 and looks_like_start(img, v):
+                        elif o.type == X.X86_OP_MEM and m == 'lea' and o.mem.base == X.X86_REG_EBX and o.mem.index == 0: v = (img.gotplt + o.mem.disp) & 0xffffffff
+                        if v is not None and img.in_text(v) and v not in img.plt and v not in funcs and v >= img.text[0] and looks_like_start(img, v):
                             funcs.add(v); work.append(v)
                 if m == 'call':
                     if ops[0].type == X.X86_OP_IMM:
@@ -91,7 +91,6 @@ def discover(img, seeds, cache):
         bodies[f] = body
     return funcs, bodies
 
-GOTPLT = 0x8ecd4a0
 
 def looks_like_start(img, v):
     if v % 16 == 0: return True
@@ -134,7 +133,7 @@ def seeds_from_data(img):
     s = set()
     seeds_extra = [img.elf.get_section_by_name(n)['sh_addr'] for n in ('.init', '.fini')]
     s.update(seeds_extra)
-    for name in ('.data.rel.ro', '.data', '.init_array', '.fini_array', '.ctors', '.dtors'):
+    for name in ('.data.rel.ro', '.rodata', '.data', '.init_array', '.fini_array', '.ctors', '.dtors'):
         sec = img.elf.get_section_by_name(name)
         if not sec: continue
         d = sec.data()
@@ -242,7 +241,8 @@ def main():
     TRACE = a.trace; TRACE_FUNCS = a.trace_funcs
     img = Image(a.elf)
     cache = {}
-    seeds = {img.entry}
+    seeds = {img.entry} | set(img.exports.values())
+    if img.initfn: seeds.add(img.initfn)
     if not a.no_data_seeds: seeds |= seeds_from_data(img)
     funcs, bodies = discover(img, seeds, cache)
     # _start passes main in pushed args; ensure targets referenced by `push imm` into .text are seeds too

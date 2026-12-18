@@ -47,6 +47,15 @@ class Image:
         self.pltrange = (p['sh_addr'], p['sh_addr'] + p['sh_size'])
         self.entry = self.elf['e_entry']
         self.plt = self._plt()
+        self.gotplt = self.elf.get_section_by_name('.got.plt')['sh_addr']
+        self.exports = {}; self.initfn = None
+        import os, json
+        sc = os.path.splitext(path)[0] + '.json'
+        if os.path.exists(sc):
+            j = json.load(open(sc))
+            for nm, a in j['imports'].items(): self.plt[a] = nm
+            self.exports = {k: v for k, v in j['exports'].items() if self.in_text(v)}
+            self.initfn = j['init']
     def read(self, addr, n):
         for va, ms, data, fl in self.segs:
             if va <= addr and addr + n <= va + ms:
