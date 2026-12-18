@@ -33,7 +33,15 @@ void imp_g_slist_append(void) {
 u32 rt_type_id(const char *n) { static const char *seen[1024]; static int ns;
   for (int i = 0; i < ns; i++) if (seen[i] == n) return 0x1000 + 4 * i;
   if (ns < 1024) seen[ns++] = n; return 0x1000 + 4 * (ns - 1); }
-u32 rt_obj(void) { return (u32)(unsigned long)calloc(1, 1024); }
+static u32 gdkwin_singleton;
+u32 rt_obj(void) {
+  u8 *o = calloc(1, 1024);
+  /* GtkObject flags: REALIZED|MAPPED|VISIBLE|SENSITIVE|PARENT_SENSITIVE; widget allocation 320x240 */
+  ST32((u32)(unsigned long)o + 0xC, 0x7C0); ST32((u32)(unsigned long)o + 0x2c, 320); ST32((u32)(unsigned long)o + 0x30, 240);
+  if (!gdkwin_singleton) { u8 *w = calloc(1, 1024); gdkwin_singleton = (u32)(unsigned long)w; }
+  ST32((u32)(unsigned long)o + 0x34, gdkwin_singleton);
+  return (u32)(unsigned long)o;
+}
 static u32 singleton(u32 *slot) { if (!*slot) *slot = rt_obj(); return *slot; }
 static u32 g_screen, g_display, g_root;
 void imp_gdk_screen_get_default(void) { rt_log_import("gdk_screen_get_default"); RV(singleton(&g_screen)); }
