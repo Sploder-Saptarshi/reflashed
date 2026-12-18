@@ -6,6 +6,7 @@ typedef unsigned int u32;
 extern "C" {
 extern u32 eax, ebx, esp, ebp, esi, edi;
 void rt_trap(const char *) __attribute__((noreturn));
+__attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 u32 sj_resume;
 static u32 sj_cur, sj_ctr, lj_buf, lj_val;
 static void *cur_exc;
@@ -44,14 +45,15 @@ void sj_run(void (*body)(void)) {
   u32 me = ++sj_ctr, prev = sj_cur, sp = get_sp();
   for (;;) {
     sj_cur = me;
+    bool again = false;
     try { body(); sj_cur = prev; return; }
-    catch (...) {
-      if (W(lj_buf, 6) != me) { sj_cur = prev; set_sp(sp); __builtin_wasm_throw(0, &lj_buf); }
-      set_sp(sp);
-      u32 b = lj_buf;
-      ebx = W(b, 0); esi = W(b, 1); edi = W(b, 2); ebp = W(b, 3); esp = W(b, 4);
-      sj_resume = W(b, 5); eax = lj_val;
-    }
+    catch (...) { again = true; }
+    set_sp(sp);
+    if (W(lj_buf, 6) != me) { sj_cur = prev; __builtin_wasm_throw(0, &lj_buf); }
+    u32 b = lj_buf;
+    ebx = W(b, 0); esi = W(b, 1); edi = W(b, 2); ebp = W(b, 3); esp = W(b, 4);
+    sj_resume = W(b, 5); eax = lj_val;
+    (void)again;
   }
 }
 }
