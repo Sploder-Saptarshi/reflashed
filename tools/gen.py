@@ -167,7 +167,73 @@ def fixup(lines, fn, funcs, img, leaders, table_cache):
     return out
 
 TRACE = False
+NOFLAGOPT = bool(os.environ.get('NOFLAGOPT'))
 TRACE_FUNCS = False
+import capstone.x86_const as XC
+_FL = ['CF', 'PF', 'AF', 'ZF', 'SF', 'OF']
+def _fmask(eflags, kinds):
+    m = 0
+    for b, n in enumerate(_FL):
+        for k in kinds:
+            if eflags & getattr(XC, f'X86_EFLAGS_{k}_{n}'): m |= 1 << b
+    return m
+ALLF = 63
+def flag_rw(ins):
+    mn = ins.mnemonic.split()[-1]
+    if mn in ('pushf', 'pushfd', 'lahf', 'int', 'int3', 'into', 'iret', 'iretd', 'syscall', 'sysenter') or mn.startswith('fcmov'): return ALLF, 0
+    if mn in ('popf', 'popfd', 'sahf'): return 0, 0       # never strip, never claim kill
+    return _fmask(ins.eflags, ('TEST',)), _fmask(ins.eflags, ('MODIFY', 'RESET', 'SET', 'UNDEFINED'))
+
+def dead_flag_writers(body, funcs_plt=None):
+    """addresses of instructions whose flag writes are never read (backward liveness over body)."""
+    addrs = sorted(body)
+    info = {a: flag_rw(body[a]) for a in addrs}
+    live_in = {a: ALLF for a in addrs}
+    changed = True
+    while changed:
+        changed = False
+        for a in reversed(addrs):
+            ins = body[a]; mn = ins.mnemonic.split()[-1]; r, w = info[a]
+            nxt = a + ins.size
+            ops = ins.operands
+            if mn in ('ret', 'retf', 'hlt', 'ud2'): out = 0
+            elif mn == 'call': out = 0
+            elif mn == 'jmp': out = live_in.get(ops[0].imm, ALLF) if ops and ops[0].type == X.X86_OP_IMM else ALLF
+            elif mn.startswith('j') and ops and ops[0].type == X.X86_OP_IMM:
+                out = live_in.get(ops[0].imm, ALLF) | live_in.get(nxt, ALLF)
+            else: out = live_in.get(nxt, ALLF)
+            if mn in ('popf', 'popfd', 'sahf', 'cld', 'std', 'clc', 'stc', 'cmc'): out |= ALLF
+            li = r | (out & ~w)
+            if li != live_in[a]: live_in[a] = li; changed = True
+    dead = set()
+    for a in addrs:
+        ins = body[a]; mn = ins.mnemonic.split()[-1]; r, w = info[a]
+        if not w or mn in ('popf', 'popfd', 'sahf', 'cld', 'std', 'clc', 'stc', 'cmc'): continue
+        nxt = a + ins.size; ops = ins.operands
+        if mn in ('ret', 'retf', 'hlt', 'ud2') or mn == 'call': out = 0
+        elif mn == 'jmp': out = live_in.get(ops[0].imm, ALLF) if ops and ops[0].type == X.X86_OP_IMM else ALLF
+        elif mn.startswith('j') and ops and ops[0].type == X.X86_OP_IMM: out = live_in.get(ops[0].imm, ALLF) | live_in.get(nxt, ALLF)
+        else: out = live_in.get(nxt, ALLF)
+        if not (w & out): dead.add(a)
+    return dead
+
+_SETTERS = ('SETF(', 'SETX(', 'SETCF(', 'SETZF(', 'SETMUL(', 'RFLAGS_ROT(', 'SETFL(', 'FCOMI(')
+def strip_flag_sets(line):
+    out = []; i = 0; n = len(line)
+    while i < n:
+        hit = None
+        for t in _SETTERS:
+            if line.startswith(t, i) and (i == 0 or not (line[i-1].isalnum() or line[i-1] == '_')): hit = t; break
+        if not hit: out.append(line[i]); i += 1; continue
+        j = i + len(hit); depth = 1
+        while j < n and depth:
+            if line[j] == '(': depth += 1
+            elif line[j] == ')': depth -= 1
+            j += 1
+        if j < n and line[j] == ';': j += 1
+        i = j
+    return ''.join(out)
+
 def emit_function(L, img, f, body, funcs, mask_for_ind):
     leaders = {f}
     e2i = {a + i.size: i for a, i in body.items()}
@@ -185,12 +251,14 @@ def emit_function(L, img, f, body, funcs, mask_for_ind):
             tbl = jump_table(img, ins, f)
             if tbl: leaders.update(tbl)
     leaders = {l for l in leaders if l in body}
+    dead = dead_flag_writers(body) if not NOFLAGOPT else set()
     out = [f'void f_{f:08x}(void){{ CCVARS;' + (f' rt_trace(0x{f:x}u);' if (TRACE or TRACE_FUNCS) else '')]
     if body and min(body) != f: out.append(f'goto L_{f:08x};')
     for a in sorted(body):
         ins = body[a]
         if a in leaders: out.append(f'L_{a:08x}:;' + (f' rt_trace(0x{a:x}u);' if TRACE else ''))
         lines = L.lift(ins, f)
+        if a in dead: lines = [strip_flag_sets(x) for x in lines]
         m = ins.mnemonic.split()[-1]
         if m == 'jmp' and ins.operands[0].type == X.X86_OP_MEM:
             tbl = jump_table(img, ins, f)
