@@ -177,7 +177,7 @@ function pluginMode(ex, J, sp0, args) {
       const data = fs.readFileSync(swf), strm = alloc(64);
       dv().setUint32(strm + 8, str('file://' + swf), true); dv().setUint32(strm + 12, data.length, true);
       const seek = alloc(4), stype = alloc(4); dv().setUint32(stype, 1, true);
-      step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, strm, str('application/x-shockwave-flash'), stype, 0));
+      step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, str('application/x-shockwave-flash'), strm, 0, stype));
       let off = 0; const buf = alloc(data.length + 16); u8().set(data, buf);
       while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write', () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
       step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
