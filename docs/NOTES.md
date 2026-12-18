@@ -116,3 +116,14 @@ Native reference = `tools/native/host.c` running the original plugin under Xvfb/
 - `EXPORTS=min RELEASE=1 ./build.sh` into /home/user/work/gen32r (-O1). 93.3 MB raw, gzip-9 14.85 MB, brotli-9 8.67 MB.
   -O2/-Oz only save 1-3% per chunk; -O2 stalls on 4-8 MB chunks. Dead-function elimination impossible (call_ind references everything).
 - tools/pack.sh writes flash.wasm.gz/.br; web/player.js loads .gz via DecompressionStream else raw (WASM_ENC=gz|br in web/test.js).
+
+## Session 4
+
+### Keyboard (key.swf)
+- Symptom: browser key test: key.swf never saw keyCode 66 (stage stayed on the "other key" colour).
+- Evidence: native host extended with `EVS="ms:type:detail:state,..."` (XEvent injection via NPP_HandleEvent; tools/tests/<n>.evs) and gdb
+  (breaks on libX11/libgdk imports). Natively a KeyPress(keycode 56) calls `XLookupString(ev, buf, 0x400, &sym, 0)` -> 1 char, sym 0x62;
+  then `gdk_keyval_to_unicode(0x62)` and repeated `XQueryKeymap(dpy, keys[32])`. The wasm log showed `import call: gdk_keyval_to_unicode`
+  and `XQueryKeymap` as unimplemented stubs (returning 0): keyval->unicode 0 gave keyCode 0.
+- Fix: runtime/gtk_shim.c implements both (keyval_to_unicode: latin1 identity, 0x1000000+u; XQueryKeymap: zero 32 bytes).
+- Verification: host/run.js also takes EVS; difftest `key` PASS vs native reference (blue after 'b'), web/test.js key test passes (red->blue->green).

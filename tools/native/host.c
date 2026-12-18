@@ -48,6 +48,12 @@ int main(int argc,char**argv){
  for(int i=0;i<(getenv("NITER")?atoi(getenv("NITER")):1000);i++){ ((int(*)(void*,int))iter)(0,0);
   if(i%5==0){XEvent e;memset(&e,0,sizeof e);e.type=GraphicsExpose;e.xgraphicsexpose.display=d;e.xgraphicsexpose.drawable=w;e.xgraphicsexpose.width=320;e.xgraphicsexpose.height=240;
    ((short(*)(void*,void*))pf[9])(&npp,&e);}
+  { /* EVS="iter:type:detail:state,..." injects XEvents (type 2/3 key press/release: detail=keycode; 4/5 button: detail=button at 5,5; 6 motion) */
+   static char evs[256]; static int init; if(!init){init=1; if(getenv("EVS")) strncpy(evs,getenv("EVS"),255);}
+   char*q=evs; while(q&&*q){int it,t,dt,stt; if(sscanf(q,"%d:%d:%d:%d",&it,&t,&dt,&stt)==4&&it/10==i){XEvent e;memset(&e,0,sizeof e);e.xkey.type=t;e.xkey.display=d;e.xkey.window=w;e.xkey.root=rw;
+     e.xkey.x=e.xkey.x_root=5;e.xkey.y=e.xkey.y_root=5;e.xkey.state=stt;e.xkey.time=i*10;e.xkey.same_screen=1; if(t==2||t==3)e.xkey.keycode=dt; else if(t==4||t==5)e.xbutton.button=dt;
+     long rr=((short(*)(void*,void*))pf[9])(&npp,&e); fprintf(stderr,"[ev] iter %d type %d detail %d -> %ld\n",i,t,dt,rr);} q=strchr(q,','); if(q)q++;}
+  }
   usleep(10000);}
  fprintf(stderr,"loop done\n");
  if(argc>2){XImage*im=XGetImage(d,w,0,0,320,240,AllPlanes,ZPixmap);FILE*o=fopen(argv[2],"wb");fprintf(o,"P6\n320 240\n255\n");

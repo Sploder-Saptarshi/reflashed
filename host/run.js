@@ -220,6 +220,11 @@ function pluginMode(ex, J, sp0, args) {
     const secs = +(process.env.RUN_SECS || 5);
     while (Date.now() - t0 < secs * 1000) {
       serveAll();
+      if (process.env.EVS) { const evs = globalThis.evs = globalThis.evs || process.env.EVS.split(',').map((x) => x.split(':').map(Number)); // "ms:type:detail:state"
+        while (evs.length && Date.now() - t0 >= evs[0][0]) { const [, t, dt, stt] = evs.shift(); const e2 = ev + 0; const D = dv(); for (let o = 0; o < 96; o += 4) D.setUint32(e2 + o, 0, true);
+          D.setUint32(e2, t, true); D.setUint32(e2 + 12, disp, true); D.setUint32(e2 + 16, 0x400001, true); D.setUint32(e2 + 28, Date.now() & 0xffffff, true);
+          for (const o of [32, 36, 40, 44]) D.setInt32(e2 + o, 5, true); D.setUint32(e2 + 48, stt, true); D.setUint32(e2 + 52, dt, true); D.setUint32(e2 + 56, 1, true);
+          try { console.error('[ev] type', t, 'detail', dt, '->', callx(pfn(EVENT), npp, e2)); } catch (e) { console.error('[ev] FAILED', e.message); } } }
       try { fired += ex.rt_pump(); } catch (e) { console.error('[np] pump FAILED: ' + e.message); try { const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true).toString(16); console.error('regs eax=%s esp=%s esi=%s edi=%s', g('eax'),g('esp'),g('esi'),g('edi')); } catch(_){} console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; }
       const inval = ex.rt_np_inval ? ex.rt_np_inval() : 0;
       if (inval || Date.now() - lastExp > (ex.rt_np_inval ? 1000 : 100)) { lastExp = Date.now();

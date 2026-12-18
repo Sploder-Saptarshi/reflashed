@@ -328,3 +328,7 @@ void imp_XKeysymToKeycode(void) {  /* KeyCode XKeysymToKeycode(Display*, KeySym)
   for (u32 k = 8; k < 256 && !r; k++) if (js_to_keysym(k, 0) == s || js_to_keysym(k, 1) == s) r = k;
   eax = r;
 }
+/* gdk_keyval_to_unicode(guint keyval): latin-1 keyvals map to themselves, 0x01000000+u to u (what native GDK returns for these) */
+void imp_gdk_keyval_to_unicode(void) { u32 k = ARG(0); eax = (k >= 0x20 && k < 0x7f) || (k >= 0xa0 && k < 0x100) ? k : (k >= 0x1000100 && k < 0x1110000) ? k - 0x1000000 : 0; }
+/* XQueryKeymap(Display*, char keys[32]): no physical keys are held in the (synthetic) event model */
+void imp_XQueryKeymap(void) { u32 p = ARG(1); if (p) memset((void *)(unsigned long)p, 0, 32); eax = 1; }
