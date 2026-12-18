@@ -301,6 +301,13 @@ def emit_function(L, img, f, body, funcs, mask_for_ind):
 
 SWITCH_MODE_LABELS = 24
 
+EXTRA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extra_entries.txt')
+def load_extra():
+    try: return {int(x, 16) for x in open(EXTRA_FILE).read().split()}
+    except OSError: return set()
+def save_extra(s):
+    open(EXTRA_FILE, 'w').write(''.join(f'{x:08x}\n' for x in sorted(s)))
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('elf'); ap.add_argument('outdir')
@@ -319,7 +326,9 @@ def main():
         import re
         txt = open(f'{a.outdir}/funcs.h').read()
         known = {int(x, 16) for x in re.findall(r'void f_([0-9a-f]{8})\(void\);', txt)}
-        newseeds = {int(x, 16) for x in a.add.split(',')} - known
+        req = {int(x, 16) for x in a.add.split(',')}
+        save_extra(load_extra() | req)
+        newseeds = req - known
         f2, b2 = discover(img, newseeds, cache, known)
         funcs = known | f2
         L = Lifter(img)
@@ -344,6 +353,7 @@ def main():
         return
     seeds = {img.entry} | set(img.exports.values())
     if img.initfn: seeds.add(img.initfn)
+    seeds |= load_extra()
     if not a.no_data_seeds: seeds |= seeds_from_data(img)
     funcs, bodies = discover(img, seeds, cache)
     # _start passes main in pushed args; ensure targets referenced by `push imm` into .text are seeds too
