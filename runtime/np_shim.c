@@ -66,7 +66,10 @@ int rt_npn_call(u32 t) {
     case 10: eax = 0; break;
     case 16: { u32 v = ARG(1) & 0xffffff, p = ARG(2); eax = 0; { char q[64]; snprintf(q, 64, "getvalue var=%u p=%x", v, p); host_log(q); }
       switch (v) { case 13: ST32(p, 2); break; case 14: ST32(p, 1); break; case 17: ST32(p, wl_mode); break; case 3: ST32(p, 0x400001); break; case 18: ST32(p, 0); break;
-        case 2: ST32(p, 0x300000); break; default: ST32(p, 0); eax = 1; } break; }
+        case 2: ST32(p, 0x300000); break;
+        case 22: ST32(p, (u32)(unsigned long)strdup("file://")); break;
+        case 15: case 16: { static u32 cls, objs[2]; if (!cls) { cls = (u32)(unsigned long)calloc(1, 64); } u32 *o = &objs[v - 15]; if (!*o) { u32 ob = (u32)(unsigned long)calloc(1, 16); ST32(ob, cls); ST32(ob + 4, 1); *o = ob; } ST32(*o + 4, LD32(*o + 4) + 1); ST32(p, *o); break; }
+        default: ST32(p, 0); eax = 1; } break; }
     case 17: eax = 0; break;
     case 21: RV(intern((const char *)(unsigned long)ARG(0))); break;
     case 22: { u32 n = ARG(1), arr = ARG(0), out = ARG(2); for (u32 i = 0; i < n; i++) ST32(out + 4 * i, intern((const char *)(unsigned long)LD32(arr + 4 * i))); break; }
@@ -80,6 +83,7 @@ int rt_npn_call(u32 t) {
     case 28: { u32 o = ARG(0); ST32(o + 4, LD32(o + 4) + 1); RV(o); break; }
     case 29: { u32 o = ARG(0); u32 rc = LD32(o + 4) - 1; ST32(o + 4, rc);
       if (!rc) { u32 cls = LD32(o), de = cls ? LD32(cls + 8) : 0; if (de) { u32 a[1] = { o }; callN(de, 1, a); } else free((void *)(unsigned long)o); } break; }
+    case 33: { const char *nm = (const char *)(unsigned long)ARG(2); u32 r = ARG(3); const char *v = "file:///page.html"; fprintf(stderr, "getproperty %s\n", nm ? nm : "?"); if (nm && (!strcmp(nm,"top")||!strcmp(nm,"parent")||!strcmp(nm,"window")||!strcmp(nm,"self")||!strcmp(nm,"document"))) { static u32 wo; if (!wo) { wo = (u32)(unsigned long)calloc(1, 16); ST32(wo, 0); ST32(wo + 4, 1); } ST32(wo + 4, LD32(wo + 4) + 1); ST32(r, 6); ST32(r + 4, wo); eax = 1; break; } ST32(r, 5); ST32(r + 4, (u32)(unsigned long)strdup(v)); ST32(r + 8, strlen(v)); eax = 1; break; }
     case 43: { u32 a[1] = { ARG(2) }; callN(ARG(1), 1, a); break; }
     case 48: { if (ntm < 32) { NpTimer *t = &tms[ntm++]; t->npp = ARG(0); t->ms = ARG(1); t->rep = ARG(2) & 0xff; t->fn = ARG(3); t->id = next_tm++; t->next = np_now() + t->ms; RV(t->id); } break; }
     case 49: { u32 id = ARG(1); for (int i = 0; i < ntm; i++) if (tms[i].id == id) { tms[i] = tms[--ntm]; break; } break; }
