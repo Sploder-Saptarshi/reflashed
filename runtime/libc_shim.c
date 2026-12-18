@@ -26,7 +26,7 @@ __attribute__((import_module("env"), import_name("host_exit"), noreturn)) void h
 
 static void call3(u32 fn, u32 a0, u32 a1, u32 a2) {
   esp -= 4; ST32(esp, a2); esp -= 4; ST32(esp, a1); esp -= 4; ST32(esp, a0); esp -= 4; ST32(esp, 0);
-  call_ind(fn); esp += 16;
+  call_ind(fn); esp += 12; /* callee's RET already popped the return slot */
 }
 void imp___libc_start_main(void) {
   u32 main_ = ARG(0), argc = ARG(1), argv = ARG(2), init = ARG(3);
@@ -98,7 +98,7 @@ void imp_rand(void) { RV(rand()); }
 static u32 qs_cmp;
 static int qs_tramp(const void *a, const void *b) {
   esp -= 4; ST32(esp, (u32)(unsigned long)b); esp -= 4; ST32(esp, (u32)(unsigned long)a); esp -= 4; ST32(esp, 0);
-  call_ind(qs_cmp); esp += 12; return (int)eax;
+  call_ind(qs_cmp); esp += 8; return (int)eax;
 }
 void imp_qsort(void) { u32 save = qs_cmp; qs_cmp = ARG(3); qsort(PTR(0), ARG(1), ARG(2), qs_tramp); qs_cmp = save; }
 
@@ -187,7 +187,7 @@ P0(pthread_attr_init) P0(pthread_attr_destroy) P0(pthread_attr_setdetachstate) P
 void imp_pthread_self(void) { RV(1); }
 void imp_pthread_cond_wait(void) { RV(0); }
 void imp_pthread_cond_timedwait(void) { RV(110 /*ETIMEDOUT*/); }
-void imp_pthread_once(void) { u32 o = ARG(0), fn = ARG(1); if (!LD32(o)) { ST32(o, 1); esp -= 4; ST32(esp, 0); call_ind(fn); esp += 4; } RV(0); }
+void imp_pthread_once(void) { u32 o = ARG(0), fn = ARG(1); if (!LD32(o)) { ST32(o, 1); esp -= 4; ST32(esp, 0); call_ind(fn); } RV(0); }
 static u32 tsd[64]; static u32 tsd_n = 1;
 void imp_pthread_key_create(void) { ST32(ARG(0), tsd_n++); RV(0); }
 void imp_pthread_key_delete(void) { RV(0); }
@@ -249,3 +249,131 @@ void imp_system(void) { RV(-1); }
 void imp_fork(void) { RV(-1); }
 void imp_execv(void) { RV(-1); }
 void imp_execvp(void) { RV(-1); }
+
+/* FILE* values for the stdio data symbols the player imports via the GOT */
+u32 rt_stdout_ptr(void) { return (u32)(unsigned long)stdout; }
+u32 rt_stderr_ptr(void) { return (u32)(unsigned long)stderr; }
+u32 rt_stdin_ptr(void) { return (u32)(unsigned long)stdin; }
+void imp_memcpy(void);
+void imp_alphasort(void) { RV(0); }
+void imp_pthread_cancel(void) { RV(0); }
+/* fake native function addresses 0xf0000000+4k (GOT entries for imported functions/function-pointer variables) */
+int rt_native_call(u32 t) {
+  switch ((t - 0xf0000000u) / 4) {
+    case 0: imp_memcpy(); break; case 1: imp_alphasort(); break; case 2: imp_pthread_cancel(); break;
+    case 3: case 4: case 5: case 6: eax = 0; break;
+    default: return 0;
+  }
+  esp += 4; return 1;
+}
+
+/* ---- locale (C locale only; handles are opaque zeroed blocks) ---- */
+#include <wctype.h>
+#include <time.h>
+#include <ctype.h>
+static u32 g_locale;
+static u32 loc(void) { if (!g_locale) g_locale = (u32)(unsigned long)calloc(1, 256); return g_locale; }
+void imp___newlocale(void) { RV(loc()); }
+void imp_newlocale(void) { RV(loc()); }
+void imp___duplocale(void) { RV(loc()); }
+void imp_duplocale(void) { RV(loc()); }
+void imp___freelocale(void) {}
+void imp_freelocale(void) {}
+void imp___uselocale(void) { RV(loc()); }
+void imp___ctype_get_mb_cur_max(void) { RV(1); }
+void imp___strcoll_l(void) { RV(strcmp(STR(0), STR(1))); }
+void imp___wcscoll_l(void) { RV(wcscmp(PTR(0), PTR(1))); }
+void imp_wcscoll_l(void) { RV(wcscmp(PTR(0), PTR(1))); }
+void imp___strxfrm_l(void) { size_t n = strlen(STR(1)); if (ARG(2) > n) memcpy(PTR(0), STR(1), n + 1); RV(n); }
+void imp___wcsxfrm_l(void) { size_t n = wcslen(PTR(1)); if (ARG(2) > n) memcpy(PTR(0), PTR(1), 4 * (n + 1)); RV(n); }
+void imp___towlower_l(void) { RV(towlower(ARG(0))); }
+void imp___towupper_l(void) { RV(towupper(ARG(0))); }
+void imp___wctype_l(void) { RV(wctype(STR(0))); }
+void imp___iswctype_l(void) { RV(iswctype(ARG(0), ARG(1))); }
+void imp___strtod_l(void) { FRET(strtod(STR(0), PTR(1))); }
+void imp___strtof_l(void) { FRET(strtof(STR(0), PTR(1))); }
+void imp_strtold_l(void) { FRET(strtod(STR(0), PTR(1))); }
+static const char *langinfo(u32 item) { return item == 14 ? "ANSI_X3.4-1968" : ""; }
+void imp_nl_langinfo(void) { RV(langinfo(ARG(0))); }
+void imp_nl_langinfo_l(void) { RV(langinfo(ARG(0))); }
+void imp___nl_langinfo_l(void) { RV(langinfo(ARG(0))); }
+void imp_localeconv(void) { static u32 lc[24]; static int init; if (!init) { init = 1; lc[0] = (u32)(unsigned long)"."; for (int i = 1; i < 10; i++) lc[i] = (u32)(unsigned long)""; memset((char *)lc + 40, 0xff, 14 * 1); } RV(lc); }
+void imp___wcsftime_l(void) { RV(0); } void imp_wcsftime_l(void) { RV(0); }
+void imp___strftime_l(void) { RV(0); }
+void imp_strfmon(void) { RV(-1); }
+void imp_swprintf(void) { RV(-1); }
+/* ---- wide chars ---- */
+void imp_btowc(void) { RV(ARG(0) < 128 ? ARG(0) : 0xffffffffu); }
+void imp_wctob(void) { RV(ARG(0) < 128 ? ARG(0) : 0xffffffffu); }
+void imp_mbrtowc(void) { RV(mbrtowc(PTR(0), STR(1), ARG(2), NULL)); }
+void imp_wcrtomb(void) { RV(wcrtomb(PTR(0), ARG(1), NULL)); }
+void imp_mbstowcs(void) { RV(mbstowcs(PTR(0), STR(1), ARG(2))); }
+void imp_mbsrtowcs(void) { u32 sp = ARG(1); const char *s = (const char *)(unsigned long)LD32(sp); size_t r = mbsrtowcs(PTR(0), &s, ARG(2), NULL); ST32(sp, (u32)(unsigned long)s); RV(r); }
+void imp_mbsnrtowcs(void) { u32 sp = ARG(1); const char *s = (const char *)(unsigned long)LD32(sp); size_t r = mbsnrtowcs(PTR(0), &s, ARG(2), ARG(3), NULL); ST32(sp, (u32)(unsigned long)s); RV(r); }
+void imp_wcsnrtombs(void) { u32 sp = ARG(1); const wchar_t *s = (const wchar_t *)(unsigned long)LD32(sp); size_t r = wcsnrtombs(PTR(0), &s, ARG(2), ARG(3), NULL); ST32(sp, (u32)(unsigned long)s); RV(r); }
+void imp_getwc(void) { RV(0xffffffffu); } void imp_putwc(void) { RV(0xffffffffu); } void imp_ungetwc(void) { RV(0xffffffffu); }
+/* ---- time (UTC only; i386 time_t is 32-bit) ---- */
+static u32 tmbuf[11];
+static u32 fill_tm(const struct tm *t, u32 dst) { if (!t) return 0; int *w = (int *)(unsigned long)dst; w[0] = t->tm_sec; w[1] = t->tm_min; w[2] = t->tm_hour; w[3] = t->tm_mday; w[4] = t->tm_mon; w[5] = t->tm_year; w[6] = t->tm_wday; w[7] = t->tm_yday; w[8] = t->tm_isdst; ((u32 *)(unsigned long)dst)[9] = 0; ((u32 *)(unsigned long)dst)[10] = (u32)(unsigned long)"UTC"; return dst; }
+static void do_gm(u32 out) { time_t tt = (s32)LD32(ARG(0)); struct tm t; gmtime_r(&tt, &t); RV(fill_tm(&t, out)); }
+void imp_gmtime(void) { do_gm((u32)(unsigned long)tmbuf); }
+void imp_localtime(void) { do_gm((u32)(unsigned long)tmbuf); }
+void imp_gmtime_r(void) { do_gm(ARG(1)); }
+void imp_localtime_r(void) { do_gm(ARG(1)); }
+static void do_mk(void) { const int *w = (const int *)PTR(0); struct tm t = {0}; t.tm_sec = w[0]; t.tm_min = w[1]; t.tm_hour = w[2]; t.tm_mday = w[3]; t.tm_mon = w[4]; t.tm_year = w[5]; RV((u32)timegm(&t)); }
+void imp_mktime(void) { do_mk(); } void imp_timegm(void) { do_mk(); }
+/* ---- sandbox-failing system interfaces ---- */
+#define FAIL(n) void imp_##n(void) { x86_errno = 38; RV(-1); }
+FAIL(bind) FAIL(connect) FAIL(socket) FAIL(send) FAIL(sendto) FAIL(recv) FAIL(recvfrom) FAIL(shutdown) FAIL(getsockopt) FAIL(setsockopt)
+FAIL(getsockname) FAIL(getpeername) FAIL(getaddrinfo) FAIL(pipe) FAIL(dup2) FAIL(execlp) FAIL(waitpid) FAIL(semctl) FAIL(semget) FAIL(semop)
+FAIL(shmctl) FAIL(shmdt) FAIL(shmget) FAIL(shmat) FAIL(quotactl) FAIL(scandir) FAIL(statvfs64) FAIL(readlink) FAIL(mkstemp) FAIL(chmod) FAIL(truncate) FAIL(chdir)
+FAIL(inet_ntop) FAIL(ioctl) FAIL(select)
+void imp_freeaddrinfo(void) {}
+void imp_poll(void) { RV(0); }
+void imp_fcntl(void) { RV(0); }
+void imp_fdopen(void) { RV(0); }
+void imp_opendir(void) { RV(0); } void imp_readdir(void) { RV(0); } void imp_closedir(void) { RV(0); }
+void imp_setmntent(void) { RV(0); } void imp_getmntent(void) { RV(0); } void imp_endmntent(void) { RV(0); }
+void imp_getpwuid(void) { RV(0); }
+void imp_rename(void) { RV(rename(STR(0), STR(1))); }
+void imp_rmdir(void) { RV(rmdir(STR(0))); }
+void imp_gethostname(void) { strncpy(PTR(0), "localhost", ARG(1)); RV(0); }
+void imp_getrlimit(void) { u32 p = ARG(1); ST32(p, 8u << 20); ST32(p + 4, 0xffffffffu); RV(0); }
+void imp_getrusage(void) { memset(PTR(1), 0, 72); RV(0); }
+void imp_sysinfo(void) { u32 p = ARG(0); memset(PTR(0), 0, 64); ST32(p + 16, 512u << 20); ST32(p + 20, 256u << 20); ST32(p + 52, 1); RV(0); }
+void imp_sched_getaffinity(void) { memset(PTR(2), 0, ARG(1)); ST32(ARG(2), 1); RV(0); }
+/* ---- more pthread (single-threaded) ---- */
+void imp_pthread_attr_getstacksize(void) { ST32(ARG(1), 8u << 20); RV(0); }
+void imp_pthread_attr_getguardsize(void) { ST32(ARG(1), 4096); RV(0); }
+void imp_pthread_attr_getstack(void) { ST32(ARG(1), 0x0e800000); ST32(ARG(2), 8u << 20); RV(0); }
+void imp_pthread_getattr_np(void) { RV(0); }
+void imp_pthread_detach(void) { RV(0); } void imp_pthread_join(void) { RV(0); } void imp_pthread_kill(void) { RV(0); }
+void imp_pthread_getschedparam(void) { ST32(ARG(1), 0); ST32(ARG(2), 0); RV(0); } void imp_pthread_setschedparam(void) { RV(0); }
+void imp_pthread_exit(void) { host_exit(0); }
+/* ---- sscanf: common subset ---- */
+void imp_sscanf(void) {
+  const char *s = STR(0), *f = STR(1); u32 ap = esp + 12; int n = 0, conv = 0;
+  while (*f) {
+    if (isspace((unsigned char)*f)) { while (isspace((unsigned char)*s)) s++; f++; continue; }
+    if (*f != '%') { if (*s != *f) break; s++; f++; continue; }
+    f++; int sup = 0, lng = 0, shrt = 0, w = 0; if (*f == '*') { sup = 1; f++; }
+    while (isdigit((unsigned char)*f)) w = w * 10 + *f++ - '0';
+    while (*f == 'l' || *f == 'h' || *f == 'L' || *f == 'z') { if (*f == 'l') lng++; if (*f == 'h') shrt++; f++; }
+    char c = *f++; if (c == '%') { if (*s != '%') break; s++; continue; }
+    if (c == 'n') { if (!sup) { ST32(LD32(ap), (u32)(s - STR(0))); ap += 4; } continue; }
+    if (c != 'c' && c != '[') while (isspace((unsigned char)*s)) s++;
+    if (!*s) { if (!conv) n = -1; break; }
+    char *e = (char *)s;
+    if (c == 'd' || c == 'i' || c == 'u' || c == 'x' || c == 'X') { long v = (c == 'u') ? (long)strtoul(s, &e, 10) : strtol(s, &e, c == 'x' || c == 'X' ? 16 : (c == 'i' ? 0 : 10)); if (e == s) break;
+      if (!sup) { u32 d = LD32(ap); ap += 4; if (shrt) ST16(d, (u16)v); else ST32(d, (u32)v); n++; } }
+    else if (c == 'f' || c == 'e' || c == 'g' || c == 'E') { double v = strtod(s, &e); if (e == s) break; if (!sup) { u32 d = LD32(ap); ap += 4; if (lng) { union { double d; u32 w[2]; } u = { v }; ST32(d, u.w[0]); ST32(d + 4, u.w[1]); } else { union { float f; u32 w; } u = { (float)v }; ST32(d, u.w); } n++; } }
+    else if (c == 's') { while (*e && !isspace((unsigned char)*e) && (!w || e - s < w)) e++; if (!sup) { u32 d = LD32(ap); ap += 4; memcpy((void *)(unsigned long)d, s, e - s); ((char *)(unsigned long)d)[e - s] = 0; n++; } }
+    else if (c == 'c') { int k = w ? w : 1; e = (char *)s + k; if (!sup) { u32 d = LD32(ap); ap += 4; memcpy((void *)(unsigned long)d, s, k); n++; } }
+    else if (c == '[') { int neg = 0; if (*f == '^') { neg = 1; f++; } const char *st = f; if (*f == ']') f++; while (*f && *f != ']') f++; int len = f - st; if (*f) f++;
+      while (*e && (!w || e - s < w)) { int in = 0; for (int i = 0; i < len; i++) { if (i + 2 < len && st[i + 1] == '-') { if (*e >= st[i] && *e <= st[i + 2]) in = 1; i += 2; } else if (*e == st[i]) in = 1; } if (in == neg) break; e++; }
+      if (e == s) break; if (!sup) { u32 d = LD32(ap); ap += 4; memcpy((void *)(unsigned long)d, s, e - s); ((char *)(unsigned long)d)[e - s] = 0; n++; } }
+    else break;
+    s = e; conv++;
+  }
+  RV(n);
+}

@@ -4,6 +4,7 @@ set -e
 G=${1:?gen dir}; R=$(cd "$(dirname "$0")" && pwd)/runtime
 cp $R/rt.h $R/runtime.c $R/libc_shim.c $R/gtk_shim.c $G/
 python3 $R/../tools/gen_stubs.py $G
+python3 $R/../tools/got.py ${ELF:-/home/user/work/fp11/install_flash_player_linux_sa/flashplayer} $G/got.json
 cd $G
 CF="--target=wasm32 -O1 -msimd128 -fno-delete-null-pointer-checks -w -I."
 rm -f import_stubs.o; ls chunk_*.c dispatch.c runtime.c import_stubs.c | while read f; do [ ! -f ${f%.c}.o ] || [ $f -nt ${f%.c}.o ] || [ rt.h -nt ${f%.c}.o ] && echo $f; done | xargs -P4 -I{} sh -c "clang $CF -c {} -o \$(echo {} | sed 's/\.c$/.o/')"

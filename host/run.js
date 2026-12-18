@@ -1,5 +1,5 @@
 // Node host: loads ELF PT_LOAD segments into wasm memory and runs the lifted entry point.
-const fs = require('fs');
+const fs = require('fs'); const path = require('path');
 const [,, wasmPath, elfPath, ...args] = process.argv;
 const elf = fs.readFileSync(elfPath);
 const memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 }); // 256MB start
@@ -89,6 +89,38 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
   sp &= ~15; sp -= 4 * (ptrs.length + 3);
   dv().setUint32(sp, ptrs.length, true);
   ptrs.forEach((p, i) => dv().setUint32(sp + 4 + 4 * i, p, true));
+  // GOT fixups (R_386_GLOB_DAT): defined symbols -> own address; imported data/functions -> host-provided
+  {
+    const gotPath = path.join(path.dirname(wasmPath), 'got.json');
+    if (fs.existsSync(gotPath)) {
+      let bump = 0x0d000000; const alloc = (n) => { const a = bump; bump = (bump + n + 15) & ~15; return a; };
+      const FAKE = ['memcpy', 'alphasort', 'pthread_cancel', 'gdk_threads_lock', 'gdk_threads_unlock', 'g_cclosure_marshal_VOID__VOID', '__gmon_start__'];
+      const fake = (n) => { const k = FAKE.indexOf(n); return k < 0 ? 0 : 0xf0000000 + 4 * k; };
+      const cell = (v) => { const a = alloc(4); dv().setUint32(a, v >>> 0, true); return a; };
+      const skip = Buffer.alloc(256, 1); for (let i = 0xc0; i < 0xe0; i++) skip[i] = 2; for (let i = 0xe0; i < 0xf0; i++) skip[i] = 3; for (let i = 0xf0; i < 0xf8; i++) skip[i] = 4; for (let i = 0xf8; i < 0xfc; i++) skip[i] = 5; skip[0xfc] = skip[0xfd] = 6;
+      const asc = Buffer.alloc(512); for (let c = 0; c < 128; c++) { const al = /[A-Za-z]/.test(String.fromCharCode(c)), dg = c >= 48 && c <= 57, lo = c >= 97 && c <= 122, up = c >= 65 && c <= 90, sp_ = c === 32 || (c >= 9 && c <= 13), pr = c >= 32 && c < 127, gr = c > 32 && c < 127, pu = gr && !al && !dg, xd = dg || /[a-fA-F]/.test(String.fromCharCode(c)), ct = c < 32 || c === 127;
+        asc.writeUInt16LE((al || dg ? 1 : 0) | (al ? 2 : 0) | (ct ? 4 : 0) | (dg ? 8 : 0) | (gr ? 0x10 : 0) | (lo ? 0x20 : 0) | (pr ? 0x40 : 0) | (pu ? 0x80 : 0) | (sp_ ? 0x100 : 0) | (up ? 0x200 : 0) | (xd ? 0x400 : 0), c * 2); }
+      const bytes = (b) => { const a = alloc(b.length); u8().set(b, a); return a; };
+      for (const g of JSON.parse(fs.readFileSync(gotPath))) {
+        let v;
+        if (g.addr !== undefined) v = g.addr;
+        else if (g.kind === 'func') v = fake(g.name);
+        else switch (g.name) {
+          case 'stdout': v = cell(ex.rt_stdout_ptr()); break;
+          case 'stderr': v = cell(ex.rt_stderr_ptr()); break;
+          case 'stdin': v = cell(ex.rt_stdin_ptr()); break;
+          case 'gtk_major_version': v = cell(2); break;
+          case 'gtk_minor_version': v = cell(20); break;
+          case 'gdk_display': v = cell(0x300000); break;
+          case 'g_utf8_skip': v = bytes(skip); break;
+          case 'g_ascii_table': v = bytes(asc); break;
+          case 'gdk_threads_lock': case 'gdk_threads_unlock': v = cell(fake(g.name)); break;
+          default: v = alloc(Math.max(16, g.size || 16));
+        }
+        dv().setUint32(g.off, v >>> 0, true);
+      }
+    }
+  }
   w32('esp', sp); w32('gs_base', TLS); w32('fs_base', TLS);
   dv().setUint32(TLS, TLS, true);         // %gs:0 self pointer
   const fn = ex['f_' + entry.toString(16).padStart(8, '0')];
