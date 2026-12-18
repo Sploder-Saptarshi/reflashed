@@ -356,3 +356,31 @@ Debug helpers added: pptest env PPB_TRACE=1, GLLOG=1 (list of GL calls, with `QS
 Known/remaining: TexParameteri on texture 0 (WebGL has no default texture) emits INVALID_OPERATION noise; GL_RENDERER is the masked "WebKit WebGL"; node run.js cannot verify pixels (mock GL);
 ppb_shim.c CallOnMainThread logs an ebp backtrace (the 80f37c2 ping-pong is the normal 12 fps player-thread/main-thread frame handshake, not a stall). Next: input events to Stage3D content, depth/stencil/texture tests,
 wmode=window default and timing/size (wasm 183.7 MB, still unoptimised).
+
+## Session 10 (PPAPI): release build, PPP_InputEvent, Stage3D texture/depth tests
+Release build (`tools/pp_release.sh`, gendir /home/user/work/gen_ppr = `cp -a` of gen_pp incl. its -O1 objects, so nothing is recompiled; only the link differs: `EXPORTS=min RELEASE=1` = minimal export list + llvm-strip):
+- gen_pp (all exports, unstripped) 183.7 MB; gen_ppr 180.9 MB raw, gzip -9 21.25 MB, brotli q9 (lgwin 24) 12.90 MB. => under 15 MB with brotli (Content-Encoding: br), NOT with gzip.
+  (NPAPI gen32r for comparison: 93 MB raw, gzip 14.85 MB, brotli 8.67 MB; the PPAPI image has 62k functions vs 30k.)
+- The min export list must include what web/pp.js and host/run.js call: malloc free (web/gles2.js allocates GetString results with EX.malloc: without it Stage3D silently fails, GL_EXTENSIONS empty, the SWF
+  takes the ERROR path: pixel (25,153,255) instead of green), rt_host_call rt_ppb_* rt_set_jspi rt_thread_main rt_gtk_input. All of that is in tools/pp_release.sh.
+- Function size census of the release wasm: 61959 functions, avg 2.9 KB; 141 functions >100 KB add up to 44.8 MB (25%), 1160 functions >20 KB = 83.9 MB (46%). Largest single function 2.4 MB.
+  Dead-function elimination is impossible while call_ind references every lifted function; the speculative switch-case/GOT-pointer lifts (about 10.4k functions) cannot be removed without coverage data.
+- wasm-opt (binaryen 108, `-Oz` with EH/simd/bulk-memory/sign-ext/mutable-globals/nontrapping-fptoint enabled; JSPI needs nothing, it only uses imports) on the 181 MB module: see STATUS.md for the outcome;
+  it runs >1 h and ~3 GB. Earlier sessions measured -O2/-Oz at 1-3% per chunk, so expect gzip to stay near 20 MB; use brotli for the 15 MB goal.
+- Release verification (`GEN=/home/user/work/gen_ppr node web/pptest.js ...`): st3d.swf px [26,153,51,255], st3dtri.swf center [64,65,127,255], st3dtex/click as below; identical to gen_pp.
+
+PPP_InputEvent (browser, web/pp.js + runtime/ppb_shim.c): Flash calls PPB_InputEvent.RequestInputEvents/RequestFilteringInputEvents (classes 0x13 and 4) and expects PPP_InputEvent;0.1 HandleInputEvent(instance, resource).
+ppb_shim.c now implements PPB_InputEvent, PPB_MouseInputEvent(1.1), PPB_KeyboardInputEvent(1.2) accessors on a new resource type R_INPUT; `rt_ppb_input_new(type, mods, button, x, y, clicks, keycode, text)` builds one.
+web/pp.js `attach()` turns canvas mouse/keyboard events into PP types (MOUSEDOWN 0, UP 1, MOVE 2, ENTER 3, LEAVE 4, RAWKEYDOWN 6, KEYUP 8, CHAR 9; JS keyCode == the Windows VK codes PPAPI uses) and queues them;
+`tick()` delivers them one at a time between pump calls (not concurrently with rt_host_call: the main-thread register state is global). Focus/blur call DidChangeFocus.
+Evidence (headless Chromium, `CLICK=x,y KEYS=b PX="x,y;..." node web/pptest.js <swf> <png>`): click.swf click at (100,100): pixel (100,100) red -> (34,170,34) green, (10,10) stays red (docs/pp-click.png);
+key.swf after clicking the canvas and pressing b: (34,34,204) = the keyCode==66 branch (docs/pp-key.png). `events` in the output is the number of PPP_InputEvent deliveries (dataset.events).
+GetMovement returns 0, wheel events, IME and mouse lock are not implemented.
+
+Stage3D coverage: tools/tests/hx/st3dtex.hx (BitmapData 64x64 four quadrants -> Texture.uploadFromBitmapData, AGAL `tex ft0, v0, fs0<2d,clamp,nomip,linear>` + `mov oc, ft0`) and st3ddepth.hx (enableDepthAndStencil,
+setDepthTest(LESS), a near green quad drawn first, a far red quad drawn second, constants through setProgramConstantsFromVector + `mov oc, fc0`). The hx files carry a small generic AGAL assembler (sampler operand = reg(2) bias(1) 0(1) then dword 5|dim<<12|special<<16|wrap<<20|mip<<24|filter<<28).
+Results (pptest PX uses top-left coordinates): tex: (96,72) red, (224,72) green, (96,168) blue, (224,168) yellow, background (5,5) black = exact (docs/pp-st3dtex.png);
+depth: (80,120) A only green, (240,120) B only red, (160,120) overlap GREEN (depth test keeps the near quad drawn first), (160,30) red (docs/pp-st3ddepth.png).
+Both are exact on the first try; no lifter/shim fixes were needed. GL noise: web/gles2.js now skips TexParameteri/f while no texture is bound (WebGL has no texture 0; 18 INVALID_OPERATION per run before, 0 now) and for non-TEXTURE_{MAG,MIN,WRAP} pnames.
+Regression: gen32p rebuilt incrementally (ppb_shim.c changed): tools/difftest.sh pass=10 fail=0, `web/test.js` all ok (perf 60 fps).
+Helper: pptest.js env CLICK=x,y KEYS=a,b CLICKWAIT=ms PX="x,y;x,y".

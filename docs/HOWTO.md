@@ -72,3 +72,9 @@ Use node 24: `NODE="/home/user/work/node24/node_modules/node/bin/node --wasm-sta
 Env: WAIT=ms, PPB_TRACE=1, GLLOG=1, GLSRC=1, QS='&glerr=1'. Output lines `px:` (center pixel via readPixels) and `canvas:`; `[page] [L] ...` is the plugin log. Rebuild test SWFs:
 `haxe -swf out.swf -main Main -swf-version 11.8 -D swf-header=320:240:12:ffffff` on tools/tests/hx/*.hx (mkhx.sh uses version 11; use 11.8 for Stage3D). Misses: lift with
 `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <pp.elf> <gen_pp> --add <addr>` then `ELF=... ./build.sh <gen_pp>` (about 3 min wasm link).
+
+## PPAPI release build + input (session 10)
+`tools/pp_release.sh` (env SRC=gen_pp DST=gen_ppr OPT=1 for wasm-opt -Oz): copies the dev gendir (objects included), links with minimal exports + strip, prints gzip -9 and brotli sizes (needs `pip install brotli`).
+Test the release: `GEN=/home/user/work/gen_ppr node web/pptest.js st3d.swf out.png` (also st3dtri, st3dtex, st3ddepth, click, key). pptest env: `CLICK=100,100 KEYS=b CLICKWAIT=8000 PX="x,y;x,y"` (top-left coords).
+New test SWFs: st3dtex.swf, st3ddepth.swf from tools/tests/hx (`haxe -swf out.swf -main Main -swf-version 11.8 -D swf-header=320:240:12:ffffff`). Serve the release with `Content-Encoding: br` (12.9 MB).
+Note: tool-runner shells in this environment background any command after about 1 s; redirect output to a file and poll.

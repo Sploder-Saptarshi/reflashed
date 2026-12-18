@@ -44,3 +44,9 @@ Size (unoptimised -O1 gen_pp build): 183.7 MB wasm, gzip -9 22.05 MB (brotli not
 ## PPAPI update (session 9)
 Stage3D works in headless Chromium through WebGL: Context3D.driverInfo "OpenGL", CONTEXT3D_CREATE fires, st3d.swf clears to green (26,153,51) (docs/pp-st3d.png), an AGAL vertex+fragment program draws a colour
 triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENSIONS string, ChromiumMapSub, GL error draining, JSPI threads in web/pp.js. Details: docs/NOTES.md Session 9.
+
+## PPAPI update (session 10)
+- Release build (tools/pp_release.sh, gen_ppr): 180.9 MB raw, gzip -9 21.25 MB, brotli 12.90 MB (under 15 MB with brotli; gzip is NOT under 15 MB). Passes st3d (green), st3dtri, st3dtex, st3ddepth, click, key in Chromium.
+- Input: PPP_InputEvent implemented (mouse + keyboard); click.swf turns green, key.swf reacts to keyCode 66 in the PPAPI player. Stage3D textured quad and depth test verified pixel-exact (docs/pp-st3dtex.png, docs/pp-st3ddepth.png).
+- gen32p difftest pass=10 and web/test.js ok after the shared-file changes.
+- Open: gzip size (needs ~30% fewer bytes: the 141 functions >100 KB are 25% of the code; coverage-driven pruning or -Oz/wasm-opt), wheel/IME/mouse-lock, wmode=window.
