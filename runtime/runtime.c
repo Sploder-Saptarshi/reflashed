@@ -1,0 +1,60 @@
+#include "rt.h"
+u32 eax, ecx, edx, ebx, esp, ebp, esi, edi, fs_base, gs_base, df;
+u64x2 xmm[8]; u64x1 mm[8];
+double fpu_st[8]; u32 fpu_top, fpu_cw = 0x37f, fpu_sw;
+
+#define IMPORT_NOTE(s) __attribute__((import_module("env"), import_name(s)))
+IMPORT_NOTE("host_trap") void host_trap(const char *what, u32 addr);
+
+void rt_unimpl(const char *w, u32 a) { host_trap(w, a); __builtin_trap(); }
+void rt_trap(const char *w) { host_trap(w, 0); __builtin_trap(); }
+void call_ind_miss(u32 t) { host_trap("call_ind_miss", t); __builtin_trap(); }
+
+u64x2 psadbw16(u8x16 a, u8x16 b) {
+  u64 lo = 0, hi = 0;
+  for (int i = 0; i < 8; i++) { lo += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i]; hi += a[i+8] > b[i+8] ? a[i+8] - b[i+8] : b[i+8] - a[i+8]; }
+  return (u64x2){lo, hi};
+}
+u64x1 psadbw8(u8x8 a, u8x8 b) {
+  u64 s = 0; for (int i = 0; i < 8; i++) s += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+  return (u64x1){s};
+}
+u8x16 pshufb16(u8x16 a, u8x16 m) { u8x16 r; for (int i = 0; i < 16; i++) r[i] = (m[i] & 0x80) ? 0 : a[m[i] & 15]; return r; }
+u8x8 pshufb8(u8x8 a, u8x8 m) { u8x8 r; for (int i = 0; i < 8; i++) r[i] = (m[i] & 0x80) ? 0 : a[m[i] & 7]; return r; }
+
+double fpu_rint(double v) {
+  switch ((fpu_cw >> 10) & 3) {
+    case 0: return __builtin_rint(v);
+    case 1: return __builtin_floor(v);
+    case 2: return __builtin_ceil(v);
+    default: return __builtin_trunc(v);
+  }
+}
+static u64 fist(double v, int bits, double r) {
+  double lim = __builtin_ldexp(1.0, bits - 1);
+  if (!(r >= -lim && r < lim)) return 1ull << (bits - 1);
+  return (u64)(long long)r;
+}
+u64 fist_round(double v, int bits) { return fist(v, bits, fpu_rint(v)); }
+u64 fist_trunc(double v, int bits) { return fist(v, bits, __builtin_trunc(v)); }
+
+double ld_m80(u32 a) {
+  u64 m = LD64(a); u16 se = LD16(a + 8);
+  int e = se & 0x7fff; int s = se >> 15;
+  double r;
+  if (e == 0 && m == 0) r = 0.0;
+  else if (e == 0x7fff) r = (m << 1) ? __builtin_nan("") : __builtin_inf();
+  else r = __builtin_ldexp((double)m, e - 16383 - 63);
+  return s ? -r : r;
+}
+void st_m80(u32 a, double v) {
+  u64 m = 0; u16 se = 0;
+  if (v < 0 || (v == 0 && 1 / v < 0)) { se = 0x8000; v = -v; }
+  if (v != v) { se |= 0x7fff; m = 0xc000000000000000ull; }
+  else if (v == __builtin_inf()) { se |= 0x7fff; m = 0x8000000000000000ull; }
+  else if (v != 0) {
+    int e; double f = __builtin_frexp(v, &e);      /* v = f * 2^e, f in [0.5,1) */
+    m = (u64)__builtin_ldexp(f, 64); se |= (u16)(e - 1 + 16383);
+  }
+  ST64(a, m); ST16(a + 8, se);
+}
