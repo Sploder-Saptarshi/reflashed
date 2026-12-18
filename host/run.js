@@ -83,6 +83,8 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
 }};
 WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) => {
   const ex = instance.exports; globalThis.EX = ex;
+  globalThis.ringN = () => dv().getUint32(ex.rt_ring_n.value,true);
+  globalThis.dumpFrom = (from, name) => { if (!ex.rt_ring) return; const n=globalThis.ringN(); const r=[]; for (let i=Math.max(from,n-65536); i<n; i++) r.push(dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16)); require('fs').writeFileSync(name, r.join('\n')); };
   globalThis.dumpRing = () => { if (!ex.rt_ring) return; const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-20000); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if (v!=="8059a93"&&v!=="8059a8f") r.push(v); } require("fs").writeFileSync("/tmp/ringswf"+(globalThis.rn=(globalThis.rn||0)+1)+".txt", r.join("\n")); };
   const sym = (n) => ex[n] instanceof WebAssembly.Global ? ex[n].value : undefined;
   const w32 = (name, v) => dv().setUint32(sym(name), v >>> 0, true);
@@ -172,16 +174,24 @@ function pluginMode(ex, J, sp0, args) {
     dv().setUint32(cb + 4, disp, true); dv().setUint32(cb + 16, 24, true);
     dv().setInt32(win + 4, 0, true); dv().setUint32(win + 12, 320, true); dv().setUint32(win + 16, 240, true);
     dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win, 0x400001, true); dv().setUint32(win + 32, 2, true);
+    const rn0 = ex.rt_ring ? globalThis.ringN() : 0;
     step('NPP_SetWindow', () => callx(pfn(SETWIN), npp, win));
+    if (ex.rt_ring) globalThis.dumpFrom(rn0, '/tmp/ring_setwin.txt');
+    if (process.env.GOTQ) for (const a of process.env.GOTQ.split(',')) { const v = dv().getUint32(parseInt(a,16), true); const nm = Object.entries(J.imports||{}).find(([k,x])=>x===v); console.error('[got] %s = %s %s', a, v.toString(16), nm?nm[0]:''); }
     if (swf && fs.existsSync(swf)) {
       const data = fs.readFileSync(swf), strm = alloc(64);
       dv().setUint32(strm + 8, str('file://' + swf), true); dv().setUint32(strm + 12, data.length, true);
       const seek = alloc(4), stype = alloc(4); dv().setUint32(stype, 1, true);
+      const rn1 = ex.rt_ring ? globalThis.ringN() : 0;
       step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, str('application/x-shockwave-flash'), strm, 0, stype));
+      if (ex.rt_ring) globalThis.dumpFrom(rn1, '/tmp/ring_newstream.txt');
+      const rn2 = ex.rt_ring ? globalThis.ringN() : 0;
       let off = 0; const buf = alloc(data.length + 16); u8().set(data, buf);
       while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write', () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
+      if (ex.rt_ring) globalThis.dumpFrom(rn2, '/tmp/ring_write.txt');
       step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
     }
+    { const c = dv().getUint32(0x8e8f520, true); console.error('[np] core=%s state=%s', c.toString(16), c ? dv().getUint32(c + 0x5818, true) : -1); }
     // event loop: pump timers/sources, send expose events to the windowless plugin
     const ev = alloc(96); let fired = 0; const t0 = Date.now(); let lastExp = 0;
     const secs = +(process.env.RUN_SECS || 5);

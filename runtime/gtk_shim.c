@@ -106,6 +106,7 @@ static void fire(const char *name, u32 evtype) {
   }
 }
 int rt_np_timers(void);
+static void poll_async(void);
 /* one event-loop iteration: threads, glib sources, NPAPI timers */
 int rt_pump(void) {
   int n = 0; rt_run_threads(); double t = now_ms();
@@ -114,6 +115,7 @@ int rt_pump(void) {
     int keep = eax & 0xff;
     for (int j = 0; j < nsrc; j++) if (srcs[j].id == id) { if (keep) srcs[j].next = now_ms() + srcs[j].ms; else srcs[j] = srcs[--nsrc]; break; }
   }
+  poll_async();
   return n + rt_np_timers();
 }
 void imp_gtk_main(void) {
@@ -234,3 +236,8 @@ void imp_g_hash_table_unref(void) { }
 void imp_g_hash_table_remove_all(void) { HT *t = ht_of(ARG(0)); if (!t) return; while (t->n) ht_del(ARG(0), t->k[t->n - 1], 1); }
 void imp_g_hash_table_foreach(void) { HT *t = ht_of(ARG(0)); u32 fn = ARG(1), data = ARG(2); if (!t) return;
   for (int i = 0; i < t->n; i++) { u32 a[3] = { t->k[i], t->v[i], data }; callN(fn, 3, a); } }
+
+/* the player's cross-thread work queue is drained by its perform_async handler; with no real threads, poll it each pump */
+static void poll_async(void) {
+  for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, "perform_async")) { u32 a[2] = { conns[i].inst, conns[i].data }; callN(conns[i].fn, 2, a); }
+}
