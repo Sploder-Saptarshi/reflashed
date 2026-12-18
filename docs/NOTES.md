@@ -309,3 +309,27 @@ channel swap. Next blocker: TRAP call_ind_miss @0x8a64a18 during requestContext3
   (thunk to 0x83dbd60, the key compare chain incl. "AS3JIT"). Log injection showed f_083d5350 is entered once for mms.cfg but the callback f_083dd7f0 never fires, so the
   buffer length passed to the splitter is probably 0 or the buffer content is unexpected. Next step: log len/first bytes at entry of f_083d5350 (args at [esp+4..]) and fix whatever
   fread/fseek/ftello/fstat result is wrong (fdopen'd FILE on a VFS fd: check imp_fseeko64/ftello64/rewind semantics for fd 5).
+
+## Session 8 (PPAPI): mms.cfg parse fixed (PPB_CharSet), JIT off, SWF runs; Context3D still pending
+- ROOT CAUSE of "AS3JIT handler never entered": not libc. f_083d5090 reads the file (raw bytes OK: "AS3JIT=0\nAS3JIT=0...", len 30) and then converts it to
+  UTF-8 through f_085abdc0(buf, 6, 0, 0) -> 80df241 -> 80df044, which calls PPB_CharSet(Dev).CharSetToUTF16 then UTF16ToCharSet (funcs at table+4/+0) after
+  GetDefaultCharSet. runtime/ppb_shim.c had these as unhandled stubs (return 0 / undefined Var), so the converted buffer was empty ([edi]==0, splitter f_083d5350 exits at once).
+  Found by injecting rt_dbg() at f_083d5090/f_083d5350 entry (args buf,len; first dwords) in gen_pp/chunk_041ea.c (restored afterwards).
+  Fix (no fallback needed): ppb_shim.c now implements PPB_CharSet(Dev)/PPB_CharSet_Trusted UTF16ToCharSet, CharSetToUTF16 (UTF-8/UTF-16LE/BE/latin1), GetDefaultCharSet ("UTF-8")
+  and PPB_Memory(Dev) MemAlloc/MemFree. After it the splitter gets "AS3JIT=0" and the NanoJIT call_ind_miss @0x1b64f50 is gone (AVM interprets).
+- New misses then appeared, all PIC function pointers / tables the earlier scans did not see:
+  * `lea reg,[ebx+disp]` GOT-relative function pointers (vtables built at runtime). GOT base here is 0x8f12ff4. Scan: every `lea r,[ebx+-disp]` target in .text that starts with `55 89 e5`
+    (1627 targets, 887 new functions) -> gen.py --add. (This is what the one-by-one misses 825642c/826c7a6/8171928/82560c6/825f6ea/826da70/8262e00/826f236/8265346/8267f46/826e294 were.)
+  * Switch tables of the form `mov edx,ecx; sub edx,[ecx+eax*4-X]; jmp edx` (targets = GOT - entry; jt_scan2 only handled `add`): case 0x8a93828 etc. 94 new functions
+    (scan done with an ad-hoc script; ebx-based `sub` tables with no cmp within 12 lines were skipped, ~230 sites; redo with a real bound finder if more misses show).
+  * gen.py --add @file wants ONE comma-separated line, not newline separated.
+- Result: tools/pp.sh st3d.swf runs without traps for 100 s. HandleDocumentLoad -> 1, SWF is read (3 ReadResponseBody), AVM ticks at the SWF's 12 fps (block ms 80 waits),
+  presented frame pixel (160,120) = (204,34,34) = 0xcc2222, i.e. the SWF's red Sprite (so JIT-less AS3 execution works). wasm now 183.7 MB (gzip -9: 22.05 MB; brotli not installed; no wasm-opt/release flags tried).
+- NOT YET: Context3D. After frame 3 there are no PPB calls except PPB_Core.IsMainThread / CallOnMainThread(80f37c2, user in {ee8fe0,cded90,ee1090}) ping-pong; no third Graphics3D.Create
+  (the two existing ones, 103/105, are made before the SWF loads, from the shader-helper init), no CONTEXT3D_CREATE and no ERROR (the frame stays red, not blue). GL totals unchanged
+  (10 helper shaders). Headless Chromium (node web/pptest.js st3d.swf, WAIT=60000): frames 1, glCalls 154, the screenshot is black. Node is 72% idle (CPU profile), threads wait on
+  futex keys f0e130 (80 ms timed, frame timer) and f0e180 (1000 ms, woken by each CallOnMainThread).
+  Next step: find what requestContext3D waits for. Break down with log injection: find the Stage3D request handler (strings "Stage3D"/ERROR path; the code that creates Graphics3D is the caller of
+  the PPB_Graphics3D;1.0 table slot Create from the first probe: `PPB_TRACE=1` bt of "Graphics3D Create" -> caller addresses) and see which condition (3DENABLED, STAGE3D settings, wmode=direct, a
+  PPB_Instance.BindGraphics, a main-thread message loop (PPB_MessageLoop.Run on a render thread) or a CallOnMainThread completion that is never serviced) blocks the request. Candidate: the
+  80f37c2 CallOnMainThread callback chain (three users) runs but the awaited main-thread work item may be waiting for a PPB_MessageLoop.PostWork/Run on another thread.

@@ -63,3 +63,6 @@ Target dirs: ELF /home/user/work/pp403/pp.elf (+pp.json), gendir /home/user/work
 
 ## PPAPI JSPI runs (session 6)
 Use node 24: `NODE="/home/user/work/node24/node_modules/node/bin/node --wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000"` (default in tools/pp.sh). Options: NODOC=1, PPURL=, PPPAGE=, DUMPAT=addr,addr, TRACE_RING=1 (/tmp/ring.txt), JDBG=1 (block/wake log), RUN_SECS, NOBUILD=1.
+
+- `gen.py --add @file`: the file must be ONE comma-separated line. Incremental lift of a miss: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <elf> <gen> --add <hex>` (<1 s) then `tools/pp.sh`. PPAPI GOT base is 0x8f12ff4.
+- Debug-print from a lifted chunk: add `extern void rt_dbg(unsigned,unsigned,unsigned);` and `rt_dbg(tag,a,b);` (log line `dbg <hex>`) to gen_pp/chunk_XXXXX.c, rerun tools/pp.sh (rebuilds it); restore the chunk afterwards.

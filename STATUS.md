@@ -34,3 +34,9 @@ Threads: JSPI coroutines working (node 24 required). SWF still not loaded: Handl
 
 ## PPAPI update (session 7)
 Fixed PPB_Flash.GetSetting numbering (enum is 1-based), lifted all PIC switch-table cases (tools/jt_scan2.py, gen.py --add @file), serve System/mms.cfg through PPB_Flash_File_ModuleLocal.OpenFile, real fdopen. Stage3D init now reaches Graphics3D + shader compile. Blocked: AVM still JITs (setting parser never reached), trap call_ind_miss @0x1b64f50; see docs/NOTES.md Session 7. NPAPI difftest unchanged.
+
+## PPAPI update (session 8)
+Root cause of the JIT blocker: unimplemented PPB_CharSet(Dev) (mms.cfg text is converted through it) -> fixed in runtime/ppb_shim.c (also PPB_Memory(Dev)). AVM now interprets (AS3JIT=0 honoured),
+GOT-relative function pointers and `sub`-form switch tables lifted (+980 functions). st3d.swf runs trap-free, HandleDocumentLoad -> 1, red SWF frame presented (204,34,34).
+Still blocked: Context3D never requested from the plugin (no 3rd Graphics3D.Create, no CONTEXT3D_CREATE/ERROR) so no green frame / driverInfo yet; see docs/NOTES.md Session 8 for the next step.
+Size (unoptimised -O1 gen_pp build): 183.7 MB wasm, gzip -9 22.05 MB (brotli not installed, wasm-opt not run); the 15 MB goal needs the release flags + wasm-opt.
