@@ -158,6 +158,11 @@ function pluginMode(ex, J, sp0, args) {
   try {
     step('init', () => callx(J.init));
     for (const f of J.init_array) if (f && f !== 0xffffffff) step('init_array ' + f.toString(16), () => callx(f));
+    if (ex_.PPP_InitializeModule) { // PPAPI plugin (libpepflashplayer.so): PPP_InitializeModule + PPP_GetInterface
+      step('PPP_InitializeModule', () => ex.rt_ppp_init(ex_.PPP_InitializeModule));
+      for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1', 'PPP_Instance_Private;0.1', 'PPP_Graphics3D;1.0']) step('PPP_GetInterface ' + n, () => ex.rt_ppp_getif(ex_.PPP_GetInterface, str(n)));
+      return;
+    }
     step('NP_GetMIMEDescription', () => cstr(callx(ex_.NP_GetMIMEDescription)));
     const ns = alloc(512), pf = alloc(512);
     if (process.env.WMODE === 'window') ex.rt_np_set_wl(0);

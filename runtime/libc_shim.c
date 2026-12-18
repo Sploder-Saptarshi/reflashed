@@ -293,9 +293,10 @@ void imp_memcpy(void);
 void imp_alphasort(void) { RV(0); }
 void imp_pthread_cancel(void) { RV(0); }
 /* fake native function addresses 0xf0000000+4k (GOT entries for imported functions/function-pointer variables) */
-int rt_npn_call(u32 t); int rt_curl_call(u32 t); int rt_alsa_call(u32 t); u32 rt_alsa_handle(void); u32 rt_alsa_sym(const char *);
+int rt_ppb_call(u32 t) __attribute__((weak)); int rt_npn_call(u32 t); int rt_curl_call(u32 t); int rt_alsa_call(u32 t); u32 rt_alsa_handle(void); u32 rt_alsa_sym(const char *);
 int rt_native_call(u32 t) {
   if (t >= 0xf1000000u && t < 0xf1001000u) return rt_npn_call(t);
+  if (t >= 0xf4000000u && t < 0xf4100000u && rt_ppb_call) return rt_ppb_call(t);
   if (t >= 0xf2000000u && t < 0xf2000100u) return rt_curl_call(t);
   if (t >= 0xf3000000u && t < 0xf3000400u) return rt_alsa_call(t);
 
