@@ -179,24 +179,79 @@ void imp_sigemptyset(void) { RV(0); }
 
 /* pthread: single-threaded model */
 #define P0(n) void imp_##n(void) { RV(0); }
-P0(pthread_mutex_init) P0(pthread_mutex_lock) P0(pthread_mutex_unlock) P0(pthread_mutex_trylock) P0(pthread_mutex_destroy)
+P0(pthread_mutex_init) P0(pthread_mutex_destroy)
 P0(pthread_mutexattr_init) P0(pthread_mutexattr_settype) P0(pthread_mutexattr_destroy)
-P0(pthread_cond_init) P0(pthread_cond_signal) P0(pthread_cond_broadcast) P0(pthread_cond_destroy) P0(pthread_condattr_init) P0(pthread_condattr_setclock)
+P0(pthread_cond_init) P0(pthread_cond_destroy) P0(pthread_condattr_init) P0(pthread_condattr_setclock)
 P0(pthread_attr_init) P0(pthread_attr_destroy) P0(pthread_attr_setdetachstate) P0(pthread_attr_setstacksize) P0(pthread_attr_setguardsize)
-void imp_pthread_self(void) { RV(1); }
+
 void imp_pthread_once(void) { u32 o = ARG(0), fn = ARG(1); if (!LD32(o)) { ST32(o, 1); esp -= 4; ST32(esp, 0); call_ind(fn); } RV(0); }
-static u32 tsd[64]; static u32 tsd_n = 1;
+static u32 tsd[65][64]; static u32 tsd_n = 1; static int cur_slot;
 void imp_pthread_key_create(void) { ST32(ARG(0), tsd_n++); RV(0); }
 void imp_pthread_key_delete(void) { RV(0); }
-void imp_pthread_getspecific(void) { RV(tsd[ARG(0) & 63]); }
-void imp_pthread_setspecific(void) { tsd[ARG(0) & 63] = ARG(1); RV(0); }
+void imp_pthread_getspecific(void) { RV(tsd[cur_slot][ARG(0) & 63]); }
+void imp_pthread_setspecific(void) { tsd[cur_slot][ARG(0) & 63] = ARG(1); RV(0); }
+
 void rt_log_import(const char *); /* ---- restartable cooperative threads ----
    A thread runs on its own x86 stack. When it would block (cond wait / sleep) it is aborted by a wasm trap that
    the host catches; it is restarted from its entry point later. Worker loops keep their state in memory, so a restart
    resumes at the loop head. The main thread's own blocking calls run all pending threads once instead. */
 __attribute__((import_module("env"), import_name("host_try"))) int host_try(void);
 typedef struct { u32 fn, arg, sp, done; } Thr;
-static Thr thr[16]; static int nthr, cur_thr = -1, in_sched, thr_blocked;
+static Thr thr[64]; static int nthr, cur_thr = -1, in_sched, thr_blocked;
+/* ---- JSPI coroutine threads (PPAPI build; enabled by rt_set_jspi(1)) ----
+   Every guest thread and every host->guest call is a JSPI coroutine (own wasm stack). Blocking primitives are Suspending imports
+   (host_block); the CPU registers, wasm shadow stack pointer and setjmp state are saved/restored around each suspension. */
+__attribute__((import_module("env"), import_name("host_block"))) int host_block(u32 key, int ms);
+__attribute__((import_module("env"), import_name("host_wake"))) void host_wake(u32 key, int n);
+__attribute__((import_module("env"), import_name("host_spawn"))) void host_spawn(int idx);
+u32 rt_sj_get(void); void rt_sj_set(u32);
+#define GET_SP() ({ u32 r_; __asm__ volatile("global.get __stack_pointer\n\tlocal.set %0" : "=r"(r_)); r_; })
+#define SET_SP(v) __asm__ volatile("local.get %0\n\tglobal.set __stack_pointer" : : "r"(v))
+#define JOINKEY 0x70000000u
+static int jspi; static u32 co_ctr = 1, cur_id = 1;
+void rt_set_jspi(int v) { jspi = v; }
+typedef struct { u32 r[8], sp, sj, id; int slot; } Ctx;
+static void ctx_save(Ctx *c) { c->r[0] = eax; c->r[1] = ecx; c->r[2] = edx; c->r[3] = ebx; c->r[4] = esp; c->r[5] = ebp; c->r[6] = esi; c->r[7] = edi; c->sp = GET_SP(); c->sj = rt_sj_get(); c->id = cur_id; c->slot = cur_slot; }
+static void ctx_load(Ctx *c) { SET_SP(c->sp); eax = c->r[0]; ecx = c->r[1]; edx = c->r[2]; ebx = c->r[3]; esp = c->r[4]; ebp = c->r[5]; esi = c->r[6]; edi = c->r[7]; rt_sj_set(c->sj); cur_id = c->id; cur_slot = c->slot; }
+static int jblock(u32 key, int unused, int ms) { Ctx c; ctx_save(&c); int r = host_block(key, ms); ctx_load(&c); return r; }
+typedef struct { u32 addr, owner, count; } Mx;
+static Mx mx[16384]; static int mxwait;
+static Mx *mxf(u32 a) { u32 h = ((a >> 2) * 2654435761u) >> 18; for (int i = 0; i < 16384; i++) { Mx *m = &mx[(h + i) & 16383]; if (m->addr == a || !m->addr) { m->addr = a; return m; } } return 0; }
+static void mx_lock(u32 a, u32 cnt) { Mx *m = mxf(a); if (!m) return; while (m->count && m->owner != cur_id) { mxwait++; jblock(a, 0, -1); mxwait--; } m->owner = cur_id; m->count += cnt; }
+static u32 mx_release_all(u32 a) { Mx *m = mxf(a); if (!m || m->owner != cur_id) return 0; u32 c = m->count; m->count = 0; m->owner = 0; if (mxwait) host_wake(a, -1); return c; }
+void imp_pthread_mutex_lock(void) { if (jspi) mx_lock(ARG(0), 1); RV(0); }
+void imp_pthread_mutex_trylock(void) { if (jspi) { Mx *m = mxf(ARG(0)); if (m && m->count && m->owner != cur_id) { RV(16); return; } mx_lock(ARG(0), 1); } RV(0); }
+void imp_pthread_mutex_unlock(void) { if (jspi) { Mx *m = mxf(ARG(0)); if (m && m->count && m->owner == cur_id && --m->count == 0) { m->owner = 0; if (mxwait) host_wake(ARG(0), -1); } } RV(0); }
+void imp_pthread_cond_signal(void) { if (jspi) host_wake(ARG(0), 1); RV(0); }
+void imp_pthread_cond_broadcast(void) { if (jspi) host_wake(ARG(0), -1); RV(0); }
+void imp_pthread_self(void) { RV(cur_slot ? 100 + cur_slot - 1 : 1); }
+static int jcond(u32 cond, u32 mtx, int ms) { u32 c = mtx ? mx_release_all(mtx) : 0; int r = jblock(cond, 0, ms); if (mtx && c) mx_lock(mtx, c); return r; }
+static int abs_ms(u32 ts) { struct timespec n; double t = LD32(ts) * 1000.0 + LD32(ts + 4) / 1e6; clock_gettime(CLOCK_REALTIME, &n); double d = t - (n.tv_sec * 1000.0 + n.tv_nsec / 1e6);
+  if (d > 3.6e6 || d < -3.6e6) { clock_gettime(CLOCK_MONOTONIC, &n); d = t - (n.tv_sec * 1000.0 + n.tv_nsec / 1e6); if (d > 3.6e6 || d < -3.6e6) d = 100; } return d < 0 ? 0 : (int)d; }
+typedef struct { u32 shadow; } Thj; static Thj thj[64];
+void rt_thread_main(int idx) {
+  Thr *t = &thr[idx]; cur_slot = idx + 1; cur_id = ++co_ctr; rt_sj_set(0); SET_SP(thj[idx].shadow + (512 << 10) - 64); esp = t->sp;
+  call3(t->fn, t->arg, 0, 0); t->done = 1; host_wake(JOINKEY + idx, -1);
+}
+static void rt_jspi_exit(void) { int i = cur_slot - 1; thr[i].done = 1; host_wake(JOINKEY + i, -1); jblock(0, 0, 1 << 30); }
+static void jcreate(void) {
+  u32 tid = ARG(0), fn = ARG(2), arg = ARG(3);
+  if (nthr >= 64) { RV(11); return; }
+  int idx = nthr++; u32 stk = (u32)(unsigned long)aligned_alloc(16, 1 << 20);
+  thr[idx].fn = fn; thr[idx].arg = arg; thr[idx].sp = stk + (1 << 20) - 64; thr[idx].done = 0; thj[idx].shadow = (u32)(unsigned long)aligned_alloc(16, 512 << 10);
+  if (tid) ST32(tid, 100 + idx);
+  { char b[64]; snprintf(b, 64, "jspi pthread_create fn=%x arg=%x idx=%d", fn, arg, idx); host_log(b); }
+  Ctx c; ctx_save(&c); host_spawn(idx); ctx_load(&c); RV(0);
+}
+/* host -> guest call entry: runs fn on a fresh x86 + shadow stack as its own coroutine. kind 0: guest function with nargs stack args; 1: rt_ppb_pump */
+int rt_ppb_pump(void);
+u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3) {
+  u32 sp0 = GET_SP(), sx = (u32)(unsigned long)aligned_alloc(16, 1 << 20), sh = (u32)(unsigned long)aligned_alloc(16, 1 << 20), r = 0, a[4] = { a0, a1, a2, a3 };
+  cur_slot = 0; cur_id = ++co_ctr; rt_sj_set(0); SET_SP(sh + (1 << 20) - 64); esp = sx + (1 << 20) - 64;
+  if (kind == 0) { for (int i = nargs - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); r = eax; }
+  else if (kind == 1) r = rt_ppb_pump();
+  SET_SP(sp0); free((void *)(unsigned long)sx); free((void *)(unsigned long)sh); return r;
+}
 void rt_thread_body(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }
 void rt_thread_abort(void);
 static void run_thread(int i) {
@@ -214,24 +269,25 @@ void rt_run_threads(void) {
 }
 void rt_block(void);
 /* returns only on the main thread */
-static void block_here(void) { if (cur_thr >= 0) { char bb[64]; snprintf(bb, 64, "block thr %d ret=%x", cur_thr, LD32(esp)); host_log(bb); thr_blocked = 1; rt_thread_abort(); } run_threads(); }
+static void block_here(void) { if (jspi) { jblock(0, 0, 0); return; } if (cur_thr >= 0) { char bb[64]; snprintf(bb, 64, "block thr %d ret=%x", cur_thr, LD32(esp)); host_log(bb); thr_blocked = 1; rt_thread_abort(); } run_threads(); }
 void rt_block(void) { block_here(); }
-void imp_usleep(void) { block_here(); RV(0); }
-void imp_sleep(void) { block_here(); RV(0); }
-void imp_nanosleep(void) { block_here(); RV(0); }
+void imp_usleep(void) { if (jspi) { jblock(0, 0, (int)(ARG(0) / 1000)); RV(0); return; } block_here(); RV(0); }
+void imp_sleep(void) { if (jspi) { jblock(0, 0, (int)(ARG(0) * 1000)); RV(0); return; } block_here(); RV(0); }
+void imp_nanosleep(void) { if (jspi) { u32 t = ARG(0); jblock(0, 0, (int)(LD32(t) * 1000 + LD32(t + 4) / 1000000)); RV(0); return; } block_here(); RV(0); }
 void imp_sched_yield(void) { block_here(); RV(0); }
-void imp_pthread_cond_wait(void) { block_here(); RV(0); }
-void imp_pthread_cond_timedwait(void) { block_here(); RV(110); }
+void imp_pthread_cond_wait(void) { if (jspi) { jcond(ARG(0), ARG(1), -1); RV(0); return; } block_here(); RV(0); }
+void imp_pthread_cond_timedwait(void) { if (jspi) { RV(jcond(ARG(0), ARG(1), abs_ms(ARG(2)))); return; } block_here(); RV(110); }
 void imp_pthread_create(void) {
+  if (jspi) { jcreate(); return; }
   u32 tid = ARG(0), fn = ARG(2), arg = ARG(3);
-  if (nthr >= 16) { RV(11); return; }
+  if (nthr >= 64) { RV(11); return; }
   u32 stk = (u32)(unsigned long)aligned_alloc(16, 1 << 20);
   thr[nthr].fn = fn; thr[nthr].arg = arg; thr[nthr].sp = stk + (1 << 20) - 64; thr[nthr].done = 0;
   if (tid) ST32(tid, 100 + nthr);
   { char b[64]; snprintf(b, 64, "pthread_create fn=%x arg=%x", fn, arg); host_log(b); }
   int idx = nthr++; run_thread(idx); RV(0);
 }
-void imp_pthread_join(void) { run_threads(); RV(0); }
+void imp_pthread_join(void) { if (jspi) { int i = (int)ARG(0) - 100; if (i >= 0 && i < nthr) while (!thr[i].done) jblock(JOINKEY + i, 0, -1); RV(0); return; } run_threads(); RV(0); }
 /* setjmp/longjmp: see sjlj.cpp */
 
 /* ---- files: wasi-libc backed; stat results converted to i386 struct stat64 ---- */
@@ -390,7 +446,7 @@ void imp_pthread_attr_getstack(void) { ST32(ARG(1), 0x0e800000); ST32(ARG(2), 8u
 void imp_pthread_getattr_np(void) { RV(0); }
 void imp_pthread_detach(void) { RV(0); } void imp_pthread_kill(void) { RV(0); }
 void imp_pthread_getschedparam(void) { ST32(ARG(1), 0); ST32(ARG(2), 0); RV(0); } void imp_pthread_setschedparam(void) { RV(0); }
-void imp_pthread_exit(void) { if (cur_thr >= 0) { thr[cur_thr].done = 1; __builtin_trap(); } host_exit(0); }
+void imp_pthread_exit(void) { if (jspi && cur_slot) { rt_jspi_exit(); } if (cur_thr >= 0) { thr[cur_thr].done = 1; __builtin_trap(); } host_exit(0); }
 /* ---- sscanf: common subset ---- */
 void imp_sscanf(void) {
   const char *s = STR(0), *f = STR(1); u32 ap = esp + 12; int n = 0, conv = 0;

@@ -14,6 +14,7 @@ static void *cur_exc;
 #define W(b, i) (*(u32 *)(unsigned long)((b) + 4 * (i)))
 #define ARG(i) (*(u32 *)(unsigned long)(esp + 4 + 4 * (i)))
 
+u32 rt_sj_get(void) { return sj_cur; } void rt_sj_set(u32 v) { sj_cur = v; }
 static inline u32 get_sp() { u32 r; __asm__ volatile("global.get __stack_pointer\n\tlocal.set %0" : "=r"(r)); return r; }
 static inline void set_sp(u32 v) { __asm__ volatile("local.get %0\n\tglobal.set __stack_pointer" : : "r"(v)); }
 

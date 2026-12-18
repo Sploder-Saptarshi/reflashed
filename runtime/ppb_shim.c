@@ -133,13 +133,14 @@ H(g3d_create) { u32 r = res_new(R_G3D, ARG(0)); lg("Graphics3D Create inst=%u ->
 H(g3d_resize) { lg("Graphics3D ResizeBuffers %u %u", ARG(1), ARG(2)); host_gl("#resize", esp + 4); eax = 0; return 0; }
 H(g3d_swap) { host_gl("#swap", esp + 4); eax = finish(1, 0); return 0; }
 /* a URLLoader already opened on the document (what the browser hands to PPP_Instance.HandleDocumentLoad for an <embed src=...>) */
+extern char swf_url[600];
 u32 rt_ppb_doc_loader(const char *url) {
   u32 id = res_new(R_LOADER, 1); struct res *l = R(id); strncpy(l->url, url, 511); const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7;
   FILE *f = fopen(p, "rb"); if (!f) return 0; fseek(f, 0, SEEK_END); l->size = ftell(f); fseek(f, 0, SEEK_SET); l->data = malloc(l->size + 1); fread(l->data, 1, l->size, f); fclose(f);
   { const char *bn = strrchr(l->url, '/'); snprintf(swf_url, sizeof swf_url, "http://localhost/%s", bn ? bn + 1 : l->url); }
   { char b[600]; snprintf(b, sizeof b, "doc loader %s: %u bytes", l->url, l->size); host_log(b); } return id;
 }
-static char swf_url[600] = "http://localhost/movie.swf";
+char swf_url[600] = "http://localhost/movie.swf";
 static char page_url[600] = "http://localhost/page.html";
 static const char *const vdep_names[] = {"AddRef","Release","VarFromUtf8","VarToUtf8","HasProperty","HasMethod","GetProperty","GetAllPropertyNames","SetProperty","RemoveProperty","Call","Construct","IsInstanceOf","CreateObject","CreateObjectWithModuleDeprecated"};
 static const struct ppb_iface vdep_if = {"PPB_Var(Deprecated);0.3", 15, vdep_names, "--v---v---vv-vv"};

@@ -1,5 +1,5 @@
 // Node host: loads ELF PT_LOAD segments into wasm memory and runs the lifted entry point.
-globalThis.tStart = Date.now(); const fs = require('fs'); const path = require('path');
+globalThis.tStart = Date.now(); globalThis.waiters = new Map(); const fs = require('fs'); const path = require('path');
 const [,, wasmPath, elfPath, ...args] = process.argv;
 const elf = fs.readFileSync(elfPath);
 const memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 }); // 256MB start
@@ -77,6 +77,11 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   host_audio_write: (p, frames, rate, ch, bytes) => { const A = globalThis.audio = globalThis.audio || { rate, ch, bytes, chunks: [], frames: 0 }; A.chunks.push(Buffer.from(new Uint8Array(memory.buffer, p, frames * ch * bytes))); A.frames += frames; if (process.env.AUDIO_DBG) { const i16 = new Int16Array(memory.buffer.slice(p, p + frames * ch * bytes)); let m = 0; for (const v of i16) m = Math.max(m, Math.abs(v)); console.error(`[audio] write ${frames} fr max ${m} t=${Date.now() - globalThis.tStart}`); } },
   host_present: (p, w, h) => { if (process.env.PERF) { globalThis.frames = (globalThis.frames || 0) + 1; if (globalThis.frames === 1) globalThis.tFirst = Date.now(); globalThis.tLast = Date.now(); return; } const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
     globalThis.frames = (globalThis.frames || 0) + 1; fs.writeFileSync('/tmp/frame.ppm', Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), out])); console.error('[present] frame', globalThis.frames, w, h); },
+  host_block: new WebAssembly.Suspending((key, ms) => new Promise((res) => { if (process.env.JDBG) console.error('[block] key', key.toString(16), 'ms', ms); let t, w = null; const fin = (v) => { if (w === null) return; w = null; clearTimeout(t); res(v); };
+    const rec = { fin: (v) => fin(v) }; w = rec; if (key) { let l = globalThis.waiters.get(key); if (!l) globalThis.waiters.set(key, l = []); l.push(rec); rec.key = key; }
+    if (ms >= 0) t = setTimeout(() => { if (key) { const l = globalThis.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); }, ms); })),
+  host_wake: (key, n) => { if (process.env.JDBG) console.error('[wake] key', key.toString(16), 'n', n, 'waiters', (globalThis.waiters.get(key) || []).length); const l = globalThis.waiters.get(key); if (!l) return; const k = n < 0 ? l.length : Math.min(n, l.length); for (const r of l.splice(0, k)) r.fin(0); },
+  host_spawn: (idx) => { globalThis.promisingThread(idx).catch((e) => console.error('[thread ' + idx + '] failed: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 6).join('\n'))); },
   host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
   host_log: (p) => { const m = cstr(p); console.error('import call:', m); if (process.env.RT_RING && (m === 'gtk_main enter' || m.startsWith('fired map-event'))) dumpRing(); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
@@ -150,6 +155,7 @@ function pluginMode(ex, J, sp0, args) {
   w('gs_base', 0x0e000000); w('fs_base', 0x0e000000); dv().setUint32(0x0e000000, 0x0e000000, true);
   w('esp', sp0 - 0x1000);
   if (ex.rt_libc_init) ex.rt_libc_init();
+  if (J.exports.PPP_InitializeModule && ex.rt_set_jspi) return ppMode(ex, J, args);
   let heap = 0x0c000000; const alloc = (n) => { const a = heap; heap = (heap + n + 15) & ~15; return a; };
   const str = (t) => { const a = alloc(t.length + 1); u8().set(Buffer.from(t + '\0'), a); return a; };
   const callx = (addr, ...a) => {
@@ -170,7 +176,7 @@ function pluginMode(ex, J, sp0, args) {
         step('PPP_Instance.DidCreate', () => callx(dv().getUint32(ppp, true), 1, 4, an, av));
         step('PPP_Instance.DidChangeView', () => callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()));
         step('PPP_Instance.DidChangeFocus', () => callx(dv().getUint32(ppp + 12, true), 1, 1));
-        if (swf0) { const ld = ex.rt_ppb_doc_loader(str(swf0)); const rn0 = ex.rt_ring && globalThis.ringN ? globalThis.ringN() : 0; step('PPP_Instance.HandleDocumentLoad', () => callx(dv().getUint32(ppp + 16, true), 1, ld)); if (ex.rt_ring && globalThis.dumpFrom) globalThis.dumpFrom(rn0, '/tmp/ring_hdl.txt'); }
+        if (swf0 && !process.env.NODOC) { const ld = ex.rt_ppb_doc_loader(str(swf0)); const rn0 = ex.rt_ring && globalThis.ringN ? globalThis.ringN() : 0; step('PPP_Instance.HandleDocumentLoad', () => callx(dv().getUint32(ppp + 16, true), 1, ld)); if (ex.rt_ring && globalThis.dumpFrom) globalThis.dumpFrom(rn0, '/tmp/ring_hdl.txt'); }
         const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0;
         while (Date.now() - t0 < secs * 1000) { try { ran += ex.rt_ppb_pump(); if (ex.rt_pump) ex.rt_pump(); } catch (e) { console.error('[pp] pump FAILED: ' + e.message); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; break; }
           if (!ex.rt_ppb_pending()) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }
@@ -265,4 +271,31 @@ function pluginMode(ex, J, sp0, args) {
     if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[np] ring entries', n); }
     console.error('[np] done');
   } catch (e) { process.exitCode = 1; }
+}
+
+// ---- PPAPI driver with JSPI coroutine threads (see runtime/libc_shim.c) ----
+async function ppMode(ex, J, args) {
+  ex.rt_set_jspi(1);
+  const rhc = WebAssembly.promising(ex.rt_host_call); globalThis.promisingThread = WebAssembly.promising(ex.rt_thread_main);
+  let heap = 0x0c000000; const alloc = (n) => { const a = heap; heap = (heap + n + 15) & ~15; return a; };
+  const str = (t) => { const a = alloc(t.length + 1); u8().set(Buffer.from(t + '\0'), a); return a; };
+  const callx = async (addr, ...a) => (await rhc(0, addr, a.length, a[0] >>> 0, a[1] >>> 0, a[2] >>> 0, a[3] >>> 0)) >>> 0;
+  const step = async (name, f) => { try { const r = await f(); console.error(`[pp] ${name} -> ${r}`); return r; } catch (e) { console.error(`[pp] ${name} FAILED: ${e.message}`); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; } };
+  const ex_ = J.exports, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await step('init', () => callx(J.init));
+  for (const f of J.init_array) if (f && f !== 0xffffffff) await step('init_array ' + f.toString(16), () => callx(f));
+  if (process.env.PPB_TRACE && ex.rt_ppb_trace) ex.rt_ppb_trace(1);
+  await step('PPP_InitializeModule', () => callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()));
+  for (const n of ['PPP_Instance;1.1', 'PPP_Messaging;1.0', 'PPP_InputEvent;0.1']) await step('PPP_GetInterface ' + n, async () => (await callx(ex_.PPP_GetInterface, str(n))).toString(16));
+  const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1')), swf0 = args[0] || '';
+  const an = alloc(16), av = alloc(16); [['src', swf0], ['width', '320'], ['height', '240'], ['wmode', process.env.WMODE || 'direct']].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
+  const fnp = (o) => dv().getUint32(ppp + o, true);
+  await step('PPP_Instance.DidCreate', () => callx(fnp(0), 1, 4, an, av));
+  await step('PPP_Instance.DidChangeView', () => callx(fnp(8), 1, ex.rt_ppb_view()));
+  await step('PPP_Instance.DidChangeFocus', () => callx(fnp(12), 1, 1));
+  if (swf0 && !process.env.NODOC) { const ld = ex.rt_ppb_doc_loader(str(swf0)); await step('PPP_Instance.HandleDocumentLoad', () => callx(fnp(16), 1, ld)); }
+  const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0, busy = false;
+  while (Date.now() - t0 < secs * 1000) { if (!busy) { busy = true; rhc(1, 0, 0, 0, 0, 0, 0).then((n) => { ran += n; busy = false; }, (e) => { console.error('[pp] pump FAILED: ' + e.message); busy = false; process.exitCode = 1; }); } await sleep(5); }
+  console.error('[pp] callbacks run', ran, 'gl calls', JSON.stringify(globalThis.glc || {}));
+  process.exit(process.exitCode || 0);
 }
