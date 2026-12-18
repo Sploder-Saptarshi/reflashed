@@ -19,15 +19,26 @@ def discover(img, seeds, cache):
         body = {}          # addr -> insn
         q = [f]
         while q:
-            a = q.pop()
+            a = q.pop(); hist = []
             while True:
                 if a in body or not img.in_text(a): break
                 ins = disasm_at(img, a, cache)
                 if not ins: break
                 body[a] = ins
+                hist.append(ins)
                 m = ins.mnemonic.split()[-1]
+                if m == 'jmp' and len(hist) >= 3:
+                    tb = pic_table(img, ins, hist[-2], hist[-3])
+                    if tb: q.extend(t for t in tb if t not in body)
                 nxt = a + ins.size
                 ops = ins.operands
+                if m in ('mov', 'push', 'lea') and ops:
+                    for o in ops:
+                        v = None
+                        if o.type == X.X86_OP_IMM: v = o.imm & 0xffffffff
+                        elif o.type == X.X86_OP_MEM and m == 'lea' and o.mem.base == 0 and o.mem.index == 0: v = o.mem.disp & 0xffffffff
+                        if v is not None and img.in_text(v) and v not in img.plt and v not in funcs and v >= 0x8059460 and looks_like_start(img, v):
+                            funcs.add(v); work.append(v)
                 if m == 'call':
                     if ops[0].type == X.X86_OP_IMM:
                         t = ops[0].imm
@@ -52,13 +63,17 @@ def discover(img, seeds, cache):
                         if t not in body: q.append(t)
         # second sweep for table targets
         while q:
-            a = q.pop()
+            a = q.pop(); hist = []
             while True:
                 if a in body or not img.in_text(a): break
                 ins = disasm_at(img, a, cache)
                 if not ins: break
                 body[a] = ins
+                hist.append(ins)
                 m = ins.mnemonic.split()[-1]; ops = ins.operands
+                if m == 'jmp' and len(hist) >= 3:
+                    tb = pic_table(img, ins, hist[-2], hist[-3])
+                    if tb: q.extend(t for t in tb if t not in body)
                 if m == 'call' and ops[0].type == X.X86_OP_IMM:
                     t = ops[0].imm
                     if img.in_text(t) and t not in img.plt and t not in funcs:
@@ -74,6 +89,31 @@ def discover(img, seeds, cache):
                 a += ins.size
         bodies[f] = body
     return funcs, bodies
+
+def looks_like_start(img, v):
+    if v % 16 == 0: return True
+    pb = img.read(v - 1, 1)
+    return bool(pb) and pb[0] in (0xc3, 0x90, 0xcc)
+
+def pic_table(img, ins, p1, p2):
+    """jmp R preceded by `add R, ebx` and `mov R,[ebx+i*4+disp]` (GOT-relative switch)."""
+    if not (p1 and p2 and ins.operands[0].type == X.X86_OP_REG): return None
+    R = ins.operands[0].reg
+    if p1.mnemonic != 'add' or len(p1.operands) != 2 or p1.operands[0].type != X.X86_OP_REG or p1.operands[0].reg != R: return None
+    if p1.operands[1].type != X.X86_OP_REG or p1.operands[1].reg != X.X86_REG_EBX: return None
+    if p2.mnemonic != 'mov' or p2.operands[0].type != X.X86_OP_REG or p2.operands[0].reg != R or p2.operands[1].type != X.X86_OP_MEM: return None
+    m = p2.operands[1].mem
+    if m.base != X.X86_REG_EBX or not m.index or m.scale != 4: return None
+    got = img.elf.get_section_by_name('.got.plt')['sh_addr']
+    base = (got + m.disp) & 0xffffffff
+    res = []
+    for k in range(0, 512):
+        v = img.u32(base + 4 * k)
+        if v is None: break
+        t = (v + got) & 0xffffffff
+        if not img.in_text(t) or abs(t - ins.address) > 0x8000: break
+        res.append(t)
+    return res or None
 
 def jump_table(img, ins, fstart):
     m = ins.operands[0].mem
@@ -127,7 +167,14 @@ def fixup(lines, fn, funcs, img, leaders, table_cache):
 TRACE = False
 def emit_function(L, img, f, body, funcs, mask_for_ind):
     leaders = {f}
+    e2i = {a + i.size: i for a, i in body.items()}
+    def pic(ins):
+        p1 = e2i.get(ins.address); p2 = e2i.get(p1.address) if p1 else None
+        return pic_table(img, ins, p1, p2)
     for a, ins in body.items():
+        if ins.mnemonic == 'jmp':
+            tb = pic(ins)
+            if tb: leaders.update(tb)
         m = ins.mnemonic.split()[-1]
         if m.startswith('j') and ins.operands and ins.operands[0].type == X.X86_OP_IMM:
             leaders.add(ins.operands[0].imm)
@@ -150,6 +197,10 @@ def emit_function(L, img, f, body, funcs, mask_for_ind):
                 out.append(f'{{u32 t_=LD32({idx}); switch(t_){{{sw} default: {{ tail_ind(t_); return; }}}} }}')
                 continue
         if m == 'jmp' and ins.operands[0].type == X.X86_OP_REG:
+            tb = pic(ins)
+            if tb:
+                sw = ''.join(f'case 0x{t:x}u: goto L_{t:08x};' for t in sorted(set(tb)) if t in body)
+                out.append(f'{{u32 t_={L.rd(ins, ins.operands[0], 32)}; switch(t_){{{sw} default: {{ tail_ind(t_); return; }}}} }}'); continue
             out.append(f'{{ tail_ind({L.rd(ins, ins.operands[0], 32)}); return; }}'); continue
         if m == 'jmp' and ins.operands[0].type == X.X86_OP_MEM:
             out.append(f'{{ tail_ind(LD32({L.addr(ins, ins.operands[0])})); return; }}'); continue
@@ -162,7 +213,16 @@ def emit_function(L, img, f, body, funcs, mask_for_ind):
             else:
                 out.append(f'FALLOFF(0x{nxt:x});')
     out.append('}')
+    if len(leaders) >= SWITCH_MODE_LABELS:
+        # many labels => irreducible CFG that makes wasm-ld's backend quadratic; use a dispatch loop instead
+        hdr, body = out[0], out[1:-1]
+        txt = '\n'.join(body)
+        txt = re.sub(r'^L_([0-9a-f]{8}):;', lambda m: f'case 0x{m.group(1)}u:;', txt, flags=re.M)
+        txt = re.sub(r'goto L_([0-9a-f]{8});', lambda m: f'{{pc_=0x{m.group(1)}u;goto D_;}}', txt)
+        return hdr + f' u32 pc_=0x{f:x}u;\nD_: switch(pc_){{\n' + txt + '\n}\n}'
     return '\n'.join(out)
+
+SWITCH_MODE_LABELS = 24
 
 def main():
     ap = argparse.ArgumentParser()
@@ -194,12 +254,19 @@ def main():
     os.makedirs(a.outdir, exist_ok=True)
     L = Lifter(img)
     nfiles = 0
-    for ci in range(0, len(order), a.chunk):
-        with open(f'{a.outdir}/chunk_{nfiles:04d}.c', 'w') as fh:
-            fh.write('#include "rt.h"\n#include "funcs.h"\n')
-            for f in order[ci:ci+a.chunk]:
-                fh.write(emit_function(L, img, f, bodies[f], funcs, None) + '\n')
-        nfiles += 1
+    import glob
+    for old in glob.glob(f'{a.outdir}/chunk_*'): os.remove(old)
+    buf, size = [], 0
+    def flush():
+        global_n = len(glob.glob(f'{a.outdir}/chunk_*.c'))
+        with open(f'{a.outdir}/chunk_{global_n:04d}.c', 'w') as fh:
+            fh.write('#include "rt.h"\n#include "funcs.h"\n' + '\n'.join(buf) + '\n')
+    for f in order:
+        t = emit_function(L, img, f, bodies[f], funcs, None)
+        buf.append(t); size += len(t)
+        if size >= 300000 or len(buf) >= a.chunk:
+            flush(); buf, size = [], 0
+    if buf: flush()
     with open(f'{a.outdir}/funcs.h', 'w') as fh:
         for f in sorted(funcs): fh.write(f'void f_{f:08x}(void);\n')
     with open(f'{a.outdir}/dispatch.c', 'w') as fh:
