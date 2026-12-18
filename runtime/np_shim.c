@@ -16,6 +16,8 @@ static void callN(u32 fn, int n, const u32 *a) {
 static const char *NPN_NAMES[] = {"geturl","posturl","requeststream","newstream","write","destroystream","status","uagent","memalloc","memfree","memflush","reloadplugins","getJavaEnv","getJavaPeer","geturlnotify","posturlnotify","getvalue","setvalue","invalidaterect","invalidateregion","forceredraw","getstringidentifier","getstringidentifiers","getintidentifier","identifierisstring","utf8fromidentifier","intfromidentifier","createobject","retainobject","releaseobject","invoke","invokeDefault","evaluate","getproperty","setproperty","removeproperty","hasproperty","hasmethod","releasevariantvalue","setexception","pushpopupsenabledstate","poppopupsenabledstate","enumerate","pluginthreadasynccall","construct","getvalueforurl","setvalueforurl","getauthenticationinfo","scheduletimer","unscheduletimer","popupcontextmenu","convertpoint","handleevent","unfocusinstance","urlredirectresponse"};
 #define NNPN (sizeof NPN_NAMES / sizeof *NPN_NAMES)
 /* fill an NPNetscapeFuncs struct at addr: size, version, fake function addresses */
+static u32 wl_mode = 1;
+void rt_np_set_wl(u32 v) { wl_mode = v; }
 void rt_np_fill_netscape(u32 addr) {
   memset((void *)(unsigned long)addr, 0, 4 + 4 * NNPN);
   *(u16 *)(unsigned long)addr = 4 + 4 * NNPN; *(u16 *)(unsigned long)(addr + 2) = 0x1b;
@@ -63,7 +65,7 @@ int rt_npn_call(u32 t) {
     case 9: free((void *)(unsigned long)ARG(0)); break;
     case 10: eax = 0; break;
     case 16: { u32 v = ARG(1) & 0xffffff, p = ARG(2); eax = 0; { char q[64]; snprintf(q, 64, "getvalue var=%u p=%x", v, p); host_log(q); }
-      switch (v) { case 13: ST32(p, 2); break; case 14: ST32(p, 1); break; case 17: ST32(p, 1); break; case 3: ST32(p, 0x400001); break; case 18: ST32(p, 0); break;
+      switch (v) { case 13: ST32(p, 2); break; case 14: ST32(p, 1); break; case 17: ST32(p, wl_mode); break; case 3: ST32(p, 0x400001); break; case 18: ST32(p, 0); break;
         case 2: ST32(p, 0x300000); break; default: ST32(p, 0); eax = 1; } break; }
     case 17: eax = 0; break;
     case 21: RV(intern((const char *)(unsigned long)ARG(0))); break;

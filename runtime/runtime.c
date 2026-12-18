@@ -64,3 +64,10 @@ void st_m80(u32 a, double v) {
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 u32 rt_ring[65536]; u32 rt_ring_n;
 void rt_trace(u32 f) { rt_ring[rt_ring_n++ & 65535] = f; }
+
+/* function-entry coverage (tools/cov.py): first-hit order list */
+static unsigned char rt_covmap[(0x9000000 - 0x8000000) / 8]; u32 rt_covl[200000]; u32 rt_covn;
+void rt_cov(u32 f) { u32 o = f - 0x8000000u; if (o >= 0x1000000u) return; if (rt_covmap[o >> 3] & (1u << (o & 7))) return; rt_covmap[o >> 3] |= 1u << (o & 7); if (rt_covn < 200000) rt_covl[rt_covn++] = f; }
+void rt_cov_reset(void) { rt_covn = 0; for (unsigned i = 0; i < sizeof rt_covmap; i++) rt_covmap[i] = 0; }
+u32 rt_cov_count(void) { return rt_covn; }
+u32 rt_cov_at(u32 i) { return rt_covl[i]; }

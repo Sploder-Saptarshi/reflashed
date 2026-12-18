@@ -157,6 +157,7 @@ function pluginMode(ex, J, sp0, args) {
     for (const f of J.init_array) if (f && f !== 0xffffffff) step('init_array ' + f.toString(16), () => callx(f));
     step('NP_GetMIMEDescription', () => cstr(callx(ex_.NP_GetMIMEDescription)));
     const ns = alloc(512), pf = alloc(512);
+    if (process.env.WMODE === 'window') ex.rt_np_set_wl(0);
     ex.rt_np_fill_netscape(ns); dv().setUint16(pf, 4 + 14 * 4, true);
     step('NP_Initialize', () => callx(ex_.NP_Initialize, ns, pf));
     const pfn = (k) => dv().getUint32(pf + 4 + 4 * k, true);
@@ -168,13 +169,15 @@ function pluginMode(ex, J, sp0, args) {
     dv().setUint32(argn, str('src'), true); dv().setUint32(argv, str(swf), true);
     dv().setUint32(argn + 4, str('width'), true); dv().setUint32(argv + 4, str('320'), true);
     dv().setUint32(argn + 8, str('height'), true); dv().setUint32(argv + 8, str('240'), true);
-    dv().setUint32(argn + 12, str('wmode'), true); dv().setUint32(argv + 12, str('transparent'), true);
+    dv().setUint32(argn + 12, str('wmode'), true); dv().setUint32(argv + 12, str(process.env.WMODE || 'transparent'), true);
     step('NPP_New', () => callx(pfn(NEWP), str('application/x-shockwave-flash'), npp, 1, 4, argn, argv, 0));
     const win = alloc(64), cb = alloc(32), disp = 0x300000;
     dv().setUint32(cb + 4, disp, true); dv().setUint32(cb + 8, 0x310000, true); dv().setUint32(cb + 12, 0x320000, true); dv().setUint32(cb + 16, 24, true);
     dv().setInt32(win + 4, 0, true); dv().setUint32(win + 12, 320, true); dv().setUint32(win + 16, 240, true);
     dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win, 0x400001, true); dv().setUint32(win + 32, 2, true);
     const rn0 = ex.rt_ring ? globalThis.ringN() : 0;
+    globalThis.covMark = (n) => { if (ex.rt_cov_count) { (globalThis.covM = globalThis.covM || []).push([n, ex.rt_cov_count()]); } };
+    globalThis.covMark('before SetWindow');
     step('NPP_SetWindow', () => callx(pfn(SETWIN), npp, win));
     if (ex.rt_ring) globalThis.dumpFrom(rn0, '/tmp/ring_setwin.txt');
     if (process.env.GOTQ) for (const a of process.env.GOTQ.split(',')) { const v = dv().getUint32(parseInt(a,16), true); const nm = Object.entries(J.imports||{}).find(([k,x])=>x===v); console.error('[got] %s = %s %s', a, v.toString(16), nm?nm[0]:''); }
@@ -184,18 +187,27 @@ function pluginMode(ex, J, sp0, args) {
       let data, mime = 'application/x-shockwave-flash';
       if (url.startsWith('javascript:')) { data = Buffer.from(PAGE + '__flashplugin_unique__'); mime = 'text/plain'; }
       else { const f = url.replace(/^file:\/\//, ''); data = fs.existsSync(f) ? fs.readFileSync(f) : null; }
-      const strm = alloc(64); dv().setUint32(strm + 4, str(url), true); dv().setUint32(strm + 8, str(url), true); dv().setUint32(strm + 12, data ? data.length : 0, true); dv().setUint32(strm + 24, notify, true);
+      const strm = alloc(64); dv().setUint32(strm + 4, str(url), true); dv().setUint32(strm + 8, str(url), true); dv().setUint32(strm + 12, data ? data.length : 0, true); dv().setUint32(strm + 20, notify, true);
       if (!data) { console.error('[np] request failed: ' + url); step('NPP_URLNotify', () => callx(pfn(URLNOTIFY), npp, str(url), 1, notify)); return; }
       const stype = alloc(4); dv().setUint32(stype, 1, true);
-      step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, str(mime), strm, 0, stype));
+      const rns = globalThis.ringN && ex.rt_ring ? globalThis.ringN() : 0;
+      step('NPP_NewStream '+url.slice(0,40), () => callx(pfn(NEWSTREAM), npp, str(mime), strm, 0, stype));
+      if (ex.rt_ring && !globalThis.nDumped) { globalThis.nDumped = 1; globalThis.dumpFrom(rns, '/tmp/ring_newstream.txt'); }
+      const rnw = globalThis.ringN && ex.rt_ring ? globalThis.ringN() : 0;
       let off = 0; const buf = alloc(data.length + 16); u8().set(data, buf);
-      while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write', () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
+      while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write '+n, () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
+      if (ex.rt_ring && !globalThis.wDumped && mime[0]=='a') { globalThis.wDumped = 1; globalThis.dumpFrom(rnw, '/tmp/ring_write.txt'); }
       step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
       step('NPP_URLNotify', () => callx(pfn(URLNOTIFY), npp, str(url), 0, notify));
     };
     const serveAll = () => { let guard = 0; while (ex.rt_np_nreq() && guard++ < 16) { const n = ex.rt_np_nreq(); const reqs = []; for (let i = 0; i < n; i++) reqs.push([cstr(ex.rt_np_req_url(i)), ex.rt_np_req_notify(i)]); ex.rt_np_req_clear(); for (const [u, nf] of reqs) serve(u, nf); } };
+    globalThis.covMark && globalThis.covMark('after SetWindow');
+    serveAll();
     if (swf) serve('file://' + swf, 0);   // the browser opens the src stream by itself
     serveAll();
+    globalThis.covMark && globalThis.covMark('after streams');
+    if (process.env.WMODE === 'window') ex.rt_gtk_activate(320, 240);
+    if (process.env.RESET) step('NPP_SetWindow#2', () => callx(pfn(SETWIN), npp, win));
     { const c = dv().getUint32(0x8e8f520, true); console.error('[np] core=%s state=%s', c.toString(16), c ? dv().getUint32(c + 0x5818, true) : -1); }
     if (process.env.DUMPAT) { const [a,n]=process.env.DUMPAT.split(':').map(x=>parseInt(x,16)); const r=[]; for(let i=0;i<n;i+=4) r.push(dv().getUint32(a+i,true).toString(16)); console.error('[dump] %s: %s', a.toString(16), r.join(' ')); const p=dv().getUint32(a+0x20,true); if (p) { console.error('[dump] [+20]=%s -> %s', p.toString(16), Array.from({length:8},(_,i)=>dv().getUint32(p+4*i,true).toString(16)).join(' ')); } console.error('[dump] [+26c]=%s [+11d]=%s', dv().getUint32(a+0x26c,true).toString(16), dv().getUint8(a+0x11d)); }
     // event loop: pump timers/sources, send expose events to the windowless plugin
@@ -209,8 +221,10 @@ function pluginMode(ex, J, sp0, args) {
         dv().setInt32(ev + 20, 0, true); dv().setInt32(ev + 24, 0, true); dv().setInt32(ev + 28, 320, true); dv().setInt32(ev + 32, 240, true);
         const rne = ex.rt_ring ? globalThis.ringN() : 0;
         try { callx(pfn(EVENT), npp, ev); if (ex.rt_ring && !globalThis.evDumped) { globalThis.evDumped = 1; globalThis.dumpFrom(rne, '/tmp/ring_event.txt'); } } catch (e) { console.error('[np] HandleEvent FAILED: ' + e.message); console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; } }
+      if (process.env.WMODE === 'window' && Date.now() - lastExp < 5 && ex.rt_gtk_expose) ex.rt_gtk_expose(320, 240);
       if (ex.rt_present) ex.rt_present();
     }
+    if (ex.rt_cov_count) { globalThis.covMark('end'); const n = ex.rt_cov_count(); const L = []; const M = globalThis.covM || []; let mi = 0; for (let i = 0; i < n; i++) { while (mi < M.length && M[mi][1] <= i) L.push('## ' + M[mi++][0]); L.push(ex.rt_cov_at(i).toString(16)); } while (mi < M.length) L.push('## ' + M[mi++][0]); fs.writeFileSync('/tmp/cov.txt', L.join('\n')); console.error('[cov] %d functions', n); }
     console.error('[np] timers fired', fired);
     if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[np] ring entries', n); }
     console.error('[np] done');

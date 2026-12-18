@@ -251,3 +251,21 @@ void imp_XGetVisualInfo(void) {
   if (ARG(3)) ST32(ARG(3), 1);
   RV(vi);
 }
+
+/* plugin (windowed XEmbed) mode: the browser's gtk loop would deliver these; we drive them from the host */
+static void fire_event_sig(int type, int w, int h) {
+  for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, "event")) {
+    u32 ev = rt_obj();
+    ST32(ev, type); ST32(ev + 4, 0x300000);
+    if (type == 13) { ST32(ev + 12, 0); ST32(ev + 16, 0); ST32(ev + 20, w); ST32(ev + 24, h); }
+    if (type == 2) { ST32(ev + 12, 0); ST32(ev + 16, 0); ST32(ev + 20, w); ST32(ev + 24, h); ST32(ev + 32, 0); }
+    u32 a[3] = { conns[i].inst, ev, conns[i].data };
+    callN(conns[i].fn, 3, a);
+    char b[64]; snprintf(b, sizeof b, "event sig type %d -> %u", type, eax); host_log(b);
+  }
+}
+void rt_gtk_activate(int w, int h) {
+  fire("realize", 0xffffffffu); fire("map", 0xffffffffu); fire("show", 0xffffffffu);
+  fire_event_sig(14, w, h); fire_event_sig(13, w, h); fire_event_sig(10, w, h);
+}
+void rt_gtk_expose(int w, int h) { fire_event_sig(2, w, h); }
