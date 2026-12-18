@@ -182,6 +182,5 @@ void imp_bsearch(void) { u32 key = ARG(0), base = ARG(1), n = ARG(2), sz = ARG(3
 void imp_open64(void) { imp_open(); }
 void imp_lseek64(void) { long long o = ((long long)(s32)ARG(2) << 32) | ARG(1); long long r = lseek(ARG(0), o, ARG(3)); eax = (u32)r; edx = (u32)(r >> 32); }
 void imp_mmap64(void) { imp_mmap(); }
-void imp___fxstat64(void) { RV(-1); }
 void imp_freopen64(void) { RV(freopen(STR(0), STR(1), (FILE *)PTR(2))); }
 void imp_readdir64(void) { RV(0); }

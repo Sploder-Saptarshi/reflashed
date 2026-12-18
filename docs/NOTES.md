@@ -304,3 +304,8 @@ channel swap. Next blocker: TRAP call_ind_miss @0x8a64a18 during requestContext3
   (callers: find with `grep -n "call.*80f9a3c" /tmp/pp.dis`), find the call that should reach 0x83dd7f0, and print which condition skips it; or write the native pphost reference (gdb) to compare.
   Alternative if the parse stays unreachable: poke the settings object field directly ([obj+0x158]=2) after DidCreate.
 - Stage3D therefore not yet verified: Context3D, driverInfo, docs/pp-st3d.png are still pending.
+- Update: `__fxstat64` is now real (libc_shim.c, uses fill_stat64; was a -1 stub in cxx_pp.c). Not sufficient for the JIT blocker. Found the mms.cfg path: f_083d8b44 (path "System/mms.cfg")
+  -> f_083d8ace -> f_083d5090 (read whole file, BOM check) -> f_083d5350 (line splitter: args buf,len,callback,ctx; `call [ebp+0x10]` at 0x83d53ae) with callback = f_083dd7f0
+  (thunk to 0x83dbd60, the key compare chain incl. "AS3JIT"). Log injection showed f_083d5350 is entered once for mms.cfg but the callback f_083dd7f0 never fires, so the
+  buffer length passed to the splitter is probably 0 or the buffer content is unexpected. Next step: log len/first bytes at entry of f_083d5350 (args at [esp+4..]) and fix whatever
+  fread/fseek/ftello/fstat result is wrong (fdopen'd FILE on a VFS fd: check imp_fseeko64/ftello64/rewind semantics for fd 5).

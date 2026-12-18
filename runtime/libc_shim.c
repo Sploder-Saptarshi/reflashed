@@ -304,6 +304,7 @@ static void do_stat(const char *path, u32 buf, int follow) { struct stat st; int
 void imp___xstat64(void) { do_stat(STR(1), ARG(2), 1); }
 void imp___xstat(void) { do_stat(STR(1), ARG(2), 1); }
 void imp___lxstat64(void) { do_stat(STR(1), ARG(2), 0); }
+void imp___fxstat64(void) { struct stat st; int r = fstat(ARG(1), &st); if (r == 0) fill_stat64(ARG(2), &st); RV(r); }
 void imp_access(void) { struct stat st; RV(stat(STR(0), &st)); }
 void imp_euidaccess(void) { struct stat st; RV(stat(STR(0), &st)); }
 void imp_open(void) { int fl = ARG(1), wf = 0; if ((fl & 3) == 1) wf = O_WRONLY; else if ((fl & 3) == 2) wf = O_RDWR; else wf = O_RDONLY; if (fl & 0100) wf |= O_CREAT; if (fl & 01000) wf |= O_TRUNC; if (fl & 0200) wf |= O_EXCL; RV(open(STR(0), wf, 0644)); }
