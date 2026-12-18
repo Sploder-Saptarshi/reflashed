@@ -148,7 +148,7 @@ function pluginMode(ex, J, sp0, args) {
     e -= 4; dv().setUint32(e, 0, true); w('esp', e);
     ex.call_ind(addr); w('esp', g('esp') + 4 * a.length); return g('eax');
   };
-  const step = (name, f) => { try { const r = f(); console.error(`[np] ${name} -> ${r}`); return r; } catch (e) { console.error(`[np] ${name} FAILED: ${e.message}`); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; throw e; } };
+  const step = (name, f) => { try { const r = f(); console.error(`[np] ${name} -> ${r}`); return r; } catch (e) { console.error(`[np] ${name} FAILED: ${e.message}`); try { const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true).toString(16); console.error('regs eax=%s ecx=%s edx=%s ebx=%s esp=%s ebp=%s esi=%s edi=%s', g('eax'),g('ecx'),g('edx'),g('ebx'),g('esp'),g('ebp'),g('esi'),g('edi')); } catch(_){} console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; throw e; } };
   const ex_ = J.exports;
   try {
     step('init', () => callx(J.init));

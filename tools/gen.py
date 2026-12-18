@@ -8,8 +8,8 @@ NORETURN = {'exit', '_exit', 'abort', '__stack_chk_fail', '__assert_fail', '__cx
             'pthread_exit', '__longjmp_chk', 'longjmp', '_longjmp', 'siglongjmp', 'g_assertion_message',
             '__chk_fail', 'g_error', '__fortify_fail'}
 
-def discover(img, seeds, cache):
-    funcs = set(seeds)
+def discover(img, seeds, cache, known=frozenset()):
+    funcs = set(seeds) | set(known)
     work = list(seeds)
     bodies = {}
     while work:
@@ -94,6 +94,8 @@ def discover(img, seeds, cache):
 
 def looks_like_start(img, v):
     if v % 16 == 0: return True
+    hb = img.read(v, 4)
+    if hb and bytes(hb) in (b'\x81\x44\x24\x04', b'\x83\x44\x24\x04', b'\x81\x6c\x24\x04', b'\x83\x6c\x24\x04'): return True   # this-adjusting vtable thunk
     b5 = img.read(v - 5, 1)
     if b5 and b5[0] == 0xe9 and any(0 <= e - v < 0x400 for e in img.exports.values()): return True
     pb = img.read(v - 1, 1)
@@ -221,6 +223,7 @@ def dead_flag_writers(body, funcs_plt=None):
 
 _SETTERS = ('SETF(', 'SETX(', 'SETCF(', 'SETZF(', 'SETMUL(', 'RFLAGS_ROT(', 'SETFL(', 'FCOMI(')
 def strip_flag_sets(line):
+    if 'F_ZF()' in line and 'while(ecx)' in line: return line   # rep cmps/scas read ZF internally
     out = []; i = 0; n = len(line)
     while i < n:
         hit = None
@@ -304,6 +307,7 @@ def main():
     ap.add_argument('--chunk', type=int, default=200, help='functions per .c file')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--no-data-seeds', action='store_true')
+    ap.add_argument('--add', help='incremental: comma-separated hex addresses to lift into an extra chunk of an existing outdir')
     ap.add_argument('--trace', action='store_true')
     ap.add_argument('--trace-funcs', action='store_true')
     a = ap.parse_args()
@@ -311,6 +315,33 @@ def main():
     TRACE = a.trace; TRACE_FUNCS = a.trace_funcs
     img = Image(a.elf)
     cache = {}
+    if a.add:
+        import re
+        txt = open(f'{a.outdir}/funcs.h').read()
+        known = {int(x, 16) for x in re.findall(r'void f_([0-9a-f]{8})\(void\);', txt)}
+        newseeds = {int(x, 16) for x in a.add.split(',')} - known
+        f2, b2 = discover(img, newseeds, cache, known)
+        funcs = known | f2
+        L = Lifter(img)
+        parts = [emit_function(L, img, f, b2[f], funcs, None) for f in sorted(b2)]
+        if parts:
+            name = f'{a.outdir}/chunk_xtra_{min(b2):08x}.c'
+            open(name, 'w').write('#include "rt.h"\n#include "funcs.h"\n' + '\n'.join(parts) + '\n')
+        stubs = [l for l in open(f'{a.outdir}/dispatch.c') if l.startswith('void f_') and 'notlifted' in l]
+        stubs += [f'void f_{f:08x}(void){{ UNIMPL("notlifted",0x{f:x}); }}\n' for f in sorted((f2 - known) - set(b2))]
+        with open(f'{a.outdir}/funcs.h', 'w') as fh:
+            for f in sorted(funcs): fh.write(f'void f_{f:08x}(void);\n')
+        with open(f'{a.outdir}/dispatch.c', 'w') as fh:
+            fh.write('#include "rt.h"\n#include "funcs.h"\nvoid call_ind_miss_r(u32 t);\n')
+            fh.writelines(stubs)
+            fh.write('void call_ind(u32 t){ switch(t){\n')
+            for f in sorted(funcs): fh.write(f'case 0x{f:x}u: f_{f:08x}(); return;\n')
+            for pa, nm in sorted(img.plt.items()): fh.write(f'case 0x{pa:x}u: imp_{nm}(); esp+=4; return;\n')
+            fh.write('default: call_ind_miss_r(t);} }\n')
+            fh.write('void tail_ind(u32 t){ call_ind(t); }\n')
+            fh.write(f'const u32 ENTRY=0x{img.entry:x}u;\n')
+        print('added', len(b2), 'functions;', len((f2 - known) - set(b2)), 'unlifted stubs')
+        return
     seeds = {img.entry} | set(img.exports.values())
     if img.initfn: seeds.add(img.initfn)
     if not a.no_data_seeds: seeds |= seeds_from_data(img)
