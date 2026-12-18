@@ -5,12 +5,17 @@ const { chromium } = require('playwright');
 const R = path.join(__dirname, '..'), GEN = process.env.GEN || '/home/user/work/gen32p', ELFD = process.env.ELF_DIR || '/home/user/work/fp32';
 const OUT = path.join(R, 'docs');
 const map = (u) => {
-  if (u.startsWith('/assets/')) { const n = u.slice(8); return ['flash.wasm', 'got.json'].includes(n) ? path.join(GEN, n) : path.join(ELFD, n); }
+  if (u.startsWith('/assets/')) { const n = u.slice(8); return ['flash.wasm', 'flash.wasm.gz', 'flash.wasm.br', 'got.json'].includes(n) ? path.join(GEN, n) : path.join(ELFD, n); }
   if (u.startsWith('/tests/')) return path.join(R, 'tools/tests', u.slice(7));
   return path.join(__dirname, u === '/' ? 'index.html' : u.slice(1));
 };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
-const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+const types = { '.gz': 'application/octet-stream', '.br': 'application/octet-stream', '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
+// WASM_ENC=br serves flash.wasm.br as Content-Encoding: br (transparent to fetch); WASM_ENC=gz lets the page inflate flash.wasm.gz itself
+const ENC = process.env.WASM_ENC || '';
+const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]);
+  if (f.endsWith('/flash.wasm.gz') && ENC !== 'gz') f += '.nonexistent';
+  if (f.endsWith('/flash.wasm') && ENC === 'br' && fs.existsSync(f + '.br')) { r.writeHead(200, { 'content-type': 'application/wasm', 'content-encoding': 'br' }); return fs.createReadStream(f + '.br').pipe(r); }
+  if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 (async () => {
   await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`;
@@ -31,5 +36,15 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
     const px = await pg.evaluate(() => { const c = document.getElementById('stage'); return Array.from(c.getContext('2d').getImageData(100, 100, 1, 1).data); });
     console.log('click pixel', px, (px[1] > 150 && px[0] < 100) ? 'ok' : 'FAIL'); if (!(px[1] > 150 && px[0] < 100)) fail++; await pg.close(); }
   catch (e) { console.log('FAIL click', e.message); fail++; }
+  const px = async (pg, x, y) => pg.evaluate(([x, y]) => Array.from(document.getElementById('stage').getContext('2d').getImageData(x, y, 1, 1).data), [x, y]);
+  try { const pg = await open('key.swf'); await pg.waitForTimeout(1000); await pg.locator('#stage').click({ position: { x: 5, y: 5 } }); await pg.waitForTimeout(500);
+    const p0 = await px(pg, 100, 100); await pg.keyboard.press('b'); await pg.waitForTimeout(1000); const p1 = await px(pg, 100, 100);
+    await pg.keyboard.press('a'); await pg.waitForTimeout(1000); const p2 = await px(pg, 100, 100); await shot(pg, 'web-key.png');
+    const ok = p0[0] > 150 && p1[2] > 150 && p1[0] < 100 && p2[1] > 150 && p2[0] < 100; console.log('key pixels', p0, p1, p2, ok ? 'ok' : 'FAIL'); if (!ok) fail++; await pg.close(); }
+  catch (e) { console.log('FAIL key', e.message); fail++; }
+  try { const pg = await open('perf.swf'); const f0 = await frames(pg), t0 = Date.now(); await pg.waitForTimeout(10000); const f1 = await frames(pg);
+    const first = await pg.evaluate(() => +document.getElementById('stage').dataset.first);
+    console.log(`perf: first_frame_ms=${first} fps=${((f1 - f0) * 1000 / (Date.now() - t0)).toFixed(1)}`); await pg.close(); }
+  catch (e) { console.log('FAIL perf', e.message); fail++; }
   await br.close(); srv.close(); process.exit(fail ? 1 : 0);
 })();

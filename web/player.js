@@ -4,7 +4,7 @@
 class FlashPlayer {
   constructor(canvas, opts = {}) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
-    this.base = opts.base || 'assets/'; this.W = opts.width || 320; this.H = opts.height || 240;
+    this.base = opts.base || 'assets/'; this.gz = opts.gz; this.W = opts.width || 320; this.H = opts.height || 240;
     this.wmode = opts.wmode || 'opaque'; this.frames = 0; this.log = opts.log || (() => {});
     this.memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 });
     this.timer = null; this.running = false;
@@ -14,7 +14,15 @@ class FlashPlayer {
   cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
   async load() {
     const get = async (n) => (await fetch(this.base + n)).arrayBuffer();
-    const [wasm, elf, side, got] = await Promise.all([get('flash.wasm'), get('fp32.elf'), get('fp32.json'), get('got.json')]);
+    // flash.wasm.gz is inflated with DecompressionStream; otherwise flash.wasm (a server may add Content-Encoding: br/gzip itself)
+    const getWasm = async () => {
+      if (typeof DecompressionStream !== 'undefined' && this.gz !== false) {
+        const r = await fetch(this.base + 'flash.wasm.gz').catch(() => null);
+        if (r && r.ok && r.body) { this.wasmSource = 'gz'; return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
+      }
+      this.wasmSource = 'plain'; return get('flash.wasm');
+    };
+    const [wasm, elf, side, got] = await Promise.all([getWasm(), get('fp32.elf'), get('fp32.json'), get('got.json')]);
     this.J = JSON.parse(new TextDecoder().decode(side)); this.got = JSON.parse(new TextDecoder().decode(got));
     this.elf = new Uint8Array(elf);
     const self = this, memory = this.memory;
@@ -45,6 +53,7 @@ class FlashPlayer {
     const imports = { wasi_snapshot_preview1: wasi, env: {
       memory, host_exit: (c) => { self.log('exit ' + c); }, host_npn: () => 0,
       host_present: (p, w, h) => self.present(p, w, h),
+      host_audio_write: (p, frames, rate, ch, bytes) => self.audioWrite(p, frames, rate, ch, bytes),
       host_try: () => { const sp = self.EX.__stack_pointer.value; try { self.EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { self.EX.__stack_pointer.value = sp; return 1; } throw e; } },
       host_log: (p) => self.log('import call: ' + self.cstr(p)),
       host_trap: (w, a) => self.log(`TRAP: ${self.cstr(w)} @0x${a.toString(16)}`),
@@ -89,12 +98,23 @@ class FlashPlayer {
       d().setUint32(g.off, v >>> 0, true);
     }
   }
+  audioWrite(p, frames, rate, ch, bytes) {
+    const A = this.audio = this.audio || { ctx: null, next: 0, frames: 0 };
+    A.frames += frames; if (this.canvas) this.canvas.dataset.audio = A.frames;
+    if (!A.ctx) { try { A.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: rate }); } catch (e) { A.ctx = null; return; }
+      const rs = () => { if (A.ctx.state === 'suspended') A.ctx.resume(); }; ['pointerdown', 'keydown', 'click'].forEach((e) => window.addEventListener(e, rs)); rs(); }
+    const ctx = A.ctx; if (bytes !== 2) return;
+    const i16 = new Int16Array(this.memory.buffer.slice(p, p + frames * ch * 2)), buf = ctx.createBuffer(ch, frames, rate);
+    for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < frames; i++) d[i] = i16[i * ch + c] / 32768; }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+    const t = Math.max(ctx.currentTime + 0.02, A.next); src.start(t); A.next = t + frames / rate;
+  }
   present(p, w, h) {
     const px = new Uint32Array(this.memory.buffer, p, 1024 * 768);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     const img = this.ctx.createImageData(w, h), o = img.data;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x], i = (y * w + x) * 4; o[i] = (v >> 16) & 255; o[i + 1] = (v >> 8) & 255; o[i + 2] = v & 255; o[i + 3] = 255; }
-    this.ctx.putImageData(img, 0, 0); this.frames++; this.canvas.dataset.frames = this.frames;
+    this.ctx.putImageData(img, 0, 0); this.frames++; this.canvas.dataset.frames = this.frames; if (this.frames === 1) this.canvas.dataset.first = Math.round(performance.now());
   }
   // ---- NPAPI sequence (same as run.js pluginMode) ----
   g(n) { return this.dv().getUint32(this.EX[n].value, true); }
@@ -188,8 +208,13 @@ class FlashPlayer {
     c.addEventListener('mouseup', (e) => { const [x, y] = pos(e); this.input(7, x, y, e.button + 1, st(e)); });
     c.addEventListener('mousemove', (e) => { const [x, y] = pos(e); this.input(3, x, y, 0, st(e)); });
     c.tabIndex = 0;
-    c.addEventListener('keydown', (e) => { this.input(8, 0, 0, e.key.length === 1 ? e.key.charCodeAt(0) : e.keyCode, st(e)); });
-    c.addEventListener('keyup', (e) => { this.input(9, 0, 0, e.key.length === 1 ? e.key.charCodeAt(0) : e.keyCode, st(e)); });
+    c.addEventListener('keydown', (e) => { this.input(8, 0, 0, FlashPlayer.XKEY[e.code] || 0, st(e)); });
+    c.addEventListener('keyup', (e) => { this.input(9, 0, 0, FlashPlayer.XKEY[e.code] || 0, st(e)); });
   }
 }
+// physical key (KeyboardEvent.code) -> X keycode (evdev + 8, US layout)
+FlashPlayer.XKEY = (() => { const m = { Escape: 9, Minus: 20, Equal: 21, Backspace: 22, Tab: 23, BracketLeft: 34, BracketRight: 35, Enter: 36, ControlLeft: 37, Semicolon: 47, Quote: 48, Backquote: 49, ShiftLeft: 50, Backslash: 51,
+  Comma: 59, Period: 60, Slash: 61, ShiftRight: 62, AltLeft: 64, Space: 65, F11: 95, F12: 96, Home: 110, ArrowUp: 111, PageUp: 112, ArrowLeft: 113, ArrowRight: 114, End: 115, ArrowDown: 116, PageDown: 117, Insert: 118, Delete: 119, ControlRight: 105, AltRight: 108 };
+  '1234567890'.split('').forEach((c, i) => m['Digit' + c] = 10 + i); 'QWERTYUIOP'.split('').forEach((c, i) => m['Key' + c] = 24 + i); 'ASDFGHJKL'.split('').forEach((c, i) => m['Key' + c] = 38 + i); 'ZXCVBNM'.split('').forEach((c, i) => m['Key' + c] = 52 + i);
+  for (let i = 1; i <= 10; i++) m['F' + i] = 66 + i; return m; })();
 window.FlashPlayer = FlashPlayer;

@@ -295,3 +295,36 @@ void imp_gdk_drawable_get_display(void) { rt_log_import("gdk_drawable_get_displa
 void imp_gdk_drawable_get_screen(void) { rt_log_import("gdk_drawable_get_screen"); RV(singleton(&g_screen)); }
 void imp_gdk_visual_get_system(void) { RV(sysvis()); }
 void imp_gdk_drawable_get_colormap(void) { static u32 cm; if (!cm) cm = rt_obj(); RV(cm); }
+
+/* ---- X keyboard: the host sends real X keycodes (evdev + 8, US layout); map keycode -> keysym and back ---- */
+static u32 xk_to_keysym(u32 k, int shift) {
+  static const char r1[] = "1234567890-=", r1s[] = "!@#$%^&*()_+", r2[] = "qwertyuiop[]", r2s[] = "QWERTYUIOP{}", r3[] = "asdfghjkl;'`", r3s[] = "ASDFGHJKL:\"~", r4[] = "zxcvbnm,./", r4s[] = "ZXCVBNM<>?";
+  if (k >= 10 && k <= 21) return (shift ? r1s : r1)[k - 10];
+  if (k >= 24 && k <= 35) return (shift ? r2s : r2)[k - 24];
+  if (k >= 38 && k <= 49) return (shift ? r3s : r3)[k - 38];
+  if (k >= 52 && k <= 61) return (shift ? r4s : r4)[k - 52];
+  if (k >= 67 && k <= 76) return 0xffbe + (k - 67);
+  switch (k) {
+    case 9: return 0xff1b; case 22: return 0xff08; case 23: return 0xff09; case 36: return 0xff0d; case 37: return 0xffe3; case 50: return 0xffe1; case 51: return shift ? '|' : '\\';
+    case 62: return 0xffe2; case 64: return 0xffe9; case 65: return 32; case 95: return 0xffc8; case 96: return 0xffc9; case 110: return 0xff50; case 111: return 0xff52; case 112: return 0xff55;
+    case 113: return 0xff51; case 114: return 0xff53; case 115: return 0xff57; case 116: return 0xff54; case 117: return 0xff56; case 118: return 0xff63; case 119: return 0xffff;
+  }
+  return 0;
+}
+#define js_to_keysym xk_to_keysym
+void imp_XLookupString(void) {   /* int XLookupString(XKeyEvent*, char *buf, int n, KeySym *sym, XComposeStatus*) */
+  u32 ev = ARG(0), buf = ARG(1), n = ARG(2), symp = ARG(3);
+  u32 kc = LD32(ev + 52), st = LD32(ev + 48); u32 sym = js_to_keysym(kc, st & 1);
+  if (symp) ST32(symp, sym);
+  int len = 0; if (sym >= 32 && sym < 127 && n >= 1 && buf) { *(char *)(unsigned long)buf = (char)sym; len = 1; }
+  else if (sym == 0xff0d && n >= 1 && buf) { *(char *)(unsigned long)buf = '\r'; len = 1; }
+  else if (sym == 0xff08 && n >= 1 && buf) { *(char *)(unsigned long)buf = 8; len = 1; }
+  else if (sym == 0xff09 && n >= 1 && buf) { *(char *)(unsigned long)buf = 9; len = 1; }
+  else if (sym == 0xff1b && n >= 1 && buf) { *(char *)(unsigned long)buf = 27; len = 1; }
+  eax = len;
+}
+void imp_XKeysymToKeycode(void) {  /* KeyCode XKeysymToKeycode(Display*, KeySym) */
+  u32 s = ARG(1), r = 0;
+  for (u32 k = 8; k < 256 && !r; k++) if (js_to_keysym(k, 0) == s || js_to_keysym(k, 1) == s) r = k;
+  eax = r;
+}

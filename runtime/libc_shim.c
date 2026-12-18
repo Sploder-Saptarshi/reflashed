@@ -201,7 +201,7 @@ void rt_thread_body(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); 
 void rt_thread_abort(void);
 static void run_thread(int i) {
   u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; int prev = cur_thr; cur_thr = i; thr_blocked = 0;
-  esp = thr[i].sp; host_try(); cur_thr = prev;
+  esp = thr[i].sp; host_try(); cur_thr = prev; { char bb[64]; snprintf(bb, 64, "slice end thr %d done=%d blocked=%d", i, (int)thr[i].done, thr_blocked); host_log(bb); }
   eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7];
   if (!thr[i].done && !thr_blocked) { char b[64]; snprintf(b, 64, "thread %d crashed", i); host_log(b); thr[i].done = 1; }
 }
@@ -212,8 +212,10 @@ void rt_run_threads(void) {
   for (int i = 0; i < nthr; i++) if (!thr[i].done) run_thread(i);
   in_sched = 0;
 }
+void rt_block(void);
 /* returns only on the main thread */
-static void block_here(void) { if (cur_thr >= 0) { thr_blocked = 1; rt_thread_abort(); } run_threads(); }
+static void block_here(void) { if (cur_thr >= 0) { char bb[64]; snprintf(bb, 64, "block thr %d ret=%x", cur_thr, LD32(esp)); host_log(bb); thr_blocked = 1; rt_thread_abort(); } run_threads(); }
+void rt_block(void) { block_here(); }
 void imp_usleep(void) { block_here(); RV(0); }
 void imp_sleep(void) { block_here(); RV(0); }
 void imp_nanosleep(void) { block_here(); RV(0); }
@@ -291,10 +293,11 @@ void imp_memcpy(void);
 void imp_alphasort(void) { RV(0); }
 void imp_pthread_cancel(void) { RV(0); }
 /* fake native function addresses 0xf0000000+4k (GOT entries for imported functions/function-pointer variables) */
-int rt_npn_call(u32 t); int rt_curl_call(u32 t);
+int rt_npn_call(u32 t); int rt_curl_call(u32 t); int rt_alsa_call(u32 t); u32 rt_alsa_handle(void); u32 rt_alsa_sym(const char *);
 int rt_native_call(u32 t) {
   if (t >= 0xf1000000u && t < 0xf1001000u) return rt_npn_call(t);
   if (t >= 0xf2000000u && t < 0xf2000100u) return rt_curl_call(t);
+  if (t >= 0xf3000000u && t < 0xf3000400u) return rt_alsa_call(t);
 
   switch ((t - 0xf0000000u) / 4) {
     case 0: imp_memcpy(); break; case 1: imp_alphasort(); break; case 2: imp_pthread_cancel(); break;
@@ -417,8 +420,9 @@ void imp_sscanf(void) {
 
 #define CURL_H 0xc0c0c001u
 static const char *curl_names[] = { "curl_global_init", "curl_global_cleanup", "curl_easy_init", "curl_easy_cleanup", "curl_easy_reset", "curl_easy_setopt", "curl_easy_escape", "curl_easy_perform", "curl_easy_getinfo", "curl_slist_append", "curl_slist_free_all", "curl_multi_init", "curl_multi_cleanup", "curl_multi_fdset", "curl_multi_perform", "curl_multi_info_read", "curl_multi_add_handle", "curl_multi_remove_handle", "curl_formadd", "curl_formfree", 0 };
-void imp_dlopen(void) { const char *n = (const char *)(unsigned long)ARG(0); char b[160]; snprintf(b, sizeof b, "dlopen %s", n ? n : "(null)"); host_log(b); RV(n && strstr(n, "libcurl") ? CURL_H : 0); }
-void imp_dlsym(void) { const char *n = (const char *)(unsigned long)ARG(1); u32 r = 0; if (ARG(0) == CURL_H && n) for (int i = 0; curl_names[i]; i++) if (!strcmp(n, curl_names[i])) r = 0xf2000000u + 4 * i; RV(r); }
+void imp_dlopen(void) { const char *n = (const char *)(unsigned long)ARG(0); char b[160]; snprintf(b, sizeof b, "dlopen %s", n ? n : "(null)"); host_log(b); RV(n && strstr(n, "libcurl") ? CURL_H : n && !strncmp(n, "libasound", 9) ? rt_alsa_handle() : 0); }
+static int getenv_dbg(void) { return 1; }
+void imp_dlsym(void) { const char *n = (const char *)(unsigned long)ARG(1); u32 r = 0; if (getenv_dbg()) { char b[160]; snprintf(b, sizeof b, "dlsym %x %s", ARG(0), n ? n : "(null)"); host_log(b); } if (ARG(0) == rt_alsa_handle() && n) r = rt_alsa_sym(n); else if (ARG(0) == CURL_H && n) for (int i = 0; curl_names[i]; i++) if (!strcmp(n, curl_names[i])) r = 0xf2000000u + 4 * i; RV(r); }
 void imp_dlclose(void) { RV(0); }
 int rt_curl_call(u32 t) {
   int i = (t - 0xf2000000u) / 4; if (i < 0 || i >= 20) return 0;

@@ -16,3 +16,9 @@ Known limits
   Content not covered by the tests may hit more misses.
 - Keyboard input is only wired (not verified with a test). wmode=window path is less tested than opaque. Sound, video, networking and
   NPAPI scripting are not exercised. No performance or size work done (97 MB wasm, registers as globals).
+
+## Session 3 (release, speed, input, audio)
+- Release (gen32r, -O1, EXPORTS=min RELEASE=1 ./build.sh): 93.3 MB raw, gzip-9 14.85 MB, brotli-9 8.67 MB. -O2/-Oz save only 1-3% per chunk and -O2 stalls on the 4-8 MB chunks. Dead-function elimination is not possible: call_ind references every lifted function. wasm-opt -Oz was started but not finished. tools/pack.sh writes .gz/.br; web/player.js loads flash.wasm.gz via DecompressionStream, else flash.wasm (WASM_ENC=gz|br in web/test.js). difftest passes on the release build.
+- Speed (perf.swf, 60 fps AS3): the host used a 100 ms expose timer (about 10 fps) and every thread block was a wasm trap. Now NPN_InvalidateRect drives expose, rt_wake_ms drives sleeping, and thread abort uses wasm EH. Result: node 59.8 fps, browser 58-60 fps, first frame 1.3-2.4 s.
+- Audio: ALSA shim (runtime/alsa_shim.c) feeds host_audio_write (node WAV dump AUDIO_WAV, WebAudio in the browser). tone.swf (SampleDataEvent, 440 Hz) verified: 440 Hz in the WAV. Timeline PCM sound (sound.swf) never opens ALSA, natively either.
+- Open: browser key test fails (key.swf never sees keyCode 66; XLookupString/X keycode mapping in gtk_shim.c written but not verified); load.swf (URLLoader.load) draws nothing in wasm while native draws red; the cause is not found (no NPN request is made).

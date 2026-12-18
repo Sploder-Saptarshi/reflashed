@@ -70,6 +70,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_npn: () => 0,
+  host_audio_write: (p, frames, rate, ch, bytes) => { const A = globalThis.audio = globalThis.audio || { rate, ch, bytes, chunks: [], frames: 0 }; A.chunks.push(Buffer.from(new Uint8Array(memory.buffer, p, frames * ch * bytes))); A.frames += frames; if (process.env.AUDIO_DBG) { const i16 = new Int16Array(memory.buffer.slice(p, p + frames * ch * bytes)); let m = 0; for (const v of i16) m = Math.max(m, Math.abs(v)); console.error(`[audio] write ${frames} fr max ${m} t=${Date.now() - globalThis.tStart}`); } },
   host_present: (p, w, h) => { if (process.env.PERF) { globalThis.frames = (globalThis.frames || 0) + 1; if (globalThis.frames === 1) globalThis.tFirst = Date.now(); globalThis.tLast = Date.now(); return; } const px = new Uint32Array(memory.buffer, p, 1024 * 768); const out = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x]; const o = (y * w + x) * 3; out[o] = (v >> 16) & 255; out[o + 1] = (v >> 8) & 255; out[o + 2] = v & 255; }
     globalThis.frames = (globalThis.frames || 0) + 1; fs.writeFileSync('/tmp/frame.ppm', Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), out])); console.error('[present] frame', globalThis.frames, w, h); },
   host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
@@ -232,6 +233,10 @@ function pluginMode(ex, J, sp0, args) {
     }
     if (ex.rt_cov_count) { globalThis.covMark('end'); const n = ex.rt_cov_count(); const L = []; const M = globalThis.covM || []; let mi = 0; for (let i = 0; i < n; i++) { while (mi < M.length && M[mi][1] <= i) L.push('## ' + M[mi++][0]); L.push(ex.rt_cov_at(i).toString(16)); } while (mi < M.length) L.push('## ' + M[mi++][0]); fs.writeFileSync('/tmp/cov.txt', L.join('\n')); console.error('[cov] %d functions', n); }
     if (process.env.PERF) { const f = globalThis.frames || 0; console.error(`[perf] frames=${f} first_frame_ms=${globalThis.tFirst ? globalThis.tFirst - globalThis.tStart : -1} fps=${f > 1 ? ((f - 1) * 1000 / (globalThis.tLast - globalThis.tFirst)).toFixed(1) : 0}`); }
+    if (globalThis.audio) { const A = globalThis.audio, pcm = Buffer.concat(A.chunks), h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(A.ch, 22); h.writeUInt32LE(A.rate, 24);
+      h.writeUInt32LE(A.rate * A.ch * A.bytes, 28); h.writeUInt16LE(A.ch * A.bytes, 32); h.writeUInt16LE(A.bytes * 8, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+      const wp = process.env.AUDIO_WAV || '/tmp/audio.wav'; fs.writeFileSync(wp, Buffer.concat([h, pcm])); console.error(`[audio] ${A.frames} frames ${A.rate} Hz ${A.ch} ch -> ${wp}`); }
     console.error('[np] timers fired', fired);
     if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[np] ring entries', n); }
     console.error('[np] done');
