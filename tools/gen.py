@@ -331,18 +331,23 @@ def main():
     L = Lifter(img)
     nfiles = 0
     import glob
-    for old in glob.glob(f'{a.outdir}/chunk_*'): os.remove(old)
-    buf, size = [], 0
-    def flush():
-        global_n = len(glob.glob(f'{a.outdir}/chunk_*.c'))
-        with open(f'{a.outdir}/chunk_{global_n:04d}.c', 'w') as fh:
-            fh.write('#include "rt.h"\n#include "funcs.h"\n' + '\n'.join(buf) + '\n')
+    # stable address-bucketed chunks: a change only rewrites the buckets it touches
+    buckets = {}
     for f in order:
-        t = emit_function(L, img, f, bodies[f], funcs, None)
-        buf.append(t); size += len(t)
-        if size >= 300000 or len(buf) >= a.chunk:
-            flush(); buf, size = [], 0
-    if buf: flush()
+        buckets.setdefault(f >> 13, []).append(emit_function(L, img, f, bodies[f], funcs, None))
+    keep = set()
+    for b, parts in sorted(buckets.items()):
+        name = f'{a.outdir}/chunk_{b:05x}.c'; keep.add(name)
+        txt = '#include "rt.h"\n#include "funcs.h"\n' + '\n'.join(parts) + '\n'
+        try:
+            if open(name).read() == txt: continue
+        except OSError: pass
+        open(name, 'w').write(txt)
+    for old in glob.glob(f'{a.outdir}/chunk_*'):
+        if old not in keep:
+            os.remove(old)
+            if old.endswith('.c') and os.path.exists(old[:-2] + '.o'): os.remove(old[:-2] + '.o')
+    nfiles = len(keep)
     with open(f'{a.outdir}/funcs.h', 'w') as fh:
         for f in sorted(funcs): fh.write(f'void f_{f:08x}(void);\n')
     with open(f'{a.outdir}/dispatch.c', 'w') as fh:
