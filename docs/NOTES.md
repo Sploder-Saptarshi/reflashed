@@ -159,3 +159,32 @@ Native reference = `tools/native/host.c` running the original plugin under Xvfb/
 - Update: after lifting 0x8223dba, st3d.swf in wasm WMODE=direct/window runs clean (no traps) but presents a blank (white) frame and issues no gdk_draw_image, same as native
   (blank in my host). Direct mode dlopens libvdpau (shimmed as absent). Whether Context3D was created is still unknown: next step is an AS3-side signal that survives
   without drawing (e.g. URLLoader request to a marker URL on CONTEXT3D_CREATE / ERROR, visible in the NPN trace natively and in wasm) instead of pixels.
+
+## HW acceleration: facts and decision (Stage3D)
+Facts (evidence):
+- NPAPI FP32.0.0.142 Linux i386 (fp32.elf): `libGL.so.1` is only a DT_NEEDED entry; zero gl*/glX*/egl* imports, no GL function-name strings,
+  no libEGL/GLES strings, no SwiftShader/llvmpipe. It has Stage3D AS3 classes and strings "Software Hw_disabled=...", "RENDER_STATUS_ACCELERATED",
+  "DisableHardwareAcceleration", "wmodeGPU", but no code path that could reach a GL driver. The only dlopen'd extra is libvdpau (video).
+  Conclusion: the Linux NPAPI player has no usable GPU backend in this build; shimming GL there is not an option (nothing to shim).
+- The PPAPI (Pepper) Linux i386 player `libpepflashplayer.so` **32.0.0.403** (same 32.x line, requirement: version >> 25) exists in shockpkg/packages
+  (`flash-player-32.0.0.403-linux-i386-ppapi`, archive.org, sha256 8ba5f3bc...d4735d; also .414/.433/.445/.453/.465). ELF i386, 16 MB, NEEDED only
+  libc-family + libstdc++ (no X11/GTK/libGL at all). It exports PPP_InitializeModule/PPP_GetInterface/PPP_InitializeBroker/PPP_ShutdownBroker and requests
+  PPB_Graphics2D;1.0-1.2, PPB_Graphics3D;1.0, PPB_OpenGLES2;1.0, PPB_GLESChromiumTextureMapping(Dev);0.1, PPB_ImageData, PPB_Instance, PPB_InputEvent,
+  PPB_URLLoader, PPB_Flash*, PPB_Audio*, PPB_MessageLoop... All GL goes through the PPB_OpenGLES2 function table (GLES2 API, maps ~1:1 to WebGL).
+  So this is the HW path: Stage3D -> PPB_Graphics3D (context) + PPB_OpenGLES2 -> WebGL in the browser host.
+- Windows PPAPI 32.0.0.142 DLL also exists but would need a PE loader + Win32 imports; the Linux i386 ELF reuses all existing tooling, so it is preferred.
+Decision: run the PPAPI player as a second target (new gendir /home/user/work/gen_pp, rebased ELF /home/user/work/pp403/pp.elf, base 0x8000000)
+ with a PPAPI host (runtime/ppb_shim.c: PPB_GetInterface and PPB_* tables as fake addresses 0xf4000000+, dispatched by rt_ppb_call).
+ "Merging" the HW path into the NPAPI player is infeasible (no GL code exists in it; internal classes differ).
+Done so far: tools/rebase.py handles .ctors-style libs (no .init_array); gen.py honours GEN_EXTRA (separate on-demand list tools/extra_entries_pp.txt);
+ runtime/ppb_shim.c (logging stub tables, rt_ppp_init/rt_ppp_getif), libc_shim.c hook (weak rt_ppb_call), host/run.js PPAPI branch (PPP_InitializeModule, PPP_GetInterface probes).
+Next steps for PPAPI:
+ 1. Lift: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py /home/user/work/pp403/pp.elf /home/user/work/gen_pp` (long), then
+    `ELF=/home/user/work/pp403/pp.elf JOBS=4 ./build.sh /home/user/work/gen_pp` (add ppb_shim.c to build.sh's shim list and export rt_ppp_init/rt_ppp_getif; the libc/cxx/gtk shims may be reused as is,
+    gtk/alsa unused). Unimplemented libc imports show as import_stubs; add to libc_shim.c as needed. Note the lib has 1 R_386_TLS_TPOFF reloc (tbss 4 bytes) - check gs-relative access.
+ 2. Run `WMODE=... node host/run.js flash.wasm pp.elf` (PPAPI branch) and iterate with SWF=... tools/iter.sh-like loop (GEN_EXTRA) to lift call_ind_miss targets.
+ 3. Implement real PPB interfaces in ppb_shim.c: PPB_Core (CallOnMainThread, AddRefResource...), PPB_MessageLoop, PPB_Instance (BindGraphics), PPB_Graphics2D/ImageData
+    (software frames -> host_present), PPB_URLLoader (SWF delivery via PPP_Instance.DidCreate args + HandleDocumentLoad), PPB_InputEvent; then PPB_Graphics3D (Create, SwapBuffers
+    with PP_CompletionCallback) and PPB_OpenGLES2 (table order = alphabetical GLES2 names, context resource first arg) routed to JS WebGL via host imports.
+    Verify slot order from trace (PPB call logs show slot indices) since chromium headers were not reachable offline.
+ 4. Browser: web/player.js gets a webgl canvas; GL calls marshalled as (op, args, memory pointers). Test with tools/tests/st3d.swf (clear colour + triangle), screenshot headless Chromium -> docs/.
