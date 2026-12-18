@@ -317,7 +317,7 @@ def emit_function0(L, img, f, body, funcs, mask_for_ind):
 
 SWITCH_MODE_LABELS = 24
 
-EXTRA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extra_entries.txt')
+EXTRA_FILE = os.environ.get('GEN_EXTRA') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extra_entries.txt')
 def load_extra():
     try: return {int(x, 16) for x in open(EXTRA_FILE).read().split()}
     except OSError: return set()

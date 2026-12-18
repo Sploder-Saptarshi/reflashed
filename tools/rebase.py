@@ -73,5 +73,5 @@ for i in range(shn):
 struct.pack_into('<I', raw, 24, e['e_entry'] + BASE)
 open(dst, 'wb').write(raw)
 json.dump({'base': BASE, 'imports': imports, 'init': e.get_section_by_name('.init')['sh_addr'] + BASE,
-           'init_array': [rd(a) for a in range(e.get_section_by_name('.init_array')['sh_addr'], e.get_section_by_name('.init_array')['sh_addr'] + e.get_section_by_name('.init_array')['sh_size'], 4)],
+           'init_array': ([rd(a) for a in range(e.get_section_by_name('.init_array')['sh_addr'], e.get_section_by_name('.init_array')['sh_addr'] + e.get_section_by_name('.init_array')['sh_size'], 4)] if e.get_section_by_name('.init_array') else []),   # .ctors-style libs run ctors from .init
            'exports': {s.name: s['st_value'] + BASE for s in syms if s['st_shndx'] not in ('SHN_UNDEF',) and s.name}}, open(jout, 'w'))
