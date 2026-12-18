@@ -37,6 +37,7 @@ def discover(img, seeds, cache):
                         v = None
                         if o.type == X.X86_OP_IMM: v = o.imm & 0xffffffff
                         elif o.type == X.X86_OP_MEM and m == 'lea' and o.mem.base == 0 and o.mem.index == 0: v = o.mem.disp & 0xffffffff
+                        elif o.type == X.X86_OP_MEM and m == 'lea' and o.mem.base == X.X86_REG_EBX and o.mem.index == 0: v = (GOTPLT + o.mem.disp) & 0xffffffff
                         if v is not None and img.in_text(v) and v not in img.plt and v not in funcs and v >= 0x8059460 and looks_like_start(img, v):
                             funcs.add(v); work.append(v)
                 if m == 'call':
@@ -89,6 +90,8 @@ def discover(img, seeds, cache):
                 a += ins.size
         bodies[f] = body
     return funcs, bodies
+
+GOTPLT = 0x8ecd4a0
 
 def looks_like_start(img, v):
     if v % 16 == 0: return True
