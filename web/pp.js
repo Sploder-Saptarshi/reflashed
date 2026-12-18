@@ -21,7 +21,7 @@ class PepperPlayer extends FlashPlayer {
     if (name === '#resize') { const d = this.dv(); const w = d.getUint32(argp + 4, true), h = d.getUint32(argp + 8, true); this.canvas.width = w; this.canvas.height = h; this.gl && this.gl.viewport(0, 0, w, h); return 0; }
     if (name === '#swap') { this.frames++; this.canvas.dataset.frames = this.frames; return 0; }
     if (!this.gles) return 0;
-    this.glCalls++; try { return this.gles.call(name, argp); } catch (e) { this.log('[gl] ' + name + ' failed: ' + e.message + '\n'); return 0; }
+    this.glCalls++; (this.glLog = this.glLog || []).push(name); try { return this.gles.call(name, argp); } catch (e) { this.log('[gl] ' + name + ' failed: ' + e.message + '\n'); return 0; }
   }
   async startPP(swfBytes, swfName = 'movie.swf') {
     this.sigs = await (await fetch(this.base + 'gles2_sigs.json')).json(); this.sigsP = true;
@@ -34,6 +34,7 @@ class PepperPlayer extends FlashPlayer {
     const callx = async (addr, ...a) => (await rhc(0, addr, a.length, a[0] >>> 0, a[1] >>> 0, a[2] >>> 0, a[3] >>> 0)) >>> 0;
     const str = this.str.bind(this), alloc = this.alloc.bind(this);
     await callx(J.init); for (const f of J.init_array) if (f && f !== 0xffffffff) await callx(f);
+    if (/[?&]trace/.test(location.search) && ex.rt_ppb_trace) ex.rt_ppb_trace(1);
     await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn());
     const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1'));
     const an = alloc(16), av = alloc(16); [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });

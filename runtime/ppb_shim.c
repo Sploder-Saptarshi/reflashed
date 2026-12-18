@@ -208,6 +208,22 @@ H(cs_default) { ret_str(ARG(0), "UTF-8"); return 1; }
 H(mem_alloc) { eax = (u32)(unsigned long)malloc(ARG(0)); return 0; }
 H(mem_free) { free((void *)(unsigned long)ARG(0)); return 0; }
 
+
+/* PPB_OpenGLES2ChromiumMapSub: [0] MapBufferSubDataCHROMIUM(ctx,target,offset,size,access) [1] UnmapBufferSubDataCHROMIUM(ctx,mem)
+   [2] MapTexSubImage2DCHROMIUM(ctx,target,level,x,y,w,h,format,type,access) [3] UnmapTexSubImage2DCHROMIUM(ctx,mem).
+   Mapped memory is plain malloc; the upload happens at Unmap through BufferSubData/TexSubImage2D. */
+static struct { u32 mem; int tex; u32 p[10]; } maps_[16];
+static u32 ms_args[12];
+static u32 map_new(int tex) { for (int i = 0; i < 16; i++) if (!maps_[i].mem) { maps_[i].tex = tex; return i; } return 0; }
+static int bpp_(u32 fmt, u32 type) { if (type == 0x8363 || type == 0x8033 || type == 0x8034) return 2; switch (fmt) { case 0x1907: return 3; case 0x1906: case 0x1909: return 1; case 0x190a: return 2; default: return 4; } }
+H(ms_mapbuf) { int i = map_new(0); u32 sz = ARG(3); void *m = calloc(sz + 16, 1); maps_[i].mem = (u32)(unsigned long)m; for (int k = 0; k < 5; k++) maps_[i].p[k] = ARG(k); eax = maps_[i].mem; return 0; }
+H(ms_maptex) { int i = map_new(1); u32 sz = ARG(5) * ARG(6) * bpp_(ARG(7), ARG(8)); void *m = calloc(sz + 16, 1); maps_[i].mem = (u32)(unsigned long)m; for (int k = 0; k < 10; k++) maps_[i].p[k] = ARG(k); eax = maps_[i].mem; return 0; }
+H(ms_unmap) { u32 mem = ARG(1); for (int i = 0; i < 16; i++) if (maps_[i].mem == mem && mem) {
+    u32 *p = maps_[i].p; if (maps_[i].tex) { ms_args[0] = p[0]; for (int k = 1; k < 9; k++) ms_args[k] = p[k]; ms_args[9] = mem; host_gl("TexSubImage2D", (u32)(unsigned long)ms_args); }
+    else { ms_args[0] = p[0]; ms_args[1] = p[1]; ms_args[2] = p[2]; ms_args[3] = p[3]; ms_args[4] = mem; host_gl("BufferSubData", (u32)(unsigned long)ms_args); }
+    free((void *)(unsigned long)mem); maps_[i].mem = 0; break; }
+  eax = 0; return 0; }
+
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_CharSet(Dev)", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet(Dev)", "CharSetToUTF16", cs_to_utf16}, {"PPB_CharSet_Trusted", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet_Trusted", "CharSetToUTF16", cs_to_utf16},
   {"PPB_CharSet(Dev)", "GetDefaultCharSet", cs_default}, {"PPB_CharSet_Trusted", "GetDefaultCharSet", cs_default},
@@ -243,7 +259,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
 };
 
 static int ppb_known(const char *n) {
-  static const char *no[] = { "PPB_Flash_Print", "PPB_Flash_DRM", "PPB_MouseLock", "PPB_Gamepad", "PPB_VideoDecoder", 0 };
+  static const char *no[] = { "PPB_Flash_Print", "PPB_Flash_DRM", "PPB_MouseLock", "PPB_GLESChromiumTextureMapping", "PPB_Gamepad", "PPB_VideoDecoder", 0 };
   for (int i = 0; no[i]; i++) if (!strncmp(n, no[i], strlen(no[i]))) return 0;
   return 1;
 }
@@ -261,6 +277,7 @@ static u32 ppb_get(const char *name) {
       for (int r = 0; reg[r].iface; r++) if (!strcmp(reg[r].iface, base) && !strcmp(reg[r].fn, ifdef_[i]->slots[s])) handlers[i][s] = reg[r].h;
       (void)gl;
     }
+    if (!strncmp(base, "PPB_OpenGLES2ChromiumMapSub", 27)) { handlers[i][0] = ms_mapbuf; handlers[i][1] = ms_unmap; handlers[i][2] = ms_maptex; handlers[i][3] = ms_unmap; }
   }
   u32 tab = (u32)(unsigned long)calloc(PPB_NSLOT, 4);
   for (int s = 0; s < PPB_NSLOT; s++) ST32(tab + 4 * s, PPB_BASE + (i * PPB_NSLOT + s) * 16);
