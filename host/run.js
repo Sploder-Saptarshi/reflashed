@@ -19,7 +19,8 @@ for (let i = 0; i < phnum; i++) {
 
 
 const FS = new Map(); let nextFd = 4;               // fd -> {h, path, pos, dir}
-const rstr = (p, n) => { const t = Buffer.from(u8().subarray(p, p + n)).toString(); return t.startsWith('/') ? t : '/' + t; };  // preopen fd 3 is '/'
+const VFILES = { '/etc/adobe/mms.cfg': path.join(__dirname, 'mms.cfg') };   // virtual config: AS3JIT=0 (no x86 JIT output can run)
+const rstr = (p, n) => { const t = Buffer.from(u8().subarray(p, p + n)).toString(); const r = t.startsWith('/') ? t : '/' + t; return VFILES[r] || r; };  // preopen fd 3 is '/'
 const errno = (e) => ({ ENOENT: 44, EACCES: 2, EEXIST: 20, EISDIR: 31, ENOTDIR: 54 }[e.code] || 29);
 const wasi = new Proxy({
   fd_write: (fd, iovs, n, nw) => { let t = 0; const m = u8(), d = dv(); for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
@@ -59,7 +60,7 @@ const wasi = new Proxy({
   random_get: (p, n) => { require('crypto').randomFillSync(u8().subarray(p, p + n)); return 0; },
   proc_exit: (c) => process.exit(c),
   sched_yield: () => 0, poll_oneoff: () => 58,
-}, { get: (t, k) => t[k] || (() => 52) });
+}, { get: (t, k) => process.env.WASI_TRACE ? (...a) => { console.error('[wasi]', k, ...a.slice(0,5)); return (t[k] || (() => 52))(...a); } : (t[k] || (() => 52)) });
 function fillStat(st, p) { const d = dv();
   d.setBigUint64(p, BigInt(st.dev), true); d.setBigUint64(p + 8, BigInt(st.ino), true);
   d.setUint8(p + 16, st.isDirectory() ? 3 : st.isSymbolicLink() ? 7 : 4); d.setBigUint64(p + 24, BigInt(st.nlink), true);
@@ -143,6 +144,7 @@ function pluginMode(ex, J, sp0, args) {
   const g = (n) => dv().getUint32(ex[n].value, true), w = (n, v) => dv().setUint32(ex[n].value, v >>> 0, true);
   w('gs_base', 0x0e000000); w('fs_base', 0x0e000000); dv().setUint32(0x0e000000, 0x0e000000, true);
   w('esp', sp0 - 0x1000);
+  if (ex.rt_libc_init) ex.rt_libc_init();
   let heap = 0x0c000000; const alloc = (n) => { const a = heap; heap = (heap + n + 15) & ~15; return a; };
   const str = (t) => { const a = alloc(t.length + 1); u8().set(Buffer.from(t + '\0'), a); return a; };
   const callx = (addr, ...a) => {

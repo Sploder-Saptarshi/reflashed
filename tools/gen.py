@@ -239,7 +239,23 @@ def strip_flag_sets(line):
         i = j; out.append(';')
     return ''.join(out)
 
+SJ_RE = re.compile(r'(esp-=4; ST32\(esp,(\d+)u\); imp__setjmp\(\); esp\+=\d+;)')
+def sjlj_wrap(txt, f):
+    """functions calling _setjmp become f_X(){sj_run(f_X_sjb);}; the body gets resume labels after each setjmp call (see runtime/sjlj.cpp)"""
+    rets = [int(m[1]) for m in SJ_RE.findall(txt)]
+    if not rets: return txt
+    txt = SJ_RE.sub(lambda m: m.group(1) + f' SJ_{int(m.group(2)):08x}:;', txt)
+    cases = ''.join(f'case {r}u: goto SJ_{r:08x};' for r in rets)
+    hdr = f'void f_{f:08x}(void){{ CCVARS;'
+    assert txt.startswith(hdr), txt[:80]
+    pre = 'void sj_run(void(*)(void)); extern u32 sj_resume;\n'
+    return (pre + f'void f_{f:08x}_sjb(void){{ CCVARS; if(sj_resume){{ u32 r_=sj_resume; sj_resume=0; switch(r_){{ {cases} default: break; }} }}'
+            + txt[len(hdr):] + f'\nvoid f_{f:08x}(void){{ sj_run(f_{f:08x}_sjb); }}')
+
 def emit_function(L, img, f, body, funcs, mask_for_ind):
+    return sjlj_wrap(emit_function0(L, img, f, body, funcs, mask_for_ind), f)
+
+def emit_function0(L, img, f, body, funcs, mask_for_ind):
     leaders = {f}
     e2i = {a + i.size: i for a, i in body.items()}
     def pic(ins):

@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8"><title>Flash Player 32 on WebAssembly</title>
+<body style="font-family:sans-serif">
+<h3>Flash Player 32 (recompiled to wasm)</h3>
+<p>SWF: <input type="file" id="file" accept=".swf"> or URL <input id="url" size="40" placeholder="movie.swf"> <button id="go">Load</button></p>
+<canvas id="stage" width="320" height="240" style="border:1px solid #888;background:#fff"></canvas>
+<pre id="log" style="max-height:8em;overflow:auto"></pre>
+<script src="player.js"></script>
+<script>
+const logEl = document.getElementById('log');
+const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
+let player;
+async function run(bytes, name) {
+  if (player) { player.running = false; clearTimeout(player.timer); }
+  player = new FlashPlayer(document.getElementById('stage'), { log, wmode: new URLSearchParams(location.search).get('wmode') || 'opaque' });
+  window.player = player; log('loading wasm...\n'); await player.load(); player.attach(); await player.start(bytes, name); log('started\n');
+}
+document.getElementById('file').onchange = async (e) => { const f = e.target.files[0]; if (f) run(new Uint8Array(await f.arrayBuffer()), f.name); };
+document.getElementById('go').onclick = async () => { const u = document.getElementById('url').value; run(new Uint8Array(await (await fetch(u)).arrayBuffer()), u.split('/').pop()); };
+const q = new URLSearchParams(location.search).get('swf');
+if (q) fetch(q).then(r => r.arrayBuffer()).then(b => run(new Uint8Array(b), q.split('/').pop()));
+</script>

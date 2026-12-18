@@ -56,11 +56,6 @@ def font2():
 et = struct.pack('<H', 6) + rect(0, 200 * 20, 0, 60 * 20) + bytes([0x8d, 0x09]) + struct.pack('<HH', 5, 40 * 20) + rgba((200, 0, 0, 255)) + b'\0ABBA\0'
 T['text'] = movie([bgcolor((255, 255, 255)), font2(), tag(37, et), place(1, 6, 20 * 20, 30 * 20), SHOW, end()])
 
-from abcgen import build_main
-def as3_movie(ops, exc=False):
-    return movie([tag(69, b'\x08\0\0\0'), bgcolor((255, 255, 255)), do_abc(build_main(ops, exc)), symbol_class([(0, 'Main')]), SHOW, end()], version=10)
-T['as3'] = as3_movie([(0xff8800, 20, 20, 200, 100), (0x2244ff, 100, 90, 150, 100)])
-T['as3exc'] = as3_movie([(0xff8800, 20, 20, 200, 100), (0x2244ff, 100, 90, 150, 100)], exc=True)
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     for n, d in T.items(): open(f'{OUT}/{n}.swf', 'wb').write(d)

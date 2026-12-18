@@ -1,0 +1,172 @@
+// Browser host for the recompiled Flash Player 32 (wasm). Mirrors host/run.js pluginMode: loads flash.wasm + the rebased ELF image,
+// drives the NPAPI sequence, draws frames onto a <canvas> and forwards mouse/keyboard as GDK/X events.
+'use strict';
+class FlashPlayer {
+  constructor(canvas, opts = {}) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    this.base = opts.base || 'assets/'; this.W = opts.width || 320; this.H = opts.height || 240;
+    this.wmode = opts.wmode || 'opaque'; this.frames = 0; this.log = opts.log || (() => {});
+    this.memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 });
+    this.timer = null; this.running = false;
+  }
+  u8() { return new Uint8Array(this.memory.buffer); }
+  dv() { return new DataView(this.memory.buffer); }
+  cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
+  async load() {
+    const get = async (n) => (await fetch(this.base + n)).arrayBuffer();
+    const [wasm, elf, side, got] = await Promise.all([get('flash.wasm'), get('fp32.elf'), get('fp32.json'), get('got.json')]);
+    this.J = JSON.parse(new TextDecoder().decode(side)); this.got = JSON.parse(new TextDecoder().decode(got));
+    this.elf = new Uint8Array(elf);
+    const self = this, memory = this.memory;
+    const wasi = new Proxy({
+      fd_write: (fd, iovs, n, nw) => { let t = 0; const m = self.u8(), d = self.dv(); let s = '';
+        for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8 * i, true), l = d.getUint32(iovs + 8 * i + 4, true); if (fd <= 2) s += new TextDecoder().decode(m.subarray(p, p + l)); t += l; }
+        if (s) self.log(s); d.setUint32(nw, t, true); return 0; },
+      fd_fdstat_get: (fd, p) => { const d = self.dv(); d.setUint8(p, fd < 3 ? 2 : 4); d.setUint16(p + 2, 0, true); d.setBigUint64(p + 8, 0x1fffffffn, true); d.setBigUint64(p + 16, 0x1fffffffn, true); return 0; },
+      fd_prestat_get: (fd, p) => { if (fd !== 3) return 8; self.dv().setUint8(p, 0); self.dv().setUint32(p + 4, 1, true); return 0; },
+      fd_prestat_dir_name: (fd, p) => { self.u8()[p] = 47; return 0; },
+      environ_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
+      args_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, args_get: () => 0,
+      clock_time_get: (id, prec, p) => { self.dv().setBigUint64(p, id === 0 ? BigInt(Date.now()) * 1000000n : BigInt(Math.floor(performance.now() * 1e6)), true); return 0; },
+      clock_res_get: (id, p) => { self.dv().setBigUint64(p, 1000n, true); return 0; },
+      random_get: (p, n) => { const b = self.u8().subarray(p, p + n); for (let o = 0; o < n; o += 65536) crypto.getRandomValues(b.subarray(o, Math.min(n, o + 65536))); return 0; },
+      proc_exit: (c) => { throw new Error('exit ' + c); }, sched_yield: () => 0, poll_oneoff: () => 58,
+    }, { get: (t, k) => t[k] || (() => 52) });
+    const imports = { wasi_snapshot_preview1: wasi, env: {
+      memory, host_exit: (c) => { self.log('exit ' + c); }, host_npn: () => 0,
+      host_present: (p, w, h) => self.present(p, w, h),
+      host_try: () => { const sp = self.EX.__stack_pointer.value; try { self.EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { self.EX.__stack_pointer.value = sp; return 1; } throw e; } },
+      host_log: (p) => self.log('import call: ' + self.cstr(p)),
+      host_trap: (w, a) => self.log(`TRAP: ${self.cstr(w)} @0x${a.toString(16)}`),
+      fmod: (a, b) => a % b, fminf: Math.min, fmaxf: Math.max, ldexp: (x, e) => x * Math.pow(2, e),
+      frexp: (x, p) => { if (x === 0 || !isFinite(x)) { self.dv().setInt32(p, 0, true); return x; }
+        let e = Math.max(-1023, Math.floor(Math.log2(Math.abs(x))) + 1); let f = x * Math.pow(2, -e);
+        while (Math.abs(f) < 0.5) { f *= 2; e--; } while (Math.abs(f) >= 1) { f /= 2; e++; }
+        self.dv().setInt32(p, e, true); return f; },
+    } };
+    const { instance } = await WebAssembly.instantiate(wasm, imports);
+    this.EX = instance.exports; this.loadElf(); this.setupGot();
+  }
+  loadElf() {
+    const elf = this.elf, dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);
+    const phoff = dv.getUint32(28, true), phentsize = dv.getUint16(42, true), phnum = dv.getUint16(44, true);
+    for (let i = 0; i < phnum; i++) { const o = phoff + i * phentsize; if (dv.getUint32(o, true) !== 1) continue;
+      const off = dv.getUint32(o + 4, true), va = dv.getUint32(o + 8, true), fsz = dv.getUint32(o + 16, true); this.u8().set(elf.subarray(off, off + fsz), va); }
+  }
+  setupGot() {   // same R_386_GLOB_DAT fixups as host/run.js
+    const ex = this.EX, d = () => this.dv(), m = () => this.u8();
+    let bump = 0x0d000000; const alloc = (n) => { const a = bump; bump = (bump + n + 15) & ~15; return a; };
+    const FAKE = ['memcpy', 'alphasort', 'pthread_cancel', 'gdk_threads_lock', 'gdk_threads_unlock', 'g_cclosure_marshal_VOID__VOID', '__gmon_start__'];
+    const fake = (n) => { const k = FAKE.indexOf(n); return k < 0 ? 0 : 0xf0000000 + 4 * k; };
+    const cell = (v) => { const a = alloc(4); d().setUint32(a, v >>> 0, true); return a; };
+    const skip = new Uint8Array(256).fill(1); for (let i = 0xc0; i < 0xe0; i++) skip[i] = 2; for (let i = 0xe0; i < 0xf0; i++) skip[i] = 3; for (let i = 0xf0; i < 0xf8; i++) skip[i] = 4; for (let i = 0xf8; i < 0xfc; i++) skip[i] = 5; skip[0xfc] = skip[0xfd] = 6;
+    const asc = new DataView(new ArrayBuffer(512));
+    for (let c = 0; c < 128; c++) { const ch = String.fromCharCode(c), al = /[A-Za-z]/.test(ch), dg = c >= 48 && c <= 57, lo = c >= 97 && c <= 122, up = c >= 65 && c <= 90, sp_ = c === 32 || (c >= 9 && c <= 13), pr = c >= 32 && c < 127, gr = c > 32 && c < 127, pu = gr && !al && !dg, xd = dg || /[a-fA-F]/.test(ch), ct = c < 32 || c === 127;
+      asc.setUint16(c * 2, (al || dg ? 1 : 0) | (al ? 2 : 0) | (ct ? 4 : 0) | (dg ? 8 : 0) | (gr ? 0x10 : 0) | (lo ? 0x20 : 0) | (pr ? 0x40 : 0) | (pu ? 0x80 : 0) | (sp_ ? 0x100 : 0) | (up ? 0x200 : 0) | (xd ? 0x400 : 0), true); }
+    const bytes = (b) => { const a = alloc(b.length); m().set(b, a); return a; };
+    for (const g of this.got) {
+      let v;
+      if (g.addr !== undefined) v = g.addr;
+      else if (/^(__gmon_start__|_ITM_|_Jv_)/.test(g.name)) v = 0;
+      else if (g.kind === 'func') v = fake(g.name);
+      else switch (g.name) {
+        case 'stdout': v = cell(ex.rt_stdout_ptr()); break; case 'stderr': v = cell(ex.rt_stderr_ptr()); break; case 'stdin': v = cell(ex.rt_stdin_ptr()); break;
+        case 'gtk_major_version': v = cell(2); break; case 'gtk_minor_version': v = cell(20); break; case 'gdk_display': v = cell(0x300000); break;
+        case 'g_utf8_skip': v = bytes(skip); break; case 'g_ascii_table': v = bytes(new Uint8Array(asc.buffer)); break;
+        case 'gdk_threads_lock': case 'gdk_threads_unlock': v = cell(fake(g.name)); break;
+        default: v = alloc(Math.max(16, g.size || 16));
+      }
+      d().setUint32(g.off, v >>> 0, true);
+    }
+  }
+  present(p, w, h) {
+    const px = new Uint32Array(this.memory.buffer, p, 1024 * 768);
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    const img = this.ctx.createImageData(w, h), o = img.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x], i = (y * w + x) * 4; o[i] = (v >> 16) & 255; o[i + 1] = (v >> 8) & 255; o[i + 2] = v & 255; o[i + 3] = 255; }
+    this.ctx.putImageData(img, 0, 0); this.frames++; this.canvas.dataset.frames = this.frames;
+  }
+  // ---- NPAPI sequence (same as run.js pluginMode) ----
+  g(n) { return this.dv().getUint32(this.EX[n].value, true); }
+  w(n, v) { this.dv().setUint32(this.EX[n].value, v >>> 0, true); }
+  alloc(n) { const a = this.heap; this.heap = (this.heap + n + 15) & ~15; return a; }
+  str(t) { const a = this.alloc(t.length + 1); this.u8().set(new TextEncoder().encode(t + '\0'), a); return a; }
+  callx(addr, ...a) {
+    let e = this.g('esp'); for (let i = a.length - 1; i >= 0; i--) { e -= 4; this.dv().setUint32(e, a[i] >>> 0, true); }
+    e -= 4; this.dv().setUint32(e, 0, true); this.w('esp', e);
+    this.EX.call_ind(addr); this.w('esp', this.g('esp') + 4 * a.length); return this.g('eax');
+  }
+  async start(swfBytes, swfName = 'movie.swf') {
+    const ex = this.EX, dv = () => this.dv(), J = this.J, STACK_TOP = 0x0f000000, TLS = 0x0e000000;
+    this.W = 320; this.H = 240;
+    this.heap = 0x0c000000;
+    let sp = STACK_TOP; const strs = ['fp32.elf']; const ptrs = [];
+    for (const s of strs) { sp -= s.length + 1; this.u8().set(new TextEncoder().encode(s + '\0'), sp); ptrs.push(sp); }
+    sp &= ~15; sp -= 4 * (ptrs.length + 3); dv().setUint32(sp, ptrs.length, true); ptrs.forEach((p, i) => dv().setUint32(sp + 4 + 4 * i, p, true));
+    this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true);
+    this.w('esp', sp - 0x1000);
+    const callx = this.callx.bind(this), str = this.str.bind(this), alloc = this.alloc.bind(this);
+    const ex_ = J.exports;
+    callx(J.init);
+    for (const f of J.init_array) if (f && f !== 0xffffffff) callx(f);
+    callx(ex_.NP_GetMIMEDescription);
+    const ns = alloc(512), pf = alloc(512);
+    if (this.wmode === 'window') ex.rt_np_set_wl(0);
+    ex.rt_np_fill_netscape(ns); dv().setUint16(pf, 4 + 14 * 4, true);
+    callx(ex_.NP_Initialize, ns, pf);
+    const pfn = this.pfn = (k) => dv().getUint32(pf + 4 + 4 * k, true);
+    const NEWP = 0, SETWIN = 2, NEWSTREAM = 3, DESTROYSTREAM = 4, WRITE = 7, EVENT = 9, URLNOTIFY = 10;
+    this.npp = alloc(16); const npp = this.npp;
+    const argn = alloc(16), argv = alloc(16);
+    [['src', swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode]].forEach(([k, v], i) => { dv().setUint32(argn + 4 * i, str(k), true); dv().setUint32(argv + 4 * i, str(v), true); });
+    callx(pfn(NEWP), str('application/x-shockwave-flash'), npp, 1, 4, argn, argv, 0);
+    const win = alloc(64), cb = alloc(32); this.disp = 0x300000;
+    dv().setUint32(cb + 4, this.disp, true); dv().setUint32(cb + 8, 0x310000, true); dv().setUint32(cb + 12, 0x320000, true); dv().setUint32(cb + 16, 24, true);
+    dv().setInt32(win + 4, 0, true); dv().setUint32(win + 12, 320, true); dv().setUint32(win + 16, 240, true);
+    dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win, 0x400001, true); dv().setUint32(win + 32, 2, true);
+    callx(pfn(SETWIN), npp, win);
+    const serve = (url, notify, data) => {
+      let mime = 'application/x-shockwave-flash';
+      if (url.startsWith('javascript:')) { data = new TextEncoder().encode('http://localhost/page.html__flashplugin_unique__'); mime = 'text/plain'; }
+      const strm = alloc(64); dv().setUint32(strm + 4, str(url), true); dv().setUint32(strm + 8, str(url), true); dv().setUint32(strm + 12, data ? data.length : 0, true); dv().setUint32(strm + 20, notify, true);
+      if (!data) { callx(pfn(URLNOTIFY), npp, str(url), 1, notify); return; }
+      const stype = alloc(4); dv().setUint32(stype, 1, true);
+      callx(pfn(NEWSTREAM), npp, str(mime), strm, 0, stype);
+      let off = 0; const buf = alloc(data.length + 16); this.u8().set(data, buf);
+      while (off < data.length) { const n = Math.min(16384, data.length - off); const r = callx(pfn(WRITE), npp, strm, off, n, buf + off); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
+      callx(pfn(DESTROYSTREAM), npp, strm, 0); callx(pfn(URLNOTIFY), npp, str(url), 0, notify);
+    };
+    this.serveAll = () => { let guard = 0; while (ex.rt_np_nreq() && guard++ < 16) { const n = ex.rt_np_nreq(); const reqs = []; for (let i = 0; i < n; i++) reqs.push([this.cstr(ex.rt_np_req_url(i)), ex.rt_np_req_notify(i)]); ex.rt_np_req_clear(); for (const [u, nf] of reqs) serve(u, nf, null); } };
+    this.serveAll(); serve('file:///' + swfName, 0, swfBytes); this.serveAll();
+    if (this.wmode === 'window') ex.rt_gtk_activate(320, 240);
+    this.ev = alloc(96); this.lastExp = 0; this.running = true;
+    this.tick();
+  }
+  tick() {
+    if (!this.running) return;
+    const ex = this.EX, dv = this.dv(), ev = this.ev;
+    try {
+      this.serveAll(); ex.rt_pump();
+      const now = performance.now();
+      if (now - this.lastExp > 100) { this.lastExp = now;
+        dv.setUint32(ev, 13, true); dv.setUint32(ev + 12, this.disp, true); dv.setUint32(ev + 16, 0x400001, true);
+        dv.setInt32(ev + 20, 0, true); dv.setInt32(ev + 24, 0, true); dv.setInt32(ev + 28, 320, true); dv.setInt32(ev + 32, 240, true);
+        this.callx(this.pfn(9), this.npp, ev); }
+      ex.rt_present();
+    } catch (e) { this.log('tick failed: ' + e.message); this.running = false; return; }
+    this.timer = setTimeout(() => this.tick(), 16);
+  }
+  // ---- input: GDK event structs delivered through the plugin's gtk "event" signal ----
+  input(kind, x, y, arg, state) { if (this.EX.rt_gtk_input) { try { this.EX.rt_gtk_input(kind, x | 0, y | 0, arg | 0, state | 0); } catch (e) { this.log('input failed: ' + e.message); } } }
+  attach() {
+    const c = this.canvas, pos = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    const st = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 4 : 0) | (e.altKey ? 8 : 0);
+    c.addEventListener('mousedown', (e) => { const [x, y] = pos(e); this.input(4, x, y, e.button + 1, st(e)); });
+    c.addEventListener('mouseup', (e) => { const [x, y] = pos(e); this.input(7, x, y, e.button + 1, st(e)); });
+    c.addEventListener('mousemove', (e) => { const [x, y] = pos(e); this.input(3, x, y, 0, st(e)); });
+    c.tabIndex = 0;
+    c.addEventListener('keydown', (e) => { this.input(8, 0, 0, e.key.length === 1 ? e.key.charCodeAt(0) : e.keyCode, st(e)); });
+    c.addEventListener('keyup', (e) => { this.input(9, 0, 0, e.key.length === 1 ? e.key.charCodeAt(0) : e.keyCode, st(e)); });
+  }
+}
+window.FlashPlayer = FlashPlayer;

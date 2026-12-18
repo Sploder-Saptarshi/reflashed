@@ -1,0 +1,42 @@
+# HOWTO
+
+Paths: repo `/home/user/flash-wasm-recomp`, lifted C + wasm in `/home/user/work/gen32p` (G), rebased ELF
+`/home/user/work/fp32/fp32.elf` (E, base 0x8000000) with `fp32.json`, original plugin
+`/home/user/work/fp32/npapi/libflashplayer.so`.
+
+## Build (incremental only, never a full recompile; never edit runtime/rt.h)
+    ELF=/home/user/work/fp32/fp32.elf JOBS=4 ./build.sh /home/user/work/gen32p
+Only changed chunks/shims are recompiled. A fresh lift: `python3 tools/gen.py $E $G` (~2.5 min lift, long compile);
+it reads `tools/extra_entries.txt` so on-demand lifted functions survive.
+
+## Run
+    cd /home/user/work/gen32p
+    WMODE=opaque RUN_SECS=5 node /home/user/flash-wasm-recomp/host/run.js flash.wasm /home/user/work/fp32/fp32.elf X.swf
+Frame goes to `/tmp/frame.ppm` (host_present, 0xAARRGGBB pixels), log to stdout (use `> /tmp/run.log`).
+`rt_dbg()` prints debug lines. Always wrap in `timeout` and tail.
+
+## Iterate (lift missed indirect-call targets)
+    SWF=/abs/x.swf tools/iter.sh 30     # run, find "TRAP: call_ind_miss @0x..", gen.py --add, rebuild, repeat
+`gen.py --add` appends the address to tools/extra_entries.txt (commit it). ~30-60 s per iteration.
+Run python from the repo dir (`/tmp/dis.py` shadows stdlib `dis`).
+
+## Native reference (original plugin, i386, Xvfb, gdb)
+Setup (once): i386 libs (`dpkg --add-architecture i386; apt-get install libgtk2.0-0:i386 libx11-6:i386 gdb gcc-multilib`),
+Xvfb: `Xvfb :9 -screen 0 800x600x24 &`, export `DISPLAY=:9`.
+Host: `tools/native/host.c` (gcc -m32 NPAPI host; dlopen's the plugin and gtk, NPP_New/SetWindow/NewStream/Write,
+pumps the glib loop, then dumps the window with XGetImage to a PPM):
+    gcc -m32 -g -O0 -o /tmp/nat/host2 tools/native/host.c -ldl /usr/lib/i386-linux-gnu/libX11.so.6
+    DISPLAY=:9 WM=opaque NITER=500 /tmp/nat/host2 x.swf out.ppm
+gdb: `DISPLAY=:9 WM=opaque gdb -batch -x cmds.gdb --args /tmp/nat/host2 x.swf` with
+`set breakpoint pending on; b main; run; ` then break on the plugin address. Plugin is loaded at a random base:
+get it from `info proc mappings` / `info sharedlibrary`. **rebased address = native addr - load base + 0x8000000**.
+Example gdb scripts: `b gdk_draw_image` and print the GdkImage (see NOTES.md).
+
+## Regression tests
+    python3 tools/mktests.py     # writes tools/tests/{shapes,anim,as2,bitmap,text}.swf
+    tools/mkhx.sh                # AS3 tests from tools/tests/hx/*.hx (apt-get install haxe)
+    tools/native_ref.sh [names]  # regenerate native references tools/tests/*.ref.ppm
+    tools/difftest.sh [names]    # wasm vs native, PASS/FAIL per test (tools/cmp.py, tolerance 2/255)
+
+## Browser host
+    see web/ ; headless test: `node web/test.js` (Playwright/Chromium), screenshots in docs/.

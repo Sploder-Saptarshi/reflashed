@@ -269,6 +269,22 @@ void rt_gtk_activate(int w, int h) {
   fire_event_sig(14, w, h); fire_event_sig(13, w, h); fire_event_sig(10, w, h);
 }
 void rt_gtk_expose(int w, int h) { fire_event_sig(2, w, h); }
+/* mouse/keyboard from the host as GdkEvent structs (GDK 2 layouts): kind 3 motion, 4/7 button press/release, 8/9 key press/release */
+static void st_dbl(u32 a, double d) { u64 v; memcpy(&v, &d, 8); ST64(a, v); }
+void rt_gtk_input(int kind, int x, int y, int arg, int state) {
+  static u32 tm = 1000; tm += 16;
+  for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, "event")) {
+    u32 ev = rt_obj();
+    ST32(ev, kind); ST32(ev + 4, 0x300000); ST32(ev + 12, tm);
+    if (kind == 4 || kind == 7) { st_dbl(ev + 16, x); st_dbl(ev + 24, y); ST32(ev + 36, state); ST32(ev + 40, arg); st_dbl(ev + 48, x); st_dbl(ev + 56, y); }
+    else if (kind == 3) { st_dbl(ev + 16, x); st_dbl(ev + 24, y); ST32(ev + 36, state); st_dbl(ev + 48, x); st_dbl(ev + 56, y); }
+    else { u32 kv = arg; if (arg == 13) kv = 0xff0d; else if (arg == 8) kv = 0xff08; else if (arg == 9) kv = 0xff09; else if (arg == 27) kv = 0xff1b;
+           else if (arg >= 37 && arg <= 40) kv = 0xff51 + (arg - 37); ST32(ev + 16, state); ST32(ev + 20, kv); ST16(ev + 32, kv & 0xff); }
+    u32 a[3] = { conns[i].inst, ev, conns[i].data };
+    callN(conns[i].fn, 3, a);
+    char b[64]; snprintf(b, sizeof b, "input %d -> %u", kind, eax); host_log(b);
+  }
+}
 
 void imp_gtk_clipboard_get(void) { static u32 cb; if (!cb) cb = (u32)(unsigned long)calloc(1, 64); RV(cb); }
 

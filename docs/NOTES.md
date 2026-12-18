@@ -1,0 +1,82 @@
+# Lab notebook
+
+Convention: rebased address = native address - load base + 0x8000000 (the ELF is rebased to 0x8000000).
+Native reference = `tools/native/host.c` running the original plugin under Xvfb/gdb (see HOWTO.md).
+
+## Earlier findings (first-frame work)
+
+### Fake libcurl gate
+- Symptom: player never started loading the SWF / stream path inert.
+- Diagnosis: native gdb vs wasm: the plugin dlopen()s libcurl and checks a byte at 0x8e7c094 and `[player+0x637]` before
+  continuing; native finds libcurl, wasm didn't.
+- Root cause: dlopen of libcurl failed in wasm.
+- Fix: fake libcurl via dlopen shim with a complete curl symbol table (runtime/libc_shim.c; commits a3a092a, f3ef461).
+- Verified: gate byte set, startup proceeds.
+
+### gtk_clipboard_get gates timer init
+- Symptom: no timers fired, nothing ever ran after NPP_New.
+- Diagnosis: in NPP_New (0x8548645) the timer init at 0x85977be is skipped when `gtk_clipboard_get` returns NULL
+  (native returns a valid GtkClipboard).
+- Fix: gtk_shim.c returns a non-null fake clipboard.
+- Verified: timers fire (`[np] timers fired N`).
+
+### [player+0x828] is the wmode
+- wmode value stored at `[player+0x828]`; opaque (WMODE=opaque) makes the player draw via gdk_draw_image into the window.
+- Transparent wmode renders black natively too (so black output with transparent is NOT a wasm bug). Tests use opaque.
+
+### GDK drawable/visual shims unblocked paint
+- Symptom: expose events produced no gdk_draw_image calls.
+- Diagnosis: natively `gdk_draw_image` is called with a GdkImage (breakpoint, args w,h,bpl,bpp,pixels); wasm never got there because
+  gdk_drawable_get_visual / copy_to_image etc. returned garbage.
+- Fix: runtime/gdk_draw.c + gtk_shim.c drawable/visual shims; `rt_present` -> `host_present`.
+- Note: host_present pixel buffer is 0xAARRGGBB, stride 1024 px, written as /tmp/frame.ppm by host/run.js.
+- Verified: bg.swf renders solid red like native.
+
+### On-demand lifted functions
+- Indirect calls to unlifted targets trap `call_ind_miss @0x...`; tools/iter.sh lifts them with `gen.py --add`.
+  Every `--add` request is persisted in tools/extra_entries.txt which gen.py reads as seeds, so a clean lift contains them.
+- Verified (this session): a clean `gen.py` lift into an empty dir produced 30595 functions, a superset of the 30219 in gen32p.
+
+## Session 2: regression tests against native
+
+### Test harness
+- tools/swfw.py (SWF writer), tools/mktests.py (shapes, anim, as2, bitmap, text), tools/mkhx.sh + tools/tests/hx (AS3 via haxe),
+  tools/native_ref.sh (reference frames from the original plugin: XGetImage of the plugin window after ~5 s),
+  tools/difftest.sh (wasm vs reference, tolerance 2/255 per channel).
+- SWF writer gotchas found against the native player (it silently draws nothing on malformed tags):
+  - DefineEditText requires the VariableName string before InitialText even when empty.
+  - Font glyph outlines must use fill0 (left fill) with counter-clockwise winding in y-down space; fill1 with that winding is invisible.
+  - A hand-assembled ABC (abc builder) rendered nothing natively and was dropped in favour of haxe-compiled SWFs; the release
+    player gives no VerifyError output (flashlog needs the debug player).
+- Result: shapes, anim, as2, bitmap, text all match native with 0 differing pixels. Only needed lifting extra indirect-call targets
+  (iter.sh), no semantic fixes: shapes 0, anim 1, as2 1, bitmap 1 (0x8423442), text 0 extra after the earlier ones.
+
+### AS3 jumps into JIT code (AS3JIT)
+- Symptom: AS3 SWF -> `TRAP: call_ind_miss @0x14c4f59`/`notlifted @0x14c4f60`: control transferred into an mmap'd anonymous page
+  (log shows `mmap prot=3` immediately before). That is NanoJIT-generated x86; it cannot be lifted ahead of time.
+- Diagnosis: `strace -f -e mmap2,mprotect /tmp/nat/host2 as3.swf` natively: 26 anonymous PROT_EXEC mappings. Strings in the plugin list mms.cfg
+  options (`AS3JIT`, `AS3OSR`, `AS3Inline`). Native reads `/etc/adobe/mms.cfg` right after the `ss.sgn/ss.cfg` stats
+  (strace: openat("/etc/adobe/mms.cfg")). With `AS3JIT=0` natively the anonymous exec mappings drop 26 -> 2 (interpreter only).
+- Fix: `host/mms.cfg` (AS3JIT=0, AS3OSR=0, AS3Inline=0) served by run.js as virtual file `/etc/adobe/mms.cfg` (VFILES map).
+- Related root cause: wasm-side filesystem access never worked in plugin mode: wasi-libc preopen fd 3 was only registered in
+  `__libc_start_main`, so every stat/open failed before reaching the host (`[stat ... -> -1]` without any `[pfg]`).
+  Fix: `rt_libc_init()` (runtime/libc_shim.c) called from `pluginMode` (host/run.js). Side effect: /proc/cpuinfo etc. are now readable.
+- Debug aid: `WASI_TRACE=1` logs every WASI call; `RT_DBG=1` logs path opens/stats.
+
+### Missed indirect-call targets are numerous in AS3
+- Symptom: iter.sh needs ~1 run per missing function (each iteration ~1 minute because of the rebuild), >100 for as3.
+- Diagnosis: misses are (a) native thunk tables (`8b 44 24 04 8b 40 04 ... ff e0`, no prologue, only reached through computed tables) and
+  (b) ordinary functions reachable only via runtime-built vtables. tools/gaps.py linearly sweeps the .text bytes not covered by any
+  discovered function and lists candidates (18.9k); prologue-pattern candidates in gaps (4326) were bulk-added with `gen.py --add`
+  (all appended to tools/extra_entries.txt so a clean lift includes them).
+- Verified: see test results below.
+
+### setjmp/longjmp
+- Design (runtime/sjlj.cpp, tools/gen.py `sjlj_wrap`, tools/sjlj_patch.py): wasm exception handling.
+  Every lifted function that calls `_setjmp` is emitted as `f_X_sjb` (the original body plus a resume switch with a label `SJ_<retaddr>`
+  right after each setjmp call) and `f_X(){ sj_run(f_X_sjb); }`. `imp__setjmp` stores ebx/esi/edi/ebp/esp/retaddr and the owning
+  `sj_run` frame id into the guest jmp_buf (glibc layout words 0..6) and returns 0. `longjmp` throws (wasm tag `__cpp_exception`, minimal
+  `__cxa_*` stubs, no libc++abi). The `sj_run` frame whose id matches catches it, restores `__stack_pointer` and the registers, sets eax=val and
+  re-enters the body at the resume label. Non-owner frames re-throw. Registers are globals and flags are recomputed after the call,
+  so no other state needs saving.
+- 111 chunk files (274 setjmp call sites) patched in place with tools/sjlj_patch.py; fresh lifts apply it automatically.

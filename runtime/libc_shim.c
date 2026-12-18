@@ -29,6 +29,7 @@ static void call3(u32 fn, u32 a0, u32 a1, u32 a2) {
   call_ind(fn); esp += 12; /* callee's RET already popped the return slot */
 }
 int __wasilibc_register_preopened_fd(int fd, const char *path);
+void rt_libc_init(void) { __wasilibc_register_preopened_fd(3, "/"); }
 void imp___libc_start_main(void) {
   __wasilibc_register_preopened_fd(3, "/");
   u32 main_ = ARG(0), argc = ARG(1), argv = ARG(2), init = ARG(3);
@@ -228,10 +229,7 @@ void imp_pthread_create(void) {
   int idx = nthr++; run_thread(idx); RV(0);
 }
 void imp_pthread_join(void) { run_threads(); RV(0); }
-/* TODO: real setjmp/longjmp via wasm exception handling. For now setjmp returns 0, longjmp traps. */
-void imp__setjmp(void) { RV(0); }
-void imp_longjmp(void) { rt_trap("longjmp unsupported"); }
-void imp__longjmp(void) { rt_trap("longjmp unsupported"); }
+/* setjmp/longjmp: see sjlj.cpp */
 
 /* ---- files: wasi-libc backed; stat results converted to i386 struct stat64 ---- */
 static void fill_stat64(u32 p, const struct stat *s) {
