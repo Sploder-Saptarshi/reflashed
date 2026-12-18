@@ -1,3 +1,13 @@
+// Chromium-style GL_EXTENSIONS string (what PPB_OpenGLES2.GetString(GL_EXTENSIONS) returns inside Chrome), derived from the WebGL context
+function glExtensions(gl) {
+  const m = { OES_texture_float: 'GL_OES_texture_float', OES_texture_half_float: 'GL_OES_texture_half_float', OES_texture_float_linear: 'GL_OES_texture_float_linear', OES_texture_half_float_linear: 'GL_OES_texture_half_float_linear',
+    OES_standard_derivatives: 'GL_OES_standard_derivatives', OES_element_index_uint: 'GL_OES_element_index_uint', OES_vertex_array_object: 'GL_OES_vertex_array_object', EXT_texture_filter_anisotropic: 'GL_EXT_texture_filter_anisotropic',
+    ANGLE_instanced_arrays: 'GL_ANGLE_instanced_arrays', WEBGL_depth_texture: 'GL_OES_depth_texture GL_ANGLE_depth_texture', EXT_frag_depth: 'GL_EXT_frag_depth', EXT_blend_minmax: 'GL_EXT_blend_minmax',
+    WEBGL_draw_buffers: 'GL_EXT_draw_buffers', EXT_shader_texture_lod: 'GL_EXT_shader_texture_lod', WEBGL_compressed_texture_s3tc: 'GL_EXT_texture_compression_dxt1 GL_CHROMIUM_texture_compression_dxt3 GL_CHROMIUM_texture_compression_dxt5' };
+  const out = ['GL_OES_packed_depth_stencil', 'GL_OES_depth24', 'GL_OES_rgb8_rgba8', 'GL_EXT_texture_format_BGRA8888', 'GL_EXT_read_format_bgra', 'GL_CHROMIUM_map_sub', 'GL_CHROMIUM_framebuffer_multisample', 'GL_ANGLE_framebuffer_blit', 'GL_ANGLE_framebuffer_multisample', 'GL_EXT_occlusion_query_boolean', 'GL_CHROMIUM_enable_feature', 'GL_OES_get_program_binary'];
+  for (const e of (gl.getSupportedExtensions() || [])) if (m[e]) out.push(m[e]);
+  return out.join(' ');
+}
 // PPB_OpenGLES2 -> WebGL dispatcher shared by the browser host (real WebGL context) and node (mock/recording gl).
 // call(name, argp): argp points at the i386 stack args in wasm memory: arg0 = PP_Resource context, arg k = k-th GL parameter (floats are f32 bits).
 (function (root) {
@@ -33,7 +43,7 @@
       CompressedTexImage2D: (a) => gl.compressedTexImage2D(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[8], a[7])),
       VertexAttribPointer: (a) => gl.vertexAttribPointer(a[1], a[2], a[3], !!(a[4] & 255), a[5], a[6]), DrawElements: (a) => gl.drawElements(a[1], a[2], a[3], a[4]),
       ReadPixels: (a) => gl.readPixels(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[7], pixSize(a[5], a[6], a[3], a[4]))),
-      GetError: () => gl.getError(), GetString: (a) => { const k = a[1]; if (!strCache[k]) { const s = new TextEncoder().encode((gl.getParameter(k) || '') + '\0'); const p = alloc(s.length); u8(p, s.length).set(s); strCache[k] = p; } return strCache[k]; },
+      GetError: () => gl.getError(), GetString: (a) => { const k = a[1]; if (!strCache[k]) { const s = new TextEncoder().encode((k === 0x1f03 ? glExtensions(gl) : k === 0x1f02 ? 'OpenGL ES 2.0 (WebGL 1.0)' : k === 0x8b8c ? 'OpenGL ES GLSL ES 1.00' : (gl.getParameter(k) || '')) + '\0'); const p = alloc(s.length); u8(p, s.length).set(s); strCache[k] = p; } return strCache[k]; },
       GetIntegerv: (a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setInt32(a[2] + 4 * i, v[i] | 0, true); else D.setInt32(a[2], typeof v === 'boolean' ? +v : (v | 0), true); },
       GetFloatv: (a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setFloat32(a[2] + 4 * i, v[i], true); else D.setFloat32(a[2], +v || 0, true); },
       GetBooleanv: (a) => { u8(a[2], 1)[0] = gl.getParameter(a[1]) ? 1 : 0; },
