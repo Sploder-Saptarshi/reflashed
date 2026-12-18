@@ -23,3 +23,7 @@ Known limits
 - Audio: ALSA shim (runtime/alsa_shim.c) feeds host_audio_write (node WAV dump AUDIO_WAV, WebAudio in the browser). tone.swf (SampleDataEvent, 440 Hz) verified: 440 Hz in the WAV. Timeline PCM sound (sound.swf) never opens ALSA, natively either.
 - Session 4: keyboard fixed (gdk_keyval_to_unicode/XQueryKeymap shims; key difftest + browser test pass); URLLoader.load fixed (no libcurl: NPN_GetURLNotify; scripting objects disabled, relative URL resolution, browser fetch); difftest 10/10, web test passes. Stage3D: no GL imports in the plugin; native window-mode reference not obtained yet (see NOTES). Previously open items below are resolved except Stage3D.
 - (old) Open: browser key test fails (key.swf never sees keyCode 66; XLookupString/X keycode mapping in gtk_shim.c written but not verified); load.swf (URLLoader.load) draws nothing in wasm while native draws red; the cause is not found (no NPN request is made).
+
+## HW acceleration (Stage3D) - latest
+- NPAPI FP32.142 has no GL/GPU backend. Switched to PPAPI FP32.0.0.403 Linux i386 (libpepflashplayer.so, GPU via PPB_Graphics3D/PPB_OpenGLES2 -> WebGL).
+- Lifted+built in /home/user/work/gen_pp; PPP_InitializeModule works, PPP_Instance.DidCreate runs; blocked on real PPB_* implementations (see docs/NOTES.md 'PPAPI player progress').

@@ -188,3 +188,25 @@ Next steps for PPAPI:
     with PP_CompletionCallback) and PPB_OpenGLES2 (table order = alphabetical GLES2 names, context resource first arg) routed to JS WebGL via host imports.
     Verify slot order from trace (PPB call logs show slot indices) since chromium headers were not reachable offline.
  4. Browser: web/player.js gets a webgl canvas; GL calls marshalled as (op, args, memory pointers). Test with tools/tests/st3d.swf (clear colour + triangle), screenshot headless Chromium -> docs/.
+
+### PPAPI player progress (milestone reached)
+- Rebased ELF /home/user/work/pp403/pp.elf (+pp.json), gendir /home/user/work/gen_pp (41.6k functions, ~90 MB flash.wasm). Lift ~4 min, full build ~8 min (4 cores).
+  First lift attempt was OOM-killed at 9 GB when run concurrently with other work; run gen.py alone (needs ~9 GB RSS).
+- Lifter fixes needed for this PIC lib (both in tools/lifter.py): (1) PIC PLT stubs `jmp *disp(%ebx)` (ff a3) were not mapped to imports (all PLT calls became call_unknown);
+  (2) `call .+5` get-pc idiom is now lifted as a push of the return address instead of a call.
+- runtime/cxx_pp.c: libstdc++ COW std::string (copying, no refcount), _Rb_tree helpers, __*_chk, sscanf, rwlock, getentropy, bsearch, 64-bit file shims. build.sh builds it with ppb_shim.c.
+- Result: `init` (.init/ctors) runs, PPP_InitializeModule returns 0 (PP_OK), the player requests ~50 PPB interfaces incl. PPB_Graphics3D;1.0, PPB_OpenGLES2;1.0,
+  PPB_OpenGLES2ChromiumMapSub;1.0, PPB_Graphics2D;1.1, PPB_URLLoader;1.0, PPB_Var;1.2, PPB_View;1.2; PPP_GetInterface gives PPP_Instance;1.1, PPP_Messaging;1.0, PPP_InputEvent;0.1.
+  PPP_Instance.DidCreate(inst=1, src/width/height/wmode) runs and then calls PPB_Flash;13.0[4] (x3) and PPB_Flash_File_ModuleLocal;3[6] (logged by ppb_shim; all return 0 now),
+  followed by call_ind_miss @0x8ced198/4f0/61f/419/76e = C++ landing-pad addresses reached through a bad vtable, i.e. a consequence of the stub returning 0 (object not created), NOT missing lifts.
+  Do not keep lifting these (they were added to tools/extra_entries_pp.txt by iter.sh but are junk; harmless).
+- Run: `cd /home/user/work/gen_pp && WMODE=direct RUN_SECS=3 node /home/user/flash-wasm-recomp/host/run.js flash.wasm /home/user/work/pp403/pp.elf /abs/tools/tests/st3d.swf`
+  (host/run.js has the PPAPI branch). Incremental: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt G=/home/user/work/gen_pp ELF=/home/user/work/pp403/pp.elf SWF=... WMODE=direct tools/iter.sh N`.
+- Exact next steps: (a) implement real PPB_Core (AddRefResource, ReleaseResource, GetTime, GetTimeTicks, IsMainThread, CallOnMainThread), PPB_MessageLoop (Create, AttachToCurrentThread, Run, PostWork),
+  PPB_Flash;13.0 (slot order from chromium ppb_flash.h: SetInstanceAlwaysOnTop, DrawGlyphs, GetProxyForURL, Navigate, RunMessageLoop, QuitMessageLoop, GetLocalTimeZoneOffset, GetCommandLineArgs, ...;
+  verify against the trace a0/a1 args), PPB_Var (VarFromUtf8, VarToUtf8, AddRef/Release), PPB_Instance (BindGraphics, IsFullFrame), PPB_View, PPB_URLLoader/URLRequestInfo/URLResponseInfo
+  (deliver the SWF; or HandleDocumentLoad). Each real function replaces the logging default in rt_ppb_call (switch on interface name + slot).
+  (b) PPB_Graphics2D+ImageData software frames -> host_present (non-GPU swf visible, compare with native? the native reference for PPAPI does not exist: use the NPAPI refs, same FP32 renderer).
+  (c) PPB_Graphics3D.Create/SwapBuffers + PPB_OpenGLES2 slots (alphabetical GLES2 API, first arg PP_Resource ctx) -> host imports -> WebGL in web/player.js; test st3d.swf in headless Chromium, screenshot to docs/.
+  Chromium ppapi headers were not reachable offline (raw.githubusercontent 404); get slot orders from the PPB_* trace (slot indices are logged) plus knowledge of the generated headers.
+- JIT note: PPAPI also reads /etc/adobe/mms.cfg? Not verified; AS3JIT must still be off (NanoJIT). Check PPAPI honours an mms.cfg path, else set via PPB_Flash GetSetting.
