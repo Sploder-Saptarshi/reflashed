@@ -273,3 +273,11 @@ Headers: googlesource serves chromium/src only per tag (ppapi was removed from m
 
 ### Not done this session
 GPU/WebGL run of st3d (GL_TRACE, web/pptest.js screenshot, driverInfo marker), AS3JIT=0 enforcement ("SANDBOXED" path, see above), PP=1 difftest. NPAPI difftest not re-run (gen32p untouched; only jspi-flag-off code paths changed).
+
+## FP32 EOL time bomb (PPAPI and NPAPI >= 32.0.0.371)
+0x83dbc50 (pp403 rebased) declines every content load after 2021-01-12 and logs
+"*** EnableWhitelist blocks '%s'. ***" (string 0x8d7dd78), so HandleDocumentLoad returned 0.
+Fix: hosts (host/run.js, web/player.js) report a wall clock fixed at 2020-12-01 plus elapsed
+time (FAKE_DATE=0 turns this off). After the fix, HandleDocumentLoad -> 1 and frames are presented.
+The st3d.swf frame is 0x2222cc. That is the SWF's own Stage3D ERROR fallback colour, not a
+channel swap. Next blocker: TRAP call_ind_miss @0x8a64a18 during requestContext3D.

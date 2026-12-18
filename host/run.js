@@ -1,4 +1,6 @@
 // Node host: loads ELF PT_LOAD segments into wasm memory and runs the lifted entry point.
+/* FP32 >= .371 blocks all content after 2021-01-12 (EOL time bomb, 'EnableWhitelist blocks'); report a pre-EOL wall clock. FAKE_DATE=0 disables. */
+const CLK_OFF = process.env.FAKE_DATE === '0' ? 0 : Date.UTC(2020, 11, 1) - Date.now();
 globalThis.tStart = Date.now(); globalThis.waiters = new Map(); const fs = require('fs'); const path = require('path');
 const [,, wasmPath, elfPath, ...args] = process.argv;
 const elf = fs.readFileSync(elfPath);
@@ -55,7 +57,7 @@ const wasi = new Proxy({
   path_create_directory: (d, pp, pl) => { try { fs.mkdirSync(rstr(pp, pl)); return 0; } catch (e) { return errno(e); } },
   environ_sizes_get: (c, s) => { dv().setUint32(c, 0, true); dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
   args_sizes_get: (c, s) => { dv().setUint32(c, 0, true); dv().setUint32(s, 0, true); return 0; }, args_get: () => 0,
-  clock_time_get: (id, prec, p) => { dv().setBigUint64(p, id === 0 ? BigInt(Date.now()) * 1000000n : process.hrtime.bigint(), true); return 0; },
+  clock_time_get: (id, prec, p) => { dv().setBigUint64(p, id === 0 ? BigInt(Date.now() + CLK_OFF) * 1000000n : process.hrtime.bigint(), true); return 0; },
   clock_res_get: (id, p) => { dv().setBigUint64(p, 1000n, true); return 0; },
   random_get: (p, n) => { require('crypto').randomFillSync(u8().subarray(p, p + n)); return 0; },
   proc_exit: (c) => process.exit(c),

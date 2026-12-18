@@ -46,7 +46,7 @@ class FlashPlayer {
       fd_prestat_dir_name: (fd, p) => { self.u8()[p] = 47; return 0; },
       environ_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
       args_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, args_get: () => 0,
-      clock_time_get: (id, prec, p) => { self.dv().setBigUint64(p, id === 0 ? BigInt(Date.now()) * 1000000n : BigInt(Math.floor(performance.now() * 1e6)), true); return 0; },
+      clock_time_get: (id, prec, p) => { self.dv().setBigUint64(p, id === 0 ? BigInt(Date.now() + (self.clkOff ?? (self.clkOff = Date.UTC(2020, 11, 1) - Date.now()))) * 1000000n : BigInt(Math.floor(performance.now() * 1e6)), true); return 0; },
       clock_res_get: (id, p) => { self.dv().setBigUint64(p, 1000n, true); return 0; },
       random_get: (p, n) => { const b = self.u8().subarray(p, p + n); for (let o = 0; o < n; o += 65536) crypto.getRandomValues(b.subarray(o, Math.min(n, o + 65536))); return 0; },
       proc_exit: (c) => { throw new Error('exit ' + c); }, sched_yield: () => 0, poll_oneoff: () => 58,
