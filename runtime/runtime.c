@@ -58,3 +58,14 @@ void st_m80(u32 a, double v) {
   }
   ST64(a, m); ST16(a + 8, se);
 }
+
+__attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
+static u32 ring[64]; static u32 tr_n; 
+void rt_trace(u32 f) {
+  ring[tr_n++ & 63] = f;
+  if (tr_n == 3000000u) {
+    static char b[] = "ring 00000000";
+    for (int i = 0; i < 64; i++) { u32 v = ring[(tr_n + i) & 63]; for (int k = 0; k < 8; k++) b[5 + k] = "0123456789abcdef"[(v >> (28 - 4 * k)) & 15]; host_log(b); }
+    __builtin_trap();
+  }
+}

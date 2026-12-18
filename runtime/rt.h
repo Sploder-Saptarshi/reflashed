@@ -85,3 +85,5 @@ double fpu_rint(double); u64 fist_round(double,int); u64 fist_trunc(double,int);
 double ld_m80(u32 a); void st_m80(u32 a,double v);
 #define FNSTENV(a) rt_unimpl("fnstenv",a)
 #define FLDENV(a) rt_unimpl("fldenv",a)
+
+void rt_trace(u32 f);

@@ -16,9 +16,27 @@ for (let i = 0; i < phnum; i++) {
   const off = elf.readUInt32LE(o + 4), va = elf.readUInt32LE(o + 8), fsz = elf.readUInt32LE(o + 16);
   u8().set(elf.subarray(off, off + fsz), va);
 }
-const imports = { env: {
+
+const enc = new TextEncoder();
+const wasi = new Proxy({
+  fd_write: (fd, iovs, n, nw) => { let t = 0; const m = u8(), d = dv(); for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8*i, true), l = d.getUint32(iovs + 8*i + 4, true);
+      (fd === 2 ? process.stderr : process.stdout).write(Buffer.from(m.subarray(p, p + l))); t += l; } d.setUint32(nw, t, true); return 0; },
+  fd_read: () => 8, fd_close: () => 0, fd_seek: () => 70, fd_sync: () => 0,
+  fd_fdstat_get: (fd, p) => { dv().setUint8(p, fd < 3 ? 2 : 4); return 0; },
+  fd_prestat_get: () => 8, fd_prestat_dir_name: () => 8,
+  environ_sizes_get: (c, s) => { dv().setUint32(c, 0, true); dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
+  args_sizes_get: (c, s) => { dv().setUint32(c, 0, true); dv().setUint32(s, 0, true); return 0; }, args_get: () => 0,
+  clock_time_get: (id, prec, p) => { dv().setBigUint64(p, id === 0 ? BigInt(Date.now()) * 1000000n : process.hrtime.bigint(), true); return 0; },
+  clock_res_get: (id, p) => { dv().setBigUint64(p, 1000n, true); return 0; },
+  random_get: (p, n) => { require('crypto').randomFillSync(u8().subarray(p, p + n)); return 0; },
+  proc_exit: (c) => process.exit(c),
+  path_open: () => 44, path_filestat_get: () => 44, path_unlink_file: () => 44, path_create_directory: () => 44,
+  sched_yield: () => 0, poll_oneoff: () => 58,
+}, { get: (t, k) => t[k] || (() => 52) });
+const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { console.error('exit', c); process.exit(c); },
+  host_log: (p) => { console.error('import call:', cstr(p)); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
   fmod: (a, b) => a % b, fminf: Math.min, fmaxf: Math.max,
   ldexp: (x, e) => x * Math.pow(2, e),

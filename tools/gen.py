@@ -89,6 +89,8 @@ def jump_table(img, ins, fstart):
 
 def seeds_from_data(img):
     s = set()
+    seeds_extra = [img.elf.get_section_by_name(n)['sh_addr'] for n in ('.init', '.fini')]
+    s.update(seeds_extra)
     for name in ('.data.rel.ro', '.data', '.init_array', '.fini_array', '.ctors', '.dtors'):
         sec = img.elf.get_section_by_name(name)
         if not sec: continue
@@ -122,6 +124,7 @@ def fixup(lines, fn, funcs, img, leaders, table_cache):
         out.append(ln)
     return out
 
+TRACE = False
 def emit_function(L, img, f, body, funcs, mask_for_ind):
     leaders = {f}
     for a, ins in body.items():
@@ -132,10 +135,10 @@ def emit_function(L, img, f, body, funcs, mask_for_ind):
             tbl = jump_table(img, ins, f)
             if tbl: leaders.update(tbl)
     leaders = {l for l in leaders if l in body}
-    out = [f'void f_{f:08x}(void){{ CCVARS;']
+    out = [f'void f_{f:08x}(void){{ CCVARS;' + (f' rt_trace(0x{f:x}u);' if TRACE else '')]
     for a in sorted(body):
         ins = body[a]
-        if a in leaders: out.append(f'L_{a:08x}:;')
+        if a in leaders: out.append(f'L_{a:08x}:;' + (f' rt_trace(0x{a:x}u);' if TRACE else ''))
         lines = L.lift(ins, f)
         m = ins.mnemonic.split()[-1]
         if m == 'jmp' and ins.operands[0].type == X.X86_OP_MEM:
@@ -167,7 +170,10 @@ def main():
     ap.add_argument('--chunk', type=int, default=200, help='functions per .c file')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--no-data-seeds', action='store_true')
+    ap.add_argument('--trace', action='store_true')
     a = ap.parse_args()
+    global TRACE
+    TRACE = a.trace
     img = Image(a.elf)
     cache = {}
     seeds = {img.entry}
@@ -201,6 +207,7 @@ def main():
         for f in funcs - set(order): fh.write(f'void f_{f:08x}(void){{ UNIMPL("notlifted",0x{f:x}); }}\n')
         fh.write('void call_ind(u32 t){ switch(t){\n')
         for f in sorted(funcs): fh.write(f'case 0x{f:x}u: f_{f:08x}(); return;\n')
+        for pa, nm in sorted(img.plt.items()): fh.write(f'case 0x{pa:x}u: imp_{nm}(); esp+=4; return;\n')
         fh.write('default: call_ind_miss(t);} }\n')
         fh.write('void tail_ind(u32 t){ call_ind(t); }\n')
         # import stubs

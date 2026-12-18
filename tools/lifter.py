@@ -41,8 +41,10 @@ class Image:
         for s in self.elf.iter_segments():
             if s['p_type'] == 'PT_LOAD':
                 self.segs.append((s['p_vaddr'], s['p_memsz'], s.data(), s['p_flags']))
-        t = self.elf.get_section_by_name('.text')
-        self.text = (t['sh_addr'], t['sh_addr'] + t['sh_size'])
+        t = self.elf.get_section_by_name('.init'); u = self.elf.get_section_by_name('.fini')
+        self.text = (t['sh_addr'], u['sh_addr'] + u['sh_size'])
+        p = self.elf.get_section_by_name('.plt')
+        self.pltrange = (p['sh_addr'], p['sh_addr'] + p['sh_size'])
         self.entry = self.elf['e_entry']
         self.plt = self._plt()
     def read(self, addr, n):
@@ -56,7 +58,7 @@ class Image:
         b = self.read(a, 4)
         return struct.unpack('<I', b)[0] if b else None
     def in_text(self, a):
-        return self.text[0] <= a < self.text[1]
+        return self.text[0] <= a < self.text[1] and not (self.pltrange[0] <= a < self.pltrange[1])
     def _plt(self):
         """map plt stub address -> imported symbol name"""
         res = {}
