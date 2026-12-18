@@ -127,3 +127,32 @@ Native reference = `tools/native/host.c` running the original plugin under Xvfb/
   and `XQueryKeymap` as unimplemented stubs (returning 0): keyval->unicode 0 gave keyCode 0.
 - Fix: runtime/gtk_shim.c implements both (keyval_to_unicode: latin1 identity, 0x1000000+u; XQueryKeymap: zero 32 bytes).
 - Verification: host/run.js also takes EVS; difftest `key` PASS vs native reference (blue after 'b'), web/test.js key test passes (red->blue->green).
+
+### URLLoader.load (load.swf)
+- Symptom: wasm drew white where native drew red; no request for data.txt.
+- Evidence: native host extended (NPNTRACE=1 logs NPN slots; it now serves GetURLNotify requests from files and answers javascript: URLs).
+  gdb/NPN trace natively: URLLoader does NOT use libcurl (no curl_easy_* breakpoint hit); it calls NPN_GetURLNotify twice:
+  `javascript:top.location+"__flashplugin_unique__"` then `data.txt` (relative; notify=4). Natively getvalue(15/16) (scripting objects) fails.
+- Root cause: np_shim returned fake scriptable window objects for NPNVWindowNPObject/PluginElementNPObject; with them the player went down a
+  scripting path and never issued GetURLNotify (and drew nothing). Then relative URLs were not resolved by the host, and several
+  indirect-call targets on the stream path were unlifted (0x854d0ae 82abd7b 81c6651 81c65b2 81f3c2a 82aa936 82aadfa 82ae8e2 82ae045 82abb13,
+  in tools/extra_entries.txt).
+- Fix: np_shim getvalue 15/16 now fail like the native host (cases renamed 150/160; the fake-object code is kept but disabled, so ExternalInterface/JS
+  scripting is unavailable); host/run.js resolves relative URLs against the SWF directory; web/player.js fetch()es requests relative to the SWF URL.
+- Verification: difftest load PASS vs native (green), web/test.js load pixel ok. difftest 10/10.
+
+### Stage3D / GPU (investigation only, not working)
+- Evidence: fp32.elf imports no gl*/glX* functions (libGL.so.1 is only a DT_NEEDED entry plus the string glXGetClientString); no dlopen of libGL natively
+  in direct mode (only libvdpau additionally). So there is no GL path to shim; Stage3D here is the player's own software path (or unavailable).
+- tools/tests/st3d.swf (hx/st3d.hx: requestContext3D, clear, present; red=initial, blue=ERROR event). Natively wmode=opaque -> ERROR (blue). wmode=direct/gpu/window:
+  native host needs XEMBED (GtkSocket added to host.c for windowed modes, NPWindow type 1): plug embeds (xtree shows it mapped) but nothing is drawn
+  (one XCopyArea, no pixels) so no native reference was obtained. Flash window mode draws into a gdk_pixmap_foreign_new pixmap + background pixmap.
+- wasm WMODE=direct (windowless path): initial red, then `call_ind_miss @0x8223dba` (not yet lifted) - next step.
+- Next: lift misses with `SWF=tools/tests/st3d.swf WMODE=direct tools/iter.sh 20`, then see whether ERROR or CONTEXT3D_CREATE fires; make native window mode draw
+  (XEMBED focus-in / present XGetImage of the pixmap) to get a reference.
+
+### Notes on tooling added
+- native host: EVS="ms:type:detail:state" event injection, NPNTRACE, DUMPROOT, GtkSocket for windowed wmode, URL serving. host/run.js: EVS.
+- difftest/native_ref read tools/tests/<n>.evs for injected events.
+- JIT question: AS3JIT must be off because NanoJIT output is generated at run time and cannot be lifted ahead of time; a wasm JIT would need a
+  runtime x86->wasm translator (WebAssembly.instantiate of generated modules) - possible in principle, not attempted.

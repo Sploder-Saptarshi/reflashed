@@ -37,6 +37,8 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]);
     console.log('click pixel', px, (px[1] > 150 && px[0] < 100) ? 'ok' : 'FAIL'); if (!(px[1] > 150 && px[0] < 100)) fail++; await pg.close(); }
   catch (e) { console.log('FAIL click', e.message); fail++; }
   const px = async (pg, x, y) => pg.evaluate(([x, y]) => Array.from(document.getElementById('stage').getContext('2d').getImageData(x, y, 1, 1).data), [x, y]);
+  try { const pg = await open('load.swf'); await pg.waitForTimeout(2500); const p = await px(pg, 100, 100); const ok = p[1] > 150 && p[0] < 100; console.log('load pixel', p, ok ? 'ok' : 'FAIL'); if (!ok) fail++; await pg.close(); }
+  catch (e) { console.log('FAIL load', e.message); fail++; }
   try { const pg = await open('key.swf'); await pg.waitForTimeout(1000); await pg.locator('#stage').click({ position: { x: 5, y: 5 } }); await pg.waitForTimeout(500);
     const p0 = await px(pg, 100, 100); await pg.keyboard.press('b'); await pg.waitForTimeout(1000); const p1 = await px(pg, 100, 100);
     await pg.keyboard.press('a'); await pg.waitForTimeout(1000); const p2 = await px(pg, 100, 100); await shot(pg, 'web-key.png');

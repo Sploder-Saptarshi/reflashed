@@ -189,7 +189,7 @@ function pluginMode(ex, J, sp0, args) {
     const serve = (url, notify) => {
       let data, mime = 'application/x-shockwave-flash';
       if (url.startsWith('javascript:')) { data = Buffer.from(PAGE + '__flashplugin_unique__'); mime = 'text/plain'; }
-      else { const f = url.replace(/^file:\/\//, ''); data = fs.existsSync(f) ? fs.readFileSync(f) : null; }
+      else { const f = /^[a-z]+:/i.test(url) ? url.replace(/^file:\/\//, '') : require('path').resolve(require('path').dirname(swf || '/x'), url); data = fs.existsSync(f) ? fs.readFileSync(f) : null; }
       const strm = alloc(64); dv().setUint32(strm + 4, str(url), true); dv().setUint32(strm + 8, str(url), true); dv().setUint32(strm + 12, data ? data.length : 0, true); dv().setUint32(strm + 20, notify, true);
       if (!data) { console.error('[np] request failed: ' + url); step('NPP_URLNotify', () => callx(pfn(URLNOTIFY), npp, str(url), 1, notify)); return; }
       const stype = alloc(4); dv().setUint32(stype, 1, true);

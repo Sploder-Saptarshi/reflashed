@@ -126,7 +126,7 @@ class FlashPlayer {
     e -= 4; this.dv().setUint32(e, 0, true); this.w('esp', e);
     this.EX.call_ind(addr); this.w('esp', this.g('esp') + 4 * a.length); return this.g('eax');
   }
-  async start(swfBytes, swfName = 'movie.swf') {
+  async start(swfBytes, swfName = 'movie.swf', baseUrl = '') {
     const ex = this.EX, dv = () => this.dv(), J = this.J, STACK_TOP = 0x0f000000, TLS = 0x0e000000;
     this.W = 320; this.H = 240;
     this.heap = 0x0c000000;
@@ -167,7 +167,10 @@ class FlashPlayer {
       while (off < data.length) { const n = Math.min(16384, data.length - off); const r = callx(pfn(WRITE), npp, strm, off, n, buf + off); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
       callx(pfn(DESTROYSTREAM), npp, strm, 0); callx(pfn(URLNOTIFY), npp, str(url), 0, notify);
     };
-    this.serveAll = () => { let guard = 0; while (ex.rt_np_nreq() && guard++ < 16) { const n = ex.rt_np_nreq(); const reqs = []; for (let i = 0; i < n; i++) reqs.push([this.cstr(ex.rt_np_req_url(i)), ex.rt_np_req_notify(i)]); ex.rt_np_req_clear(); for (const [u, nf] of reqs) serve(u, nf, null); } };
+    this.serveAll = () => { let guard = 0; while (ex.rt_np_nreq() && guard++ < 16) { const n = ex.rt_np_nreq(); const reqs = []; for (let i = 0; i < n; i++) reqs.push([this.cstr(ex.rt_np_req_url(i)), ex.rt_np_req_notify(i)]); ex.rt_np_req_clear(); for (const [u, nf] of reqs) {
+      if (u.startsWith('javascript:')) { serve(u, nf, null); continue; }
+      // network request (URLLoader etc.): resolve against the SWF URL, fetch, then deliver as an NPAPI stream
+      fetch(new URL(u, new URL(baseUrl, location.href))).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => serve(u, nf, b ? new Uint8Array(b) : null), () => serve(u, nf, null)); } } };
     this.serveAll(); serve('file:///' + swfName, 0, swfBytes); this.serveAll();
     if (this.wmode === 'window') ex.rt_gtk_activate(320, 240);
     this.ev = alloc(256); this.lastExp = 0; this.running = true;

@@ -74,7 +74,7 @@ int rt_npn_call(u32 t) {
       switch (v) { case 13: ST32(p, 2); break; case 14: ST32(p, 1); break; case 17: ST32(p, wl_mode); break; case 3: ST32(p, 0x400001); break; case 18: ST32(p, 0); break;
         case 2: ST32(p, 0x300000); break;
         case 22: ST32(p, (u32)(unsigned long)strdup("file://")); break;
-        case 15: case 16: { static u32 cls, objs[2]; if (!cls) { cls = (u32)(unsigned long)calloc(1, 64); } u32 *o = &objs[v - 15]; if (!*o) { u32 ob = (u32)(unsigned long)calloc(1, 16); ST32(ob, cls); ST32(ob + 4, 1); *o = ob; } ST32(*o + 4, LD32(*o + 4) + 1); ST32(p, *o); break; }
+        case 150: case 160: { static u32 cls, objs[2]; if (!cls) { cls = (u32)(unsigned long)calloc(1, 64); } u32 *o = &objs[v - 15]; if (!*o) { u32 ob = (u32)(unsigned long)calloc(1, 16); ST32(ob, cls); ST32(ob + 4, 1); *o = ob; } ST32(*o + 4, LD32(*o + 4) + 1); ST32(p, *o); break; }
         default: ST32(p, 0); eax = 1; } break; }
     case 17: eax = 0; break;
     case 21: RV(intern((const char *)(unsigned long)ARG(0))); break;

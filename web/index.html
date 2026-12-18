@@ -10,13 +10,13 @@
 const logEl = document.getElementById('log');
 const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
 let player;
-async function run(bytes, name) {
+async function run(bytes, name, base) {
   if (player) { player.running = false; clearTimeout(player.timer); }
   player = new FlashPlayer(document.getElementById('stage'), { log, wmode: new URLSearchParams(location.search).get('wmode') || 'opaque' });
-  window.player = player; log('loading wasm...\n'); await player.load(); player.attach(); await player.start(bytes, name); log('started\n');
+  window.player = player; log('loading wasm...\n'); await player.load(); player.attach(); await player.start(bytes, name, base); log('started\n');
 }
 document.getElementById('file').onchange = async (e) => { const f = e.target.files[0]; if (f) run(new Uint8Array(await f.arrayBuffer()), f.name); };
-document.getElementById('go').onclick = async () => { const u = document.getElementById('url').value; run(new Uint8Array(await (await fetch(u)).arrayBuffer()), u.split('/').pop()); };
+document.getElementById('go').onclick = async () => { const u = document.getElementById('url').value; run(new Uint8Array(await (await fetch(u)).arrayBuffer()), u.split('/').pop(), u); };
 const q = new URLSearchParams(location.search).get('swf');
-if (q) fetch(q).then(r => r.arrayBuffer()).then(b => run(new Uint8Array(b), q.split('/').pop()));
+if (q) fetch(q).then(r => r.arrayBuffer()).then(b => run(new Uint8Array(b), q.split('/').pop(), q));
 </script>
