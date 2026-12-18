@@ -60,7 +60,7 @@ static void callN(u32 fn, int n, const u32 *a) {
 typedef struct { char name[32]; u32 inst, fn, data; } Conn;
 static Conn conns[256]; static int nconn;
 static u32 filt_fn[8], filt_data[8]; static int nfilt;
-static int quit_flag;
+static int quit_flag; void rt_run_threads(void);
 typedef struct { u32 fn, data, ms; double next; int idle, id; } Src;
 static Src srcs[64]; static int nsrc, next_id = 1;
 static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
@@ -82,14 +82,15 @@ void imp_gdk_threads_add_timeout(void) { RV(add_src(ARG(0), ARG(1), ARG(2), 0));
 void imp_g_idle_add(void) { RV(add_src(0, ARG(0), ARG(1), 1)); }
 void imp_gdk_threads_add_idle(void) { RV(add_src(0, ARG(0), ARG(1), 1)); }
 void imp_g_source_remove(void) { u32 id = ARG(0); for (int i = 0; i < nsrc; i++) if (srcs[i].id == (int)id) { srcs[i] = srcs[--nsrc]; RV(1); return; } RV(0); }
-void imp_gtk_main_quit(void) { quit_flag = 1; }
+void imp_gtk_main_quit(void) { host_log("gtk_main_quit called"); quit_flag = 1; }
 void imp_gtk_main_iteration(void) { RV(0); }
 void imp_gtk_events_pending(void) { RV(0); }
 
 static void fire(const char *name, u32 evtype) {
   u32 ev = rt_obj(); if (evtype == 0xfffffffeu) { ST32(ev + 8, 320); ST32(ev + 12, 240); evtype = 0; } else ST32(ev, evtype);
   if (evtype == 32) ST32(ev + 20, 0); /* new_window_state: MAXIMIZED? keep 0 */
-  for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, name)) {
+  u32 main_data = nconn ? conns[0].data : 0;
+  for (int i = 0; i < nconn; i++) if (!strcmp(conns[i].name, name) && conns[i].data == main_data) {
     int ev_sig = evtype != 0xffffffffu;
     u32 a[3] = { conns[i].inst, ev_sig ? ev : conns[i].data, conns[i].data };
     callN(conns[i].fn, ev_sig ? 3 : 2, a);
@@ -97,16 +98,19 @@ static void fire(const char *name, u32 evtype) {
   }
 }
 void imp_gtk_main(void) {
-  fire("realize", 0xffffffffu); fire("map", 0xffffffffu); fire("show", 0xffffffffu);
+  host_log("gtk_main enter");
+  { static const int xt[] = {19, 22, 12, 9}; for (int k = 0; k < 4; k++) for (int f = 0; f < nfilt; f++) { u32 xe = rt_obj(); ST32(xe, xt[k]); ST32(xe + 12, 0x300000); ST32(xe + 16, 0x400001); u32 ge = rt_obj(); u32 a[3] = { xe, ge, filt_data[f] }; callN(filt_fn[f], 3, a); char b[64]; snprintf(b, 64, "filter %x type %d -> %u", filt_fn[f], xt[k], eax); host_log(b); } } fire("realize", 0xffffffffu); fire("map", 0xffffffffu); fire("show", 0xffffffffu);
   fire("size-allocate", 0xfffffffeu);
   fire("configure-event", 13); fire("window-state-event", 32); fire("map-event", 14); fire("focus-in-event", 10); fire("focus_in_event", 10); fire("expose-event", 2); fire("expose_event", 2);
   double t0 = now_ms();
-  while (!quit_flag && nsrc && now_ms() - t0 < 30000) {
+  while (!quit_flag && now_ms() - t0 < 30000) {
+    rt_run_threads();
     double t = now_ms();
     for (int i = 0; i < nsrc && !quit_flag; i++) if (srcs[i].next <= t) {
-      u32 a[1] = { srcs[i].data }; u32 fn = srcs[i].fn; int id = srcs[i].id; callN(fn, 1, a);
+      host_log("run source"); u32 a[1] = { srcs[i].data }; u32 fn = srcs[i].fn; int id = srcs[i].id; callN(fn, 1, a);
       int keep = eax & 0xff;
       for (int j = 0; j < nsrc; j++) if (srcs[j].id == id) { if (keep) srcs[j].next = now_ms() + srcs[j].ms; else srcs[j] = srcs[--nsrc]; break; }
     }
   }
+  { char b[64]; snprintf(b,64,"gtk_main leave quit=%d t=%.0f", quit_flag, now_ms()-t0); host_log(b); }
 }

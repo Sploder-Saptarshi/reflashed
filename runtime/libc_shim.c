@@ -203,7 +203,9 @@ static void run_thread(int i) {
   eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7];
   if (!thr[i].done && !thr_blocked) { char b[64]; snprintf(b, 64, "thread %d crashed", i); host_log(b); thr[i].done = 1; }
 }
-static void run_threads(void) {
+void rt_run_threads(void);
+static void run_threads(void) { rt_run_threads(); }
+void rt_run_threads(void) {
   if (cur_thr >= 0 || in_sched) return; in_sched = 1;
   for (int i = 0; i < nthr; i++) if (!thr[i].done) run_thread(i);
   in_sched = 0;

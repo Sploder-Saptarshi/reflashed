@@ -62,4 +62,4 @@ void st_m80(u32 a, double v) {
 
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 u32 rt_ring[65536]; u32 rt_ring_n;
-void rt_trace(u32 f) { rt_ring[rt_ring_n++ & 65535] = f; if (rt_ring_n == 30000000u) rt_trap("ringlimit"); }
+void rt_trace(u32 f) { rt_ring[rt_ring_n++ & 65535] = f; }

@@ -25,3 +25,11 @@ Not done (the real remaining work)
 - `pthread_create` runs the thread function synchronously (cooperative approximation).
 - NOT working yet: the movie is never actually loaded or rendered. After the expose handler validates the file name, the open-file path (`0x84e0d10` family) does not reach a file `open`. Next: trace why (likely a missing player-object field / X window state), then real X11 drawing -> canvas, WebGL (glX via dlopen shim) and performance work.
 - Debug aids: `RT_DBG=1` (stat/path logging), `RT_RING=1` (function-entry ring, needs a `--trace-funcs` build).
+
+## Update 2: threads and main loop
+
+- Threads: `pthread_create` runs each thread on its own x86 stack. When a thread would block (cond wait, sleep) the shim traps and the host (`host_try` in `run.js`) catches the trap and restores `__stack_pointer`. Threads are restarted from their entry point when the main thread blocks or sits in the GTK loop. Flash's worker loops keep state in memory, so restarting resumes at the loop head. 6 worker threads start and run.
+- `gtk_main` loop: fires only the main window's signals (realize/map/configure/expose/focus), also calls the GDK raw-event filter, then runs sources and threads for up to 30 s. It now idles instead of quitting at once.
+- Still missing: the player never opens the SWF. After argument parsing it validates the path, builds the window and enters `gtk_main`, and then does nothing. No `open` of the SWF, no draw calls (gdk_draw/cairo/XPutImage).
+- Findings for the next session: main at `0x84da0a0..0x84da4a0` runs the arg loop, creates the window with `0x84e3090`, then calls `0x84e05e0` (set title) and `gtk_main`. The load trigger is not in these paths. It may be a window or X event the shim does not generate, or state that a stubbed GTK/GDK call returns wrongly. Ghidra on the binary is the next step.
+- Build variants: `/home/user/work/gen11` (normal) and `gen11t` (`--trace-funcs`, 64K-entry ring). `RT_RING=1` writes `/tmp/ring.txt`.

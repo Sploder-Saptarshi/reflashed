@@ -42,7 +42,7 @@ const wasi = new Proxy({
   fd_filestat_get: (fd, p) => { const f = FS.get(fd); if (!f) return 8; return fillStat(fs.fstatSync(f.h), p); },
   path_filestat_get: (dfd, flags, pp, pl, p) => { try { if (process.env.RT_DBG) console.error("[pfg]", dfd, rstr(pp, pl)); if (process.env.RT_RING && rstr(pp,pl).endsWith(".swf")) dumpRing(); return fillStat(fs.statSync(rstr(pp, pl)), p); } catch (e) { return errno(e); } },
   path_open: (dfd, dflags, pp, pl, oflags, rb, ri, fdflags, outp) => {
-    const path = rstr(pp, pl); let fl = 'r'; const wr = (rb & 0x40n) || (rb & 0x2n);
+    const path = rstr(pp, pl); if (process.env.RT_DBG) console.error("[open]", path); let fl = "r"; const wr = (rb & 0x40n) || (rb & 0x2n);
     try { let h; const st = fs.existsSync(path) ? fs.statSync(path) : null;
       if (st && st.isDirectory()) { const fd = nextFd++; FS.set(fd, { h: null, path, pos: 0, dir: true }); dv().setUint32(outp, fd, true); return 0; }
       if (oflags & 1) fl = (oflags & 4) || (st === null) ? (oflags & 8 ? 'w+' : 'a+') : 'r+'; else fl = wr ? 'r+' : 'r';
@@ -69,7 +69,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
-  host_log: (p) => { console.error('import call:', cstr(p)); },
+  host_log: (p) => { const m = cstr(p); console.error('import call:', m); if (process.env.RT_RING && m === 'gtk_main enter') dumpRing(); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
   fmod: (a, b) => a % b, fminf: Math.min, fmaxf: Math.max,
   ldexp: (x, e) => x * Math.pow(2, e),
@@ -80,7 +80,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
 }};
 WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) => {
   const ex = instance.exports; globalThis.EX = ex;
-  globalThis.dumpRing = () => { if (!ex.rt_ring) return; const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-256); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if (v!=='8059a93') r.push(v); } console.error('ring@swf:', r.join(' ')); };
+  globalThis.dumpRing = () => { if (!ex.rt_ring) return; const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-20000); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if (v!=="8059a93"&&v!=="8059a8f") r.push(v); } require("fs").writeFileSync("/tmp/ringswf"+(globalThis.rn=(globalThis.rn||0)+1)+".txt", r.join("\n")); };
   const sym = (n) => ex[n] instanceof WebAssembly.Global ? ex[n].value : undefined;
   const w32 = (name, v) => dv().setUint32(sym(name), v >>> 0, true);
   // stack + TLS
