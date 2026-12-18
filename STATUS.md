@@ -33,3 +33,17 @@ Not done (the real remaining work)
 - Still missing: the player never opens the SWF. After argument parsing it validates the path, builds the window and enters `gtk_main`, and then does nothing. No `open` of the SWF, no draw calls (gdk_draw/cairo/XPutImage).
 - Findings for the next session: main at `0x84da0a0..0x84da4a0` runs the arg loop, creates the window with `0x84e3090`, then calls `0x84e05e0` (set title) and `gtk_main`. The load trigger is not in these paths. It may be a window or X event the shim does not generate, or state that a stubbed GTK/GDK call returns wrongly. Ghidra on the binary is the next step.
 - Build variants: `/home/user/work/gen11` (normal) and `gen11t` (`--trace-funcs`, 64K-entry ring). `RT_RING=1` writes `/tmp/ring.txt`.
+
+## Update: target switched to Flash Player 32.0.0.142 (Linux i386 NPAPI)
+
+FP 11.2 was too old. FP 25+ standalone on Linux exists only as x86-64, so the 32-bit toolchain
+targets the i386 NPAPI plugin `libflashplayer.so` (32.0.0.142, the last release) instead.
+
+* `tools/rebase.py` rebases the PIC shared object to 0x8000000, pre-applies all relocations
+  (RELATIVE, R_386_32, text PC32 against undefined symbols -> fake import addresses) and writes a
+  sidecar `.json` (import name -> fake address, exports, init/init_array). The rest of the toolchain
+  then treats it like a fixed-address executable.
+* `tools/simd.py` gained the scalar SSE/SSE2 float set (FP32 is built with SSE math), compares, cvt*, movmsk.
+* `runtime/np_shim.c` is the browser side (NPN_* table at fake addresses 0xf1000000+16k).
+* `host/run.js` plugin mode: runs constructors, NP_Initialize, NPP_New, NPP_SetWindow, streams the SWF in.
+* Status: lifts 43k functions; the full compile is ~90 min. Nothing has executed yet.
