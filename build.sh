@@ -2,14 +2,14 @@
 # usage: build.sh <gen_dir> ; compiles chunks (parallel), runtime, shims and links flash.wasm
 set -e
 G=${1:?gen dir}; R=$(cd "$(dirname "$0")" && pwd)/runtime
-cp $R/rt.h $R/runtime.c $R/libc_shim.c $R/gtk_shim.c $G/
+cp $R/rt.h $R/runtime.c $R/libc_shim.c $R/gtk_shim.c $R/np_shim.c $G/
 python3 $R/../tools/gen_stubs.py $G
 python3 $R/../tools/got.py ${ELF:-/home/user/work/fp11/install_flash_player_linux_sa/flashplayer} $G/got.json
 cd $G
-CF="--target=wasm32 -O1 -msimd128 -fno-delete-null-pointer-checks -w -I."
+CF="--target=wasm32 -${OPT:-O1} -msimd128 -fno-delete-null-pointer-checks -w -I."
 rm -f import_stubs.o; ls chunk_*.c dispatch.c runtime.c import_stubs.c | while read f; do [ ! -f ${f%.c}.o ] || [ $f -nt ${f%.c}.o ] || [ rt.h -nt ${f%.c}.o ] && echo $f; done | xargs -P4 -I{} sh -c "clang $CF -c {} -o \$(echo {} | sed 's/\.c$/.o/')"
-for s in libc_shim gtk_shim; do clang --target=wasm32-wasi -O1 -msimd128 -fno-delete-null-pointer-checks -w -I. -isystem /usr/include/wasm32-wasi -c $s.c -o $s.o; done
+for s in libc_shim gtk_shim np_shim; do clang --target=wasm32-wasi -O1 -msimd128 -fno-delete-null-pointer-checks -w -I. -isystem /usr/include/wasm32-wasi -c $s.c -o $s.o; done
 wasm-ld --no-entry --export-all --export=__stack_pointer --allow-undefined --import-memory=env,memory --initial-memory=268435456 \
-  chunk_*.o dispatch.o runtime.o libc_shim.o gtk_shim.o import_stubs.o -L/usr/lib/wasm32-wasi -lc -lm \
+  chunk_*.o dispatch.o runtime.o libc_shim.o gtk_shim.o np_shim.o import_stubs.o -L/usr/lib/wasm32-wasi -lc -lm \
   /usr/lib/llvm-18/lib/clang/18/lib/wasi/libclang_rt.builtins-wasm32.a -o flash.wasm
 ls -l flash.wasm

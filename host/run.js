@@ -68,6 +68,7 @@ function fillStat(st, p) { const d = dv();
 const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
+  host_npn: () => 0,
   host_try: () => { const sp = EX.__stack_pointer.value; try { EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { EX.__stack_pointer.value = sp; return 1; } throw e; } },
   host_log: (p) => { const m = cstr(p); console.error('import call:', m); if (process.env.RT_RING && (m === 'gtk_main enter' || m.startsWith('fired map-event'))) dumpRing(); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
@@ -125,7 +126,59 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
   }
   w32('esp', sp); w32('gs_base', TLS); w32('fs_base', TLS);
   dv().setUint32(TLS, TLS, true);         // %gs:0 self pointer
+  const sidecar = elfPath.replace(/\.[^.]*$/, '') + '.json';
+  if (fs.existsSync(sidecar)) { pluginMode(ex, JSON.parse(fs.readFileSync(sidecar)), sp, args); return; }
   const fn = ex['f_' + entry.toString(16).padStart(8, '0')];
   console.error('running entry', entry.toString(16));
   try { fn(); } catch (e) { console.error('wasm exception:', e.message); console.error((e.stack||'').split('\n').slice(0,8).join('\n')); const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true); console.error('eip-ish regs eax=%s esp=%s ebp=%s esi=%s edi=%s', g('eax')?.toString(16), g('esp')?.toString(16), g('ebp')?.toString(16), g('esi')?.toString(16), g('edi')?.toString(16)); const hx=(a,n)=>{try{return Array.from({length:n},(_, i)=>dv().getUint32(a+4*i,true).toString(16).padStart(8,'0')).join(' ')}catch(e){return '?'}}; const eb=g('ebp'); const ec=dv().getUint32(eb+8,true); console.error('ecx=%s obj: %s', ec?.toString(16), hx(ec,8)); console.error('master [ecx+c]: %s', hx(dv().getUint32(ec+12,true),8)); if (ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-65000); i<n; i++) { const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } process.exitCode = 1; }
 });
+
+// ---- NPAPI plugin driver (FP25+ i386 npapi .so, rebased) ----
+function pluginMode(ex, J, sp0, args) {
+  const g = (n) => dv().getUint32(ex[n].value, true), w = (n, v) => dv().setUint32(ex[n].value, v >>> 0, true);
+  w('gs_base', 0x0e000000); w('fs_base', 0x0e000000); dv().setUint32(0x0e000000, 0x0e000000, true);
+  w('esp', sp0 - 0x1000);
+  let heap = 0x0c000000; const alloc = (n) => { const a = heap; heap = (heap + n + 15) & ~15; return a; };
+  const str = (t) => { const a = alloc(t.length + 1); u8().set(Buffer.from(t + '\0'), a); return a; };
+  const callx = (addr, ...a) => {
+    let e = g('esp'); for (let i = a.length - 1; i >= 0; i--) { e -= 4; dv().setUint32(e, a[i] >>> 0, true); }
+    e -= 4; dv().setUint32(e, 0, true); w('esp', e);
+    ex.call_ind(addr); w('esp', g('esp') + 4 * a.length); return g('eax');
+  };
+  const step = (name, f) => { try { const r = f(); console.error(`[np] ${name} -> ${r}`); return r; } catch (e) { console.error(`[np] ${name} FAILED: ${e.message}`); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; throw e; } };
+  const ex_ = J.exports;
+  try {
+    step('init', () => callx(J.init));
+    for (const f of J.init_array) if (f && f !== 0xffffffff) step('init_array ' + f.toString(16), () => callx(f));
+    step('NP_GetMIMEDescription', () => cstr(callx(ex_.NP_GetMIMEDescription)));
+    const ns = alloc(512), pf = alloc(512);
+    ex.rt_np_fill_netscape(ns); dv().setUint16(pf, 4 + 14 * 4, true);
+    step('NP_Initialize', () => callx(ex_.NP_Initialize, ns, pf));
+    const pfn = (k) => dv().getUint32(pf + 4 + 4 * k, true);
+    const [NEWP, DESTROY, SETWIN, NEWSTREAM, DESTROYSTREAM, ASFILE, WRITEREADY, WRITE, PRINT, EVENT, URLNOTIFY, JAVA, GETVALUE, SETVALUE] = [...Array(14).keys()];
+    console.error('[np] plugin funcs: newp=%s setwin=%s newstream=%s write=%s event=%s', pfn(NEWP).toString(16), pfn(SETWIN).toString(16), pfn(NEWSTREAM).toString(16), pfn(WRITE).toString(16), pfn(EVENT).toString(16));
+    const npp = alloc(16);
+    const swf = args[0] || '';
+    const argn = alloc(16), argv = alloc(16);
+    dv().setUint32(argn, str('src'), true); dv().setUint32(argv, str(swf), true);
+    dv().setUint32(argn + 4, str('width'), true); dv().setUint32(argv + 4, str('320'), true);
+    dv().setUint32(argn + 8, str('height'), true); dv().setUint32(argv + 8, str('240'), true);
+    dv().setUint32(argn + 12, str('wmode'), true); dv().setUint32(argv + 12, str('transparent'), true);
+    step('NPP_New', () => callx(pfn(NEWP), str('application/x-shockwave-flash'), npp, 1, 4, argn, argv, 0));
+    const win = alloc(64), cb = alloc(32), disp = 0x300000;
+    dv().setUint32(cb + 4, disp, true); dv().setUint32(cb + 16, 24, true);
+    dv().setInt32(win + 4, 0, true); dv().setUint32(win + 12, 320, true); dv().setUint32(win + 16, 240, true);
+    dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win + 32, 2, true);
+    step('NPP_SetWindow', () => callx(pfn(SETWIN), npp, win));
+    if (swf && fs.existsSync(swf)) {
+      const data = fs.readFileSync(swf), strm = alloc(64);
+      dv().setUint32(strm + 8, str('file://' + swf), true); dv().setUint32(strm + 12, data.length, true);
+      const seek = alloc(4), stype = alloc(4); dv().setUint32(stype, 1, true);
+      step('NPP_NewStream', () => callx(pfn(NEWSTREAM), npp, strm, str('application/x-shockwave-flash'), stype, 0));
+      let off = 0; const buf = alloc(data.length + 16); u8().set(data, buf);
+      while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write', () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
+      step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
+    }
+    console.error('[np] done');
+  } catch (e) { process.exitCode = 1; }
+}

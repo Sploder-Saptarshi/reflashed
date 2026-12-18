@@ -292,7 +292,9 @@ void imp_memcpy(void);
 void imp_alphasort(void) { RV(0); }
 void imp_pthread_cancel(void) { RV(0); }
 /* fake native function addresses 0xf0000000+4k (GOT entries for imported functions/function-pointer variables) */
+int rt_npn_call(u32 t);
 int rt_native_call(u32 t) {
+  if (t >= 0xf1000000u && t < 0xf1001000u) return rt_npn_call(t);
   switch ((t - 0xf0000000u) / 4) {
     case 0: imp_memcpy(); break; case 1: imp_alphasort(); break; case 2: imp_pthread_cancel(); break;
     case 3: case 4: case 5: case 6: eax = 0; break;
