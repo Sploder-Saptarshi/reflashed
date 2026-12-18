@@ -24,6 +24,19 @@ void rt_np_fill_netscape(u32 addr) {
 static char *idents[4096]; static int nidents;
 static u32 intern(const char *s) { for (int i = 0; i < nidents; i++) if (!strcmp(idents[i], s)) return (u32)(unsigned long)idents[i]; if (nidents < 4096) idents[nidents++] = strdup(s); return (u32)(unsigned long)idents[nidents - 1]; }
 static const char *UA = "Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0 Safari/537.36";
+#include <time.h>
+typedef struct { u32 npp, ms, fn, id; int rep; double next; } NpTimer;
+static NpTimer tms[32]; static int ntm, next_tm = 1;
+static double np_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
+/* fire due NPN_ScheduleTimer callbacks; returns number fired */
+int rt_np_timers(void) {
+  int n = 0; double t = np_now();
+  for (int i = 0; i < ntm; i++) if (tms[i].next <= t) {
+    NpTimer c = tms[i]; if (c.rep) tms[i].next = t + c.ms; else tms[i--] = tms[--ntm];
+    u32 a[2] = { c.npp, c.id }; callN(c.fn, 2, a); n++;
+  }
+  return n;
+}
 int rt_npn_call(u32 t) {
   u32 k = (t - NPN_BASE) / 16;
   if (k >= NNPN) return 0;
@@ -51,7 +64,8 @@ int rt_npn_call(u32 t) {
     case 29: { u32 o = ARG(0); u32 rc = LD32(o + 4) - 1; ST32(o + 4, rc);
       if (!rc) { u32 cls = LD32(o), de = cls ? LD32(cls + 8) : 0; if (de) { u32 a[1] = { o }; callN(de, 1, a); } else free((void *)(unsigned long)o); } break; }
     case 43: { u32 a[1] = { ARG(2) }; callN(ARG(1), 1, a); break; }
-    case 48: eax = 1; break;
+    case 48: { if (ntm < 32) { NpTimer *t = &tms[ntm++]; t->npp = ARG(0); t->ms = ARG(1); t->rep = ARG(2) & 0xff; t->fn = ARG(3); t->id = next_tm++; t->next = np_now() + t->ms; RV(t->id); } break; }
+    case 49: { u32 id = ARG(1); for (int i = 0; i < ntm; i++) if (tms[i].id == id) { tms[i] = tms[--ntm]; break; } break; }
     default: eax = 0;
   }
   esp += 4; return 1;

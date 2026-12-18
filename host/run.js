@@ -171,7 +171,7 @@ function pluginMode(ex, J, sp0, args) {
     const win = alloc(64), cb = alloc(32), disp = 0x300000;
     dv().setUint32(cb + 4, disp, true); dv().setUint32(cb + 16, 24, true);
     dv().setInt32(win + 4, 0, true); dv().setUint32(win + 12, 320, true); dv().setUint32(win + 16, 240, true);
-    dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win + 32, 2, true);
+    dv().setUint16(win + 24, 240, true); dv().setUint16(win + 26, 320, true); dv().setUint32(win + 28, cb, true); dv().setUint32(win, 0x400001, true); dv().setUint32(win + 32, 2, true);
     step('NPP_SetWindow', () => callx(pfn(SETWIN), npp, win));
     if (swf && fs.existsSync(swf)) {
       const data = fs.readFileSync(swf), strm = alloc(64);
@@ -182,6 +182,19 @@ function pluginMode(ex, J, sp0, args) {
       while (off < data.length) { const n = Math.min(16384, data.length - off); const r = step('NPP_Write', () => callx(pfn(WRITE), npp, strm, off, n, buf + off)); if (r === 0 || (r | 0) < 0) break; off += Math.min(n, r); }
       step('NPP_DestroyStream', () => callx(pfn(DESTROYSTREAM), npp, strm, 0));
     }
+    // event loop: pump timers/sources, send expose events to the windowless plugin
+    const ev = alloc(96); let fired = 0; const t0 = Date.now(); let lastExp = 0;
+    const secs = +(process.env.RUN_SECS || 5);
+    while (Date.now() - t0 < secs * 1000) {
+      try { fired += ex.rt_pump(); } catch (e) { console.error('[np] pump FAILED: ' + e.message); try { const g=(n)=>ex[n]&&dv().getUint32(ex[n].value,true).toString(16); console.error('regs eax=%s esp=%s esi=%s edi=%s', g('eax'),g('esp'),g('esi'),g('edi')); } catch(_){} console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; }
+      if (Date.now() - lastExp > 100) { lastExp = Date.now();
+        dv().setUint32(ev, 13, true); dv().setUint32(ev + 12, disp, true); dv().setUint32(ev + 16, 0x400001, true);
+        dv().setInt32(ev + 20, 0, true); dv().setInt32(ev + 24, 0, true); dv().setInt32(ev + 28, 320, true); dv().setInt32(ev + 32, 240, true);
+        try { callx(pfn(EVENT), npp, ev); } catch (e) { console.error('[np] HandleEvent FAILED: ' + e.message); console.error((e.stack||'').split('\n').slice(0,6).join('\n')); break; } }
+      if (ex.rt_present) ex.rt_present();
+    }
+    console.error('[np] timers fired', fired);
+    if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[np] ring entries', n); }
     console.error('[np] done');
   } catch (e) { process.exitCode = 1; }
 }

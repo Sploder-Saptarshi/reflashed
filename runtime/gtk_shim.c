@@ -105,6 +105,17 @@ static void fire(const char *name, u32 evtype) {
     char b[64]; snprintf(b, sizeof b, "fired %s -> %u", name, eax); host_log(b);
   }
 }
+int rt_np_timers(void);
+/* one event-loop iteration: threads, glib sources, NPAPI timers */
+int rt_pump(void) {
+  int n = 0; rt_run_threads(); double t = now_ms();
+  for (int i = 0; i < nsrc; i++) if (srcs[i].next <= t) {
+    u32 a[1] = { srcs[i].data }; u32 fn = srcs[i].fn; int id = srcs[i].id; callN(fn, 1, a); n++;
+    int keep = eax & 0xff;
+    for (int j = 0; j < nsrc; j++) if (srcs[j].id == id) { if (keep) srcs[j].next = now_ms() + srcs[j].ms; else srcs[j] = srcs[--nsrc]; break; }
+  }
+  return n + rt_np_timers();
+}
 void imp_gtk_main(void) {
   host_log("gtk_main enter");
   { static const int xt[] = {19, 22, 12, 9}; for (int k = 0; k < 4; k++) for (int f = 0; f < nfilt; f++) { u32 xe = rt_obj(); ST32(xe, xt[k]); ST32(xe + 12, 0x300000); ST32(xe + 16, 0x400001); u32 ge = rt_obj(); u32 a[3] = { xe, ge, filt_data[f] }; callN(filt_fn[f], 3, a); char b[64]; snprintf(b, 64, "filter %x type %d -> %u", filt_fn[f], xt[k], eax); host_log(b); } } fire("realize", 0xffffffffu); fire("map", 0xffffffffu); fire("show", 0xffffffffu);
@@ -122,3 +133,60 @@ void imp_gtk_main(void) {
   }
   { char b[64]; snprintf(b,64,"gtk_main leave quit=%d t=%.0f", quit_flag, now_ms()-t0); host_log(b); }
 }
+
+/* ---- minimal GObject: registered types get real class/instance memory and run their init callbacks ---- */
+typedef struct { u32 parent, class_size, class_init, class_data, inst_size, inst_init, klass; char name[40]; } GType_;
+static GType_ gtypes[64]; static int ngt;
+#define GT_BASE 0x2000u
+void imp_g_type_register_static(void) {
+  if (ngt >= 64) { RV(0); return; }
+  GType_ *t = &gtypes[ngt]; u32 info = ARG(2);
+  t->parent = ARG(0); strncpy(t->name, (const char *)(unsigned long)ARG(1), 39);
+  t->class_size = LD32(info) & 0xffff; t->class_init = LD32(info + 12); t->class_data = LD32(info + 20);
+  t->inst_size = LD32(info + 24) & 0xffff; t->inst_init = LD32(info + 28);
+  char b[128]; snprintf(b, sizeof b, "type_register %s parent=%x csz=%x isz=%x cinit=%x iinit=%x", t->name, t->parent, t->class_size, t->inst_size, t->class_init, t->inst_init); host_log(b);
+  RV(GT_BASE + 16 * ngt++);
+}
+static GType_ *gt_of(u32 ty) { return (ty >= GT_BASE && ty < GT_BASE + 16 * 64 && ((ty - GT_BASE) / 16) < (u32)ngt) ? &gtypes[(ty - GT_BASE) / 16] : 0; }
+static u32 gt_class(GType_ *t) {
+  if (t->klass) return t->klass;
+  t->klass = (u32)(unsigned long)calloc(1, t->class_size ? t->class_size : 256);
+  GType_ *p = gt_of(t->parent); if (p) { u32 pk = gt_class(p); memcpy((void *)(unsigned long)t->klass, (void *)(unsigned long)pk, p->class_size < t->class_size ? p->class_size : t->class_size); }
+  ST32(t->klass, t->klass);
+  if (t->class_init) { u32 a[2] = { t->klass, t->class_data }; callN(t->class_init, 2, a); }
+  char b[400]; int n = snprintf(b, sizeof b, "class %s slots:", t->name);
+  for (u32 o = 0; o < t->class_size && n < 380; o += 4) { u32 v = LD32(t->klass + o); if (v >= 0x8000000u && v < 0x8f6b338u) n += snprintf(b + n, sizeof b - n, " %x=%x", o, v); }
+  host_log(b);
+  return t->klass;
+}
+static void gt_init_inst(GType_ *t, u32 inst) {
+  GType_ *p = gt_of(t->parent); if (p) gt_init_inst(p, inst);
+  if (t->inst_init) { u32 a[2] = { inst, gt_class(t) }; callN(t->inst_init, 2, a); }
+}
+void imp_g_object_new(void) {
+  GType_ *t = gt_of(ARG(0));
+  if (!t) { RV(rt_obj()); return; }
+  u32 isz = t->inst_size ? t->inst_size : 256;
+  u32 inst = (u32)(unsigned long)calloc(1, isz < 512 ? 512 : isz);
+  ST32(inst, gt_class(t)); ST32(inst + 4, 1);
+  gt_init_inst(t, inst);
+  char b[96]; snprintf(b, sizeof b, "g_object_new %s -> %x", t->name, inst); host_log(b);
+  RV(inst);
+}
+
+/* ---- signals: g_signal_new registers a name; emit calls matching handlers connected via g_signal_connect_data ---- */
+static char signames[64][40]; static int nsigs;
+void imp_g_signal_new(void) {
+  if (nsigs >= 64) { RV(0); return; }
+  strncpy(signames[nsigs], (const char *)(unsigned long)ARG(0), 39);
+  char b[96]; snprintf(b, sizeof b, "g_signal_new %s -> %d", signames[nsigs], nsigs + 1); host_log(b);
+  RV(++nsigs);
+}
+static void emit_named(u32 inst, const char *name, int nextra, u32 extra0) {
+  for (int i = 0; i < nconn; i++) if (conns[i].inst == inst && !strcmp(conns[i].name, name)) {
+    u32 a[4]; int n = 0; a[n++] = inst; if (nextra) a[n++] = extra0; a[n++] = conns[i].data;
+    callN(conns[i].fn, n, a);
+  }
+}
+void imp_g_signal_emit_by_name(void) { emit_named(ARG(0), (const char *)(unsigned long)ARG(1), 0, 0); }
+void imp_g_signal_emit(void) { u32 id = ARG(1); if (id >= 1 && id <= (u32)nsigs) emit_named(ARG(0), signames[id - 1], 0, 0); }
