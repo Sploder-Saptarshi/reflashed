@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8"><title>Flash Player 32 (PPAPI) on WebAssembly</title>
+<body style="font-family:sans-serif;margin:8px">
+<canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas>
+<pre id="log" style="max-height:8em;overflow:auto"></pre>
+<script src="gles2.js"></script><script src="player.js"></script><script src="pp.js"></script>
+<script>
+const logEl = document.getElementById('log'); const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
+const q = new URLSearchParams(location.search).get('swf');
+(async () => { const p = window.player = new PepperPlayer(document.getElementById('stage'), { log, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });
+  await p.load(); p.attach && p.attach(); const b = new Uint8Array(await (await fetch(q)).arrayBuffer()); await p.startPP(b, q.split('/').pop()); log('started\n'); })().catch((e) => log('ERR ' + e.message + '\n'));
+</script>

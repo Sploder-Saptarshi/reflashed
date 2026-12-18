@@ -1,0 +1,19 @@
+// Headless Chromium test for the PPAPI player: node web/pptest.js <swf> <out.png>  (env GEN=/home/user/work/gen_pp ELF_DIR=/home/user/work/pp403)
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+const R = path.join(__dirname, '..'), GEN = process.env.GEN || '/home/user/work/gen_pp', ELFD = process.env.ELF_DIR || '/home/user/work/pp403';
+const swf = process.argv[2] || 'st3d.swf', out = process.argv[3] || path.join(R, 'docs/pp-st3d.png');
+const map = (u) => { if (u.startsWith('/assets/')) { const n = u.slice(8); if (n === 'gles2_sigs.json') return path.join(R, 'host/gles2_sigs.json'); return ['flash.wasm', 'got.json'].includes(n) ? path.join(GEN, n) : path.join(ELFD, n); }
+  if (u.startsWith('/tests/')) return path.join(R, 'tools/tests', u.slice(7)); return path.join(__dirname, u === '/' ? 'pp.html' : u.slice(1)); };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
+const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+(async () => {
+  await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`;
+  const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const pg = await br.newPage();
+  pg.on('console', (m) => console.log('[page]', m.text().slice(0, 300))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  await pg.goto(`${base}/pp.html?swf=/tests/${swf}`);
+  await pg.waitForTimeout(+process.env.WAIT || 20000);
+  console.log('log:', (await pg.locator('#log').textContent()).slice(-1500));
+  console.log('canvas:', JSON.stringify(await pg.evaluate(() => ({ ...document.getElementById('stage').dataset, glCalls: window.player && window.player.glCalls }))));
+  await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close();
+})();

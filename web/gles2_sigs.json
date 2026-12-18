@@ -1,0 +1,2295 @@
+{
+"ActiveTexture": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"texture"
+]
+]
+},
+"AttachShader": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLuint",
+"shader"
+]
+]
+},
+"BindAttribLocation": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLuint",
+"index"
+],
+[
+"const char*",
+"name"
+]
+]
+},
+"BindBuffer": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLuint",
+"buffer"
+]
+]
+},
+"BindFramebuffer": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLuint",
+"framebuffer"
+]
+]
+},
+"BindRenderbuffer": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLuint",
+"renderbuffer"
+]
+]
+},
+"BindTexture": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLuint",
+"texture"
+]
+]
+},
+"BlendColor": {
+"ret": "void",
+"params": [
+[
+"GLclampf",
+"red"
+],
+[
+"GLclampf",
+"green"
+],
+[
+"GLclampf",
+"blue"
+],
+[
+"GLclampf",
+"alpha"
+]
+]
+},
+"BlendEquation": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"mode"
+]
+]
+},
+"BlendEquationSeparate": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"modeRGB"
+],
+[
+"GLenum",
+"modeAlpha"
+]
+]
+},
+"BlendFunc": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"sfactor"
+],
+[
+"GLenum",
+"dfactor"
+]
+]
+},
+"BlendFuncSeparate": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"srcRGB"
+],
+[
+"GLenum",
+"dstRGB"
+],
+[
+"GLenum",
+"srcAlpha"
+],
+[
+"GLenum",
+"dstAlpha"
+]
+]
+},
+"BufferData": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLsizeiptr",
+"size"
+],
+[
+"const void*",
+"data"
+],
+[
+"GLenum",
+"usage"
+]
+]
+},
+"BufferSubData": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLintptr",
+"offset"
+],
+[
+"GLsizeiptr",
+"size"
+],
+[
+"const void*",
+"data"
+]
+]
+},
+"CheckFramebufferStatus": {
+"ret": "GLenum",
+"params": [
+[
+"GLenum",
+"target"
+]
+]
+},
+"Clear": {
+"ret": "void",
+"params": [
+[
+"GLbitfield",
+"mask"
+]
+]
+},
+"ClearColor": {
+"ret": "void",
+"params": [
+[
+"GLclampf",
+"red"
+],
+[
+"GLclampf",
+"green"
+],
+[
+"GLclampf",
+"blue"
+],
+[
+"GLclampf",
+"alpha"
+]
+]
+},
+"ClearDepthf": {
+"ret": "void",
+"params": [
+[
+"GLclampf",
+"depth"
+]
+]
+},
+"ClearStencil": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"s"
+]
+]
+},
+"ColorMask": {
+"ret": "void",
+"params": [
+[
+"GLboolean",
+"red"
+],
+[
+"GLboolean",
+"green"
+],
+[
+"GLboolean",
+"blue"
+],
+[
+"GLboolean",
+"alpha"
+]
+]
+},
+"CompileShader": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"shader"
+]
+]
+},
+"CompressedTexImage2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLint",
+"level"
+],
+[
+"GLenum",
+"internalformat"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+],
+[
+"GLint",
+"border"
+],
+[
+"GLsizei",
+"imageSize"
+],
+[
+"const void*",
+"data"
+]
+]
+},
+"CompressedTexSubImage2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLint",
+"level"
+],
+[
+"GLint",
+"xoffset"
+],
+[
+"GLint",
+"yoffset"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+],
+[
+"GLenum",
+"format"
+],
+[
+"GLsizei",
+"imageSize"
+],
+[
+"const void*",
+"data"
+]
+]
+},
+"CopyTexImage2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLint",
+"level"
+],
+[
+"GLenum",
+"internalformat"
+],
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+],
+[
+"GLint",
+"border"
+]
+]
+},
+"CopyTexSubImage2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLint",
+"level"
+],
+[
+"GLint",
+"xoffset"
+],
+[
+"GLint",
+"yoffset"
+],
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+]
+]
+},
+"CreateProgram": {
+"ret": "GLuint",
+"params": []
+},
+"CreateShader": {
+"ret": "GLuint",
+"params": [
+[
+"GLenum",
+"type"
+]
+]
+},
+"CullFace": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"mode"
+]
+]
+},
+"DeleteBuffers": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"const GLuint*",
+"buffers"
+]
+]
+},
+"DeleteFramebuffers": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"const GLuint*",
+"framebuffers"
+]
+]
+},
+"DeleteProgram": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+]
+]
+},
+"DeleteRenderbuffers": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"const GLuint*",
+"renderbuffers"
+]
+]
+},
+"DeleteShader": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"shader"
+]
+]
+},
+"DeleteTextures": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"const GLuint*",
+"textures"
+]
+]
+},
+"DepthFunc": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"func"
+]
+]
+},
+"DepthMask": {
+"ret": "void",
+"params": [
+[
+"GLboolean",
+"flag"
+]
+]
+},
+"DepthRangef": {
+"ret": "void",
+"params": [
+[
+"GLclampf",
+"zNear"
+],
+[
+"GLclampf",
+"zFar"
+]
+]
+},
+"DetachShader": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLuint",
+"shader"
+]
+]
+},
+"Disable": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"cap"
+]
+]
+},
+"DisableVertexAttribArray": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"index"
+]
+]
+},
+"DrawArrays": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"mode"
+],
+[
+"GLint",
+"first"
+],
+[
+"GLsizei",
+"count"
+]
+]
+},
+"DrawElements": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"mode"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"GLenum",
+"type"
+],
+[
+"const void*",
+"indices"
+]
+]
+},
+"Enable": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"cap"
+]
+]
+},
+"EnableVertexAttribArray": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"index"
+]
+]
+},
+"Finish": {
+"ret": "void",
+"params": []
+},
+"Flush": {
+"ret": "void",
+"params": []
+},
+"FramebufferRenderbuffer": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"attachment"
+],
+[
+"GLenum",
+"renderbuffertarget"
+],
+[
+"GLuint",
+"renderbuffer"
+]
+]
+},
+"FramebufferTexture2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"attachment"
+],
+[
+"GLenum",
+"textarget"
+],
+[
+"GLuint",
+"texture"
+],
+[
+"GLint",
+"level"
+]
+]
+},
+"FrontFace": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"mode"
+]
+]
+},
+"GenBuffers": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"GLuint*",
+"buffers"
+]
+]
+},
+"GenerateMipmap": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+]
+]
+},
+"GenFramebuffers": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"GLuint*",
+"framebuffers"
+]
+]
+},
+"GenRenderbuffers": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"GLuint*",
+"renderbuffers"
+]
+]
+},
+"GenTextures": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"GLuint*",
+"textures"
+]
+]
+},
+"GetActiveAttrib": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLuint",
+"index"
+],
+[
+"GLsizei",
+"bufsize"
+],
+[
+"GLsizei*",
+"length"
+],
+[
+"GLint*",
+"size"
+],
+[
+"GLenum*",
+"type"
+],
+[
+"char*",
+"name"
+]
+]
+},
+"GetActiveUniform": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLuint",
+"index"
+],
+[
+"GLsizei",
+"bufsize"
+],
+[
+"GLsizei*",
+"length"
+],
+[
+"GLint*",
+"size"
+],
+[
+"GLenum*",
+"type"
+],
+[
+"char*",
+"name"
+]
+]
+},
+"GetAttachedShaders": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLsizei",
+"maxcount"
+],
+[
+"GLsizei*",
+"count"
+],
+[
+"GLuint*",
+"shaders"
+]
+]
+},
+"GetAttribLocation": {
+"ret": "GLint",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"const char*",
+"name"
+]
+]
+},
+"GetBooleanv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"pname"
+],
+[
+"GLboolean*",
+"params"
+]
+]
+},
+"GetBufferParameteriv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetError": {
+"ret": "GLenum",
+"params": []
+},
+"GetFloatv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"pname"
+],
+[
+"GLfloat*",
+"params"
+]
+]
+},
+"GetFramebufferAttachmentParameteriv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"attachment"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetIntegerv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetProgramiv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetProgramInfoLog": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLsizei",
+"bufsize"
+],
+[
+"GLsizei*",
+"length"
+],
+[
+"char*",
+"infolog"
+]
+]
+},
+"GetRenderbufferParameteriv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetShaderiv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"shader"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetShaderInfoLog": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"shader"
+],
+[
+"GLsizei",
+"bufsize"
+],
+[
+"GLsizei*",
+"length"
+],
+[
+"char*",
+"infolog"
+]
+]
+},
+"GetShaderPrecisionFormat": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"shadertype"
+],
+[
+"GLenum",
+"precisiontype"
+],
+[
+"GLint*",
+"range"
+],
+[
+"GLint*",
+"precision"
+]
+]
+},
+"GetShaderSource": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"shader"
+],
+[
+"GLsizei",
+"bufsize"
+],
+[
+"GLsizei*",
+"length"
+],
+[
+"char*",
+"source"
+]
+]
+},
+"GetString": {
+"ret": "const GLubyte*",
+"params": [
+[
+"GLenum",
+"name"
+]
+]
+},
+"GetTexParameterfv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLfloat*",
+"params"
+]
+]
+},
+"GetTexParameteriv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetUniformfv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLint",
+"location"
+],
+[
+"GLfloat*",
+"params"
+]
+]
+},
+"GetUniformiv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"GLint",
+"location"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetUniformLocation": {
+"ret": "GLint",
+"params": [
+[
+"GLuint",
+"program"
+],
+[
+"const char*",
+"name"
+]
+]
+},
+"GetVertexAttribfv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"index"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLfloat*",
+"params"
+]
+]
+},
+"GetVertexAttribiv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"index"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint*",
+"params"
+]
+]
+},
+"GetVertexAttribPointerv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"index"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"void**",
+"pointer"
+]
+]
+},
+"Hint": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"mode"
+]
+]
+},
+"IsBuffer": {
+"ret": "GLboolean",
+"params": [
+[
+"GLuint",
+"buffer"
+]
+]
+},
+"IsEnabled": {
+"ret": "GLboolean",
+"params": [
+[
+"GLenum",
+"cap"
+]
+]
+},
+"IsFramebuffer": {
+"ret": "GLboolean",
+"params": [
+[
+"GLuint",
+"framebuffer"
+]
+]
+},
+"IsProgram": {
+"ret": "GLboolean",
+"params": [
+[
+"GLuint",
+"program"
+]
+]
+},
+"IsRenderbuffer": {
+"ret": "GLboolean",
+"params": [
+[
+"GLuint",
+"renderbuffer"
+]
+]
+},
+"IsShader": {
+"ret": "GLboolean",
+"params": [
+[
+"GLuint",
+"shader"
+]
+]
+},
+"IsTexture": {
+"ret": "GLboolean",
+"params": [
+[
+"GLuint",
+"texture"
+]
+]
+},
+"LineWidth": {
+"ret": "void",
+"params": [
+[
+"GLfloat",
+"width"
+]
+]
+},
+"LinkProgram": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+]
+]
+},
+"PixelStorei": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"pname"
+],
+[
+"GLint",
+"param"
+]
+]
+},
+"PolygonOffset": {
+"ret": "void",
+"params": [
+[
+"GLfloat",
+"factor"
+],
+[
+"GLfloat",
+"units"
+]
+]
+},
+"ReadPixels": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+],
+[
+"GLenum",
+"format"
+],
+[
+"GLenum",
+"type"
+],
+[
+"void*",
+"pixels"
+]
+]
+},
+"ReleaseShaderCompiler": {
+"ret": "void",
+"params": []
+},
+"RenderbufferStorage": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"internalformat"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+]
+]
+},
+"SampleCoverage": {
+"ret": "void",
+"params": [
+[
+"GLclampf",
+"value"
+],
+[
+"GLboolean",
+"invert"
+]
+]
+},
+"Scissor": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+]
+]
+},
+"ShaderBinary": {
+"ret": "void",
+"params": [
+[
+"GLsizei",
+"n"
+],
+[
+"const GLuint*",
+"shaders"
+],
+[
+"GLenum",
+"binaryformat"
+],
+[
+"const void*",
+"binary"
+],
+[
+"GLsizei",
+"length"
+]
+]
+},
+"ShaderSource": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"shader"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const char**",
+"str"
+],
+[
+"const GLint*",
+"length"
+]
+]
+},
+"StencilFunc": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"func"
+],
+[
+"GLint",
+"ref"
+],
+[
+"GLuint",
+"mask"
+]
+]
+},
+"StencilFuncSeparate": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"face"
+],
+[
+"GLenum",
+"func"
+],
+[
+"GLint",
+"ref"
+],
+[
+"GLuint",
+"mask"
+]
+]
+},
+"StencilMask": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"mask"
+]
+]
+},
+"StencilMaskSeparate": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"face"
+],
+[
+"GLuint",
+"mask"
+]
+]
+},
+"StencilOp": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"fail"
+],
+[
+"GLenum",
+"zfail"
+],
+[
+"GLenum",
+"zpass"
+]
+]
+},
+"StencilOpSeparate": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"face"
+],
+[
+"GLenum",
+"fail"
+],
+[
+"GLenum",
+"zfail"
+],
+[
+"GLenum",
+"zpass"
+]
+]
+},
+"TexImage2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLint",
+"level"
+],
+[
+"GLint",
+"internalformat"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+],
+[
+"GLint",
+"border"
+],
+[
+"GLenum",
+"format"
+],
+[
+"GLenum",
+"type"
+],
+[
+"const void*",
+"pixels"
+]
+]
+},
+"TexParameterf": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLfloat",
+"param"
+]
+]
+},
+"TexParameterfv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"const GLfloat*",
+"params"
+]
+]
+},
+"TexParameteri": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"GLint",
+"param"
+]
+]
+},
+"TexParameteriv": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLenum",
+"pname"
+],
+[
+"const GLint*",
+"params"
+]
+]
+},
+"TexSubImage2D": {
+"ret": "void",
+"params": [
+[
+"GLenum",
+"target"
+],
+[
+"GLint",
+"level"
+],
+[
+"GLint",
+"xoffset"
+],
+[
+"GLint",
+"yoffset"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+],
+[
+"GLenum",
+"format"
+],
+[
+"GLenum",
+"type"
+],
+[
+"const void*",
+"pixels"
+]
+]
+},
+"Uniform1f": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLfloat",
+"x"
+]
+]
+},
+"Uniform1fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLfloat*",
+"v"
+]
+]
+},
+"Uniform1i": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLint",
+"x"
+]
+]
+},
+"Uniform1iv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLint*",
+"v"
+]
+]
+},
+"Uniform2f": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLfloat",
+"x"
+],
+[
+"GLfloat",
+"y"
+]
+]
+},
+"Uniform2fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLfloat*",
+"v"
+]
+]
+},
+"Uniform2i": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+]
+]
+},
+"Uniform2iv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLint*",
+"v"
+]
+]
+},
+"Uniform3f": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLfloat",
+"x"
+],
+[
+"GLfloat",
+"y"
+],
+[
+"GLfloat",
+"z"
+]
+]
+},
+"Uniform3fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLfloat*",
+"v"
+]
+]
+},
+"Uniform3i": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLint",
+"z"
+]
+]
+},
+"Uniform3iv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLint*",
+"v"
+]
+]
+},
+"Uniform4f": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLfloat",
+"x"
+],
+[
+"GLfloat",
+"y"
+],
+[
+"GLfloat",
+"z"
+],
+[
+"GLfloat",
+"w"
+]
+]
+},
+"Uniform4fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLfloat*",
+"v"
+]
+]
+},
+"Uniform4i": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLint",
+"z"
+],
+[
+"GLint",
+"w"
+]
+]
+},
+"Uniform4iv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"const GLint*",
+"v"
+]
+]
+},
+"UniformMatrix2fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"GLboolean",
+"transpose"
+],
+[
+"const GLfloat*",
+"value"
+]
+]
+},
+"UniformMatrix3fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"GLboolean",
+"transpose"
+],
+[
+"const GLfloat*",
+"value"
+]
+]
+},
+"UniformMatrix4fv": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"location"
+],
+[
+"GLsizei",
+"count"
+],
+[
+"GLboolean",
+"transpose"
+],
+[
+"const GLfloat*",
+"value"
+]
+]
+},
+"UseProgram": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+]
+]
+},
+"ValidateProgram": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"program"
+]
+]
+},
+"VertexAttrib1f": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"GLfloat",
+"x"
+]
+]
+},
+"VertexAttrib1fv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"const GLfloat*",
+"values"
+]
+]
+},
+"VertexAttrib2f": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"GLfloat",
+"x"
+],
+[
+"GLfloat",
+"y"
+]
+]
+},
+"VertexAttrib2fv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"const GLfloat*",
+"values"
+]
+]
+},
+"VertexAttrib3f": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"GLfloat",
+"x"
+],
+[
+"GLfloat",
+"y"
+],
+[
+"GLfloat",
+"z"
+]
+]
+},
+"VertexAttrib3fv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"const GLfloat*",
+"values"
+]
+]
+},
+"VertexAttrib4f": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"GLfloat",
+"x"
+],
+[
+"GLfloat",
+"y"
+],
+[
+"GLfloat",
+"z"
+],
+[
+"GLfloat",
+"w"
+]
+]
+},
+"VertexAttrib4fv": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"const GLfloat*",
+"values"
+]
+]
+},
+"VertexAttribPointer": {
+"ret": "void",
+"params": [
+[
+"GLuint",
+"indx"
+],
+[
+"GLint",
+"size"
+],
+[
+"GLenum",
+"type"
+],
+[
+"GLboolean",
+"normalized"
+],
+[
+"GLsizei",
+"stride"
+],
+[
+"const void*",
+"ptr"
+]
+]
+},
+"Viewport": {
+"ret": "void",
+"params": [
+[
+"GLint",
+"x"
+],
+[
+"GLint",
+"y"
+],
+[
+"GLsizei",
+"width"
+],
+[
+"GLsizei",
+"height"
+]
+]
+}
+}

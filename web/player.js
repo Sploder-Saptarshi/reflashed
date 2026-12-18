@@ -3,12 +3,13 @@
 'use strict';
 class FlashPlayer {
   constructor(canvas, opts = {}) {
-    this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    this.canvas = canvas; this.elfName = opts.elfName || 'fp32.elf'; this.jsonName = opts.jsonName || 'fp32.json';
     this.base = opts.base || 'assets/'; this.gz = opts.gz; this.W = opts.width || 320; this.H = opts.height || 240;
     this.wmode = opts.wmode || 'opaque'; this.frames = 0; this.log = opts.log || (() => {});
     this.memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 });
     this.timer = null; this.running = false;
   }
+  get ctx() { return this._ctx || (this._ctx = this.canvas.getContext('2d')); }
   u8() { return new Uint8Array(this.memory.buffer); }
   dv() { return new DataView(this.memory.buffer); }
   cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
@@ -22,7 +23,7 @@ class FlashPlayer {
       }
       this.wasmSource = 'plain'; return get('flash.wasm');
     };
-    const [wasm, elf, side, got] = await Promise.all([getWasm(), get('fp32.elf'), get('fp32.json'), get('got.json')]);
+    const [wasm, elf, side, got] = await Promise.all([getWasm(), get(this.elfName), get(this.jsonName), get('got.json')]);
     this.J = JSON.parse(new TextDecoder().decode(side)); this.got = JSON.parse(new TextDecoder().decode(got));
     this.elf = new Uint8Array(elf);
     const self = this, memory = this.memory;
@@ -52,7 +53,7 @@ class FlashPlayer {
     }, { get: (t, k) => t[k] || (() => 52) });
     const imports = { wasi_snapshot_preview1: wasi, env: {
       memory, host_exit: (c) => { self.log('exit ' + c); }, host_npn: () => 0,
-      host_present: (p, w, h) => self.present(p, w, h),
+      host_present: (p, w, h) => self.present(p, w, h), host_gl: (n, a) => (self.hostGL ? self.hostGL(self.cstr(n), a) : 0),
       host_audio_write: (p, frames, rate, ch, bytes) => self.audioWrite(p, frames, rate, ch, bytes),
       host_try: () => { const sp = self.EX.__stack_pointer.value; try { self.EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { self.EX.__stack_pointer.value = sp; return 1; } throw e; } },
       host_log: (p) => self.log('import call: ' + self.cstr(p)),
