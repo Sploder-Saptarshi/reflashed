@@ -18,6 +18,7 @@ for (let i = 0; i < phnum; i++) {
 }
 const imports = { env: {
   memory,
+  host_exit: (c) => { console.error('exit', c); process.exit(c); },
   host_trap: (w, a) => { console.error(`TRAP: ${cstr(w)} @0x${a.toString(16)}`); },
   fmod: (a, b) => a % b, fminf: Math.min, fmaxf: Math.max,
   ldexp: (x, e) => x * Math.pow(2, e),
