@@ -190,3 +190,47 @@ static void emit_named(u32 inst, const char *name, int nextra, u32 extra0) {
 }
 void imp_g_signal_emit_by_name(void) { emit_named(ARG(0), (const char *)(unsigned long)ARG(1), 0, 0); }
 void imp_g_signal_emit(void) { u32 id = ARG(1); if (id >= 1 && id <= (u32)nsigs) emit_named(ARG(0), signames[id - 1], 0, 0); }
+
+/* ---- GHashTable (linear table; equality via the user's function, direct compare when none) ---- */
+typedef struct { u32 hashf, eqf, kd, vd; int n, cap; u32 *k, *v; } HT;
+void imp_g_direct_hash(void) { RV(ARG(0)); }
+void imp_g_direct_equal(void) { RV(ARG(0) == ARG(1)); }
+void imp_g_str_equal(void) { RV(!strcmp((const char *)(unsigned long)ARG(0), (const char *)(unsigned long)ARG(1))); }
+void imp_g_str_hash(void) { u32 h = 5381; for (const unsigned char *s = (const unsigned char *)(unsigned long)ARG(0); *s; s++) h = h * 33 + *s; RV(h); }
+void imp_g_int_hash(void) { RV(LD32(ARG(0))); }
+void imp_g_int_equal(void) { RV(LD32(ARG(0)) == LD32(ARG(1))); }
+static HT *ht_of(u32 h) { return (HT *)(unsigned long)h; }
+static int ht_eq(HT *t, u32 a, u32 b) {
+  if (a == b) return 1; if (!t->eqf) return 0;
+  u32 args[2] = { a, b }; callN(t->eqf, 2, args); return (eax & 0xff) != 0;
+}
+static int ht_find(HT *t, u32 key) { for (int i = 0; i < t->n; i++) if (ht_eq(t, t->k[i], key)) return i; return -1; }
+static u32 ht_new(u32 hf, u32 ef, u32 kd, u32 vd) { HT *t = calloc(1, sizeof *t); t->hashf = hf; t->eqf = ef; t->kd = kd; t->vd = vd; return (u32)(unsigned long)t; }
+void imp_g_hash_table_new(void) { RV(ht_new(ARG(0), ARG(1), 0, 0)); }
+void imp_g_hash_table_new_full(void) { RV(ht_new(ARG(0), ARG(1), ARG(2), ARG(3))); }
+static void ht_put(u32 h, u32 k, u32 v) {
+  HT *t = ht_of(h); if (!t) return; int i = ht_find(t, k);
+  if (i >= 0) { t->v[i] = v; return; }
+  if (t->n == t->cap) { t->cap = t->cap ? t->cap * 2 : 16; t->k = realloc(t->k, 4 * t->cap); t->v = realloc(t->v, 4 * t->cap); }
+  t->k[t->n] = k; t->v[t->n++] = v;
+}
+void imp_g_hash_table_insert(void) { ht_put(ARG(0), ARG(1), ARG(2)); RV(1); }
+void imp_g_hash_table_replace(void) { ht_put(ARG(0), ARG(1), ARG(2)); RV(1); }
+void imp_g_hash_table_lookup(void) { HT *t = ht_of(ARG(0)); int i = t ? ht_find(t, ARG(1)) : -1; RV(i >= 0 ? t->v[i] : 0); }
+void imp_g_hash_table_lookup_extended(void) { HT *t = ht_of(ARG(0)); int i = t ? ht_find(t, ARG(1)) : -1;
+  if (i >= 0) { if (ARG(2)) ST32(ARG(2), t->k[i]); if (ARG(3)) ST32(ARG(3), t->v[i]); } RV(i >= 0); }
+void imp_g_hash_table_contains(void) { HT *t = ht_of(ARG(0)); RV(t && ht_find(t, ARG(1)) >= 0); }
+void imp_g_hash_table_size(void) { HT *t = ht_of(ARG(0)); RV(t ? t->n : 0); }
+static int ht_del(u32 h, u32 key, int call_destroy) {
+  HT *t = ht_of(h); int i = t ? ht_find(t, key) : -1; if (i < 0) return 0;
+  u32 k = t->k[i], v = t->v[i]; t->k[i] = t->k[t->n - 1]; t->v[i] = t->v[t->n - 1]; t->n--;
+  if (call_destroy) { if (t->kd) { u32 a[1] = { k }; callN(t->kd, 1, a); } if (t->vd) { u32 a[1] = { v }; callN(t->vd, 1, a); } }
+  return 1;
+}
+void imp_g_hash_table_remove(void) { RV(ht_del(ARG(0), ARG(1), 1)); }
+void imp_g_hash_table_steal(void) { RV(ht_del(ARG(0), ARG(1), 0)); }
+void imp_g_hash_table_destroy(void) { HT *t = ht_of(ARG(0)); if (!t) return; while (t->n) ht_del(ARG(0), t->k[t->n - 1], 1); }
+void imp_g_hash_table_unref(void) { }
+void imp_g_hash_table_remove_all(void) { HT *t = ht_of(ARG(0)); if (!t) return; while (t->n) ht_del(ARG(0), t->k[t->n - 1], 1); }
+void imp_g_hash_table_foreach(void) { HT *t = ht_of(ARG(0)); u32 fn = ARG(1), data = ARG(2); if (!t) return;
+  for (int i = 0; i < t->n; i++) { u32 a[3] = { t->k[i], t->v[i], data }; callN(fn, 3, a); } }
