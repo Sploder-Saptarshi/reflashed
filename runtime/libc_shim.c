@@ -292,9 +292,11 @@ void imp_memcpy(void);
 void imp_alphasort(void) { RV(0); }
 void imp_pthread_cancel(void) { RV(0); }
 /* fake native function addresses 0xf0000000+4k (GOT entries for imported functions/function-pointer variables) */
-int rt_npn_call(u32 t);
+int rt_npn_call(u32 t); int rt_curl_call(u32 t);
 int rt_native_call(u32 t) {
   if (t >= 0xf1000000u && t < 0xf1001000u) return rt_npn_call(t);
+  if (t >= 0xf2000000u && t < 0xf2000100u) return rt_curl_call(t);
+
   switch ((t - 0xf0000000u) / 4) {
     case 0: imp_memcpy(); break; case 1: imp_alphasort(); break; case 2: imp_pthread_cancel(); break;
     case 3: case 4: case 5: case 6: eax = 0; break;
@@ -412,4 +414,20 @@ void imp_sscanf(void) {
     s = e; conv++;
   }
   RV(n);
+}
+
+#define CURL_H 0xc0c0c001u
+static const char *curl_names[] = { "curl_global_init", "curl_global_cleanup", "curl_easy_init", "curl_easy_cleanup", "curl_easy_reset", "curl_easy_setopt", "curl_easy_escape", "curl_easy_perform", "curl_easy_getinfo", "curl_slist_append", "curl_slist_free_all", "curl_multi_init", "curl_multi_cleanup", "curl_multi_fdset", "curl_multi_perform", "curl_multi_info_read", "curl_multi_add_handle", "curl_multi_remove_handle", "curl_formadd", 0 };
+void imp_dlopen(void) { const char *n = (const char *)(unsigned long)ARG(0); char b[160]; snprintf(b, sizeof b, "dlopen %s", n ? n : "(null)"); host_log(b); RV(n && strstr(n, "libcurl") ? CURL_H : 0); }
+void imp_dlsym(void) { const char *n = (const char *)(unsigned long)ARG(1); u32 r = 0; if (ARG(0) == CURL_H && n) for (int i = 0; curl_names[i]; i++) if (!strcmp(n, curl_names[i])) r = 0xf2000000u + 4 * i; RV(r); }
+void imp_dlclose(void) { RV(0); }
+int rt_curl_call(u32 t) {
+  int i = (t - 0xf2000000u) / 4; if (i < 0 || i >= 19) return 0;
+  switch (i) {
+    case 2: case 9: case 11: RV((u32)(unsigned long)calloc(1, 64)); break;
+    case 7: RV(7); break;
+    case 14: ST32(ARG(1), 0); eax = 0; break;
+    default: eax = 0;
+  }
+  esp += 4; return 1;
 }

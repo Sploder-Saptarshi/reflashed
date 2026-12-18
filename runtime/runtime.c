@@ -71,3 +71,10 @@ void rt_cov(u32 f) { u32 o = f - 0x8000000u; if (o >= 0x1000000u) return; if (rt
 void rt_cov_reset(void) { rt_covn = 0; for (unsigned i = 0; i < sizeof rt_covmap; i++) rt_covmap[i] = 0; }
 u32 rt_cov_count(void) { return rt_covn; }
 u32 rt_cov_at(u32 i) { return rt_covl[i]; }
+
+void rt_dbg(unsigned a, unsigned b, unsigned c) {
+  char s[40]; int n = 0; s[n++] = 'd'; s[n++] = 'b'; s[n++] = 'g';
+  unsigned v[3] = { a, b, c };
+  for (int k = 0; k < 3; k++) { s[n++] = ' '; for (int i = 28; i >= 0; i -= 4) s[n++] = "0123456789abcdef"[(v[k] >> i) & 15]; }
+  s[n] = 0; host_log(s);
+}
