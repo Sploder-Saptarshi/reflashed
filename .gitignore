@@ -1,0 +1,4 @@
+build/
+*.o
+*.err
+__pycache__/
