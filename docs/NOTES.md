@@ -80,3 +80,20 @@ Native reference = `tools/native/host.c` running the original plugin under Xvfb/
   re-enters the body at the resume label. Non-owner frames re-throw. Registers are globals and flags are recomputed after the call,
   so no other state needs saving.
 - 111 chunk files (274 setjmp call sites) patched in place with tools/sjlj_patch.py; fresh lifts apply it automatically.
+
+
+### Verification of setjmp/longjmp (as3exc)
+- Symptom: as3exc (haxe try/throw/catch) ended in `RuntimeError: unreachable` in sj_run right after the longjmp was caught.
+- Diagnosis: instrumented sj_run; owner frame id (0x1fc) differed from the innermost sj_run (0x245), i.e. an outer frame owns the jmp_buf and the
+  inner frame must rethrow. The rethrow was executed inside the `catch(...)` block; wasm EH lowers a throw from within a catch handler through the
+  cleanup/terminate path, which ends in `unreachable`.
+- Fix: runtime/sjlj.cpp sets a flag in the catch, leaves the handler, and only then does the rethrow / register restore / re-entry.
+- Verification: tools/difftest.sh as3exc -> 0 differing pixels versus native (the player really executes longjmp: one `sj: longjmp` per throw).
+
+### Browser host results
+- web/test.js: shapes.swf and as3.swf render in Chromium (docs/web-shapes.png, docs/web-as3.png). click.swf: a mouse press delivered as an
+  XButtonEvent through NPP_HandleEvent changes the stage pixel from red (204,34,34) to green (34,170,34) (docs/web-click-before.png / -after.png).
+- Two browser-only bugs found: (1) the browser WASI had no file access, so AS3 loaded the real mms.cfg path failed and NanoJIT ran (trap) -> added an
+  in-memory VFS with mms.cfg and `rt_libc_init` (preopen fd 3); (2) the first click test passed vacuously because click.swf did not exist
+  (white pixel); the check now requires green dominant. GDK "event" signal is never connected by the plugin in windowless mode, hence XEvents.
+- click.swf needed one more lifted function (0x822463f), recorded in tools/extra_entries.txt.

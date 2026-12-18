@@ -39,4 +39,15 @@ Example gdb scripts: `b gdk_draw_image` and print the GdkImage (see NOTES.md).
     tools/difftest.sh [names]    # wasm vs native, PASS/FAIL per test (tools/cmp.py, tolerance 2/255)
 
 ## Browser host
-    see web/ ; headless test: `node web/test.js` (Playwright/Chromium), screenshots in docs/.
+Files: web/index.html (`?swf=URL`, file input, URL box), web/player.js (FlashPlayer class: fetches flash.wasm, fp32.elf, fp32.json, got.json
+from `assets/`, in-memory WASI incl. a virtual /etc/adobe/mms.cfg with AS3JIT=0, same NPAPI sequence as host/run.js, canvas via putImageData,
+setTimeout tick loop). Input in windowless mode (default wmode=opaque) is sent as XEvent structs (ButtonPress/Release, MotionNotify,
+KeyPress/Release) through NPP_HandleEvent; in wmode=window it goes through rt_gtk_input (GDK events).
+
+Headless test (builds nothing, needs a built flash.wasm in GEN):
+
+    cd web && GEN=/home/user/work/gen32p ELF_DIR=/home/user/work/fp32 node test.js
+
+It serves assets, opens shapes.swf, as3.swf and click.swf in Chromium (Playwright), screenshots the canvas to docs/web-*.png and clicks
+(100,100) in click.swf (red stage turns green in the click area; the test checks the pixel). Takes about 90 s.
+Rebuild test SWFs: `python3 tools/mktests.py` (hand-built SWFs) and `tools/mkhx.sh` (AS3 via haxe).

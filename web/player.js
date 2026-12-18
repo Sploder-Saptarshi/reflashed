@@ -18,11 +18,21 @@ class FlashPlayer {
     this.J = JSON.parse(new TextDecoder().decode(side)); this.got = JSON.parse(new TextDecoder().decode(got));
     this.elf = new Uint8Array(elf);
     const self = this, memory = this.memory;
+    this.nextFd = 10; this.fds = new Map(); this.vfs = { '/etc/adobe/mms.cfg': new TextEncoder().encode('AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n') };
     const wasi = new Proxy({
       fd_write: (fd, iovs, n, nw) => { let t = 0; const m = self.u8(), d = self.dv(); let s = '';
         for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8 * i, true), l = d.getUint32(iovs + 8 * i + 4, true); if (fd <= 2) s += new TextDecoder().decode(m.subarray(p, p + l)); t += l; }
         if (s) self.log(s); d.setUint32(nw, t, true); return 0; },
       fd_fdstat_get: (fd, p) => { const d = self.dv(); d.setUint8(p, fd < 3 ? 2 : 4); d.setUint16(p + 2, 0, true); d.setBigUint64(p + 8, 0x1fffffffn, true); d.setBigUint64(p + 16, 0x1fffffffn, true); return 0; },
+      path_open: (dfd, dfl, pp, pl, ofl, rb, ri, ff, outp) => { const t = new TextDecoder().decode(self.u8().subarray(pp, pp + pl)); const f = self.vfs['/' + t.replace(/^\//, '')]; if (!f) return 44;
+        const fd = self.nextFd++; self.fds.set(fd, { d: f, pos: 0 }); self.dv().setUint32(outp, fd, true); return 0; },
+      fd_read: (fd, iovs, n, nr) => { const f = self.fds.get(fd); if (!f) return 8; let t = 0; const d = self.dv();
+        for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8 * i, true), l = d.getUint32(iovs + 8 * i + 4, true); const c = Math.min(l, f.d.length - f.pos); self.u8().set(f.d.subarray(f.pos, f.pos + c), p); f.pos += c; t += c; if (c < l) break; }
+        d.setUint32(nr, t, true); return 0; },
+      fd_close: (fd) => { self.fds.delete(fd); return 0; },
+      fd_seek: (fd, off, wh, np) => { const f = self.fds.get(fd); if (!f) return 70; off = Number(off); f.pos = wh === 0 ? off : wh === 1 ? f.pos + off : f.d.length + off; self.dv().setBigUint64(np, BigInt(f.pos), true); return 0; },
+      fd_filestat_get: (fd, p) => { const f = self.fds.get(fd); if (!f) return 8; self.u8().fill(0, p, p + 64); self.dv().setUint8(p + 16, 4); self.dv().setBigUint64(p + 32, BigInt(f.d.length), true); return 0; },
+      path_filestat_get: (dfd, fl, pp, pl, p) => { const t = new TextDecoder().decode(self.u8().subarray(pp, pp + pl)); const f = self.vfs['/' + t.replace(/^\//, '')]; if (!f) return 44; self.u8().fill(0, p, p + 64); self.dv().setUint8(p + 16, 4); self.dv().setBigUint64(p + 32, BigInt(f.length), true); return 0; },
       fd_prestat_get: (fd, p) => { if (fd !== 3) return 8; self.dv().setUint8(p, 0); self.dv().setUint32(p + 4, 1, true); return 0; },
       fd_prestat_dir_name: (fd, p) => { self.u8()[p] = 47; return 0; },
       environ_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
@@ -105,6 +115,7 @@ class FlashPlayer {
     sp &= ~15; sp -= 4 * (ptrs.length + 3); dv().setUint32(sp, ptrs.length, true); ptrs.forEach((p, i) => dv().setUint32(sp + 4 + 4 * i, p, true));
     this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true);
     this.w('esp', sp - 0x1000);
+    if (this.EX.rt_libc_init) this.EX.rt_libc_init();
     const callx = this.callx.bind(this), str = this.str.bind(this), alloc = this.alloc.bind(this);
     const ex_ = J.exports;
     callx(J.init);
@@ -139,7 +150,7 @@ class FlashPlayer {
     this.serveAll = () => { let guard = 0; while (ex.rt_np_nreq() && guard++ < 16) { const n = ex.rt_np_nreq(); const reqs = []; for (let i = 0; i < n; i++) reqs.push([this.cstr(ex.rt_np_req_url(i)), ex.rt_np_req_notify(i)]); ex.rt_np_req_clear(); for (const [u, nf] of reqs) serve(u, nf, null); } };
     this.serveAll(); serve('file:///' + swfName, 0, swfBytes); this.serveAll();
     if (this.wmode === 'window') ex.rt_gtk_activate(320, 240);
-    this.ev = alloc(96); this.lastExp = 0; this.running = true;
+    this.ev = alloc(256); this.lastExp = 0; this.running = true;
     this.tick();
   }
   tick() {
@@ -157,7 +168,17 @@ class FlashPlayer {
     this.timer = setTimeout(() => this.tick(), 16);
   }
   // ---- input: GDK event structs delivered through the plugin's gtk "event" signal ----
-  input(kind, x, y, arg, state) { if (this.EX.rt_gtk_input) { try { this.EX.rt_gtk_input(kind, x | 0, y | 0, arg | 0, state | 0); } catch (e) { this.log('input failed: ' + e.message); } } }
+  input(kind, x, y, arg, state) {
+    if (this.wmode === 'window') { if (this.EX.rt_gtk_input) { try { this.EX.rt_gtk_input(kind, x | 0, y | 0, arg | 0, state | 0); } catch (e) { this.log('input failed: ' + e.message); } } return; }
+    // windowless: XEvent structs through NPP_HandleEvent (3 motion->6, 4 press->4, 7 release->5, 8 keypress->2, 9 keyrelease->3)
+    const dv = this.dv(), ev = this.ev + 0x40, t = { 3: 6, 4: 4, 7: 5, 8: 2, 9: 3 }[kind]; if (!t) return;
+    for (let o = 0; o < 96; o += 4) dv.setUint32(ev + o, 0, true);
+    dv.setUint32(ev, t, true); dv.setUint32(ev + 12, this.disp, true); dv.setUint32(ev + 16, 0x400001, true); dv.setUint32(ev + 28, (performance.now() | 0) >>> 0, true);
+    dv.setInt32(ev + 32, x, true); dv.setInt32(ev + 36, y, true); dv.setInt32(ev + 40, x, true); dv.setInt32(ev + 44, y, true); dv.setUint32(ev + 48, state, true);
+    if (t === 4 || t === 5) dv.setUint32(ev + 52, arg, true); else if (t === 6) dv.setUint32(ev + 52, 0, true); else dv.setUint32(ev + 52, arg & 0xff, true);
+    dv.setUint32(ev + 56, 1, true);
+    try { this.callx(this.pfn(9), this.npp, ev); } catch (e) { this.log('input failed: ' + e.message); }
+  }
   attach() {
     const c = this.canvas, pos = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
     const st = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 4 : 0) | (e.altKey ? 8 : 0);

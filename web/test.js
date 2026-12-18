@@ -29,7 +29,7 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
     const b = await pg.locator('#stage').boundingBox(); await pg.mouse.move(b.x + 100, b.y + 100); await pg.mouse.down(); await pg.mouse.up(); await pg.waitForTimeout(1500);
     await shot(pg, 'web-click-after.png');
     const px = await pg.evaluate(() => { const c = document.getElementById('stage'); return Array.from(c.getContext('2d').getImageData(100, 100, 1, 1).data); });
-    console.log('click pixel', px, px[1] > 150 ? 'ok' : 'FAIL'); if (!(px[1] > 150)) fail++; await pg.close(); }
+    console.log('click pixel', px, (px[1] > 150 && px[0] < 100) ? 'ok' : 'FAIL'); if (!(px[1] > 150 && px[0] < 100)) fail++; await pg.close(); }
   catch (e) { console.log('FAIL click', e.message); fail++; }
   await br.close(); srv.close(); process.exit(fail ? 1 : 0);
 })();
