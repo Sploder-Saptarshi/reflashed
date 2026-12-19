@@ -78,3 +78,10 @@ Env: WAIT=ms, PPB_TRACE=1, GLLOG=1, GLSRC=1, QS='&glerr=1'. Output lines `px:` (
 Test the release: `GEN=/home/user/work/gen_ppr node web/pptest.js st3d.swf out.png` (also st3dtri, st3dtex, st3ddepth, click, key). pptest env: `CLICK=100,100 KEYS=b CLICKWAIT=8000 PX="x,y;x,y"` (top-left coords).
 New test SWFs: st3dtex.swf, st3ddepth.swf from tools/tests/hx (`haxe -swf out.swf -main Main -swf-version 11.8 -D swf-header=320:240:12:ffffff`). Serve the release with `Content-Encoding: br` (12.9 MB).
 Note: tool-runner shells in this environment background any command after about 1 s; redirect output to a file and poll.
+
+## PPAPI audio, perf, size (session 11)
+- Audio: `AUDIO_WAV=/tmp/a.wav AUDIO_DBG=1 RUN_SECS=15 tools/pp.sh $PWD/tools/tests/tone.swf; python3 -I tools/wavchk.py /tmp/a.wav` (RMS, peak, zero-crossing Hz). Browser: `AUDIO=1 node web/pptest.js tone.swf out.png` prints an `audio:` line (rms/peak/hz of the WebAudio buffers).
+- Perf: `GEN=/home/user/work/gen_ppr WAIT=15000 PERF=20000 node web/pptest.js perf.swf o.png` prints `perf: {fps, meanMs, p50, p95, max}` (SwapBuffers cadence); add `PROF=/tmp/x.cpuprofile` (use GEN=gen_pp for names) and `python3 -I tools/cpuprof.py /tmp/x.cpuprofile`.
+- Release: `WOPT=1 PACK=1 tools/pp_release.sh` (link + wasm-opt -O1 + strip, ~7 min incremental; PACK writes flash.opt.wasm.br q11 and .gz). Serve with `GEN=/home/user/work/gen_ppr node web/serve_pp.js 8080` (Content-Encoding: br) and open `/?swf=/tests/tone.swf`.
+  Test the opt build: `GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 node web/pptest.js st3d.swf o.png`. (Do not pass OPT=1 to the script env: build.sh reads OPT as a clang flag; the wasm-opt switch is WOPT.)
+- Which functions run (pruning data): `node24 <flags> --trace-wasm-compilation-times host/run.js flash.wasm pp.elf x.swf 2>&1 | grep "Compiled function"`.

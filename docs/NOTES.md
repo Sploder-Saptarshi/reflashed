@@ -384,3 +384,40 @@ depth: (80,120) A only green, (240,120) B only red, (160,120) overlap GREEN (dep
 Both are exact on the first try; no lifter/shim fixes were needed. GL noise: web/gles2.js now skips TexParameteri/f while no texture is bound (WebGL has no texture 0; 18 INVALID_OPERATION per run before, 0 now) and for non-TEXTURE_{MAG,MIN,WRAP} pnames.
 Regression: gen32p rebuilt incrementally (ppb_shim.c changed): tools/difftest.sh pass=10 fail=0, `web/test.js` all ok (perf 60 fps).
 Helper: pptest.js env CLICK=x,y KEYS=a,b CLICKWAIT=ms PX="x,y;x,y".
+
+## Session 11 (PPAPI): audio, performance, size
+Audio (runtime/ppb_shim.c, host/run.js, web/pp.js via player.js audioWrite):
+- Interfaces the plugin asks for: PPB_AudioConfig;1.1, PPB_Audio;1.1, PPB_AudioInput(Dev);0.4 (+ PPB_VideoCapture EnumerateDevices, unhandled, harmless) and PPB_AudioOutput(Dev);0.1 (the one it really uses).
+  Sequence for tone.swf: AudioOutput.Create -> EnumerateDevices(res, PP_ArrayOutput, callback) -> MonitorDeviceChange -> AudioConfig.RecommendSampleFrameCount(44100, 512) -> CreateStereo16Bit(44100, 1024)
+  -> AudioOutput.Create -> Open(res, device_ref=0, config, callback fn, user, completion) -> StartPlayback.
+- "Failed to enumerate audio output devices (error code 0)" was the unhandled EnumerateDevices stub returning 0 without ever running the completion callback. Now it reports 0 devices and queues the callback with PP_OK
+  (device_ref 0 = default device at Open); warning gone.
+- Playback: the shim has R_ACFG/R_AUDIO resources; `audio_pump()` (called from rt_ppb_pump) calls the plugin's PPB_AudioOutput_Callback(buf, bytes, latency(double, 0.02), user) in real time
+  (frames due = elapsed*rate + 3 buffers lead, max 8 per pump), then host_audio_write(buf, 1024, 44100, 2, 2) -> node: WAV dump (AUDIO_WAV=path, AUDIO_DBG=1; run.js dumpAudio() now also runs in the JSPI path),
+  browser: WebAudio (player.js audioWrite). PPB_Audio;1.x (legacy callback without latency) is implemented the same way.
+- Evidence tone.swf (SampleDataEvent 440 Hz, amplitude 0.3): node WAV 663552 frames in 15 s, 44100 Hz stereo, RMS 6949 (=0.212 FS, 0.3/sqrt2 expected), peak 9830, FFT peak 439.7 Hz (tools/wavchk.py).
+  Chromium (`AUDIO=1 node web/pptest.js tone.swf`, hooks AudioBufferSourceNode.start): rms 0.2125, peak 0.2999, ctx running, 44100. 88 small discontinuities per 9 s in the dump (SampleData refill jitter), not audible-critical.
+- sound.swf (timeline DefineSound/StartSound PCM): the plugin never creates the AudioOutput stream (only the config at start-up), as in the NPAPI player natively (Session 3); 30-frame/v10 variant behaves the same.
+  So it is the SWF/the player's behaviour, not the shim: not verified, tone.swf is the audio test.
+- Side effect: a valid AudioOutput resource makes the plugin run code that was never reached before: two new call_ind misses (0x80e9142, 0x80e87a8, vtable methods of the device manager) lifted into tools/extra_entries_pp.txt.
+Performance (web/pptest.js PERF=ms [PROF=file]; tools/cpuprof.py summarises a CDP .cpuprofile; headless Chromium + SwiftShader, release build):
+- perf.swf (AS3, 60 fps, 20 sprites): 57.1-57.9 fps, mean frame 17.1-17.3 ms, p50 16.1-16.4, p95 21.6-21.8, max 69 ms (opt build; 211-322 ms hitch at first frames in the unoptimised one).
+  st3dtri60.swf (new, tools/tests/hx/st3dtri60.hx: Stage3D clear+drawTriangles+present every ENTER_FRAME at 60 fps): 57.3-57.4 fps. st3dtri.swf renders once (no ENTER_FRAME) so it has no fps. The ~3 fps shortfall is timer jitter
+  (setTimeout 1-2 ms granularity on the Flash 16.67 ms frame timer), not CPU: wasm is ~25% of wall time.
+- CPU profile of perf.swf (20 s, gen_pp so function names = ELF addresses): idle 50.9%, (program) 15.1%, wasm total ~25%. Hot lifted functions: f_08481390 9.0%, f_0847dc90 4.7%, f_08483d30 3.0%, f_08a65f98 1.4%, f_08470f40 0.8%
+  (mov/cmp/je-heavy dispatch code = the AVM2 interpreter loop, JIT is off). WebGL getError 3.2% (Flash's own GetError calls; each is a sync GPU-process round trip), lrintf 0.4%, GC 0.5%, call_ind 0.9%. Headroom ~2x.
+- Host win applied (web/pp.js hostGL): per GL call it re-ran a regex on location.search and pushed every call name into an unbounded array (79k entries in 35 s). Now parsed once, logging only with ?gllog / ?glerr (pptest GLLOG=1 sets it).
+Size (tools/pp_release.sh, WOPT=1 PACK=1; gen_ppr rebuilt, binaryen 108):
+| variant | time | raw | gzip -9 | brotli q9 | brotli q11 |
+| release link (llvm-strip) | - | 180.9 MB | 21.25 MB | 12.90 MB | - |
+| re-encode only (--vacuum / --dfe / strip: all ~equal) | 25 s | 160.1 MB | 20.39 MB | 12.46 MB | - |
+| -O1 (+ strip-debug/producers, dfe, remove-unused-module-elements) | 130-145 s | 167.9 MB | 19.78 MB | 11.92 MB | 10.25 MB |
+ The 20 MB raw drop of any wasm-opt run is just re-encoding the padded LEB128s of the linker output; DFE merges nothing (160.075 vs 160.079 MB) and remove-unused finds nothing (call_ind references all). -O1 grows raw size but compresses better.
+ Shipped: gen_ppr/flash.opt.wasm (167.9 MB), .br q11 = 10.25 MB (goal 15 MB: met), .gz = 19.78 MB (not under 15 MB). web/serve_pp.js serves .br with Content-Encoding: br (curl verified: content-length 10248992);
+ pptest BR=1 WASM=flash.opt.wasm does the same. The -O1 build passes st3d (26,153,51), st3dtri (63,64,128), st3dtex (red/green quadrants), click (34,170,34 / 204,34,34 outside), tone audio, perf.swf 57.1 fps.
+Pruning feasibility (never-executed functions -> lazily loaded secondary module): V8 lazy compilation tells which functions run (`node24 --liftoff-only --trace-wasm-compilation-times host/run.js ...`, "Compiled function #N"):
+ tone 4028 funcs / 5.4% of code bytes, st3dtri 4722 / 6.7%, perf 3921 / 5.4%, click 3773 / 5.3%; UNION of the four = 5114 of 61977 functions = 12.8 MB = 7.1% of the 180.7 MB code. 92.9% (167.9 MB) never ran (includes start-up init).
+ Design: hot module = covered functions (+ everything the call_ind table needs as thunks); cold functions are compiled into 1..N cold modules that import memory/globals/table; every cold table slot points at a thunk that is a JSPI Suspending import
+ (fetch + instantiate the cold chunk containing the function, patch the table, return to retry). Direct calls hot->cold are the problem: the lifter emits direct `f_X()` calls, so they must become call_indirect (or the hot set must be closed under direct calls).
+ Estimated payoff: hot module ~13 MB raw (~1.5-2 MB brotli), cold chunks fetched on demand (the rest, 10 MB brotli). Risk: coverage from 4 SWFs is thin (text, video, sockets, filters, AS3 APIs will fault in cold code; correctness is preserved by lazy loading, only latency).
+ Needs build.sh work (chunk -> module assignment, separate links, direct-call rewriting in the generated C or lifter) and ~1 h link time per variant; not implemented.

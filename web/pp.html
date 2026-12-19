@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8"><title>Flash Player 32 (PPAPI) on WebAssembly</title>
 <body style="font-family:sans-serif;margin:8px">
+<!-- Serve the release wasm with Content-Encoding: br (web/serve_pp.js does this; flash.opt.wasm.br is 10.2 MB, gzip 19.8 MB, raw 168 MB) -->
 <canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas>
 <pre id="log" style="max-height:8em;overflow:auto"></pre>
 <script src="gles2.js"></script><script src="player.js"></script><script src="pp.js"></script>

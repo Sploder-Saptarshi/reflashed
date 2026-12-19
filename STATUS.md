@@ -51,3 +51,10 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 - gen32p difftest pass=10 and web/test.js ok after the shared-file changes.
 - Open: gzip size (needs ~30% fewer bytes: the 141 functions >100 KB are 25% of the code; coverage-driven pruning or -Oz/wasm-opt), wheel/IME/mouse-lock, wmode=window.
 - wasm-opt -Oz on gen_ppr/flash.wasm ran >75 min (3 GB RSS, no output) and was lost to a container restart; no result. Not needed for the brotli goal; retry with OPT=1 tools/pp_release.sh in a long-lived session.
+
+## PPAPI update (session 11)
+- Audio: PPB_AudioConfig/PPB_Audio/PPB_AudioOutput(Dev) implemented (runtime/ppb_shim.c, pump-driven callback -> host_audio_write -> WAV dump in node, WebAudio in Chromium). tone.swf verified: 44.1 kHz stereo, RMS 0.212 FS, 439.7 Hz (node WAV and Chromium). "Failed to enumerate audio output devices" fixed (completion callback). sound.swf (timeline PCM) never opens an audio stream (same natively): not verified.
+- Perf: perf.swf and a new 60 fps Stage3D test (st3dtri60.swf) run at 57-58 fps in headless Chromium (timer jitter; CPU 50% idle, hot code = AVM interpreter). Host fix: per-GL-call regex/array in web/pp.js.
+- Size: `WOPT=1 PACK=1 tools/pp_release.sh` -> wasm-opt -O1 (2.5 min): 167.9 MB raw, gzip 19.78 MB, brotli q11 10.25 MB (<15 MB, served with Content-Encoding: br by web/serve_pp.js); passes st3d/st3dtri/st3dtex/click/tone/perf. gzip still > 15 MB.
+- Pruning: only 7.1% of code bytes (5114/61977 functions) run across tone/st3dtri/perf/click; lazy cold module is feasible with JSPI but needs build/lifter work (NOTES Session 11), not implemented.
+- gen32p difftest pass=10, web/test.js ok (perf 60 fps) after the shared-file change.
