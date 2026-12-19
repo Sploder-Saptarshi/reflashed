@@ -11,14 +11,16 @@ const log = (s) => { if (/mmap addr|PPB_GetInterface/.test(s)) return; logEl.tex
 let started = false;
 async function run(bytes, name) {
   if (started) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
-  const jspi = typeof WebAssembly !== 'undefined' && WebAssembly.Suspending && WebAssembly.promising;
-  // fallback without JSPI (Safari, old Firefox): the "threads" build (shared memory + Web Workers, Atomics.wait instead of stack switching); needs cross-origin isolation (serve.py sends COOP/COEP)
-  const threads = !jspi && typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated && typeof OffscreenCanvas !== 'undefined';
+  // Session 35 (measured, docs/NOTES.md): threads+JIT is about equal to JSPI+JIT (Run 3: 35.5 vs 38.3 fps, rainbow/perf identical), so JSPI stays the default where it exists; the threads build (with JIT) is used when JSPI is
+  // missing and the page is cross-origin isolated (serve.py sends COOP/COEP), or with ?threads=1 (forced). ?jspi=1 forces JSPI. ?jit=0 disables the JIT in the threads build.
+  const Q = new URLSearchParams(location.search), hasJspi = typeof WebAssembly !== 'undefined' && WebAssembly.Suspending && WebAssembly.promising;
+  const iso = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated && typeof OffscreenCanvas !== 'undefined';
+  const threads = iso && (!hasJspi || (Q.get('threads') === '1' && Q.get('jspi') !== '1')), jspi = !threads && hasJspi;
   if (!jspi && !threads) { st.textContent = 'This browser lacks WebAssembly JSPI (Chrome/Edge 137+, Firefox 153+) and the page is not cross-origin isolated (SharedArrayBuffer needs the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp, which serve.py sends; some hosts/proxies strip them). Use serve.py on http://localhost, or a newer browser.'; return; }
   started = true; st.textContent = 'Loading player (10 MB download + compile, can take several seconds)...';
   if (threads) { try { await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'js/pp_t_host.js'; e.onload = ok; e.onerror = () => no(new Error('cannot load js/pp_t_host.js')); document.head.appendChild(e); });
-      const buf = bytes.slice().buffer; await startThreaded({ canvas: document.getElementById('stage'), swf: buf, name, worker: 'js/pp_worker.js', wasm: 'assets/flash_t.wasm', base: new URL('assets/', location.href).href, search: '?threads=8&' + location.search.slice(1) });
-      st.textContent = 'Running ' + name + ' (no-JSPI threads build; no JIT)'; window.ppt.logs.push = (x) => log(x); } catch (e) { st.textContent = 'Error: ' + e.message; } return; }
+      const buf = bytes.slice().buffer; await startThreaded({ canvas: document.getElementById('stage'), swf: buf, name, worker: 'js/pp_worker.js', wasm: 'assets/flash_t.wasm', base: new URL('assets/', location.href).href, search: '?threads=8&jit=' + (Q.get('jit') === '0' ? '0' : '1') + '&' + location.search.slice(1).replace(/(^|&)(jit|threads|jspi)=[^&]*/g, '') });
+      st.textContent = 'Running ' + name + ' (threads build + JIT)'; window.ppt.logs.push = (x) => log(x); } catch (e) { st.textContent = 'Error: ' + e.message; } return; }
   try {
     const p = window.player = new PepperPlayer(document.getElementById('stage'), { log, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });
     await p.load(); p.attach && p.attach(); await p.startPP(bytes, name); st.textContent = 'Running ' + name; log('started\n');

@@ -96,3 +96,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 - Session 32: clean release built from HEAD (Session 27 spin patch + Session 31 resource fix); corpus 40/41 jit=0 and jit=1 (only bd_draw_copy), rainbow ~16 fps / Run 3 ~35-38 fps, no crash; site zip 15.2 MB (see NOTES).
 - Session 33: threads (no-JSPI) build now 60 fps on perf.swf (was 3.5: per-worker clock offsets made Flash's timer thread sleep ~700 ms/frame), mouse/key/audio/localStorage-VFS forwarded, site falls back to it when JSPI is missing (zip 25.5 MB); Chromium + Firefox verified (docs/NOTES.md Session 33).
 - Session 34: register promotion (tools/regpromo.py) of hot lifted functions: rainbow ~15 -> 19 fps in dev build; see NOTES.
+- Session 35: threads build + JIT (shared table-index counter + broadcast log): Run 3 ~36-40 fps vs JSPI+JIT 38 (equal, so JSPI stays site default); fixed threads-build Chromium crashes (stale ppb_shim.o, 1 GB max heap); see NOTES.
