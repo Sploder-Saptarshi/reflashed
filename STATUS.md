@@ -83,3 +83,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 - Session 21: runtime NanoJIT x86->wasm bridge (`?jit=1`, web/jit.js, docs/NOTES.md Session 21): longloop 2.8 s -> 1.5 s wall, corpus 35/41 PASS with jit=1 (40/41 at jit=0); unsupported fcompp, no direct wasm->wasm calls yet.
 
 - Session 22: JIT differential fuzzer (tools/jitsurvey/njit_diff.py, docs/HOWTO.md); fixed add-BE flags, min/max NaN, fcompp; jit=1 corpus 36/41. Open: bytearray_comp, net_sock, worker, misc_sys (suspect _setjmp from JIT code, NOTES Session 22).
+- Session 23: JIT crash root cause = NanoJIT try/catch code calls _setjmp; jit.js now wraps such functions in sj_run + resume switch (NOTES Session 23). jit=1 corpus 39/41 (bd_draw_copy, worker fail; both also fail at jit=0, which is 38/41).
