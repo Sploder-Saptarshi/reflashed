@@ -18,6 +18,7 @@ class PepperPlayer extends FlashPlayer {
       // in-memory VFS persistence (ppb_shim.c PPB_Flash_File_ModuleLocal): localStorage 'ppvfs:<path>' = base64 data ('dir/' keys = directories)
       host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } if (op === 6) { const j = new TextDecoder().decode(self.u8().slice(a, a + b)); self.flashMenuShow(JSON.parse(j), (c << 16) >> 16, c >> 16); return 0; }   // PPB_Flash_Menu Show (ppb_shim.c): json tree, location
         if (op === 7) { self.openUrl(self.cstr(a), b); return 0; }   // PPB_Flash Navigate (Global Settings, About ...)
+        if (op === 25 || op === 26) return self.lcOp(op, a, b, c);   // LocalConnection bridge (ppb_shim.c, Session 50)
         if (op >= 20 && op <= 24) return self.eiOp(op, a, b, c);   // ExternalInterface: ExecuteScript (ppb_shim.c, Session 49)
         if (op >= 10 && op <= 18) return self.netOp(op, a, b, c);   // URLRequest networking (ppb_shim.c, Session 45)
         const LS = globalThis.localStorage, P = 'ppvfs:';
@@ -60,7 +61,7 @@ class PepperPlayer extends FlashPlayer {
     let sp = 0x0f000000 - 64; this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true); this.w('esp', sp - 0x1000);
     if (/[?&]jit=1/.test(location.search) && window.NJit && !/[?&]nojitx/.test(location.search)) { this.jit = new NJit(this); this.jit.reserve(); }
     if (ex.rt_libc_init) ex.rt_libc_init();
-    const EXs = this.EX; EXs.rt_set_jspi(1);
+    const EXs = this.EX; EXs.rt_set_jspi(1); this.lcInit();
     const rhc = WebAssembly.promising(EXs.rt_host_call); this.promisingThread = WebAssembly.promising(EXs.rt_thread_main); this.rhc = rhc;
     const callx = async (addr, ...a) => (await rhc(0, addr, a.length, a[0] >>> 0, a[1] >>> 0, a[2] >>> 0, a[3] >>> 0)) >>> 0;
     const str = this.str.bind(this), alloc = this.alloc.bind(this);
@@ -191,6 +192,17 @@ class PepperPlayer extends FlashPlayer {
   eiExpose(k) { const f = (...a) => this.callExternal(k, a); for (const t of [this, this.eiElement, this.eiMirror]) if (t && (!(k in t) || (t.eiOwn && t.eiOwn.has(k)))) { (t.eiOwn = t.eiOwn || new Set()).add(k); t[k] = f; }
     this.log('[ExternalInterface] callback ' + k + ' registered\n'); this.eiElement && this.eiElement.dispatchEvent && this.eiElement.dispatchEvent(new CustomEvent('flashwasm-callback', { detail: { name: k } })); }
   eiUnexpose(k) { for (const t of [this, this.eiElement, this.eiMirror]) if (t && t.eiOwn && t.eiOwn.has(k)) { t.eiOwn.delete(k); delete t[k]; } }
+  // ---- LocalConnection across player instances (Session 50): ppb_shim.c "LocalConnection bridge". op 25: a message was written to this instance's LC queue (blob at a, length b: 3 u32 params + AMF) -> broadcast;
+  // op 26: an injected message was consumed here -> ack the sender. Other instances (same page or other tabs of the origin) inject the blob (rt_lc_in), the sender gets rt_lc_ack.
+  lcInit() { if (this.lcBC || typeof BroadcastChannel === 'undefined' || !/[?&]lcbridge/.test(location.search)) return;   // experimental, opt-in (?lcbridge=1): see NOTES Session 50 this.lcId = Math.random().toString(36).slice(2); this.lcFrom = [];
+    const bc = this.lcBC = new BroadcastChannel('flashwasm-localconnection');
+    bc.onmessage = (e) => { const m = e.data;  if (!m || m.from === this.lcId || !this.EX || !this.EX.rt_lc_in) return;
+      if (m.t === 'msg') { const p = this.EX.malloc(m.d.length); this.u8().set(m.d, p); this.lcFrom.push(m.from); try { this.EX.rt_lc_in(p, m.d.length); } finally { this.EX.free(p); } }
+      else if (m.t === 'ack' && m.to === this.lcId) this.EX.rt_lc_ack(); }; }
+  lcOp(op, a, b) { this.lcInit(); if (!this.lcBC) return 0;
+    if (op === 25) this.lcBC.postMessage({ t: 'msg', from: this.lcId, d: this.u8().slice(a, a + b) });
+    else { const to = this.lcFrom.shift(); if (to) this.lcBC.postMessage({ t: 'ack', from: this.lcId, to }); }
+    return 0; }
   eiOp(op, a, b, c) {
     this.eiEnsure(); const m = this.u8();
     switch (op) {

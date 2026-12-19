@@ -651,3 +651,28 @@ u32 rt_ppp_init(u32 fn) {
 u32 rt_ppp_getif(u32 fn, const char *name) {
   esp -= 4; ST32(esp, (u32)(unsigned long)name); esp -= 4; ST32(esp, 0); call_ind(fn); esp += 4; return eax;
 }
+
+/* ---- LocalConnection bridge between player instances (Session 50). Flash's LocalConnection transport (flash/platform/pepper/pep_localconnection.cpp) is a per-process message queue behind a
+ * channel object whose virtual methods are lifted at 0x8cb0f30 (Read(this,&data,&len)), 0x8cb0f64 (Poll(this), runs on every idle tick), 0x8cb0f8a (Done(this), message consumed) and
+ * 0x8cb0fb0 (Write(this,buf,len,t,a,b), the AMF message "domain:name", origin, method, args). tools/lcpatch.py hooks Write/Poll/Done in the lifted chunk:
+ *  - Write: the message is also broadcast (host_vfs 25, web/pp.js: BroadcastChannel) to the other instances of the origin;
+ *  - an instance receiving a message injects it into its own queue (rt_lc_in -> Write), its Poll then delivers it to its own connection;
+ *  - Done of an injected message tells the host (host_vfs 26) to ack the sender, whose rt_lc_ack does Read+Done on its own queue so the sender sees the message consumed (StatusEvent "status"). */
+static u32 lc_chan, lc_inj, lc_pend;
+void rt_lc_wr(u32 sp) {
+  u32 len = LD32(sp + 12); lc_chan = LD32(sp + 4); if (lc_inj || !len || len > 0x8000) return;
+  u8 *b = malloc(len + 12); if (!b) return; ST32((u32)(unsigned long)b, LD32(sp + 16)); ST32((u32)(unsigned long)b + 4, LD32(sp + 20)); ST32((u32)(unsigned long)b + 8, LD32(sp + 24));
+  memcpy(b + 12, (void *)(unsigned long)LD32(sp + 8), len); host_vfs(25, (int)(long)b, (int)(len + 12), 0); free(b); }
+
+void rt_lc_poll(u32 sp) { lc_chan = LD32(sp + 4); }
+void rt_lc_done(u32 sp) { (void)sp; if (!lc_inj && lc_pend) { lc_pend--; host_vfs(26, 0, 0, 0); } }
+static void lc_call(u32 fn, int n, u32 *a) { for (int i = n - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); }
+u32 rt_lc_run(int kind, u32 p, u32 n) {
+  if (!lc_chan) return 0;
+  if (kind == 3) { u32 a[6] = { lc_chan, p + 12, n - 12, LD32(p), LD32(p + 4), LD32(p + 8) }; lc_inj = 1; lc_pend++; lc_call(0x8cb0fb0, 6, a); lc_inj = 0; return 1; }
+  { esp -= 32; u32 o = esp; ST32(o, 0); ST32(o + 4, 0); ST32(o + 8, 0); ST32(o + 12, 0); u32 a[3] = { lc_chan, o, o + 8 }; lc_inj = 1; lc_call(0x8cb0f30, 3, a); u32 b[1] = { lc_chan }; lc_call(0x8cb0f8a, 1, b); lc_inj = 0; return 1; }
+}
+u32 rt_lc_in(u32 p, u32 n) { u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; u32 r = rt_host_call(3, p, n, 0, 0, 0, 0);
+  eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7]; return r; }
+u32 rt_lc_ack(void) { u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; u32 r = rt_host_call(4, 0, 0, 0, 0, 0, 0);
+  eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7]; return r; }

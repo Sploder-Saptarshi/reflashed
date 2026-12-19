@@ -192,3 +192,8 @@ Flash content loaded through the player uses the browser's `fetch` for URLLoader
 - Element API: `load(url|{bytes,name})`, `play()`, `pause()`, `resume()`, `volume` (0..1), `readyState` (0 idle,1 loading,2 loaded/click-to-play,3 starting,4 running,-1 error), `isPlaying`, `metadata` (SWF header size/fps), events `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `flashwasm-state`, `flashwasm-resize`, `flashwasm-trace`. JSPI build only; the threads backend has no ExternalInterface/pause/volume.
 - Callback discovery: Flash stores callbacks in its scriptable object, so names are found by probing PPP_Class HasMethod with identifier strings taken from the SWF (compressed SWFs ok, ZWS not). Names built at run time only work via `callExternal`.
 - LocalConnection: works between connections inside one player instance; no bridge between two players/pages (see NOTES Session 49).
+
+## Session 50: element API test, LocalConnection bridge (experimental)
+- Element API test: `PAGE=eltest node web/eltest.js` (Playwright, serves web/ + gen_pp; `BROWSER=firefox xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" ...` for Firefox; prints `RESULT {...}`, screenshot in scratch dir). Page: `tools/tests/pages/eltest.html`.
+- LocalConnection bridge: after a fresh lift run `python3 -I tools/lcpatch.py <gen_dir>` (idempotent; hooks Write/Poll/Done of pep_localconnection.cpp) with the other patchers, then `build.sh`. Enabled only with page query `?lcbridge=1`. Test: `PAGE=lcpage QS='&lcbridge=1' node web/eltest.js` (recv + send element; currently FAILS, see NOTES).
+- `rt_lc_in` / `rt_lc_ack` are exported (pp_release.sh, link_threads.sh).

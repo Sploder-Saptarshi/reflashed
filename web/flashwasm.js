@@ -137,7 +137,7 @@
       }
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
       async probe(x, y) { const i = this.instance; if (!i) return null; if (i.backend === 'threads') return (await i.handle.probe(x, y)).px; try { const g = i.pp.gl, a = new Uint8Array(4), cv = i.pp.canvas; if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (_) { return null; } }
-      destroy() { const i = this.instance; this.instance = null; if (i) { try { if (i.backend === 'threads') i.handle.terminate(); else i.pp.running = false; } catch (_) {} } this._set('idle'); this._overlay(null); }
+      destroy() { const i = this.instance; this.instance = null; if (i) { try { if (i.backend === 'threads') i.handle.terminate(); else { i.pp.running = false; if (i.pp.lcBC) { i.pp.lcBC.close(); i.pp.lcBC = null; } } } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, FlashWasmPlayer);
   }
