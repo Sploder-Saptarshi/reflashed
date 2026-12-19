@@ -78,6 +78,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_npn: () => 0,
+  host_font: () => -1,
   host_gl: (np, argp) => { const n = cstr(np); if (!globalThis.glc) globalThis.glc = {}; globalThis.glc[n] = (globalThis.glc[n] || 0) + 1; if (process.env.GL_TRACE) console.error('[gl]', n, Array.from({length: 6}, (_, i) => dv().getUint32(argp + 4 * i, true).toString(16)).join(' '));
     if (n[0] === '#') return 0; if (!globalThis.gles) { const sigs = JSON.parse(fs.readFileSync(path.join(__dirname, 'gles2_sigs.json'))); let id = 0x1000; const mock = new Proxy({}, { get: (t, k) => k === 'getError' ? () => 0 : k === 'getParameter' ? (e) => ({0x1f00: 'WebKit', 0x1f01: 'WebKit WebGL', 0x1f02: 'OpenGL ES 2.0 (WebGL 1.0)', 0x1f03: 'GL_OES_texture_float GL_OES_standard_derivatives GL_OES_element_index_uint GL_EXT_texture_filter_anisotropic', 0x8b8c: 'OpenGL ES GLSL ES 1.00'}[e] ?? (e === 0x84e8 || e === 0xd33 ? 8192 : e === 0x8869 || e === 0x8dfb ? 16 : e === 0x8dfd ? 221 : 0)) : k === 'getShaderParameter' || k === 'getProgramParameter' ? () => 1 : (...a) => (/^(create|getUniformLocation)/.test(k) ? { id: id++ } : 0) });
       globalThis.gles = require('../web/gles2.js')(mock, () => memory.buffer, sigs, (n) => EX.malloc(n)); }
@@ -127,6 +128,7 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
       const asc = Buffer.alloc(512); for (let c = 0; c < 128; c++) { const al = /[A-Za-z]/.test(String.fromCharCode(c)), dg = c >= 48 && c <= 57, lo = c >= 97 && c <= 122, up = c >= 65 && c <= 90, sp_ = c === 32 || (c >= 9 && c <= 13), pr = c >= 32 && c < 127, gr = c > 32 && c < 127, pu = gr && !al && !dg, xd = dg || /[a-fA-F]/.test(String.fromCharCode(c)), ct = c < 32 || c === 127;
         asc.writeUInt16LE((al || dg ? 1 : 0) | (al ? 2 : 0) | (ct ? 4 : 0) | (dg ? 8 : 0) | (gr ? 0x10 : 0) | (lo ? 0x20 : 0) | (pr ? 0x40 : 0) | (pu ? 0x80 : 0) | (sp_ ? 0x100 : 0) | (up ? 0x200 : 0) | (xd ? 0x400 : 0), c * 2); }
       const bytes = (b) => { const a = alloc(b.length); u8().set(b, a); return a; };
+      const primeList = () => { const isP = (n) => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; }; const build = (r) => { const a = [2]; while (a.length < 256 && a[a.length - 1] < 4294967291) { let n = Math.max(a[a.length - 1] + 1, Math.ceil(a[a.length - 1] * r)); while (!isP(n)) n++; a.push(n); } return a; }; let lo = 1.0, hi = 1.5; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (build(m).length >= 256) lo = m; else hi = m; } const a = build(hi); while (a.length < 256) a.push(4294967291); a[255] = 4294967291; return new Uint8Array(new Uint32Array(a).buffer); };  // libstdc++ std::tr1::__detail::__prime_list (256 increasing primes; exact values do not matter, only that bucket counts are non-zero primes)
       for (const g of JSON.parse(fs.readFileSync(gotPath))) {
         let v;
         if (g.addr !== undefined) v = g.addr;
@@ -139,6 +141,7 @@ WebAssembly.instantiate(fs.readFileSync(wasmPath), imports).then(({ instance }) 
           case 'gtk_major_version': v = cell(2); break;
           case 'gtk_minor_version': v = cell(20); break;
           case 'gdk_display': v = cell(0x300000); break;
+          case '_ZNSt3tr18__detail12__prime_listE': v = bytes(primeList()); break;
           case 'g_utf8_skip': v = bytes(skip); break;
           case 'g_ascii_table': v = bytes(asc); break;
           case 'gdk_threads_lock': case 'gdk_threads_unlock': v = cell(fake(g.name)); break;

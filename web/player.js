@@ -12,6 +12,15 @@ class FlashPlayer {
   get ctx() { return this._ctx || (this._ctx = this.canvas.getContext('2d')); }
   u8() { return new Uint8Array(this.memory.buffer); }
   dv() { return new DataView(this.memory.buffer); }
+  hostFont(op, css, txt, a, b) {   // device fonts for PPB_BrowserFont_Trusted: canvas 2D measure/draw. op 0 width, 1 metrics(out int32[5] at a), 2 draw white text as RGBA into a (w=b&65535,h=b>>16)
+    if (typeof OffscreenCanvas === 'undefined') return -1;
+    const c = this._fc || (this._fc = new OffscreenCanvas(8, 8).getContext('2d')); c.font = css;
+    const asc = () => { const m = c.measureText('Hxg|'); return [Math.round(m.fontBoundingBoxAscent || m.actualBoundingBoxAscent), Math.round(m.fontBoundingBoxDescent || m.actualBoundingBoxDescent)]; };
+    if (op === 0) return Math.round(c.measureText(txt).width);
+    if (op === 1) { const [as, de] = asc(), d = new Int32Array(this.memory.buffer, a, 5); d[0] = as + de; d[1] = as; d[2] = de; d[3] = as + de; d[4] = Math.round(c.measureText('x').actualBoundingBoxAscent); return 0; }
+    const w = b & 65535, h = b >>> 16, cv = new OffscreenCanvas(w, h), g = cv.getContext('2d'); g.font = css; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(txt, 0, asc()[0]);
+    this.u8().set(new Uint8Array(g.getImageData(0, 0, w, h).data.buffer), a); return 0;
+  }
   cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
   async load() {
     const get = async (n) => (await fetch(this.base + n)).arrayBuffer();
@@ -54,6 +63,7 @@ class FlashPlayer {
     const imports = { wasi_snapshot_preview1: wasi, env: {
       memory, host_exit: (c) => { self.log('exit ' + c); }, host_npn: () => 0,
       host_present: (p, w, h) => self.present(p, w, h), host_gl: (n, a) => (self.hostGL ? self.hostGL(self.cstr(n), a) : 0),
+      host_font: (op, cp, tp, a, b) => self.hostFont(op, self.cstr(cp), self.cstr(tp), a, b),
       host_audio_write: (p, frames, rate, ch, bytes) => self.audioWrite(p, frames, rate, ch, bytes),
       host_block: () => 0, host_wake: () => {}, host_spawn: () => {},
       host_try: () => { const sp = self.EX.__stack_pointer.value; try { self.EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { self.EX.__stack_pointer.value = sp; return 1; } throw e; } },
@@ -86,6 +96,7 @@ class FlashPlayer {
     for (let c = 0; c < 128; c++) { const ch = String.fromCharCode(c), al = /[A-Za-z]/.test(ch), dg = c >= 48 && c <= 57, lo = c >= 97 && c <= 122, up = c >= 65 && c <= 90, sp_ = c === 32 || (c >= 9 && c <= 13), pr = c >= 32 && c < 127, gr = c > 32 && c < 127, pu = gr && !al && !dg, xd = dg || /[a-fA-F]/.test(ch), ct = c < 32 || c === 127;
       asc.setUint16(c * 2, (al || dg ? 1 : 0) | (al ? 2 : 0) | (ct ? 4 : 0) | (dg ? 8 : 0) | (gr ? 0x10 : 0) | (lo ? 0x20 : 0) | (pr ? 0x40 : 0) | (pu ? 0x80 : 0) | (sp_ ? 0x100 : 0) | (up ? 0x200 : 0) | (xd ? 0x400 : 0), true); }
     const bytes = (b) => { const a = alloc(b.length); m().set(b, a); return a; };
+      const primeList = () => { const isP = (n) => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; }; const build = (r) => { const a = [2]; while (a.length < 256 && a[a.length - 1] < 4294967291) { let n = Math.max(a[a.length - 1] + 1, Math.ceil(a[a.length - 1] * r)); while (!isP(n)) n++; a.push(n); } return a; }; let lo = 1.0, hi = 1.5; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (build(m).length >= 256) lo = m; else hi = m; } const a = build(hi); while (a.length < 256) a.push(4294967291); a[255] = 4294967291; return new Uint8Array(new Uint32Array(a).buffer); };  // libstdc++ std::tr1::__detail::__prime_list (256 increasing primes; exact values do not matter, only that bucket counts are non-zero primes)
     for (const g of this.got) {
       let v;
       if (g.addr !== undefined) v = g.addr;
@@ -94,6 +105,7 @@ class FlashPlayer {
       else switch (g.name) {
         case 'stdout': v = cell(ex.rt_stdout_ptr()); break; case 'stderr': v = cell(ex.rt_stderr_ptr()); break; case 'stdin': v = cell(ex.rt_stdin_ptr()); break;
         case 'gtk_major_version': v = cell(2); break; case 'gtk_minor_version': v = cell(20); break; case 'gdk_display': v = cell(0x300000); break;
+        case '_ZNSt3tr18__detail12__prime_listE': v = bytes(primeList()); break;
         case 'g_utf8_skip': v = bytes(skip); break; case 'g_ascii_table': v = bytes(new Uint8Array(asc.buffer)); break;
         case 'gdk_threads_lock': case 'gdk_threads_unlock': v = cell(fake(g.name)); break;
         default: v = alloc(Math.max(16, g.size || 16));

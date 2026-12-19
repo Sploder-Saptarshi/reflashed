@@ -15,6 +15,7 @@
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 __attribute__((import_module("env"), import_name("host_present"))) void host_present(const unsigned *fb, int w, int h);
 __attribute__((import_module("env"), import_name("host_audio_write"))) void host_audio_write(const void *buf, int frames, int rate, int channels, int bytes);
+__attribute__((import_module("env"), import_name("host_font"))) int host_font(int op, const char *css, const char *text, u32 a, u32 b);
 __attribute__((import_module("env"), import_name("host_gl"))) u32 host_gl(const char *name, u32 argp);
 #define PPB_BASE 0xf4000000u
 #define PPB_NSLOT 160
@@ -35,7 +36,7 @@ static u32 new_str(const char *s, u32 len) { int i = nvars++ % 256; if (!i) i = 
 static void ret_str(u32 sret, const char *s) { ret_var(sret, V_STRING, new_str(s, strlen(s))); }
 
 /* ---- resources ---- */
-enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO };
+enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO, R_FONT };
 struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; u32 cb, user; int playing, legacy; double t0, produced; };
 static struct res res_[256]; static int nres = 1;
 static u32 res_new(int t, u32 inst) { int i = nres++; if (i >= 256) i = nres = 2; memset(&res_[i], 0, sizeof res_[i]); res_[i].type = t; res_[i].rc = 1; res_[i].inst = inst; return 100 + i; }
@@ -207,6 +208,47 @@ H(cs_from_utf16) { /* char *UTF16ToCharSet(inst, const u16 *in, u32 len, const c
   o[n] = o[n + 1] = o[n + 2] = o[n + 3] = 0; if (ARG(5)) ST32(ARG(5), n); eax = (u32)(unsigned long)o; return 0;
 }
 H(cs_default) { ret_str(ARG(0), "UTF-8"); return 1; }
+/* ---- PPB_BrowserFont_Trusted;1.0: device fonts rendered by the host (canvas 2D measureText/fillText via host_font) ----
+   res: url = face, ev[0]=family ev[1]=size(px) ev[2]=weight(0..8) ev[3]=italic ev[4]=small_caps. */
+static const char *var_cstr(u32 type, u32 val) { return type == V_STRING ? vars[val % 256].s : ""; }
+static const char *font_css(struct res *f) {
+  static char css[700]; static const char *gen[] = {"sans-serif", "serif", "sans-serif", "monospace"};
+  snprintf(css, sizeof css, "%s%s%d %dpx \"%s\", %s", f->ev[3] ? "italic " : "", "", (f->ev[2] + 1) * 100, f->ev[1] ? f->ev[1] : 12, f->url, gen[f->ev[0] & 3]); return css; }
+H(bf_families) { static const char fam[] = "Arial\0Courier New\0Times New Roman\0Verdana\0Georgia\0Helvetica\0Tahoma\0Trebuchet MS\0Comic Sans MS\0Impact\0Lucida Console\0Times\0Courier\0DejaVu Sans\0Liberation Sans";
+  ret_var(ARG(0), V_STRING, new_str(fam, sizeof fam - 1)); return 1; }
+H(bf_create) { u32 d = ARG(1); u32 r = res_new(R_FONT, ARG(0)); struct res *f = R(r);
+  snprintf(f->url, sizeof f->url, "%s", var_cstr(LD32(d), LD32(d + 8))); f->ev[0] = LD32(d + 16); f->ev[1] = LD32(d + 20); f->ev[2] = LD32(d + 24); f->ev[3] = LD32(d + 28); f->ev[4] = LD32(d + 32);
+  eax = r; return 0; }
+H(bf_is) { eax = R(ARG(0))->type == R_FONT; return 0; }
+static void bf_metrics(struct res *f, int *m) { m[0] = m[1] = m[2] = m[3] = m[4] = 0; if (host_font(1, font_css(f), "", (u32)(unsigned long)m, 0) < 0) { int s = f->ev[1] ? f->ev[1] : 12; m[1] = s * 9 / 10; m[2] = s - m[1] + 1; m[0] = m[3] = m[1] + m[2]; m[4] = s / 2; } }
+H(bf_describe) { struct res *f = R(ARG(0)); if (f->type != R_FONT) { eax = 0; return 0; } u32 d = ARG(1), m = ARG(2);
+  if (d) { ret_var(d, V_STRING, new_str(f->url, strlen(f->url))); ST32(d + 16, f->ev[0]); ST32(d + 20, f->ev[1]); ST32(d + 24, f->ev[2]); ST32(d + 28, f->ev[3]); ST32(d + 32, f->ev[4]); ST32(d + 36, 0); ST32(d + 40, 0); ST32(d + 44, 0); }
+  if (m) { int mm[5]; bf_metrics(f, mm); for (int i = 0; i < 5; i++) ST32(m + 4 * i, mm[i]); }
+  eax = 1; return 0; }
+static int bf_width(struct res *f, const char *t, int n) { char b[2048]; if (n > 2047) n = 2047; memcpy(b, t, n); b[n] = 0;
+  int w = host_font(0, font_css(f), b, 0, 0); if (w < 0) w = n * (f->ev[1] ? f->ev[1] : 12) * 55 / 100; return w; }
+H(bf_measure) { struct res *f = R(ARG(0)); const char *t = var_cstr(LD32(ARG(1)), LD32(ARG(1) + 8)); eax = f->type == R_FONT ? bf_width(f, t, strlen(t)) : 0; return 0; }
+H(bf_charoff) { struct res *f = R(ARG(0)); const char *t = var_cstr(LD32(ARG(1)), LD32(ARG(1) + 8)); int px = (int)ARG(2), cu = 0, i = 0, n = strlen(t); eax = 0; if (f->type != R_FONT) return 0;
+  while (i < n) { int j = i + 1; unsigned char c = t[i]; int len = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1; j = i + len > n ? n : i + len;
+    int w0 = bf_width(f, t, i), w1 = bf_width(f, t, j); if (px < (w0 + w1) / 2) break; cu += len == 4 ? 2 : 1; i = j; }
+  eax = cu; return 0; }
+H(bf_pixoff) { struct res *f = R(ARG(0)); const char *t = var_cstr(LD32(ARG(1)), LD32(ARG(1) + 8)); u32 off = ARG(2); int i = 0, n = strlen(t); eax = 0; if (f->type != R_FONT) return 0;
+  for (u32 cu = 0; i < n && cu < off; ) { unsigned char c = t[i]; int len = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1; i += len; cu += len == 4 ? 2 : 1; }
+  eax = bf_width(f, t, i > n ? n : i); return 0; }
+H(bf_draw) { struct res *f = R(ARG(0)), *im = R(ARG(1)); const char *t = var_cstr(LD32(ARG(2)), LD32(ARG(2) + 8)); u32 pos = ARG(3), color = ARG(4), clip = ARG(5); eax = 0;
+  if (f->type != R_FONT || im->type != R_IMG || !im->px || !*t) return 0;
+  int x0 = (int)LD32(pos), y0 = (int)LD32(pos + 4), m[5]; bf_metrics(f, m); int tw = bf_width(f, t, strlen(t)) + 4, th = m[1] + m[2] + 2; if (tw < 1 || th < 1) return 0;
+  unsigned char *cv = calloc((size_t)tw * th, 4); int ok = host_font(2, font_css(f), t, (u32)(unsigned long)cv, (u32)tw | ((u32)th << 16));
+  if (ok >= 0) { int cx = 0, cy = 0, cw = im->w, ch = im->h; if (clip) { cx = (int)LD32(clip); cy = (int)LD32(clip + 4); cw = cx + (int)LD32(clip + 8); ch = cy + (int)LD32(clip + 12); }
+    if (cx < 0) cx = 0; if (cy < 0) cy = 0; if (cw > (int)im->w) cw = im->w; if (ch > (int)im->h) ch = im->h;
+    int ca = color >> 24, cr = (color >> 16) & 255, cg = (color >> 8) & 255, cb = color & 255; int top = y0 - m[1];
+    for (int y = 0; y < th; y++) { int dy = top + y; if (dy < cy || dy >= ch) continue;
+      for (int x = 0; x < tw; x++) { int dx = x0 + x; if (dx < cx || dx >= cw) continue; unsigned a = cv[(y * tw + x) * 4 + 3] * ca / 255; if (!a) continue;
+        u32 *d = &im->px[dy * im->w + dx]; u32 o = *d; unsigned ia = 255 - a;
+        unsigned na = a + (o >> 24) * ia / 255, nr = (cr * a + ((o >> 16) & 255) * ia) / 255, ng = (cg * a + ((o >> 8) & 255) * ia) / 255, nb = (cb * a + (o & 255) * ia) / 255;
+        *d = (na << 24) | (nr << 16) | (ng << 8) | nb; } } }
+  free(cv); eax = ok >= 0; return 0; }
+
 H(mem_alloc) { eax = (u32)(unsigned long)malloc(ARG(0)); return 0; }
 H(mem_free) { free((void *)(unsigned long)ARG(0)); return 0; }
 
@@ -314,6 +356,9 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_MouseInputEvent", "GetClickCount", in_clicks}, {"PPB_MouseInputEvent", "GetMovement", in_move},
   {"PPB_KeyboardInputEvent", "IsKeyboardInputEvent", in_is}, {"PPB_KeyboardInputEvent", "GetKeyCode", in_keycode}, {"PPB_KeyboardInputEvent", "GetCharacterText", in_text},
   {"PPB_KeyboardInputEvent", "GetCode", in_code}, {"PPB_WheelInputEvent", "IsWheelInputEvent", h_ret0},
+  {"PPB_BrowserFont_Trusted", "GetFontFamilies", bf_families}, {"PPB_BrowserFont_Trusted", "Create", bf_create}, {"PPB_BrowserFont_Trusted", "IsFont", bf_is},
+  {"PPB_BrowserFont_Trusted", "Describe", bf_describe}, {"PPB_BrowserFont_Trusted", "DrawTextAt", bf_draw}, {"PPB_BrowserFont_Trusted", "MeasureText", bf_measure},
+  {"PPB_BrowserFont_Trusted", "CharacterOffsetForPixel", bf_charoff}, {"PPB_BrowserFont_Trusted", "PixelOffsetForCharacter", bf_pixoff},
   {0, 0, 0}
 };
 
