@@ -62,6 +62,15 @@ def t_unary(r):
     m, _ = rmop(r, k, sz, True, (1, 3))
     c = pre + sz_pre(sz) + bytes([0xf6 | w]) + m
     return 'unary:%s:%d' % (['', '', 'not', 'neg', 'mul', 'imul1', 'div', 'idiv'][k], sz), c + (rb() if k == 3 else b''), {}
+def t_incdec(r):   # inc/dec keep CF; the JIT refuses CF consumers after them, so only test non-CF conditions
+    k = r.randrange(2); sz = r.choice([32, 32, 8, 16]); w = 0 if sz == 8 else 1
+    if sz == 32 and r.random() < .4: c = bytes([0x40 + 8 * k + r.randrange(8)])
+    else: c = sz_pre(sz) + bytes([0xfe | w]) + rmop(r, k, sz, True)[0]
+    if r.random() < .5:   # preceded by a flag setter: CF must survive the inc/dec
+        if r.random() < .3: c = c + c
+        return 'incdec:%s:%d:cf' % (['inc', 'dec'][k], sz), setter(r) + c + rb() + jccs(r), {}
+    cs = [x for x in range(16) if x not in (2, 3, 6, 7)]
+    return 'incdec:%s:%d' % (['inc', 'dec'][k], sz), c + b''.join(bytes([0x0f, 0x90 + x, 0x45, x]) for x in cs), {}
 def t_imul(r):
     sz = r.choice([32, 32, 16]); m, _ = rmop(r, r.randrange(4), sz, True, (0, 1, 2, 3))
     k = r.randrange(3)
@@ -109,7 +118,7 @@ def t_sse(r, nan=False):
     else:
         pf = r.choice([b'\x66', b'']); op = r.choice([0x2e, 0x2f]); c = pf + b'\x0f' + bytes([op]) + xm(r, d)[0] + rb() + (jccs(r) if r.random() < .5 else cmovs(r)); name = 'ucomis%s' % ('d' if pf else 's')
     return 'sse:' + name, c, {'nan': nan}
-FAMS = {'alu': t_alu, 'test': t_test, 'shift': t_shift, 'unary': t_unary, 'imul': t_imul, 'mov': t_mov, 'sse': t_sse, 'ssenan': lambda r: t_sse(r, True)}
+FAMS = {'alu': t_alu, 'test': t_test, 'shift': t_shift, 'unary': t_unary, 'incdec': t_incdec, 'imul': t_imul, 'mov': t_mov, 'sse': t_sse, 'ssenan': lambda r: t_sse(r, True)}
 
 def main(a, D):
     W, U = D.Worker(), D.UC(); t0 = time.time(); stats = collections.Counter(); unsup = collections.Counter(); bad = collections.defaultdict(list); tot = collections.Counter()

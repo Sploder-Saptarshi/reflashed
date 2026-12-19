@@ -66,7 +66,7 @@
       if (f === 4) return done({ mn: k, sz: 8, d: R(0), s: I(imm8()) });
       return done({ mn: k, sz: vsz, d: R(0), s: I(immv()) });
     }
-    if (op >= 0x40 && op <= 0x4f) return U('incdec');
+    if (op >= 0x40 && op <= 0x4f) return done({ mn: op < 0x48 ? 'inc' : 'dec', sz: vsz, d: R(op & 7) });
     if (op >= 0x50 && op <= 0x57) return done({ mn: 'push', s: R(op & 7) });
     if (op >= 0x58 && op <= 0x5f) return done({ mn: 'pop', d: R(op & 7) });
     if (op >= 0x70 && op <= 0x7f) { const d = imm8(); return done({ mn: 'jcc', cc: op & 15, t: (p + d) | 0 }); }
@@ -121,10 +121,11 @@
         if (q.reg < 2) { const v = sz === 8 ? imm8() & 255 : immv(); return done({ mn: 'test', sz, d: q.rm, s: I(v) }); }
         return done({ mn: ['', '', 'not', 'neg', 'mul', 'imul1', 'div', 'idiv'][q.reg], sz, d: q.rm }); }
       case 0xfe: case 0xff: { const q = modrm(); const sz = op === 0xfe ? 8 : vsz;
-        if (q.reg < 2) return U('incdec');
+        if (q.reg < 2) return done({ mn: q.reg ? 'dec' : 'inc', sz, d: q.rm });
         if (op === 0xff && q.reg === 2) return done({ mn: 'call', s: q.rm });
         if (op === 0xff && q.reg === 4) return done({ mn: 'jmp', s: q.rm });
         if (op === 0xff && q.reg === 6) return done({ mn: 'push', s: q.rm });
+        if (op === 0xff && q.reg === 7) return done({ mn: 'bad' }); // #UD: undefined opcode (data after a noreturn call)
         return U('ff/' + q.reg); }
     }
     return (op === 0xcc || op === 0xf4 || op === 0x00 || op === 0xff) ? null : U('op:' + op.toString(16));
@@ -142,7 +143,7 @@
     wrap: 167, ext_s: 172, ext_u: 173, cvt_s: 183, demote: 182, promote: 187, ext8: 192, ext16: 193,
     f32add: 146, f32sub: 147, f32mul: 148, f32div: 149, f32min: 150, f32max: 151, f32sqrt: 145 };
   const LR = { eax: 0, ecx: 1, edx: 2, ebx: 3, esp: 4, ebp: 5, esi: 6, edi: 7 };
-  const PC = 8, FA = 9, FB = 10, FR = 11, TA = 12, TB = 13, TC = 14, TD = 15, TE = 16, DA = 17, DB = 18, DC = 19, L1 = 20, L2 = 21;
+  const PC = 8, FA = 9, FB = 10, FR = 11, TA = 12, TB = 13, TC = 14, TD = 15, TE = 16, DA = 17, DB = 18, DC = 19, L1 = 20, L2 = 21, FC = 22; // FC: carry preserved across inc/dec
   const GPR = ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi'];
 
   class Emit {
@@ -186,9 +187,10 @@
     const order = [...ins.keys()].sort((x, y) => x - y), flo = order[0], fhi = order[order.length - 1] + ins.get(order[order.length - 1]).len;
     const segs = []; for (const a of order) { const e2 = a + ins.get(a).len, l = segs[segs.length - 1]; if (l && a <= l[1] + 64) l[1] = Math.max(l[1], e2); else segs.push([a, e2]); }
     // flag liveness: a flag setter materializes its state only if a consumer follows before the next setter / call / jump
-    const isSetter = (i) => (i.mn === 'x87' && i.k === 'fcomi') || ['adc', 'sbb', 'add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'ucomi', 'x87fcomi', 'shl', 'shr', 'sar', 'rol', 'ror', 'imul', 'imul1', 'mul', 'imul3'].includes(i.mn);
+    const isSetter = (i) => (i.mn === 'x87' && i.k === 'fcomi') || ['adc', 'sbb', 'inc', 'dec', 'add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'ucomi', 'x87fcomi', 'shl', 'shr', 'sar', 'rol', 'ror', 'imul', 'imul1', 'mul', 'imul3'].includes(i.mn);
     const oix = new Map(order.map((a, x) => [a, x]));
-    const isCons = (i) => i.mn === 'adc' || i.mn === 'sbb' || i.mn === 'jcc' || i.mn === 'setcc' || i.mn === 'cmov';
+    const isCons = (i) => (i.fl && (i.mn === 'inc' || i.mn === 'dec')) || i.mn === 'adc' || i.mn === 'sbb' || i.mn === 'jcc' || i.mn === 'setcc' || i.mn === 'cmov';
+    for (let pass2 = 0; pass2 < 3; pass2++) // inc/dec keep CF, so a live inc/dec keeps the previous setter live (iterate for chains)
     for (let k = 0; k < order.length; k++) { const i = ins.get(order[k]); if (!isSetter(i)) continue; i.fl = false;
       let hops = 0, p = i; for (let j = k + 1; j < order.length; j++) { const n = ins.get(order[j]); if (n.a !== p.a + p.len && !(p.mn === 'jmp' && p.t === n.a)) break; p = n; if (isCons(n)) { i.fl = true; break; } if (n.mn === 'jmp' && n.t !== undefined && oix.has(n.t) && hops++ < 8) { j = oix.get(n.t) - 1; continue; } if (isSetter(n) || ['call', 'ret', 'jmp', 'bad'].includes(n.mn)) break; } }
     // 2. blocks
@@ -200,7 +202,7 @@
     // 3. code
     let e = new Emit(); const R4 = LR.esp;
     let st = null, k = 0, pass = 0, entrySt = new Map(), edgeSt = new Map(), soft = false;
-    const sameSt = (a, b) => a && b && a.k === b.k && a.sz === b.sz;
+    const sameSt = (a, b) => a && b && a.k === b.k && a.sz === b.sz && a.cf === b.cf;
     const edge = (j) => { if (!edgeSt.has(j)) edgeSt.set(j, st); else if (!sameSt(edgeSt.get(j), st)) edgeSt.set(j, null); };
     const reg = (n) => cfg.reg[n];
     const direct = (i) => { if (i.t === undefined || !cfg.lookup) return 0; const v = cfg.lookup(i.t >>> 0); if (v) usesTbl = true; return v; }; // Session 25: static call to a lifted function -> call_indirect with the table index known now (skips jit_call + 2 cache probes)
@@ -229,13 +231,14 @@
     const cond = (cc) => {
       if (!st) { if (soft) { soft = 2; e.c(0); return; } throw new Unsup('flags-unknown', 0); }
       const base = cc >> 1, G = (x) => e.get(x), sz8 = st.sz === 8;
-      if (st.k === 'sub') switch (base) {
+      let sk = st.k; if (sk === 'inc' || sk === 'dec') { if (base === 1 || base === 3) { if (!st.cf) throw new Unsup('incdec-cf', 0); G(FC); if (base === 3) { G(FR); e.b(O.eqz, O.or); } if (cc & 1) e.b(O.eqz); return; } sk = sk === 'inc' ? 'add' : 'sub'; }
+      if (sk === 'sub') switch (base) {
         case 0: G(FA); G(FB); e.b(O.xor); G(FA); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u); break;
         case 1: G(FA); G(FB); e.b(O.lt_u); break; case 2: G(FR); e.b(O.eqz); break; case 3: G(FA); G(FB); e.b(O.le_u); break;
         case 4: G(FR); e.c(31).b(O.shr_u); break; case 6: G(FA); G(FB); e.b(O.lt_s); break; case 7: G(FA); G(FB); e.b(O.le_s); break;
         case 5: G(FR); e.c(32 - (st.sz || 32)).b(O.shr_u); e.c(255).b(O.and, 0x69).c(1).b(O.and, O.eqz); break;
         default: throw new Unsup('cc-parity:' + st.k + base, 0); }
-      else if (st.k === 'add') switch (base) {
+      else if (sk === 'add') switch (base) {
         case 0: G(FA); G(FR); e.b(O.xor); G(FB); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u); break;
         case 1: G(FR); G(FA); e.b(O.lt_u); break; case 2: G(FR); e.b(O.eqz); break; case 3: G(FR); G(FA); e.b(O.lt_u); G(FR); e.b(O.eqz, O.or); break;
         case 4: G(FR); e.c(31).b(O.shr_u); break;
@@ -354,6 +357,8 @@
             fl(i, (i.mn === 'add') ? 'add' : (i.mn === 'sub' || i.mn === 'cmp') ? 'sub' : 'logic', sz); break; }
           case 'adc': case 'sbb': { if (i.fl) throw new Unsup(i.mn + '-fl', i.a); cond(2); e.set(TE); load(i.d, sz); e.set(TA); load(i.s, sz); e.set(TB);
             const o2 = i.mn === 'adc' ? O.add : O.sub; e.get(TA).get(TB).b(o2).get(TE).b(o2).set(TD); store(i.d, sz, () => e.get(TD)); st = null; break; }
+          case 'inc': case 'dec': { const o2 = i.mn === 'inc' ? O.add : O.sub; const cf = !!(i.fl && st); if (cf) { cond(2); e.set(FC); } load(i.d, sz); e.set(TA); e.c(1).set(TB);
+            e.get(TA).get(TB).b(o2).set(TD); store(i.d, sz, () => e.get(TD)); fl(i, i.mn === 'inc' ? 'add' : 'sub', sz); if (st) { st.k = i.mn; st.cf = cf; } break; }
           case 'neg': load(i.d, sz); e.set(TB); e.c(0).set(TA); e.c(0).get(TB).b(O.sub).set(TD); store(i.d, sz, () => e.get(TD)); fl(i, 'sub', sz); break;
           case 'not': store(i.d, sz, () => { load(i.d, sz); e.c(-1).b(O.xor); }); break;
           case 'shl': case 'shr': case 'sar': case 'rol': case 'ror': {
@@ -397,7 +402,7 @@
     const str = (s) => [s.length, ...[...s].map((c) => c.charCodeAt(0))];
     put(2, usesTbl ? [3, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1, ...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [2, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1]);
     put(3, [1, 0]); put(7, [1, ...str('f'), 0, 1]);
-    const loc = [3, 17, 0x7f, 3, 0x7c, 2, 0x7e], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
+    const loc = [4, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
     return { tbl: usesTbl, sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
   }
