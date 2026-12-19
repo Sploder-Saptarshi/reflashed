@@ -948,3 +948,17 @@ Gates: st3d Chromium and Firefox `[26,153,51,255]`, eitest 14/14; corpus result 
 **Results** (swfpage 600x400 element; REPORT lines, Chromium = Firefox = threads build): align.swf (no salign) `align='' scale=showAll size=480x300`; salign=tl `'TL'`; salign=b `'B'`; alignns.swf (AS3 NO_SCALE) `align='' scale=noScale size=600x400` (stage = element). resizeall.swf (480x300 SHOW_ALL, rebuilt with dontWaitStage) in a 600x400 element: Flash draws the content at 600x375 centred (red border rows 20..394 of the 8..408 element box), the view is the full 600x400, no polyfill involvement.
 
 **Change.** `web/flashwasm.js` `_view()`: the Session 53 SWF-aspect letterbox (and the `__letterbox` opt-out) is removed; the view is always the full element, so NO_SCALE SWFs get stageWidth/Height = element size. `tools/tests/pages/swfpage.html` no longer forwards `__letterbox`. No runtime/*.c, rt.h or lifted-code change (the debug chunk edit was reverted and gen_pp relinked; gen_ppt relinked, `MAXMEM=2147483648 sh tools/link_threads.sh /home/user/work/gen_ppt`). Note: other Haxe test SWFs (resize.swf etc.) still start at "TL" via Boot, which is a test artefact.
+
+## Session 55: bd_draw_copy (root cause narrowed, NOT fixed)
+
+`BitmapData.draw(sp, null, ColorTransform(1,1,1,0.5))` into a transparent BitmapData gives alpha FF instead of 7F (jit=0: always FF; jit=1: only the null-matrix, smoothing-without-clip and `sp.alpha` variants).
+
+Findings (traced with a temporary function-entry tracer over 0x08460000-0x08490000; removed again):
+- Not a lifter bug: `f_083acdc0` (8 doubles -> s16 CXForm struct) lifted C matches x86.
+- The null-matrix path goes through the solid span fill `f_08470f40`, called from `f_0847dc90`. Its colour comes from `SetColor f_0847ce0e(this, cxform, r,g,b,a)`, which computes `alpha = (a*aMul>>8) + aAdd` using `[cxform+6]` unconditionally.
+- The cxform in the draw command (command+0x1c, reached via `f_084f9050` called from `f_08501626`) has flags=1, aMul=0x80 (correct) but `aAdd` (+6) = 0x0104 (jit=1) or 0x08f1 (jit=0): the high half of a stale pointer. aAdd saturates alpha to FF. It does not follow AS `alphaOffset`.
+- Result depends on state (the first draw is often FF, later draws 7F; setting `alphaOffset = 0` first fixes it), so +6 is left uninitialised by whoever builds the command's cxform (producer not yet identified).
+- Zero-filling malloc and operator new/new[] (tested, then reverted) does NOT fix it, so the stale bytes are not from the heap allocator. Remaining candidates: stack/alloca or pool memory, valloc/realloc growth, or a lifted store of the wrong width in the command builder.
+
+Next step: find who writes the command cxform (watch writes to command+0x1c..0x2f, e.g. a memory write watch in the host) and compare against the native reference.
+Nothing else changed: runtime/ and gen_pp restored; probe sources and `tools/trace_range.py` not committed.
