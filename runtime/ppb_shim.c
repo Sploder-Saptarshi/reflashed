@@ -65,7 +65,8 @@ static int pump_loop(u32 loop) {
   }
   return ran;
 }
-int rt_ppb_pump(void) { return pump_loop(0); }
+static int fm_complete(void);
+int rt_ppb_pump(void) { return pump_loop(0) + fm_complete(); }
 int rt_ppb_pending(void) { return nq; }
 static int g_w = 320, g_h = 240;
 void rt_ppb_set_size(int w, int h) { g_w = w; g_h = h; }
@@ -365,19 +366,20 @@ static void menu_json(struct jb *b, u32 m, int depth) {
   jb_put(b, "]", 1); }
 H(fm_create) { u32 r = res_new(R_FMENU, ARG(0)); struct jb b = {0, 0, 0}; menu_json(&b, ARG(1), 0); R(r)->data = (unsigned char *)b.p; R(r)->size = b.n; lg("Flash_Menu Create %s", b.p); eax = r; return 0; }
 H(fm_is) { eax = R(ARG(0))->type == R_FMENU; return 0; }
-static struct { u32 sel, func, user; int busy; } fmpend;
+static struct { u32 sel, func, user; int busy, done, res; } fmpend;
 H(fm_show) { struct res *r = R(ARG(0)); if (r->type != R_FMENU || !ARG(3)) { eax = (u32)-2; return 0; }
   if (fmpend.busy) { eax = (u32)-40; return 0; }   /* a menu is already open */
   fmpend.sel = ARG(2); fmpend.func = ARG(3); fmpend.user = ARG(4); fmpend.busy = 1; int x = ARG(1) ? (int)LD32(ARG(1)) : 0, y = ARG(1) ? (int)LD32(ARG(1) + 4) : 0;
   lg("Flash_Menu Show at %d,%d", x, y); host_vfs(6, (int)(long)r->data, (int)r->size, ((x & 0xffff) | (y << 16))); eax = (u32)-1; return 0; }
-void rt_ppb_menu_done(int ok, int id) { if (!fmpend.busy) return; fmpend.busy = 0; if (ok && fmpend.sel) ST32(fmpend.sel, (u32)id); queue_cb(fmpend.func, fmpend.user, ok ? 0 : -40, 0); }
+void rt_ppb_menu_done(int ok, int id) { if (!fmpend.busy) return; if (ok && fmpend.sel) ST32(fmpend.sel, (u32)id); fmpend.res = ok ? 0 : -40; fmpend.done = 1; }   /* the callback is run by fml_run (nested loop) or rt_ppb_pump */
+static int fm_complete(void) { if (!fmpend.done) return 0; fmpend.done = 0; fmpend.busy = 0; esp -= 4; ST32(esp, (u32)fmpend.res); esp -= 4; ST32(esp, fmpend.user); esp -= 4; ST32(esp, 0); call_ind(fmpend.func); esp += 12; return 1; }
 H(fl_navigate) { struct res *r = R(ARG(0)); const char *t = (const char *)(unsigned long)ARG(1); lg("Flash Navigate url=%s target=%s", r->url, t ? t : ""); host_vfs(7, (int)(long)r->url, t && strcmp(t, "_self") ? 1 : 0, 0); eax = 0; return 0; }
 
 /* PPB_Flash_MessageLoop;0.1: Flash runs a nested loop on the main thread while its menu is up (Create, Show(cb), Run, cb -> Quit). Run keeps running the main queue and yields to the host until Quit. */
 H(fml_create) { eax = res_new(R_FLOOP, ARG(0)); return 0; }
 H(fml_is) { eax = R(ARG(0))->type == R_FLOOP; return 0; }
 H(fml_run) { struct res *l = R(ARG(0)); if (l->type != R_FLOOP) { eax = (u32)-2; return 0; }
-  for (long g = 0; g < 100000000 && !l->playing; g++) if (!pump_loop(0)) rt_sleep_ms(2);
+  for (long g = 0; g < 100000000 && !l->playing; g++) { if (fm_complete()) continue; if (fmpend.busy) rt_sleep_ms(2); else if (!pump_loop(0)) rt_sleep_ms(2); }
   eax = 0; return 0; }
 H(fml_quit) { R(ARG(0))->playing = 1; eax = 0; return 0; }
 

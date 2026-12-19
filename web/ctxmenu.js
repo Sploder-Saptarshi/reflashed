@@ -9,7 +9,7 @@
     for (const it of items) {
       const li = document.createElement('li'); li.setAttribute('role', 'menuitem'); li.tabIndex = 0; if (it.enabled === false) li.setAttribute('aria-disabled', 'true'); const pk = it.enabled === false ? () => {} : pick; if (it.divider) li.classList.add('has-divider');
       if (it.children) { li.setAttribute('aria-haspopup', 'true'); li.append(it.label); li.appendChild(build(it.children, pick, false)); }
-      else if (it.group) { const id = 'w7m' + Math.random().toString(36).slice(2), i = document.createElement('input'), l = document.createElement('label'); i.type = 'radio'; i.name = it.group; i.id = id; i.checked = !!it.checked; l.htmlFor = id; l.textContent = it.label; li.append(i, l); li.addEventListener('click', () => pk(it)); }
+      else if (it.group || it.check) { const id = 'w7m' + Math.random().toString(36).slice(2), i = document.createElement('input'), l = document.createElement('label'); i.type = it.check ? 'checkbox' : 'radio'; if (it.group) i.name = it.group; i.id = id; i.checked = !!it.checked; l.htmlFor = id; l.textContent = it.label; li.append(i, l); li.addEventListener('click', () => pk(it)); }
       else { const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label; li.appendChild(b); li.addEventListener('click', () => pk(it)); }
       li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!it.children) pk(it); } });
       ul.appendChild(li);
@@ -46,7 +46,7 @@
     const out = []; let n = 0;
     for (const m of tree) { if (m.type === 2) { if (out.length) out[out.length - 1].divider = true; continue; }
       const it = { id: m.id, label: m.name.replace(/&&/g, '\u0001').replace(/&/g, '').replace(/\u0001/g, '&'), enabled: !!m.enabled };
-      if (m.type === 3) it.children = flashItems(m.sub || []); else if (m.type === 1 || m.checked) { it.group = 'g' + (n++) + Math.random().toString(36).slice(2); it.checked = !!m.checked; }
+      if (m.type === 3) it.children = flashItems(m.sub || []); else if (m.type === 1 || m.checked) { it.check = true; it.checked = !!m.checked; }
       out.push(it); }
     return out; }
   async function showFlash(tree, x, y, canvas) { const it = await show(x, y, flashItems(tree)); if (canvas && canvas.dataset) canvas.dataset.menu = it ? 'flash:' + it.id + ':' + it.label : 'cancel'; return it; }
