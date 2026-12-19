@@ -161,6 +161,7 @@
 
   function translate(mem, entry, lo, hi, cfg) {
     entry |= 0;
+    const inr = typeof lo === 'function' ? lo : (a) => a >= lo && a < hi; // NanoJIT continues long functions in other chunks: any exec region counts
     // 1. discover instructions
     const ins = new Map(), work = [entry], targets = new Set([entry]);
     let ninsn = 0;
@@ -168,20 +169,21 @@
       let a = work.pop();
       for (;;) {
         if (ins.has(a)) break;
-        if (a < lo || a >= hi) throw new Unsup('outside-region', a);
+        if (!inr(a)) throw new Unsup('outside-region', a);
         let i = decode(mem, a);
         if (i === null) { if (a === entry) throw new Unsup('bad-entry', a); i = { mn: 'bad', a, len: 1 }; }
         if (i.unsup && /^op:/.test(i.unsup)) { if (a === entry) throw new Unsup(i.unsup, a); i = { mn: 'bad', a, len: 1 }; }
         if (i.unsup) throw new Unsup(i.unsup, a);
         if (++ninsn > 8000) throw new Unsup('too-big', a);
         ins.set(a, i);
-        if (i.mn === 'jcc') { if (i.t < lo || i.t >= hi) throw new Unsup('jcc-outside', a); targets.add(i.t); work.push(i.t); }
-        else if (i.mn === 'jmp' && i.t !== undefined) { if (i.t >= lo && i.t < hi) { targets.add(i.t); work.push(i.t); } else i.tail = true; }
+        if (i.mn === 'jcc') { if (!inr(i.t)) throw new Unsup('jcc-outside', a); targets.add(i.t); work.push(i.t); }
+        else if (i.mn === 'jmp' && i.t !== undefined) { if (inr(i.t)) { targets.add(i.t); work.push(i.t); } else i.tail = true; }
         if (i.mn === 'ret' || i.mn === 'jmp' || i.mn === 'bad') break;
         a += i.len;
       }
     }
     const order = [...ins.keys()].sort((x, y) => x - y), flo = order[0], fhi = order[order.length - 1] + ins.get(order[order.length - 1]).len;
+    const segs = []; for (const a of order) { const e2 = a + ins.get(a).len, l = segs[segs.length - 1]; if (l && a <= l[1] + 64) l[1] = Math.max(l[1], e2); else segs.push([a, e2]); }
     // flag liveness: a flag setter materializes its state only if a consumer follows before the next setter / call / jump
     const isSetter = (i) => (i.mn === 'x87' && i.k === 'fcomi') || ['adc', 'sbb', 'add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'ucomi', 'x87fcomi', 'shl', 'shr', 'sar', 'rol', 'ror', 'imul', 'imul1', 'mul', 'imul3'].includes(i.mn);
     const isCons = (i) => i.mn === 'adc' || i.mn === 'sbb' || i.mn === 'jcc' || i.mn === 'setcc' || i.mn === 'cmov';
@@ -377,7 +379,7 @@
     put(3, [1, 0]); put(7, [1, ...str('f'), 0, 1]);
     const loc = [3, 17, 0x7f, 3, 0x7c, 2, 0x7e], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
-    return { bytes: new Uint8Array(out), lo: flo, hi: fhi, n: order.length, blocks: N };
+    return { bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
   }
 
   // ---------------------------------------------------------------- host glue (browser)
@@ -389,7 +391,7 @@
       base >>>= 0; len >>>= 0; if (!(prot & 4)) return 0;
       if (!this.regions.some((r) => r.base <= base && base + len <= r.end)) this.regions.push({ base, end: base + len });
       let dropped = 0; const m = new Uint8Array(this.p.memory.buffer);
-      for (const [t, f] of this.fn) if (f.lo < base + len && base < f.hi) { let same = true; for (let i = 0; i < f.src.length; i++) if (m[f.lo + i] !== f.src[i]) { same = false; break; } if (!same) { this.fn.delete(t); dropped = 1; this.stats.inval++; } }
+      for (const [t, f] of this.fn) if (f.segs.some(([lo, hi]) => lo < base + len && base < hi)) { let same = true; for (const [lo, hi, src] of f.segs) { for (let i = 0; i < src.length; i++) if (m[lo + i] !== src[i]) { same = false; break; } if (!same) break; } if (!same) { this.fn.delete(t); dropped = 1; this.stats.inval++; } }
       for (const [t] of this.bad) if (t >= base && t < base + len) { this.bad.delete(t); }
       return dropped;
     }
@@ -400,13 +402,13 @@
       const rg = this.regions.filter((r) => t >= r.base && t < r.end).sort((a, b) => (b.end - b.base) - (a.end - a.base))[0];
       if (!rg) { this.bad.set(t, 'no-region'); return 0; }
       try {
-        const r = translate(m, t, rg.base, rg.end, this.cfg());
+        const R = this.regions, r = translate(m, t, (a) => R.some((q) => a >= q.base && a < q.end), 0, this.cfg());
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
         const inst = await WebAssembly.instantiate(r.bytes, { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } });
         const tbl = this.p.EX.__indirect_function_table, idx = tbl.grow(1, inst.instance.exports.f);
-        this.fn.set(t, { idx, lo: r.lo, hi: r.hi, src: m.slice(r.lo, r.hi) });
-        const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.hi - r.lo; S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
-        if (this.nlog++ < 12) this.log(`JIT ok ${t.toString(16)} x86=${r.hi - r.lo}B insns=${r.n} blocks=${r.blocks} wasm=${r.bytes.length}B idx=${idx}`);
+        this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) });
+        const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
+        if (this.nlog++ < 12) this.log(`JIT ok ${t.toString(16)} x86=${r.segs.length}seg insns=${r.n} blocks=${r.blocks} wasm=${r.bytes.length}B idx=${idx}`);
         return idx;
       } catch (err) {
         this.stats.fail++; const why = err instanceof Unsup ? err.why : 'exception:' + err.message; this.stats.unsup[why] = (this.stats.unsup[why] || 0) + 1; this.bad.set(t, why);
