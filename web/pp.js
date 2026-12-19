@@ -116,6 +116,7 @@ class PepperPlayer extends FlashPlayer {
   }
   // ---- URLRequest networking (Session 45): ppb_shim.c asks through host_vfs ops 10..18; all synchronous (no JSPI), completion is polled by net_poll() from the PPAPI pump.
   // 10 start(id, req*) 11 poll-headers(id) 12/13 string len/copy(id, which 0 url 1 redirect url 2 redirect method 3 status line 4 headers) 14 read(id, buf, n) 15 progress(id, int32[4]) 16 close(id) 17 navigate(req*) 18 status(id)
+  netCreds() { return !!this.netCredentials || new URLSearchParams(location.search).get('creds') === '1'; }   // Flash never sets ALLOWCREDENTIALS: opt in to cookies on cross-origin requests with &creds=1 or player.netCredentials = true (needs Access-Control-Allow-Credentials on the server)
   mapUrl(u) { if (u.startsWith('http://localhost/')) { const sw = this.swfBase ? new URL(this.swfBase, location.href) : new URL(new URLSearchParams(location.search).get('swf') || '', location.href); return new URL(u.slice(17), sw).href; } return u; }
   netReq(sp) { const d = this.dv(), g = (i) => d.getUint32(sp + 4 * i, true), s = (i) => (g(i) ? this.cstr(g(i)) : ''), headers = [];
     for (const l of s(2).split(/\r?\n/)) { const k = l.indexOf(':'); if (k <= 0) continue; const n = l.slice(0, k).trim(), v = l.slice(k + 1).trim(); if (n && !NET_FORBIDDEN.test(n)) headers.push([n, v]); }   // browser-controlled headers are dropped (fetch would ignore them or fail)
@@ -123,7 +124,7 @@ class PepperPlayer extends FlashPlayer {
   netStart(id, sp) {
     const q = this.netReq(sp), n = { id, head: null, err: false, q: [], qb: 0, done: false, recv: 0, total: -1, sent: q.body ? q.body.length : 0, tot: q.body ? q.body.length : 0, ac: new AbortController() };
     this.nets.get(id)?.ac.abort(); this.nets.set(id, n);
-    const url = this.mapUrl(q.url), init = { method: q.method, headers: q.headers, credentials: q.cred ? 'include' : 'same-origin', redirect: 'follow', signal: n.ac.signal };
+    const url = this.mapUrl(q.url), init = { method: q.method, headers: q.headers, credentials: q.cred || this.netCreds() ? 'include' : 'same-origin', redirect: 'follow', signal: n.ac.signal };
     if (q.body && q.method !== 'GET' && q.method !== 'HEAD') init.body = q.body;
     (async () => { try { const r = await fetch(url, init), h = []; r.headers.forEach((v, k) => h.push(k + ': ' + v)); const cl = r.headers.get('content-length');
         n.total = cl && !r.headers.get('content-encoding') ? +cl : -1; n.head = { status: r.status, text: r.statusText, url: r.url === url ? q.url : r.url, headers: h.length ? h.join('\n') + '\n' : '' };

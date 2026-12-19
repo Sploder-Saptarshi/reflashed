@@ -12,6 +12,7 @@ http.createServer((q, r) => {
     const body = Buffer.concat(chunks);
     console.log('REQ', q.method, q.url, 'cookie=' + (q.headers.cookie || ''), 'ct=' + (q.headers['content-type'] || ''), 'body=' + body.length);
     const p = u.pathname;
+    if (p === '/report') { console.log('REPORT', u.query.m); r.writeHead(200, cors); return r.end('ok'); }
     if (p === '/echo') { const j = { method: q.method, url: q.url, headers: q.headers, body: body.toString('latin1'), bodyLen: body.length, sum: body.reduce((a, b) => a + b, 0), cookie: q.headers.cookie || '' };
       r.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return r.end(JSON.stringify(j)); }
     if (p === '/setcookie') { r.writeHead(200, { ...cors, 'Content-Type': 'text/plain', 'Set-Cookie': 'tc=hello42; Path=/' }); return r.end('cookie set'); }
@@ -19,7 +20,7 @@ http.createServer((q, r) => {
     if (p === '/hdrs') { r.writeHead(200, { ...cors, 'Content-Type': 'text/plain', 'X-Test': 'value1', 'X-Custom': 'abc' }); return r.end('hdrs'); }
     if (p === '/big') { const mb = +u.query.mb || 4, chunk = +u.query.chunk || 65536, delay = +u.query.delay || 20, total = mb * 1048576; let sent = 0;
       r.writeHead(200, { ...cors, 'Content-Type': 'application/octet-stream', 'Content-Length': total });
-      const t = setInterval(() => { const n = Math.min(chunk, total - sent); r.write(Buffer.alloc(n, 7)); sent += n; if (sent >= total) { clearInterval(t); r.end(); } }, delay); q.on('close', () => clearInterval(t)); return; }
+      const t = setInterval(() => { const n = Math.min(chunk, total - sent); r.write(Buffer.alloc(n, 7)); sent += n; if (sent >= total) { clearInterval(t); r.end(); } }, delay); r.on('close', () => clearInterval(t)); return; }
     if (p === '/nav') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<html><body>nav ' + q.method + ' ' + body.toString() + '</body></html>'); }
     r.writeHead(404, cors); r.end('nope');
   });

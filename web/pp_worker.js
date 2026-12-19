@@ -93,7 +93,7 @@ class ThreadPlayer extends PepperPlayer {
   // URLRequest networking on the threads build: sync XHR at Open (the baton released around it), the whole body buffered; headers/status/cookies/POST work as in pp.js, progress is 0 -> 100% at once
   netStart(id, sp) { this.nets = this.nets || new Map(); const was = held, q = this.netReq(sp), n = { id, head: null, err: false, q: [], qb: 0, done: true, recv: 0, total: -1, sent: q.body ? q.body.length : 0, tot: q.body ? q.body.length : 0, ac: { abort() {} } }; this.nets.set(id, n);
     if (was) rel();
-    try { const url = this.mapUrl(q.url), x = new XMLHttpRequest(); x.open(q.method, url, false); x.responseType = 'arraybuffer'; x.withCredentials = !!q.cred;
+    try { const url = this.mapUrl(q.url), x = new XMLHttpRequest(); x.open(q.method, url, false); x.responseType = 'arraybuffer'; x.withCredentials = !!q.cred || this.netCreds();
       for (const [k, v] of q.headers) { try { x.setRequestHeader(k, v); } catch (e) { } }
       x.send(q.body && q.method !== 'GET' && q.method !== 'HEAD' ? q.body : null);
       if (!x.status) n.err = true;
