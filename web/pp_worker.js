@@ -90,16 +90,16 @@ class ThreadPlayer extends PepperPlayer {
       const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; };
     return e;
   }
-  // URLRequest networking on the threads build: sync XHR at Open (the baton released around it), the whole body buffered; headers/status/cookies/POST work as in pp.js, progress is 0 -> 100% at once
+  // URLRequest networking on the threads build: sync XHR at Open (the baton is KEPT: releasing it around the XHR crashed the renderer, other Flash threads wait), the whole body buffered; headers/status/cookies/POST work as in pp.js, progress is 0 -> 100% at once
   netStart(id, sp) { this.nets = this.nets || new Map(); const was = held, q = this.netReq(sp), n = { id, head: null, err: false, q: [], qb: 0, done: true, recv: 0, total: -1, sent: q.body ? q.body.length : 0, tot: q.body ? q.body.length : 0, ac: { abort() {} } }; this.nets.set(id, n);
-    if (was) rel();
     try { const url = this.mapUrl(q.url), x = new XMLHttpRequest(); x.open(q.method, url, false); x.responseType = 'arraybuffer'; x.withCredentials = !!q.cred || this.netCreds();
       for (const [k, v] of q.headers) { try { x.setRequestHeader(k, v); } catch (e) { } }
       x.send(q.body && q.method !== 'GET' && q.method !== 'HEAD' ? q.body : null);
       if (!x.status) n.err = true;
       else { const b = new Uint8Array(x.response), h = x.getAllResponseHeaders().split(/\r?\n/).filter((l) => l).join('\n'); n.q.push(b); n.qb = n.recv = n.total = b.length; n.head = { status: x.status, text: x.statusText, url: x.responseURL === url ? q.url : x.responseURL || q.url, headers: h ? h + '\n' : '' }; } }
-    catch (e) { n.err = true; } finally { if (was) acq(); }
+    catch (e) { n.err = true; }
     return 0; }
+  netNavigate(q) { this.log('[navigate] ' + q.method + ' ' + q.url + ' -> ' + q.target + '\n'); postMessage({ type: 'nav', q: { ...q, url: this.mapUrl(q.url) } }); }   // no DOM in the worker: the page (pp_t_host.js) opens the window / submits the form
   async load() { await super.load(); const ex = this.EX, W = {};
     for (const n of ['malloc', 'free', 'rt_libc_init', 'rt_ppb_doc_loader', 'rt_ppb_view', 'rt_ppb_input_new', 'rt_ppb_trace', 'rt_ppb_get_fn']) if (ex[n]) W[n] = withBaton(ex[n]);
     W.rt_set_jspi = S ? ex.rt_set_jspi : () => {};   // threads=0: stay in libc_shim's non-JSPI mode

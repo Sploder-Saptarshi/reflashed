@@ -35,7 +35,13 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   const P = new URLSearchParams(o.search), N = +(P.get('threads') || 0), search = o.search || '', probes = [], logs = [];
   const I = { host: null, workers: [], info: null, started: false, last: null, logs, ready: 0, audioFrames: 0, quality: 'high', canvas: o.canvas, probe(x, y) { return new Promise((r) => { probes.push(r); I.host.postMessage({ type: 'probe', x, y }); }); },
     terminate() { for (const w of I.workers) w.terminate(); I.workers.length = 0; } };
-  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
+  const navigate = (q) => {   // navigateToURL from the Flash worker (no DOM there): same behaviour as PepperPlayer.netNavigate (pp.js)
+    const tgt = ['_self', '_top', '_parent'].includes(q.target) ? '_self' : q.target || '_blank';
+    try { if (q.method !== 'POST' && !q.body) { window.open(q.url, tgt); return; }
+      const f = document.createElement('form'); f.method = 'POST'; f.action = q.url; f.target = tgt; f.style.display = 'none'; const ct = (q.headers.find((h) => /^content-type$/i.test(h[0])) || ['', ''])[1];
+      if (q.body && (!ct || /x-www-form-urlencoded/i.test(ct))) for (const [k, v] of new URLSearchParams(new TextDecoder().decode(q.body))) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
+      document.body.appendChild(f); f.submit(); f.remove(); } catch (e) { console.log('[navigate] failed: ' + e.message); } };
+  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'nav') navigate(m.q); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
     else if (m.type === 'log') { logs.push(m.s); if (o.onlog) o.onlog(m.s); } else if (m.type === 'cursor') o.canvas.style.cursor = m.css; else if (m.type === 'pool-ready') I.ready++; else if (m.type === 'probe') { I.last = m; probes.shift()(m); } };
   const mk = () => { const w = new Worker(o.worker + search); w.onmessage = onmsg; w.onerror = (e) => { const t = 'worker error: ' + e.message + '\n'; logs.push(t); if (o.onlog) o.onlog(t); }; I.workers.push(w); return w; };
   I.host = mk(); attachInput(o.canvas, I); window.ppt = I;
