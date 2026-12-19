@@ -16,7 +16,7 @@ def promote(name, body):
     code = re.sub(r'/\*.*?\*/', '', body)
     if 'UNIMPL' in code or 'setjmp' in code or 'tail_go' in code: return None
     stripped = CALL.sub('', code)
-    bad = {m for m in ID.findall(stripped) if m not in SAFE and not m.startswith(('__builtin', 'ST', 'LD', 'F_', 'u', 's')) and m != name}
+    bad = {m for m in ID.findall(stripped) if m not in SAFE and not m.startswith(('__builtin', 'ST', 'LD', 'F_', 'u', 's', 'TRAP')) and m != name}
     if bad: return ('bad', sorted(bad))
     regs = sorted(set(REG.findall(code)))
     if not regs: return ('noregs',)
