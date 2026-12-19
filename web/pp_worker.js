@@ -12,8 +12,8 @@ const NTHREADS = +(new URLSearchParams(location.search).get('threads') || 0);
 const KEY = 16, WOKEN = 48, SEQ = 80, JOB = 112;   // Int32 slots of the shared sync array S, indexed by worker role (0 = host worker, 1..N = pool)
 let S = null, ROLE = 0, held = false;
 // ticket lock: S[0] next ticket, S[1] now serving, S[2] wait-sequence counter
-const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; };
-const rel = () => { held = false; Atomics.add(S, 1, 1); Atomics.notify(S, 1); };
+const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; if (Atomics.add(S, 3, 1) !== 0) postMessage({ type: 'log', s: '[BATON VIOLATED role ' + ROLE + ']\n', role: ROLE }); };   // S[3] = workers inside guest code (must be <= 1)
+const rel = () => { if (!held) postMessage({ type: 'log', s: '[rel without baton role ' + ROLE + ']\n', role: ROLE }); Atomics.sub(S, 3, 1); held = false; Atomics.add(S, 1, 1); Atomics.notify(S, 1); };
 const withBaton = (f) => (...a) => { if (!S || held) return f(...a); acq(); try { return f(...a); } finally { rel(); } };
 if (!WebAssembly.Suspending) WebAssembly.Suspending = class { constructor(f) { return f; } };   // lets PepperPlayer.envOverrides() be reused; the blocking imports are replaced below
 if (!WebAssembly.promising) WebAssembly.promising = (f) => async (...a) => withBaton(f)(...a);   // host -> guest entry points take the baton
@@ -22,7 +22,8 @@ const _dec = TextDecoder.prototype.decode; TextDecoder.prototype.decode = functi
 const _grv = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = (a) => { if (a.buffer instanceof SharedArrayBuffer) { const t = new Uint8Array(a.byteLength); _grv(t); new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(t); return a; } return _grv(a); };
 self.window = self;   // player.js/pp.js assign window.FlashPlayer
 importScripts('gles2.js', 'player.js', 'pp.js');
-const say = (s) => postMessage({ type: 'log', s, role: ROLE });
+let lbuf = '', ltimer = 0;   // batched + capped: unthrottled per-call log postMessages (CallOnMainThread spam) flooded the page's main thread
+const say = (s) => { if (/CallOnMainThread/.test(s) && !/[?&]verbose/.test(location.search)) return; lbuf = (lbuf + s).slice(-8000); if (!ltimer) ltimer = setTimeout(() => { ltimer = 0; postMessage({ type: 'log', s: lbuf, role: ROLE }); lbuf = ''; }, 1000); };
 class ThreadPlayer extends PepperPlayer {
   constructor(canvas, opts) { super(canvas, opts); this.memory = opts.memory; }
   hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } return super.hostGL(name, argp); }
@@ -38,9 +39,12 @@ class ThreadPlayer extends PepperPlayer {
       e.host_spawn = (idx) => { for (let r = 1; r <= NTHREADS; r++) if (!S[JOB + r] && !S[160 + r]) { S[160 + r] = 1; Atomics.store(S, JOB + r, idx + 1); Atomics.notify(S, JOB + r); return; } say('[error] no free pool worker for thread ' + idx + '\n'); };
     }
     e.host_jit = () => 0; e.host_jit_prot = () => 0;
-    e.host_fetch = (urlp, outp) => { const was = held; if (was) rel(); try { let u = self.cstr(urlp); const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
-      const x = new XMLHttpRequest(); x.open('GET', u, false); x.responseType = 'arraybuffer'; x.send(); if (x.status !== 200) return -(x.status || 1);   // synchronous XHR is allowed in workers
-      const b = new Uint8Array(x.response); if (was) acq(); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (er) { if (was && !held) acq(); return -1; } };
+    e.host_fetch = (urlp, outp) => { const was = held; let b = null, u = self.cstr(urlp);   // sync XHR (workers may); the baton is released around the request so other Flash threads keep running
+      if (was) rel();
+      try { const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
+        const x = new XMLHttpRequest(); x.open('GET', u, false); x.responseType = 'arraybuffer'; x.send(); b = x.status === 200 ? new Uint8Array(x.response) : -(x.status || 1); } catch (er) { b = -1; } finally { if (was) acq(); }
+      if (typeof b === 'number') return b;
+      const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; };
     return e;
   }
   async load() { await super.load(); const ex = this.EX, W = {};
@@ -52,8 +56,10 @@ const common = { log: (s) => { if (!/mmap addr|PPB_GetInterface/.test(s)) say(s)
 let player = null, init = null;
 async function poolMain() {   // pooled worker: instantiate the shared module, then run Flash threads on request
   const pl = new ThreadPlayer(null, { ...common, memory: init.memory }); pl.wasmModule = init.module; pl.noInit = true; pl.base = '/assets/'; await pl.load();
-  const rtm = withBaton((i) => pl.EX.rt_thread_main(i)); postMessage({ type: 'pool-ready', role: ROLE });
-  for (;;) { Atomics.wait(S, JOB + ROLE, 0); const idx = S[JOB + ROLE] - 1; S[JOB + ROLE] = 0;
+  let own = 0;   // every wasm instance starts with the same __stack_pointer; frames below SET_SP (rt_thread_main's own) would collide between workers, so each pool worker gets a private C stack
+  const rtm = withBaton((i) => { if (!own) own = pl.EX.malloc(262144); pl.EX.__stack_pointer.value = own + 262144 - 64; return pl.EX.rt_thread_main(i); }); postMessage({ type: 'pool-ready', role: ROLE });
+  for (;;) { if (!Atomics.load(S, JOB + ROLE)) { const w = Atomics.waitAsync(S, JOB + ROLE, 0); if (w.async) await w.value; }   // idle workers keep their event loop (no parked-forever isolates)
+    const idx = S[JOB + ROLE] - 1; S[JOB + ROLE] = 0;
     try { rtm(idx); } catch (e) { say('[thread ' + idx + '] trapped: ' + e.message + '\n'); } S[160 + ROLE] = 0; }
 }
 onmessage = async (ev) => {
