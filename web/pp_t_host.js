@@ -19,7 +19,7 @@ const attachInput = (c, I) => { const snd = (ev) => I.host.postMessage({ type: '
   c.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { I.heldBtn |= 1 << e.button; try { c.setPointerCapture(e.pointerId); } catch (_) {} } });
   const rel = (e) => { if (e.pointerType === 'mouse') { I.heldBtn &= ~(1 << e.button); try { c.releasePointerCapture(e.pointerId); } catch (_) {} } };
   c.addEventListener('pointerup', rel); c.addEventListener('pointercancel', rel);
-  window.addEventListener('mouseup', (e) => { if (e.target !== c && I.heldBtn & (1 << e.button)) { I.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);
+  window.addEventListener('mouseup', (e) => { if (e.composedPath()[0] !== c && I.heldBtn & (1 << e.button)) { I.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);
   c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { I.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
   c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
   c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); if (window.FlashContextMenu) window.FlashContextMenu.showDefault(I, e.clientX, e.clientY, c); });

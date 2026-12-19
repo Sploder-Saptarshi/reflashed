@@ -112,7 +112,7 @@
         this.instance = { backend: 'jspi', pp, canvas: c };
       }
       // RGBA at (x, y) from the top-left of the 320x240 view (tests)
-      async probe(x = 160, y = 120) { const i = this.instance; if (!i) return null; if (i.backend === 'threads') return (await i.handle.probe(x, VH - 1 - y)).px; try { const g = i.pp.gl, a = new Uint8Array(4); g.readPixels(x, VH - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (_) { return null; } }
+      async probe(x = 160, y = 120) { const i = this.instance; if (!i) return null; if (i.backend === 'threads') return (await i.handle.probe(x, y)).px; try { const g = i.pp.gl, a = new Uint8Array(4); g.readPixels(x, VH - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (_) { return null; } }
       destroy() { const i = this.instance; this.instance = null; if (i) { try { if (i.backend === 'threads') i.handle.terminate(); else i.pp.running = false; } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, FlashWasmPlayer);

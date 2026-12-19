@@ -12,7 +12,7 @@ class PepperPlayer extends FlashPlayer {
         if (ms >= 0) { const due = performance.now() + ms, expire = () => { if (key) { const l = self.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); };
           // precise timeout: setTimeout has 1-2 ms (and 4 ms when nested) jitter, which made the 60 fps frame timer run at 57 fps; sleep until 2.5 ms before the deadline, then poll through MessageChannel (no clamping)
           const arm = () => { if (w === null) return; const r = due - performance.now(); if (r <= 0) expire(); else if (r > 3.5) t = setTimeout(arm, r - 2.5); else spin(arm); }; arm(); } })),
-      host_fetch: new WebAssembly.Suspending(async (urlp, outp) => { try { let u = self.cstr(urlp); const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
+      host_fetch: new WebAssembly.Suspending(async (urlp, outp) => { try { let u = self.cstr(urlp); const sw = self.swfBase ? new URL(self.swfBase, location.href) : new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
         const r = await fetch(u); if (!r.ok) return -r.status; const b = new Uint8Array(await r.arrayBuffer()); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (e) { return -1; } }),
       // in-memory VFS persistence (ppb_shim.c PPB_Flash_File_ModuleLocal): localStorage 'ppvfs:<path>' = base64 data ('dir/' keys = directories)
       host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } const LS = globalThis.localStorage, P = 'ppvfs:';
@@ -55,10 +55,11 @@ class PepperPlayer extends FlashPlayer {
     if (/[?&]trace/.test(location.search) && ex.rt_ppb_trace) ex.rt_ppb_trace(1);
     this.mark('libc_init_done'); await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()); this.mark('initmodule_done');
     const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1'));
-    const an = alloc(16), av = alloc(16); [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
+    const PA = [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]]; for (const [k, v] of Object.entries(this.params || {})) if (!PA.some((q) => q[0].toLowerCase() === k.toLowerCase())) PA.push([k, String(v)]);   // polyfill: flashvars, bgcolor, allowScriptAccess, base ... (this.params, web/flashwasm.js)
+    const an = alloc(4 * PA.length), av = alloc(4 * PA.length); PA.forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
     this.pppInst = ppp; this.pppInput = await callx(ex_.PPP_GetInterface, str('PPP_InputEvent;0.1'));
     const ld = ex.rt_ppb_doc_loader(str('/' + swfName));
-    await callx(dv().getUint32(ppp, true), 1, 4, an, av);
+    await callx(dv().getUint32(ppp, true), 1, PA.length, an, av);
     await callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()); await callx(dv().getUint32(ppp + 12, true), 1, 1);
     await callx(dv().getUint32(ppp + 16, true), 1, ld);
     this.mark('didcreate_done'); this.running = true; this.tick();
@@ -76,16 +77,11 @@ class PepperPlayer extends FlashPlayer {
     c.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { this.heldBtn |= 1 << e.button; try { c.setPointerCapture(e.pointerId); } catch (_) {} } });
     const rel = (e) => { if (e.pointerType === 'mouse') { this.heldBtn &= ~(1 << e.button); try { c.releasePointerCapture(e.pointerId); } catch (_) {} } };
     c.addEventListener('pointerup', rel); c.addEventListener('pointercancel', rel);
-    window.addEventListener('mouseup', (e) => { if (e.target !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
+    window.addEventListener('mouseup', (e) => { if (e.composedPath()[0] !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
     c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { this.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
     c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
     c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.contextMenu(e.clientX, e.clientY); });
-    // Cursors: PPB_CursorControl(Dev);0.4 SetCursor / PPB_MouseCursor;1.0 SetCursor are not implemented in the C shim; their unhandled-call log line carries (instance, type, custom image) which we turn into canvas.style.cursor.
-    const CUR = ['default', 'crosshair', 'pointer', 'text', 'wait', 'help', 'e-resize', 'n-resize', 'ne-resize', 'nw-resize', 's-resize', 'se-resize', 'sw-resize', 'w-resize', 'ns-resize', 'ew-resize', 'nesw-resize', 'nwse-resize', 'col-resize', 'row-resize', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'move', 'vertical-text', 'cell', 'context-menu', 'alias', 'progress', 'no-drop', 'copy', 'none', 'not-allowed', 'zoom-in', 'zoom-out', 'grab', 'grabbing'];
-    const ol = this.log; this.cursorLog = 0;
-    this.log = (s) => { const m = /PPB_(?:CursorControl\(Dev\);0\.4|MouseCursor;1\.0)\[\d\] SetCursor a0=\w+ a1=(\w+) a2=(\w+)/.exec(s);
-      if (m) { const t = m[1] | 0, css = t === -1 ? 'default' : (CUR[t] || 'default'); this.cursorLog++; if (c.style.cursor !== css) { c.style.cursor = css; ol.call(this, 'cursor type ' + t + ' -> ' + css + '\n'); } this.lastCursorType = t; return; }   // custom image (type -1) needs the C shim to read the image resource: falls back to the arrow
-      return ol.call(this, s); };
+    this.hookCursor((css) => { if (c.style.cursor !== css) c.style.cursor = css; });
     c.addEventListener('wheel', (e) => { const [x, y] = pos(e), k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1, sc = (v) => Math.round(-v * k * 1.2);   // PPAPI wheel delta: up positive, 120 per tick
       this.evq.push([5, mods(e), 0, sc(e.deltaX), sc(e.deltaY), e.deltaMode === 2 ? 1 : 0, 0, null]); e.preventDefault(); }, { passive: false });
     const key = (e) => { if (e.type === 'keyup') { this.evq.push([8, mods(e), 0, 0, 0, 0, e.keyCode, null]); return; }
@@ -96,18 +92,17 @@ class PepperPlayer extends FlashPlayer {
     c.addEventListener('keydown', key); c.addEventListener('keyup', key);
     c.addEventListener('focus', () => this.evq.push('focus1')); c.addEventListener('blur', () => this.evq.push('focus0'));
   }
-  // Right-click menu (Windows 7 look, web/ctxmenu.js). Flash's own menu (PPB_Flash_Menu) is shown instead when the C shim forwards it (this.flashMenu), else the default host menu.
-  async contextMenu(x, y) {
-    if (!window.FlashContextMenu) return;
-    const q = this.quality || 'high';
-    const items = [{ id: 'q', label: 'Quality', children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: q === k, label: k[0].toUpperCase() + k.slice(1) })) },
-      { id: 'settings', label: 'Settings...', divider: true }, { id: 'about', label: 'About Flash WASM' }];
-    if (this.flashMenu) items.splice(0, items.length, ...this.flashMenu);
-    const it = await window.FlashContextMenu.show(x, y, items); this.canvas.dataset.menu = it ? it.id : 'cancel';
-    if (!it) return; if (/^q:/.test(it.id)) this.quality = it.id.slice(2);
-    if (it.id === 'about') alert('Flash WASM: Adobe Flash Player 32 (PPAPI) lifted to WebAssembly.');
-    if (this.onMenu) this.onMenu(it);
+  // Cursors: PPB_CursorControl(Dev);0.4 SetCursor / PPB_MouseCursor;1.0 SetCursor are not implemented in the C shim; their unhandled-call log line carries (instance, type, custom image) which we turn into a CSS cursor name passed to apply(css).
+  // Shared by the JSPI host (apply sets canvas.style.cursor) and the threads worker (apply posts it to the page).
+  hookCursor(apply) {
+    const CUR = ['default', 'crosshair', 'pointer', 'text', 'wait', 'help', 'e-resize', 'n-resize', 'ne-resize', 'nw-resize', 's-resize', 'se-resize', 'sw-resize', 'w-resize', 'ns-resize', 'ew-resize', 'nesw-resize', 'nwse-resize', 'col-resize', 'row-resize', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'move', 'vertical-text', 'cell', 'context-menu', 'alias', 'progress', 'no-drop', 'copy', 'none', 'not-allowed', 'zoom-in', 'zoom-out', 'grab', 'grabbing'];
+    const ol = this.log; this.cursorLog = 0; let cur = '';
+    this.log = (s) => { const m = /PPB_(?:CursorControl\(Dev\);0\.4|MouseCursor;1\.0)\[\d\] SetCursor a0=\w+ a1=(\w+) a2=(\w+)/.exec(s);
+      if (m) { const t = m[1] | 0, css = t === -1 ? 'default' : (CUR[t] || 'default'); this.cursorLog++; if (cur !== css) { cur = css; apply(css); ol.call(this, 'cursor type ' + t + ' -> ' + css + '\n'); } this.lastCursorType = t; return; }   // custom image (type -1) needs the C shim to read the image resource: falls back to the arrow
+      return ol.call(this, s); };
   }
+  // Right-click menu (Windows 7 look, web/ctxmenu.js). Flash's own menu (PPB_Flash_Menu) is shown instead when the C shim forwards it (this.flashMenu), else the default host menu.
+  async contextMenu(x, y) { return window.FlashContextMenu && window.FlashContextMenu.showDefault(this, x, y, this.canvas); }
   async deliver(ev) { // runs on the main plugin context, only from tick() while no other host call is active
     const d = this.dv(), EX = this.EX;
     if (typeof ev === 'string') { if (this.pppInst) await this.rhc(0, d.getUint32(this.pppInst + 12, true), 2, 1, ev === 'focus1' ? 1 : 0, 0, 0); return; }

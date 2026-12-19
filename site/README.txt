@@ -30,3 +30,14 @@ The author's tests ran Chromium headless with:
   --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist
 None of these flags were needed in the verified run (stock Playwright Chromium, software GL); if a deeply recursive SWF
 overflows the stack, start Chrome with --js-flags="--stack-size=60000 --wasm-stack-switching-stack-size=131072".
+
+
+Embedding (flashwasm.js, like Ruffle's polyfill)
+------------------------------------------------
+Add  <script src="flashwasm.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element, also ones added
+later by script (swfobject), is replaced by a <flash-wasm-player> that plays the SWF; nothing happens if real Flash is installed.
+Optional config before the tag: window.FlashWasm = { config: { polyfills:true, autoplay:'auto'|'on'|'off', publicPath:'dir/',
+backend:'auto'|'jspi'|'threads', spoofPlugin:true } }. publicPath = the directory that holds js/ and assets/ (default: the folder of
+flashwasm.js). Several players per page work (JSPI: shared compiled module, own memory each; threads: own workers each); every
+player is a 320x240 Flash stage scaled to the element. Autoplay 'auto' shows a click-to-play overlay when audio cannot start.
+Cross-origin SWFs need CORS; threads mode needs a cross-origin-isolated page and same-origin assets (serve.py sends the headers).

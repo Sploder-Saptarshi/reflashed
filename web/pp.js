@@ -77,7 +77,7 @@ class PepperPlayer extends FlashPlayer {
     c.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { this.heldBtn |= 1 << e.button; try { c.setPointerCapture(e.pointerId); } catch (_) {} } });
     const rel = (e) => { if (e.pointerType === 'mouse') { this.heldBtn &= ~(1 << e.button); try { c.releasePointerCapture(e.pointerId); } catch (_) {} } };
     c.addEventListener('pointerup', rel); c.addEventListener('pointercancel', rel);
-    window.addEventListener('mouseup', (e) => { if (e.target !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
+    window.addEventListener('mouseup', (e) => { if (e.composedPath()[0] !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
     c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { this.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
     c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
     c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.contextMenu(e.clientX, e.clientY); });
