@@ -11,7 +11,7 @@ rm -f import_stubs.o; ls chunk_*.c dispatch.c runtime.c import_stubs.c | while r
 for s in libc_shim gtk_shim np_shim ppb_shim cxx_pp gdk_draw cxx_shim alsa_shim; do clang --target=wasm32-wasi -O1 -msimd128 -fno-delete-null-pointer-checks -w -I. -isystem /usr/include/wasm32-wasi -c $s.c -o $s.o; done
 clang++ --target=wasm32-wasi -fwasm-exceptions -fno-rtti -O1 -w -c sjlj.cpp -o sjlj.o
 if [ "${EXPORTS:-all}" = min ]; then
-  EXP="--export=__stack_pointer --export=call_ind"
+  EXP="--export-table --export=__wasm_call_ctors --export=__stack_pointer --export=call_ind"
   for n in eax ecx edx ebx esp ebp esi edi fs_base gs_base df rt_cov_at rt_cov_count rt_gtk_activate rt_gtk_expose rt_gtk_input rt_libc_init rt_np_fill_netscape rt_np_nreq rt_np_inval rt_wake_ms rt_np_req_clear rt_np_req_notify rt_np_req_url rt_np_set_wl rt_present rt_pump rt_ring rt_ring_n rt_stderr_ptr rt_stdin_ptr rt_stdout_ptr rt_thread_entry $EXTRA_EXPORTS; do EXP="$EXP --export-if-defined=$n"; done
 else EXP="--export-all --export=__stack_pointer"; fi
 # initial memory 127 MB (0x7f00000): wasi-libc malloc seeds its heap with [__heap_base, __heap_end = initial memory); above 0x8000000 lie the x86 image, GOT cells (0xd000000) and stacks (0xe800000), so the heap must end there. JS creates 256 MB and later sbrk growth lands above it.
