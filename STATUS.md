@@ -108,3 +108,4 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 
 - Session 44: Flash context-menu picks work (Chromium+Firefox); the crash was a 4-byte esp leak per callback in pump_loop/fm_complete. See NOTES.
 - Session 45: URLRequest networking (methods, headers, POST/binary body, credentials, status + response headers, streaming download + progress, navigateToURL POST); no sockets. See NOTES.
+- Session 46: player/stage sized from the SWF header + live resize (RESIZE, DPR), Win7-metric zoom-independent context menu (web/ctxmenu.css). See NOTES.

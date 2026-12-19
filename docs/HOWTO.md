@@ -175,3 +175,8 @@ Flash content loaded through the player uses the browser's `fetch` for URLLoader
 - navigateToURL opens a new window (GET) or submits a form (POST, urlencoded data); browsers may block it unless it follows a user gesture.
 - Threads build: requests are synchronous XHR and fully buffered (no incremental ProgressEvent).
 
+
+## Player size and menu zoom (Session 46)
+
+- The player box follows the SWF like real Flash: size = width/height attribute (px or %) > inline style > original element rect (ignoring the 300x150 default) > SWF header size. A lone `%` width keeps the SWF aspect. Resizing the element later (ResizeObserver / window zoom) updates Flash's view: NO_SCALE content gets `Event.RESIZE` and new `stageWidth/Height`; SHOW_ALL scales. `scale` and `salign` params are forwarded. Listen to `flashwasm-resize` on the element. Standalone `pp.html` sizes to the header; custom hosts can set `pp.view={w,h,dpr}` and call `pp.setView(w,h,dpr)`.
+- The right-click menu is Win7 sized (22px items, Segoe UI 12px) and counter-scales browser zoom. Needs `ctxmenu.css` beside `ctxmenu.js` (auto-linked; make_site.sh copies it). Override zoom detection with `?menuzoom=N` or `FlashContextMenu.zoom` / `.baseDpr`. Limits: see NOTES Session 46.

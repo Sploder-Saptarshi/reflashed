@@ -6,7 +6,7 @@
   'use strict';
   if (window.FlashWasm && window.FlashWasm.__loaded) return;
   const FW = window.FlashWasm = window.FlashWasm || {};
-  const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'flash-wasm-player', VW = 320, VH = 240;   // VW x VH: the C shim's fixed PPAPI view (rt_ppb_set_size is not exported)
+  const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'flash-wasm-player', VW = 320, VH = 240;   // VW x VH: placeholder box until the SWF header is read (then: SWF size, or the embed's width/height)
   const DEFAULTS = { polyfills: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, backend: 'auto', jit: null, verbose: false, preloadRuntime: true };
   FW.config = Object.assign({}, DEFAULTS, FW.config || {});
   FW.__loaded = true; FW.version = '0.1.0'; FW.players = []; FW.TAG = TAG;
@@ -44,6 +44,7 @@
   function runtime(backend) { return once('rt:' + backend, async () => { css(JS('vendor/7css/7.scoped.css')); await script(JS('ctxmenu.js'));
     if (backend === 'threads') { await script(JS('pp_t_host.js')); return; }
     for (const n of ['gles2.js', 'player.js', 'jit.js', 'pp.js']) await script(JS(n)); }); }
+  const sizeLib = () => script(JS('swfsize.js'));   // SwfSize.parse(bytes): FrameSize from the SWF header
   // JSPI backend: one compiled module shared by every player on the page (instances still get their own memory/state); streaming compile needs the server to send the .br as Content-Encoding (serve.py does)
   const sharedModule = () => once('wasm', async () => { const r = await fetch(AS('flash.wasm')); if (!r.ok) throw new Error('flash.wasm: HTTP ' + r.status); return WebAssembly.compileStreaming(r); });
   let chain = Promise.resolve();   // players start one after another (each instance needs ~hundreds of MB while starting)
@@ -51,7 +52,7 @@
   const canAutoplay = () => { try { if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true; const c = new (window.AudioContext || window.webkitAudioContext)(), ok = c.state === 'running'; c.close(); return ok; } catch (_) { return true; } };
 
   // ---- the player element
-  const CSS = ':host{display:inline-block;position:relative;overflow:hidden;background:#000;vertical-align:top;line-height:0;max-width:100%}:host([hidden]){display:none}.stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}canvas{display:block;outline:none}' +
+  const CSS = ':host{display:inline-block;position:relative;overflow:hidden;background:#000;vertical-align:top;line-height:0;max-width:100%}:host([hidden]){display:none}.stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}canvas{display:block;outline:none;width:100%;height:100%}' +
     '.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font:14px/1.3 sans-serif;color:#fff;background:rgba(0,0,0,.65);text-align:center;padding:8px;box-sizing:border-box;overflow:auto;cursor:default}.ov[hidden]{display:none}' +
     '.play{width:72px;height:72px;border-radius:50%;border:0;background:#2a7de1;cursor:pointer;position:relative}.play:after{content:"";position:absolute;left:28px;top:20px;border-style:solid;border-width:16px 0 16px 26px;border-color:transparent transparent transparent #fff}' +
     '.bar{width:60%;max-width:240px;height:6px;background:#444;margin-top:10px;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#4aa3ff}.err{color:#ffb4b4;max-width:90%;word-break:break-word}';
@@ -59,21 +60,32 @@
     if (customElements.get(TAG)) return;
     class FlashWasmPlayer extends HTMLElement {
       constructor() {
-        super(); this.state = 'idle'; this.instance = null; this.swfUrl = null; this.params = {}; this.onLog = null;
+        super(); this.state = 'idle'; this._lastView = null; this.instance = null; this.swfUrl = null; this.params = {}; this.onLog = null;
         // Hooks for the ExternalInterface / LocalConnection / JS-API work (not implemented yet): callbacks registered by the guest or the page hang off this object; `instance` is the running backend object.
         this.callbacks = {}; this.externalInterface = null; this.localConnection = null;
         const sr = this.attachShadow({ mode: 'open' }); sr.innerHTML = '<style>' + CSS + '</style><div class="stage"><canvas width="' + VW + '" height="' + VH + '" tabindex="0"></canvas></div><div class="ov" hidden></div>';
         this.canvas = sr.querySelector('canvas'); this.ov = sr.querySelector('.ov'); this._ro = new ResizeObserver(() => this._fit()); this._ro.observe(this);
       }
-      connectedCallback() { if (!this._init) { this._init = true; FW.players.push(this); if (!this.style.width && !this.hasAttribute('width') && !this.clientWidth) this.style.width = VW + 'px'; if (!this.style.height && !this.hasAttribute('height') && !this.clientHeight) this.style.height = VH + 'px'; } this._fit(); }
-      disconnectedCallback() { /* element may be moved; destroy() is explicit */ }
-      _fit() { const w = this.clientWidth; let h = this.clientHeight; if (!w) return; if (h < 8) { this.style.height = Math.round(w * VH / VW) + 'px'; h = this.clientHeight; }   // height:% inside an auto-height parent
-        const c = this.canvas; if (this.params.scale === 'exactfit') { c.style.width = w + 'px'; c.style.height = h + 'px'; return; } const s = Math.min(w / VW, h / VH); c.style.width = Math.max(1, Math.round(VW * s)) + 'px'; c.style.height = Math.max(1, Math.round(VH * s)) + 'px'; }
+      connectedCallback() { if (!this._init) { this._init = true; FW.players.push(this);
+          // no explicit size (attribute / inline style / CSS) -> the element takes the SWF's size once the header is read (like the standalone projector); until then a 320x240 placeholder
+          this._autoW = !this.style.width && !this.hasAttribute('width') && !this.clientWidth; this._autoH = !this.style.height && !this.hasAttribute('height') && !this.clientHeight;
+          if (this._autoW) this.style.width = VW + 'px'; if (this._autoH) this.style.height = VH + 'px'; }
+        this._onWin = this._onWin || (() => this._fit()); addEventListener('resize', this._onWin);   // browser zoom / moving to another screen change devicePixelRatio and fire window resize
+        this._fit(); }
+      disconnectedCallback() { if (this._onWin) removeEventListener('resize', this._onWin); /* element may be moved; destroy() is explicit */ }
+      // SWF size known (header): auto-sized axes follow the SWF; a lone auto height keeps the SWF aspect under the given width
+      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; if (this._autoW) { this.style.width = sz.w + 'px'; this._autoW = false; this._swfW = true; } if (this._autoH) { this.style.height = this._swfW ? sz.h + 'px' : ''; if (!this._swfW) this._ratioH = true; this._autoH = false; } this._fit(); }
+      // current view in CSS px + device scale: the canvas fills the element; Flash does the scaling (scale/salign params) inside the view
+      _view() { const w = this.clientWidth; let h = this.clientHeight; if (!w) return null; const r = this.swfSize ? this.swfSize.h / this.swfSize.w : VH / VW;
+        if (h < 8 || this._ratioH) { h = Math.max(1, Math.round(w * r)); if (this.style.height !== h + 'px') this.style.height = h + 'px'; }   // height:% inside an auto-height parent, or no height given with a width
+        return { w, h, dpr: window.devicePixelRatio || 1 }; }
+      _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.pp) i.pp.setView(v.w, v.h, v.dpr); else if (i && i.handle) i.handle.setView(v.w, v.h, v.dpr); this.dispatchEvent(new CustomEvent('flashwasm-resize', { detail: v })); }
       _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('flashwasm-state', { detail: Object.assign({ state, message }, extra) })); }
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
       _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[flashwasm]', e); }
-      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
+      _trace(t) { this.dispatchEvent(new CustomEvent('flashwasm-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF
+      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[trace\] ([\s\S]*)/.exec(s); if (m) this._trace(m[1]); if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
       // load(src): src = URL string (resolved against the page) or { bytes: Uint8Array, name }. Honours autoplay config: may wait for a click.
       async load(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
@@ -86,6 +98,7 @@
             this._set('loading', 'swf'); this._progress('Loading ' + name + '...', 0.1); const r = await fetch(u.href); if (!r.ok) throw new Error(u.pathname + ': HTTP ' + r.status);
             const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (total) this._progress('Loading ' + name + '...', 0.1 + 0.3 * n / total); }
             bytes = new Uint8Array(n); let o = 0; for (const p of parts) { bytes.set(p, o); o += p.length; } }
+          try { await sizeLib(); this._setSwfSize(await window.SwfSize.parse(bytes)); } catch (_) { /* keep the placeholder size */ }
           if (!this.swfBase) this.swfBase = this.params.base ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/') : (this.swfUrl || location.href);
           await rt; this._bytes = bytes; this._name = name;
           const ap = cfg().autoplay, auto = ap === 'on' || ap === true || (ap === 'auto' && canAutoplay());
@@ -101,18 +114,19 @@
       }
       async _start() {
         const bytes = this._bytes, name = this._name, params = Object.assign({}, this.params), c = this.canvas;
-        for (const k of Object.keys(params)) if (k === 'scale' || k.startsWith('__')) delete params[k];   // host-only keys are not forwarded to the guest
+        for (const k of Object.keys(params)) if (k.startsWith('__')) delete params[k];   // host-only keys are not forwarded to the guest (scale/salign ARE: Flash scales inside the view)
+        const view = this._view() || { w: VW, h: VH, dpr: window.devicePixelRatio || 1 }; this._lastView = view;
         const Q = new URLSearchParams(location.search);
         if (this.backend === 'threads') {
           const buf = bytes.slice().buffer, search = '?threads=8&jit=' + ((cfg().jit === false || Q.get('jit') === '0') ? '0' : '1') + '&' + location.search.slice(1).replace(/(^|&)(jit|threads|jspi)=[^&]*/g, '');
-          let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
-          this.instance = { backend: 'threads', handle: h, canvas: c }; return; }
+          let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, view, fitCss: true, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
+          this.instance = { backend: 'threads', handle: h, canvas: c }; this._fit(); return; }
         const pp = new PepperPlayer(c, { base: AS(''), elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct', log: (s) => this._log(s) });
-        pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
-        this.instance = { backend: 'jspi', pp, canvas: c };
+        pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.onTrace = (t) => this._trace(t); pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
+        this.instance = { backend: 'jspi', pp, canvas: c }; this._fit();
       }
-      // RGBA at (x, y) from the top-left of the 320x240 view (tests)
-      async probe(x = 160, y = 120) { const i = this.instance; if (!i) return null; if (i.backend === 'threads') return (await i.handle.probe(x, y)).px; try { const g = i.pp.gl, a = new Uint8Array(4); g.readPixels(x, VH - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (_) { return null; } }
+      // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
+      async probe(x, y) { const i = this.instance; if (!i) return null; if (i.backend === 'threads') return (await i.handle.probe(x, y)).px; try { const g = i.pp.gl, a = new Uint8Array(4), cv = i.pp.canvas; if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (_) { return null; } }
       destroy() { const i = this.instance; this.instance = null; if (i) { try { if (i.backend === 'threads') i.handle.terminate(); else i.pp.running = false; } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, FlashWasmPlayer);
@@ -136,8 +150,8 @@
   function replace(el) {
     const d = describe(el); if (!d.url) return null; define(); const pl = document.createElement(TAG), r = el.getBoundingClientRect();
     for (const a of ['id', 'name', 'class', 'title', 'style', 'align', 'hspace', 'vspace']) if (el.hasAttribute(a)) pl.setAttribute(a, el.getAttribute(a));   // id/name stay on the replacement: ExternalInterface lookups use them
-    const w = cssSize(d.w) || cssSize(el.style.width) || (r.width ? r.width + 'px' : null) || VW + 'px', h = cssSize(d.h) || cssSize(el.style.height) || (r.height ? r.height + 'px' : null) || VH + 'px';
-    pl.style.width = w; pl.style.height = h; const P = d.P;
+    const w = cssSize(d.w) || cssSize(el.style.width) || (r.width && Math.round(r.width) !== 300 ? r.width + 'px' : null), h = cssSize(d.h) || cssSize(el.style.height) || (r.height && Math.round(r.height) !== 150 ? r.height + 'px' : null);   // 300 / 150 = the browser's default replaced-element size, not a requested one (so a CSS size of exactly 300 or 150 is ignored)   // none -> the SWF's size (header)
+    if (w) pl.style.width = w; if (h) pl.style.height = h; const P = d.P;
     const bg = P.bgcolor && /^#?[0-9a-f]{3,8}$/i.test(P.bgcolor.trim()) ? (P.bgcolor.trim()[0] === '#' ? '' : '#') + P.bgcolor.trim() : null; if (low(P.wmode) === 'transparent') pl.style.background = 'transparent'; else if (bg) pl.style.background = bg;
     const params = {}; for (const k of PNAMES) if (P[k] != null && k !== 'wmode') params[k] = P[k]; params.scale = low(P.scale) || undefined; if (!params.scale) delete params.scale;
     pl.original = el; pl.params = params; el.replaceWith(pl);

@@ -21,6 +21,7 @@ class Main {
     sp = new Sprite(); flash.Lib.current.addChild(sp);
     say("START " + st.stageWidth + "x" + st.stageHeight);
     draw();
+    st.addEventListener(MouseEvent.MOUSE_DOWN, function(e) { say("DOWN " + Math.round(st.mouseX) + "," + Math.round(st.mouseY)); });
     st.addEventListener(Event.RESIZE, function(e) { say("RESIZE " + st.stageWidth + "x" + st.stageHeight); draw(); });
   }
 }

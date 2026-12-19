@@ -90,16 +90,16 @@ class ThreadPlayer extends PepperPlayer {
       const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; };
     return e;
   }
-  // URLRequest networking on the threads build: sync XHR at Open (the baton released around it), the whole body buffered; headers/status/cookies/POST work as in pp.js, progress is 0 -> 100% at once
+  // URLRequest networking on the threads build: sync XHR at Open (the baton is KEPT: releasing it around the XHR crashed the renderer, other Flash threads wait), the whole body buffered; headers/status/cookies/POST work as in pp.js, progress is 0 -> 100% at once
   netStart(id, sp) { this.nets = this.nets || new Map(); const was = held, q = this.netReq(sp), n = { id, head: null, err: false, q: [], qb: 0, done: true, recv: 0, total: -1, sent: q.body ? q.body.length : 0, tot: q.body ? q.body.length : 0, ac: { abort() {} } }; this.nets.set(id, n);
-    if (was) rel();
-    try { const url = this.mapUrl(q.url), x = new XMLHttpRequest(); x.open(q.method, url, false); x.responseType = 'arraybuffer'; x.withCredentials = !!q.cred;
+    try { const url = this.mapUrl(q.url), x = new XMLHttpRequest(); x.open(q.method, url, false); x.responseType = 'arraybuffer'; x.withCredentials = !!q.cred || this.netCreds();
       for (const [k, v] of q.headers) { try { x.setRequestHeader(k, v); } catch (e) { } }
       x.send(q.body && q.method !== 'GET' && q.method !== 'HEAD' ? q.body : null);
       if (!x.status) n.err = true;
       else { const b = new Uint8Array(x.response), h = x.getAllResponseHeaders().split(/\r?\n/).filter((l) => l).join('\n'); n.q.push(b); n.qb = n.recv = n.total = b.length; n.head = { status: x.status, text: x.statusText, url: x.responseURL === url ? q.url : x.responseURL || q.url, headers: h ? h + '\n' : '' }; } }
-    catch (e) { n.err = true; } finally { if (was) acq(); }
+    catch (e) { n.err = true; }
     return 0; }
+  netNavigate(q) { this.log('[navigate] ' + q.method + ' ' + q.url + ' -> ' + q.target + '\n'); postMessage({ type: 'nav', q: { ...q, url: this.mapUrl(q.url) } }); }   // no DOM in the worker: the page (pp_t_host.js) opens the window / submits the form
   async load() { await super.load(); const ex = this.EX, W = {};
     for (const n of ['malloc', 'free', 'rt_libc_init', 'rt_ppb_doc_loader', 'rt_ppb_view', 'rt_ppb_input_new', 'rt_ppb_trace', 'rt_ppb_get_fn']) if (ex[n]) W[n] = withBaton(ex[n]);
     W.rt_set_jspi = S ? ex.rt_set_jspi : () => {};   // threads=0: stay in libc_shim's non-JSPI mode
@@ -124,14 +124,15 @@ onmessage = async (ev) => {
   else if (m.type === 'start') {
     const canvas = m.canvas; canvas.dataset = {};   // PepperPlayer writes canvas.dataset.*
     try {
-      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n'); player.params = m.params || {}; player.swfBase = m.swfBase || ''; if (player.attach) player.attach();
+      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n'); player.params = m.params || {}; player.swfBase = m.swfBase || ''; player.view = m.view || null; player.fitCss = true; if (player.attach) player.attach();
       postMessage({ type: 'info', had: HAD, offered: HAD0, shared: player.memory.buffer instanceof SharedArrayBuffer, isolated: self.crossOriginIsolated, threads: NTHREADS });
       await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); say('started\n');
     } catch (e) { say('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
     postMessage({ type: 'started' });
+  } else if (m.type === 'view') { if (player && player.view) player.setView(m.w, m.h, m.dpr);
   } else if (m.type === 'ev') { if (player && player.evq) player.evq.push(m.ev);
   } else if (m.type === 'probe') {
-    let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(m.x ?? 160, 240 - 1 - (m.y ?? 119), 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
+    let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(m.x ?? (player.canvas.width >> 1), player.canvas.height - 1 - (m.y ?? (player.canvas.height >> 1)), 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
     postMessage({ type: 'probe', nev: player && player.nev, ring: PB && Array.from(PB.subarray(8, 8 + Atomics.load(PB, 0))), prof: PROF, swapT: player && player.swapT && player.swapT.map(Math.round), px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, jit: player && player.jit && { stats: player.jit.stats, syncMs: player.jit.syncMs, syncN: player.jit.syncN, fn: player.jit.fn.size, log: JL && JL[0] }, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
   }
 };

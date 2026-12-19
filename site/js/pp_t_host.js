@@ -12,7 +12,7 @@ const audio = (m) => {
 // input: same DOM->PP_InputEvent mapping as PepperPlayer.attach() (web/pp.js), incl. pointer-capture drag-out, the Win7 context menu (web/ctxmenu.js) and cursors (posted by the worker); events go to the worker queue
 const attachInput = (c, I) => { const snd = (ev) => I.host.postMessage({ type: 'ev', ev }); c.tabIndex = 0; I.quality = 'high';
   const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) | (e.buttons & 1 ? 64 : 0) | (e.buttons & 4 ? 128 : 0) | (e.buttons & 2 ? 256 : 0);
-  const pos = (e) => { const r = c.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * c.width / r.width), Math.floor((e.clientY - r.top) * c.height / r.height)]; };
+  const pos = (e) => { const r = c.getBoundingClientRect(), v = I.view || { w: c.width, h: c.height }; return [Math.floor((e.clientX - r.left) * v.w / r.width), Math.floor((e.clientY - r.top) * v.h / r.height)]; };
   const btn = (e) => [0, 1, 2][e.button] ?? 0;
   const mouse = (type) => (e) => { const [x, y] = pos(e); snd([type, mods(e), btn(e), x, y, type <= 1 ? (e.detail || 1) : 0, 0, null]); e.preventDefault(); };
   I.heldBtn = 0;   // drag capture (as pp.js): the mousemove/mouseup of a held button keep coming to the canvas outside it; coordinates are not clamped
@@ -35,12 +35,23 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   const P = new URLSearchParams(o.search), N = +(P.get('threads') || 0), search = o.search || '', probes = [], logs = [];
   const I = { host: null, workers: [], info: null, started: false, last: null, logs, ready: 0, audioFrames: 0, quality: 'high', canvas: o.canvas, probe(x, y) { return new Promise((r) => { probes.push(r); I.host.postMessage({ type: 'probe', x, y }); }); },
     terminate() { for (const w of I.workers) w.terminate(); I.workers.length = 0; } };
-  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
+  const navigate = (q) => {   // navigateToURL from the Flash worker (no DOM there): same behaviour as PepperPlayer.netNavigate (pp.js)
+    const tgt = ['_self', '_top', '_parent'].includes(q.target) ? '_self' : q.target || '_blank';
+    try { if (q.method !== 'POST' && !q.body) { window.open(q.url, tgt); return; }
+      const f = document.createElement('form'); f.method = 'POST'; f.action = q.url; f.target = tgt; f.style.display = 'none'; const ct = (q.headers.find((h) => /^content-type$/i.test(h[0])) || ['', ''])[1];
+      if (q.body && (!ct || /x-www-form-urlencoded/i.test(ct))) for (const [k, v] of new URLSearchParams(new TextDecoder().decode(q.body))) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
+      document.body.appendChild(f); f.submit(); f.remove(); } catch (e) { console.log('[navigate] failed: ' + e.message); } };
+  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'nav') navigate(m.q); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
     else if (m.type === 'log') { logs.push(m.s); if (o.onlog) o.onlog(m.s); } else if (m.type === 'cursor') o.canvas.style.cursor = m.css; else if (m.type === 'pool-ready') I.ready++; else if (m.type === 'probe') { I.last = m; probes.shift()(m); } };
   const mk = () => { const w = new Worker(o.worker + search); w.onmessage = onmsg; w.onerror = (e) => { const t = 'worker error: ' + e.message + '\n'; logs.push(t); if (o.onlog) o.onlog(t); }; I.workers.push(w); return w; };
+  // view (Session 46): CSS px + devicePixelRatio, from o.view or the SWF header; I.setView() (live resize / DPR change) forwards to the worker, which sends DidChangeView
+  if (!o.view) { const sz = window.SwfSize ? await SwfSize.parse(new Uint8Array(o.swf)) : null; o.view = { w: sz ? sz.w : 320, h: sz ? sz.h : 240 }; }
+  I.view = { w: Math.max(1, Math.round(o.view.w)), h: Math.max(1, Math.round(o.view.h)), dpr: o.view.dpr || window.devicePixelRatio || 1 };
+  I.setView = (w, h, dpr) => { const v = I.view; w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); if (v.w === w && v.h === h && v.dpr === dpr) return; I.view = { w, h, dpr }; I.host.postMessage({ type: 'view', w, h, dpr }); };
+  if (!o.fitCss) { o.canvas.style.width = I.view.w + 'px'; o.canvas.style.height = I.view.h + 'px'; }
   I.host = mk(); attachInput(o.canvas, I); window.ppt = I;
   const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: +(P.get('maxmem') || 32768), shared: true }), sync = new SharedArrayBuffer(4096), prof = P.has('prof') ? new SharedArrayBuffer(1 << 24) : null, jit = P.get('jit') === '1' ? new SharedArrayBuffer(256 << 20) : null;   // maximum = the link's --max-memory
   const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), common = { memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
   I.host.postMessage({ type: 'init', role: 0, ...common });
   for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, ...common });
-  I.host.postMessage({ type: 'start', canvas: off, swf: o.swf, name: o.name, params: o.params || {}, swfBase: o.swfBase || '' }, [off, o.swf]); return I; };
+  I.host.postMessage({ type: 'start', canvas: off, swf: o.swf, name: o.name, params: o.params || {}, swfBase: o.swfBase || '', view: I.view }, [off, o.swf]); return I; };
