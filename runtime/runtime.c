@@ -15,7 +15,7 @@ static void miss_dump(u32 t) { char b[600], *o = b; u32 e = esp; o = hx(o, "MISS
   for (int i = 0; i < 6; i++) o = hx(o, "s=", LD32(e + 4 * i)); o = hx(o, "[eax]=", LD32(eax)); o = hx(o, "[eax+4]=", LD32(eax + 4)); o = hx(o, "[eax+8]=", LD32(eax + 8)); o = hx(o, "[edx]=", LD32(edx)); o = hx(o, "[edx+8]=", LD32(edx + 8)); o = hx(o, "code=", LD32(t)); o = hx(o, "", LD32(t + 4)); o = hx(o, "", LD32(t + 8)); o = hx(o, "", LD32(t + 12)); *o = 0; host_log(b); }
 /* NanoJIT survey instrumentation (Session 20): inert unless the miss lands in an anonymous mapping that was mmap'd/mprotect'd PROT_EXEC.
    Dumps the buffer as "JD <base> <off> <hex>" log lines and emulates `xor eax,eax; ret` so the run continues (more buffers/methods). */
-static struct { u32 base, len; } jd_reg[64]; static int jd_n, jd_dumps;
+static struct { u32 base, len; } jd_reg[4096]; static int jd_n, jd_dumps;
 /* Session 21 JIT bridge: host_jit(t) (JS, JSPI-suspending) translates the NanoJIT function at t into a wasm function in the shared table and returns its table index (0 = unsupported).
    jc_* is a direct-mapped cache of those indexes; jit_call() is what translated code calls (cache probe, else call_ind). */
 IMPORT_NOTE("host_jit_prot") u32 host_jit_prot(u32 base, u32 len, u32 prot);
@@ -24,8 +24,8 @@ static u32 jc_k[1024], jc_f[1024], jit_dead[1024];
 #define JH(t) ((((t) >> 2) ^ ((t) >> 12)) & 1023u)
 static void jc_flush(void) { for (int i = 0; i < 1024; i++) { jc_k[i] = 0; jc_f[i] = 0; jit_dead[i] = 0; } }
 void jit_call(u32 t) { u32 h = JH(t); if (jc_k[h] == t && jc_f[h]) { ((void (*)(void))(unsigned long)jc_f[h])(); return; } call_ind(t); }
-void jd_note(u32 base, u32 len, u32 prot) { if (host_jit_prot(base, len, prot)) jc_flush(); if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 64) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
-void jd_note_unused(u32 base, u32 len) { if (jd_n < 64) { for (int i = 0; i < jd_n; i++) if (jd_reg[i].base == base) { jd_reg[i].len = len; return; } } }
+void jd_note(u32 base, u32 len, u32 prot) { if (host_jit_prot(base, len, prot)) jc_flush(); if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 4096) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
+void jd_note_unused(u32 base, u32 len) { if (jd_n < 4096) { for (int i = 0; i < jd_n; i++) if (jd_reg[i].base == base) { jd_reg[i].len = len; return; } } }
 static int jd_try(u32 t) {
   for (int i = 0; i < jd_n; i++) if (t >= jd_reg[i].base && t < jd_reg[i].base + jd_reg[i].len) {
     if (jd_dumps >= 40) return 0; jd_dumps++;

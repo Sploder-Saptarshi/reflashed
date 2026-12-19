@@ -7,7 +7,7 @@
 // Usage: new NJit(player).install() (browser); NJit.translate(mem, entry, lo, hi, cfg) is pure and testable from node.
 (function (root) {
   'use strict';
-  class Unsup extends Error { constructor(why, a) { super(why); this.why = why; this.a = a; } }
+  let lastA = 0; class Unsup extends Error { constructor(why, a) { super(why); this.why = why; this.a = a || lastA; } }
   const s8 = (m, p) => (m[p] << 24) >> 24, s32 = (m, p) => m[p] | (m[p + 1] << 8) | (m[p + 2] << 16) | (m[p + 3] << 24), u16 = (m, p) => m[p] | (m[p + 1] << 8);
   const ALU = ['add', 'or', 'adc', 'sbb', 'and', 'sub', 'xor', 'cmp'], SHF = ['rol', 'ror', 'rcl', 'rcr', 'shl', 'shr', 'shl', 'sar'];
   const R = (n) => ({ t: 'r', n }), X = (n) => ({ t: 'x', n }), I = (v) => ({ t: 'i', v });
@@ -175,7 +175,7 @@
         if (i === null) { if (a === entry) throw new Unsup('bad-entry', a); i = { mn: 'bad', a, len: 1 }; }
         if (i.unsup && /^op:/.test(i.unsup)) { if (a === entry) throw new Unsup(i.unsup, a); i = { mn: 'bad', a, len: 1 }; }
         if (i.unsup) throw new Unsup(i.unsup, a);
-        if (++ninsn > 8000) throw new Unsup('too-big', a);
+        if (++ninsn > 100000) throw new Unsup('too-big', a);
         ins.set(a, i);
         if (i.mn === 'jcc') { if (!inr(i.t)) throw new Unsup('jcc-outside', a); targets.add(i.t); work.push(i.t); }
         else if (i.mn === 'jmp' && i.t !== undefined) { if (inr(i.t)) { targets.add(i.t); work.push(i.t); } else i.tail = true; }
@@ -187,9 +187,10 @@
     const segs = []; for (const a of order) { const e2 = a + ins.get(a).len, l = segs[segs.length - 1]; if (l && a <= l[1] + 64) l[1] = Math.max(l[1], e2); else segs.push([a, e2]); }
     // flag liveness: a flag setter materializes its state only if a consumer follows before the next setter / call / jump
     const isSetter = (i) => (i.mn === 'x87' && i.k === 'fcomi') || ['adc', 'sbb', 'add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'ucomi', 'x87fcomi', 'shl', 'shr', 'sar', 'rol', 'ror', 'imul', 'imul1', 'mul', 'imul3'].includes(i.mn);
+    const oix = new Map(order.map((a, x) => [a, x]));
     const isCons = (i) => i.mn === 'adc' || i.mn === 'sbb' || i.mn === 'jcc' || i.mn === 'setcc' || i.mn === 'cmov';
     for (let k = 0; k < order.length; k++) { const i = ins.get(order[k]); if (!isSetter(i)) continue; i.fl = false;
-      for (let j = k + 1; j < order.length; j++) { const n = ins.get(order[j]); if (n.a !== ins.get(order[j - 1]).a + ins.get(order[j - 1]).len) break; if (isCons(n)) { i.fl = true; break; } if (isSetter(n) || ['call', 'ret', 'jmp', 'bad'].includes(n.mn)) break; } }
+      let hops = 0, p = i; for (let j = k + 1; j < order.length; j++) { const n = ins.get(order[j]); if (n.a !== p.a + p.len && !(p.mn === 'jmp' && p.t === n.a)) break; p = n; if (isCons(n)) { i.fl = true; break; } if (n.mn === 'jmp' && n.t !== undefined && oix.has(n.t) && hops++ < 8) { j = oix.get(n.t) - 1; continue; } if (isSetter(n) || ['call', 'ret', 'jmp', 'bad'].includes(n.mn)) break; } }
     // 2. blocks
     const leaders = new Set(targets); for (const a of order) { const i = ins.get(a); if (i.mn === 'jcc' || i.mn === 'jmp' || i.mn === 'ret') leaders.add(a + i.len); }
     const sjPts = []; if (cfg.sj) for (const a of order) { const i = ins.get(a); if (i.mn === 'call' && i.t !== undefined && cfg.sj.has(i.t >>> 0)) { i.sjc = true; sjPts.push(a + i.len); leaders.add(a + i.len); targets.add(a + i.len); } }
@@ -197,8 +198,10 @@
       if (!prev || leaders.has(a) || last.a + last.len !== a) blocks.push({ a, ins: [] }); blocks[blocks.length - 1].ins.push(ins.get(a)); }
     const bidx = new Map(blocks.map((b, i) => [b.a, i])), N = blocks.length;
     // 3. code
-    const e = new Emit(), R4 = LR.esp;
-    let st = null, k = 0;
+    let e = new Emit(); const R4 = LR.esp;
+    let st = null, k = 0, pass = 0, entrySt = new Map(), edgeSt = new Map(), soft = false;
+    const sameSt = (a, b) => a && b && a.k === b.k && a.sz === b.sz;
+    const edge = (j) => { if (!edgeSt.has(j)) edgeSt.set(j, st); else if (!sameSt(edgeSt.get(j), st)) edgeSt.set(j, null); };
     const reg = (n) => cfg.reg[n];
     const spill = () => { for (let r = 0; r < 8; r++) e.c(reg(r)).get(r).mem(O.st32); };
     const reload = () => { for (const r of [0, 1, 2, 4]) e.c(reg(r)).mem(O.ld32).set(r); };
@@ -222,7 +225,7 @@
       e.get(TA); sh(); e.set(FA); e.get(TB); sh(); e.set(FB); e.get(FA).get(FB).b(kind === 'sub' ? O.sub : O.add).set(FR); st = { k: kind, sz };
     };
     const cond = (cc) => {
-      if (!st) throw new Unsup('flags-unknown', 0);
+      if (!st) { if (soft) { soft = 2; e.c(0); return; } throw new Unsup('flags-unknown', 0); }
       const base = cc >> 1, G = (x) => e.get(x), sz8 = st.sz === 8;
       if (st.k === 'sub') switch (base) {
         case 0: G(FA); G(FB); e.b(O.xor); G(FA); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u); break;
@@ -252,7 +255,7 @@
       else throw new Unsup('flags-kind', 0);
       if (cc & 1) e.b(O.eqz);
     };
-    const jump = (t) => { const j = bidx.get(t); if (j === undefined) throw new Unsup('jump-target', t); if (j > k) e.br(j - k - 1); else e.c(j).set(PC).br(N - 1 - k); };
+    const jump = (t) => { const j = bidx.get(t); if (j === undefined) throw new Unsup('jump-target', t); edge(j); if (j > k) e.br(j - k - 1); else e.c(j).set(PC).br(N - 1 - k); };
     const sse = (i) => {
       const mn = i.mn, D = i.d, S = i.s;
       const mv128 = () => { for (const h of [0, 8]) { if (D.t === 'x') e.c(xaddr(D.n)); else addr(D); x64(S, h); e.mem(O.st64, h); } };
@@ -314,6 +317,8 @@
       throw new Unsup('emit:' + mn, i.a);
     };
     const entryIdx = bidx.get(entry);
+    for (;; pass++) { e = new Emit(); edgeSt = new Map(); soft = pass < 3; st = null;
+    edgeSt.set(entryIdx, null); for (const pt of sjPts) edgeSt.set(bidx.get(pt), null);
     for (let r = 0; r < 8; r++) e.c(reg(r)).mem(O.ld32).set(r);
     e.c(entryIdx).set(PC);
     if (sjPts.length) { // re-entered by sj_run after a longjmp: sj_resume = return address of the setjmp call; regs were restored into the globals
@@ -323,9 +328,9 @@
     e.b(O.loop, 0x40); for (let j = N - 1; j >= 0; j--) e.b(O.block, 0x40);
     e.get(PC); e.b(O.br_table); uleb(e.a, N); for (let j = 0; j < N; j++) uleb(e.a, j); uleb(e.a, 0); e.b(O.end);
     for (k = 0; k < N; k++) {
-      const B = blocks[k]; if (targets.has(B.a)) st = null;
+      const B = blocks[k]; if (targets.has(B.a)) st = entrySt.get(k) || null;
       for (const i of B.ins) {
-        const sz = i.sz;
+        const sz = i.sz; lastA = i.a;
         switch (i.mn) {
           case 'nop': break;
           case 'bad': e.b(O.unreachable); break;
@@ -363,7 +368,7 @@
             e.get(L1).get(L2).b(sg ? O.i64div_s : O.i64div_u, O.wrap).set(TA); e.get(L1).get(L2).b(sg ? O.i64rem_s : O.i64rem_u, O.wrap).set(2); e.get(TA).set(0); st = null; break; }
           case 'setcc': cond(i.cc); e.set(TD); store(i.d, 8, () => e.get(TD)); break;
           case 'cmov': if (sz !== 32) throw new Unsup('cmov16', i.a); load(i.s, 32); e.get(i.d.n); cond(i.cc); e.b(O.select).set(i.d.n); break;
-          case 'jcc': { cond(i.cc); const j = bidx.get(i.t); if (j > k) e.br_if(j - k - 1); else { e.b(O.if, 0x40); e.c(j).set(PC).br(N - 1 - k + 1); e.b(O.end); } break; }
+          case 'jcc': { cond(i.cc); const j = bidx.get(i.t); edge(j); if (j > k) e.br_if(j - k - 1); else { e.b(O.if, 0x40); e.c(j).set(PC).br(N - 1 - k + 1); e.b(O.end); } break; }
           case 'jmp':
             if (i.t !== undefined && !i.tail) jump(i.t);
             else { if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill(); e.get(TE).call(0).b(O.ret); }
@@ -377,9 +382,13 @@
         }
       }
       const last = B.ins[B.ins.length - 1];
+      if (!['ret', 'jmp', 'bad'].includes(last.mn) && k < N - 1) edge(k + 1);
       if (k < N - 1) e.b(O.end); else if (!['ret', 'jmp', 'bad'].includes(last.mn)) e.b(O.unreachable);
     }
     e.b(O.end); // loop
+    const nx = new Map(); for (const [j, v] of edgeSt) if (v && targets.has(blocks[j].a)) nx.set(j, v);
+    let same = nx.size === entrySt.size; if (same) for (const [j, v] of nx) if (!sameSt(entrySt.get(j), v)) same = false;
+    entrySt = nx; if (!soft || (same && soft !== 2)) break; }
     // 4. module
     const out = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], put = (id, a) => { out.push(id); uleb(out, a.length); for (const x of a) out.push(x); };
     put(1, [2, 0x60, 0, 0, 0x60, 1, 0x7f, 0]);

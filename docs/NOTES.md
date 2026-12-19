@@ -582,3 +582,16 @@ Blockers / next
 - Fix (web/jit.js only, no C change): `translate` marks `call` to a setjmp stub (cfg.sj) and makes each return point a block leader (`sjPts`). Functions with such calls get a prologue check: if `sj_resume != 0`, dispatch PC to the block at that return address and clear `sj_resume` (GPRs come from the globals sj_run restored: ebx esi edi ebp esp eax). `NJit._tr` registers the body in the table and a 40-byte wrapper module `w(){ sj_run(bodyIdx) }` as the entry that call_ind/jit_call see (stats.sj counts them). Needs dev-build exports `sj_run`, `sj_resume` (export-all).
 - Results: bytearray_comp passes at jit=1 (1.5 s). Corpus jit=1: 39/41 (fail: bd_draw_copy (also fails at jit=0), worker HANG); jit=0: 38/41 (bd_draw_copy, worker HANG, txt_html HANG-flaky). misc_sys and net_sock now pass at jit=1. st3d px (26,153)=(51) and longloop green at jit=0 and jit=1.
 - Remaining: worker (main thread blocked, also at jit=0, unrelated to JIT); bd_draw_copy; speed work from Session 21 blockers (direct wasm->wasm calls, register allocation across calls, prefetch of callees). The non-surfacing trap/abort seen with uncaught wasm exceptions is just an uncaught longjmp exception.
+
+## Session 19: tail calls, heap bound, dispatch cache
+- Heap/ELF overlap: the malloc heap grew into the rebased image; capped by `--initial-memory=${INITMEM:-133169152}` (0x7f00000) in build.sh.
+- `call_ind`/`tail_go` look up a direct-mapped cache (`ci_ck`/`ci_cf`, 16384 entries, tools/tailcall.py `cache()`) before the binary search.
+- SM64 (user SWF, not committed): loads; interpreter-only 0.24 fps at first, 0.7 fps after this session (TurboFan, `JSFLAGS=""`). Profile: tail_go ~14%, rest the AVM2 interpreter.
+
+## Session 24: JIT on a real game (SM64)
+SM64 with `?jit=1` presented 0 frames. Three causes, found from the JITX log and the call_ind_miss traps:
+1. `too-big` (8000-insn cap) and `flags-unknown` translations fall back to jd_try, which fakes `return 0`: this corrupts execution. Cap raised to 100000 insns.
+2. `flags-unknown`: NanoJIT splits long functions over chunks; a chunk ends `cmp ...; jmp next` and the next chunk begins with `jnz`. The flags were reset at every jump-target block. Fix (web/jit.js): flag-setter liveness follows in-range `jmp`; code generation runs up to 4 passes, recording the flag state on every edge (`edge()`), and a target block starts with the state that all incoming edges agree on (`entrySt`). Unsup errors now carry the failing instruction address (`lastA`).
+3. runtime.c `jd_reg[64]`: more than 64 executable regions, so later JIT code was not "in region" -> `TRAP: call_ind_miss`. Raised to 4096.
+Result: 3911 functions translated, 0 failures, 4.5 s total translation time; SM64 13.4 fps (p50 71 ms) against 0.7 fps without the JIT; gameplay renders. longloop jit=1: 1423 ms.
+Next: direct wasm->wasm calls between translated functions (skip jit_call + full spill), cheaper region lookup than the linear jd_in.
