@@ -13,6 +13,7 @@ const KEY = 16, WOKEN = 48, SEQ = 80, JOB = 112;   // Int32 slots of the shared 
 const PROF = /[?&]prof/.test(location.search) ? { ev: [], pump: [], raf: 0, tmr: 0 } : null;   // &prof: record host_block events + pump timings (docs/NOTES.md Session 33)
 let PB = null;   // shared profile ring (page-allocated): 8 int32 per record [type(1 block,2 wake), role, key, ms, t*10, waited*10, acq*10, ret]
 const prec = (ty, key, ms, t, w, a, r) => { const i = Atomics.add(PB, 0, 8) + 8; if (i + 8 > PB.length) return; PB[i] = ty; PB[i + 1] = ROLE; PB[i + 2] = key; PB[i + 3] = ms; PB[i + 4] = Math.round(t * 10); PB[i + 5] = Math.round(w * 10); PB[i + 6] = Math.round(a * 10); PB[i + 7] = r; };
+let MENU = null;   // shared cell the page writes the Flash-menu pick to ([0] flag, [1] ok, [2] id): the main thread sits in PPB_Flash_MessageLoop Run's nested loop (rt_sleep_ms -> host_block) and cannot receive postMessage (Session 52)
 let S = null, ROLE = 0, held = false, heldAt = 0, JITO = null, JL = null, JB = null;
 // ticket lock: S[0] next ticket, S[1] now serving, S[2] wait-sequence counter
 const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; if (JITO) JITO.sync(); heldAt = performance.now(); Atomics.add(S, 190 + ROLE, 1); if (Atomics.add(S, 3, 1) !== 0) postMessage({ type: 'log', s: '[BATON VIOLATED role ' + ROLE + ']\n', role: ROLE }); };   // S[3] = workers inside guest code (must be <= 1)
@@ -56,10 +57,12 @@ if (/[?&]jit=1/.test(location.search) && self.NJit) {
 }
 // VFS persistence: localStorage does not exist in workers. host_vfs (pp.js) uses globalThis.localStorage synchronously, so a shim forwards each call to the page (postMessage {type:'ls'}),
 // which owns the real localStorage, and blocks on a per-worker shared reply buffer (Atomics.wait) until the page answers. Keys are listed once per host_vfs op 0 (cached for key(i)).
+const prb = new SharedArrayBuffer(1 << 23), PR = new Int32Array(prb, 0, 2), PRB = new Uint8Array(prb, 8); let lskeys = [];
+// synchronous request to the page (Atomics.wait on the shared reply buffer): localStorage ops ('keys','get','set','del') and ExternalInterface ExecuteScript ('ei', Session 52)
+const pageCall = (op, k, v, tmo) => { Atomics.store(PR, 0, 0); postMessage({ type: 'ls', op, k, v, rb: prb }); if (Atomics.wait(PR, 0, 0, tmo || 10000) === 'timed-out') return null; const n = PR[1]; return n < 0 ? null : new TextDecoder().decode(PRB.slice(0, n)); };
 if (typeof localStorage === 'undefined') {
-  const rb = new SharedArrayBuffer(1 << 23), R = new Int32Array(rb, 0, 2), RB = new Uint8Array(rb, 8); let keys = [];
-  const call = (op, k, v) => { Atomics.store(R, 0, 0); postMessage({ type: 'ls', op, k, v, rb }); if (Atomics.wait(R, 0, 0, 10000) === 'timed-out') return null; const n = R[1]; return n < 0 ? null : new TextDecoder().decode(RB.slice(0, n)); };
-  globalThis.localStorage = { get length() { keys = JSON.parse(call('keys') || '[]'); return keys.length; }, key: (i) => keys[i] ?? null, getItem: (k) => call('get', k), setItem: (k, v) => { if (call('set', k, v) === null) throw new Error('localStorage proxy failed'); }, removeItem: (k) => { call('del', k); } };
+  const call = pageCall;
+  globalThis.localStorage = { get length() { lskeys = JSON.parse(call('keys') || '[]'); return lskeys.length; }, key: (i) => lskeys[i] ?? null, getItem: (k) => call('get', k), setItem: (k, v) => { if (call('set', k, v) === null) throw new Error('localStorage proxy failed'); }, removeItem: (k) => { call('del', k); } };
 }
 let lbuf = '', ltimer = 0;   // batched + capped: unthrottled per-call log postMessages (CallOnMainThread spam) flooded the page's main thread
 const say = (s) => { if (/CallOnMainThread/.test(s) && !/[?&]verbose/.test(location.search)) return; lbuf = (lbuf + s).slice(-8000); if (!ltimer) ltimer = setTimeout(() => { ltimer = 0; postMessage({ type: 'log', s: lbuf, role: ROLE }); lbuf = ''; }, 1000); };
@@ -71,12 +74,12 @@ class ThreadPlayer extends PepperPlayer {
   hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } const t0 = performance.now(); try { return super.hostGL(name, argp); } finally { const g = (self.__gl = self.__gl || { n: 0, ms: 0 }); g.n++; g.ms += performance.now() - t0; } }
   envOverrides() {
     const e = super.envOverrides(), cell = new Int32Array(new SharedArrayBuffer(4)), self = this;
-    if (!S) e.host_block = (key, ms) => { Atomics.wait(cell, 0, 0, ms < 0 ? Infinity : ms); return 110; };
+    if (!S) e.host_block = (key, ms) => { Atomics.wait(cell, 0, 0, ms < 0 ? Infinity : ms); self.menuPoll(); return 110; };
     else {
       // block: publish (key, seq), release the baton, Atomics.wait on our WOKEN slot (timeout = ms), re-take the baton. Return 0 if woken, 110 on timeout (same contract as the JSPI host_block).
       e.host_block = (key, ms) => { if (ms === 0 && !key && Atomics.load(S, 0) - Atomics.load(S, 1) === 1) return 110;   // pure yield and nobody queued for the baton: skip the release/re-take round trip
         S[KEY + ROLE] = key; Atomics.store(S, WOKEN + ROLE, 0); S[SEQ + ROLE] = Atomics.add(S, 2, 1); rel();
-        const t0 = performance.now(); Atomics.wait(S, WOKEN + ROLE, 0, ms < 0 ? Infinity : ms); const t1 = performance.now(); acq(); const st = (self.__st = self.__st || { n: 0, wait: 0, acq: 0, ms: 0 }); st.n++; st.wait += t1 - t0; st.acq += performance.now() - t1; st.ms += ms > 0 ? ms : 0; /* stats for the probe */ S[KEY + ROLE] = 0; const r = Atomics.load(S, WOKEN + ROLE) ? 0 : 110; if (PROF) prec(1, key, ms, t0, t1 - t0, performance.now() - t1, r); return r; };
+        const t0 = performance.now(); Atomics.wait(S, WOKEN + ROLE, 0, ms < 0 ? Infinity : ms); const t1 = performance.now(); acq(); const st = (self.__st = self.__st || { n: 0, wait: 0, acq: 0, ms: 0 }); st.n++; st.wait += t1 - t0; st.acq += performance.now() - t1; st.ms += ms > 0 ? ms : 0; /* stats for the probe */ S[KEY + ROLE] = 0; self.menuPoll(); const r = Atomics.load(S, WOKEN + ROLE) ? 0 : 110; if (PROF) prec(1, key, ms, t0, t1 - t0, performance.now() - t1, r); return r; };
       e.host_wake = (key, n) => { if (!key) return; if (PROF) prec(2, key, n, performance.now(), 0, 0, 0); const w = []; for (let r = 0; r <= NTHREADS; r++) if (S[KEY + r] === key && !Atomics.load(S, WOKEN + r)) w.push(r);
         w.sort((a, b) => S[SEQ + a] - S[SEQ + b]); for (const r of (n < 0 ? w : w.slice(0, n))) { S[KEY + r] = 0; Atomics.store(S, WOKEN + r, 1); Atomics.notify(S, WOKEN + r); } };
       e.host_spawn = (idx) => { for (let r = 1; r <= NTHREADS; r++) if (!S[JOB + r] && !S[160 + r]) { S[160 + r] = 1; Atomics.store(S, JOB + r, idx + 1); Atomics.notify(S, JOB + r); return; } say('[error] no free pool worker for thread ' + idx + '\n'); };
@@ -99,9 +102,17 @@ class ThreadPlayer extends PepperPlayer {
       else { const b = new Uint8Array(x.response), h = x.getAllResponseHeaders().split(/\r?\n/).filter((l) => l).join('\n'); n.q.push(b); n.qb = n.recv = n.total = b.length; n.head = { status: x.status, text: x.statusText, url: x.responseURL === url ? q.url : x.responseURL || q.url, headers: h ? h + '\n' : '' }; } }
     catch (e) { n.err = true; }
     return 0; }
+  // ExternalInterface (Session 52): the worker has no DOM, so ExecuteScript (host_vfs op 20) is a synchronous round trip to the page (pageCall 'ei': page evals, answers JSON {t,r}); ops 21..24 read the result as in pp.js.
+  // Page -> AS3 calls arrive as {type:'ei-call'} messages handled between wasm calls (callExternal -> rt_ppb_invoke under the baton) and answer {type:'ei-ret'}: they are ASYNC (Promise) on the page side, because the page cannot block on the worker.
+  eiOp(op, a, b, c) { if (op !== 20) return super.eiOp(op, a, b, c); this.eiEnsure(); const j = pageCall('ei', this.cstr(a), undefined, 30000); let o;
+    try { o = JSON.parse(j); } catch (e) { o = { t: 6, r: 'ExternalInterface: no answer from the page' }; } if (o.t === 4) o.r = Number(o.r); this.eiRes = o; if (o.t === 6) this.log('[ExternalInterface] script threw: ' + o.r + '\n'); return o.t; }
+  eiExpose(k) { postMessage({ type: 'ei-cb', name: k, on: true }); this.log('[ExternalInterface] callback ' + k + ' registered\n'); }
+  eiUnexpose(k) { postMessage({ type: 'ei-cb', name: k, on: false }); }
+  menuPoll() { if (MENU && Atomics.load(MENU, 0) === 1 && Atomics.compareExchange(MENU, 0, 1, 0) === 1) { say('[menu] done ' + MENU[1] + ' ' + MENU[2] + '\n'); this.EX.rt_ppb_menu_done(MENU[1], MENU[2]); } }
+  flashMenuShow(tree) { postMessage({ type: 'menu', tree }); }   // no DOM/FlashContextMenu in the worker: the page shows the menu (pp_t_host.js flashMenu) and answers {type:'menu-done'}
   netNavigate(q) { this.log('[navigate] ' + q.method + ' ' + q.url + ' -> ' + q.target + '\n'); postMessage({ type: 'nav', q: { ...q, url: this.mapUrl(q.url) } }); }   // no DOM in the worker: the page (pp_t_host.js) opens the window / submits the form
   async load() { await super.load(); const ex = this.EX, W = {};
-    for (const n of ['malloc', 'free', 'rt_libc_init', 'rt_ppb_doc_loader', 'rt_ppb_view', 'rt_ppb_input_new', 'rt_ppb_trace', 'rt_ppb_get_fn']) if (ex[n]) W[n] = withBaton(ex[n]);
+    for (const n of ['malloc', 'free', 'rt_libc_init', 'rt_ppb_doc_loader', 'rt_ppb_view', 'rt_ppb_input_new', 'rt_ppb_trace', 'rt_ppb_get_fn', 'rt_ppb_invoke', 'rt_ppb_names', 'rt_ppb_names_ver', 'rt_ppb_set_cands', 'rt_lc_in', 'rt_ppb_menu_done']) if (ex[n]) W[n] = withBaton(ex[n]);
     W.rt_set_jspi = S ? ex.rt_set_jspi : () => {};   // threads=0: stay in libc_shim's non-JSPI mode
     this.EX = new Proxy({}, { get: (_, k) => (k in W ? W[k] : ex[k]) }); }
 }
@@ -119,16 +130,21 @@ async function poolMain() {   // pooled worker: instantiate the shared module, t
 onmessage = async (ev) => {
   const m = ev.data;
   if (m.type === 'init') { init = m; ROLE = m.role; CLKOFF = m.clkOff;
-    if (m.origin) { const pn = performance.now.bind(performance), off = performance.timeOrigin - m.origin; performance.now = () => pn() + off; } if (m.prof) PB = new Int32Array(m.prof); if (m.jit) { JL = new Int32Array(m.jit); JB = new Uint8Array(m.jit); } if (NTHREADS > 0) S = new Int32Array(m.sync); if (ROLE > 0) poolMain().catch((e) => say('pool ' + ROLE + ' failed: ' + e.message + '\n')); }
+    if (m.origin) { const pn = performance.now.bind(performance), off = performance.timeOrigin - m.origin; performance.now = () => pn() + off; } if (m.menu) MENU = new Int32Array(m.menu); if (m.prof) PB = new Int32Array(m.prof); if (m.jit) { JL = new Int32Array(m.jit); JB = new Uint8Array(m.jit); } if (NTHREADS > 0) S = new Int32Array(m.sync); if (ROLE > 0) poolMain().catch((e) => say('pool ' + ROLE + ' failed: ' + e.message + '\n')); }
     // performance.now() has a per-worker time origin: CLOCK_MONOTONIC deadlines computed in one worker were off by hundreds of ms in another (Flash's timer thread then slept ~700 ms per frame: perf.swf 3.5 fps, Session 33)
   else if (m.type === 'start') {
     const canvas = m.canvas; canvas.dataset = {};   // PepperPlayer writes canvas.dataset.*
     try {
-      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n'); player.params = m.params || {}; player.swfBase = m.swfBase || ''; player.view = m.view || null; player.fitCss = true; if (player.attach) player.attach();
+      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n'); player.params = m.params || {}; player.swfBase = m.swfBase || ''; player.view = m.view || null; player.eiElement = { id: m.eiId }; player.fitCss = true; if (player.attach) player.attach();
       postMessage({ type: 'info', had: HAD, offered: HAD0, shared: player.memory.buffer instanceof SharedArrayBuffer, isolated: self.crossOriginIsolated, threads: NTHREADS });
       await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); say('started\n');
     } catch (e) { say('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
     postMessage({ type: 'started' });
+  } else if (m.type === 'ei-call') {
+    let o; try { if (!player) throw new Error('player not started'); o = { type: 'ei-ret', id: m.id, v: player.callExternal(m.name, m.args) }; postMessage(o); } catch (e) { postMessage({ type: 'ei-ret', id: m.id, err: String(e && e.message || e) }); }
+  } else if (m.type === 'menu-done') { if (player) player.menuPoll();
+  } else if (m.type === 'pause') { if (player) player.pause(); } else if (m.type === 'resume') { if (player) player.resume();
+  } else if (m.type === 'bye') { if (player && player.lcPostFn) player.lcPostFn({ t: 'bye' });
   } else if (m.type === 'view') { if (player && player.view) player.setView(m.w, m.h, m.dpr);
   } else if (m.type === 'ev') { if (player && player.evq) player.evq.push(m.ev);
   } else if (m.type === 'probe') {

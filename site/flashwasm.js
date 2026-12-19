@@ -86,10 +86,11 @@
       get metadata() { return this.swfSize || null; }
       get isPlaying() { return this.state === 'running' && !this._paused; }
       get volume() { return this._vol; } set volume(v) { v = Math.max(0, Math.min(1, +v)); if (v !== v) return; this._vol = v; const i = this.instance; if (i && i.pp) i.pp.volume = v; else if (i && i.handle && i.handle.setVolume) i.handle.setVolume(v); this.dispatchEvent(new CustomEvent('volumechange')); }
-      pause() { this._paused = true; const i = this.instance; if (i && i.pp) i.pp.pause(); this.dispatchEvent(new CustomEvent('pause')); }
-      resume() { this._paused = false; const i = this.instance; if (i && i.pp) i.pp.resume(); this.dispatchEvent(new CustomEvent('playing')); }
-      callExternal(name, ...args) { const i = this.instance; if (!i || !i.pp) throw new Error('player not running (or backend without ExternalInterface)'); return i.pp.callExternal(name, args); }
-      get callbacks() { const i = this.instance; return i && i.pp && i.pp.eiCbs ? [...i.pp.eiCbs] : []; }
+      pause() { this._paused = true; const i = this.instance; if (i && i.pp) i.pp.pause(); else if (i && i.handle && i.handle.pause) i.handle.pause(); this.dispatchEvent(new CustomEvent('pause')); }
+      resume() { this._paused = false; const i = this.instance; if (i && i.pp) i.pp.resume(); else if (i && i.handle && i.handle.resume) i.handle.resume(); this.dispatchEvent(new CustomEvent('playing')); }
+      callExternal(name, ...args) { const i = this.instance; if (i && i.handle && i.handle.callExternal) return i.handle.callExternal(name, args);   // threads: Promise
+        if (!i || !i.pp) throw new Error('player not running (or backend without ExternalInterface)'); return i.pp.callExternal(name, args); }
+      get callbacks() { const i = this.instance; if (i && i.handle && i.handle.eiCbs) return [...i.handle.eiCbs]; return i && i.pp && i.pp.eiCbs ? [...i.pp.eiCbs] : []; }
       _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('flashwasm-state', { detail: Object.assign({ state, message }, extra) })); if (state === 'running') { this.dispatchEvent(new CustomEvent('ready')); this.dispatchEvent(new CustomEvent('playing')); if (this._paused) this.pause(); } }
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
@@ -129,7 +130,7 @@
         const Q = new URLSearchParams(location.search);
         if (this.backend === 'threads') {
           const buf = bytes.slice().buffer, search = '?threads=8&jit=' + ((cfg().jit === false || Q.get('jit') === '0') ? '0' : '1') + '&' + location.search.slice(1).replace(/(^|&)(jit|threads|jspi)=[^&]*/g, '');
-          let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, view, fitCss: true, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
+          let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, view, fitCss: true, eiElement: this, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
           this.instance = { backend: 'threads', handle: h, canvas: c }; this._fit(); return; }
         const pp = new PepperPlayer(c, { base: AS(''), elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct', log: (s) => this._log(s) });
         pp.eiElement = this; pp.volume = this._vol; pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.onTrace = (t) => this._trace(t); pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);

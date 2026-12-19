@@ -26,7 +26,7 @@ class PepperPlayer extends FlashPlayer {
         if (op === 1) { const k = self.vfsKeys[a], v = atob(LS.getItem(k) || ''); const d = new Uint8Array(v.length); for (let i = 0; i < v.length; i++) d[i] = v.charCodeAt(i); self.vfsData = d;
           const p = new TextEncoder().encode(k.slice(P.length)); if (p.length + 1 > c) return -1; self.u8().set(p, b); self.u8()[b + p.length] = 0; return d.length; }
         if (op === 2) { self.u8().set(self.vfsData, b); return 0; }
-        if (op === 3) { const d = self.u8().subarray(b, b + c); let s2 = ''; for (let i = 0; i < d.length; i += 8192) s2 += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); LS.setItem(P + self.cstr(a), btoa(s2)); return 0; }
+        if (op === 3) { const d = self.u8().subarray(b, b + c); let s2 = ''; for (let i = 0; i < d.length; i += 8192) s2 += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); { const k = P + self.cstr(a), v = btoa(s2); if (LS.getItem(k) !== v) LS.setItem(k, v); } return 0; }   // identical content (two tabs / players writing the same settings.sol, Session 52) is not rewritten: no storage event for the other tabs
         if (op === 4) { LS.removeItem(P + self.cstr(a)); return 0; }
       } catch (e) { } return -1; },
       host_wake: (key, n) => { const l = self.waiters.get(key); if (!l) return; const k = n < 0 ? l.length : Math.min(n, l.length); for (const r of l.splice(0, k)) r.fin(0); },
