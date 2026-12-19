@@ -282,6 +282,9 @@ H(in_mods) { eax = R(ARG(0))->ev[1]; return 0; }
 H(in_button) { eax = R(ARG(0))->ev[2]; return 0; }
 H(in_pos) { struct res *e = R(ARG(1)); ST32(ARG(0), e->ev[3]); ST32(ARG(0) + 4, e->ev[4]); eax = ARG(0); return 1; }
 H(in_clicks) { eax = R(ARG(0))->ev[5]; return 0; }
+H(wh_delta) { struct res *e = R(ARG(1)); float f[2] = { (float)(int)e->ev[3], (float)(int)e->ev[4] }; memcpy((void *)(unsigned long)ARG(0), f, 8); eax = ARG(0); return 1; }   /* wheel: x,y slots carry the delta (wheel units: 120 = one tick) */
+H(wh_ticks) { struct res *e = R(ARG(1)); float f[2] = { (float)(int)e->ev[3] / 120.0f, (float)(int)e->ev[4] / 120.0f }; memcpy((void *)(unsigned long)ARG(0), f, 8); eax = ARG(0); return 1; }
+H(wh_page) { eax = R(ARG(0))->ev[5]; return 0; }
 H(in_move) { ST32(ARG(0), 0); ST32(ARG(0) + 4, 0); eax = ARG(0); return 1; }
 H(in_keycode) { eax = R(ARG(0))->ev[6]; return 0; }
 H(in_text) { ret_str(ARG(0), R(ARG(1))->evtext); return 1; }
@@ -355,7 +358,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_MouseInputEvent", "IsMouseInputEvent", in_is}, {"PPB_MouseInputEvent", "GetButton", in_button}, {"PPB_MouseInputEvent", "GetPosition", in_pos},
   {"PPB_MouseInputEvent", "GetClickCount", in_clicks}, {"PPB_MouseInputEvent", "GetMovement", in_move},
   {"PPB_KeyboardInputEvent", "IsKeyboardInputEvent", in_is}, {"PPB_KeyboardInputEvent", "GetKeyCode", in_keycode}, {"PPB_KeyboardInputEvent", "GetCharacterText", in_text},
-  {"PPB_KeyboardInputEvent", "GetCode", in_code}, {"PPB_WheelInputEvent", "IsWheelInputEvent", h_ret0},
+  {"PPB_KeyboardInputEvent", "GetCode", in_code}, {"PPB_WheelInputEvent", "IsWheelInputEvent", in_is}, {"PPB_WheelInputEvent", "GetDelta", wh_delta}, {"PPB_WheelInputEvent", "GetTicks", wh_ticks}, {"PPB_WheelInputEvent", "GetScrollByPage", wh_page},
   {"PPB_BrowserFont_Trusted", "GetFontFamilies", bf_families}, {"PPB_BrowserFont_Trusted", "Create", bf_create}, {"PPB_BrowserFont_Trusted", "IsFont", bf_is},
   {"PPB_BrowserFont_Trusted", "Describe", bf_describe}, {"PPB_BrowserFont_Trusted", "DrawTextAt", bf_draw}, {"PPB_BrowserFont_Trusted", "MeasureText", bf_measure},
   {"PPB_BrowserFont_Trusted", "CharacterOffsetForPixel", bf_charoff}, {"PPB_BrowserFont_Trusted", "PixelOffsetForCharacter", bf_pixoff},

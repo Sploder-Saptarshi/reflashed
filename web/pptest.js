@@ -28,6 +28,7 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
   }
   if (process.env.CLICK) { const [cx, cy] = process.env.CLICK.split(',').map(Number); await pg.locator('#stage').click({ position: { x: cx, y: cy } }); await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
   if (process.env.KEYS) { for (const k of process.env.KEYS.split(',')) { await pg.keyboard.press(k); await pg.waitForTimeout(300); } await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
+  if (process.env.WHEEL) { const [wx, wy, dy] = process.env.WHEEL.split(',').map(Number); await pg.mouse.move(wx, wy); await pg.mouse.wheel(0, dy); await pg.waitForTimeout(+process.env.CLICKWAIT || 3000); }  // WHEEL=x,y,deltaY (page coords; canvas is at 0,0)
   console.log('log:', (await pg.locator('#log').textContent()).split(/(?=import call:|\[pp\]|TRAP)/).filter((l) => !/mmap addr|PPB_GetInterface/.test(l)).join('').slice(-(+process.env.LOGN || 2500)));
   console.log('canvas:', JSON.stringify(await pg.evaluate(() => ({ ...document.getElementById('stage').dataset, glCalls: window.player && window.player.glCalls }))));
   if (process.env.GLLOG) console.log('gllog:', await pg.evaluate(() => (window.player.glLog || []).join(' ')));
