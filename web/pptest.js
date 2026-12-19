@@ -22,6 +22,10 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
     console.log('perf:', JSON.stringify(await pg.evaluate(([n0, ms]) => { const t = window.player.swapT.slice(n0), d = []; for (let i = 1; i < t.length; i++) d.push(t[i] - t[i - 1]); d.sort((a, b) => a - b);
       return { swaps: t.length, fps: +(t.length * 1000 / ms).toFixed(1), meanMs: +(d.reduce((a, b) => a + b, 0) / (d.length || 1)).toFixed(1), p50: d[d.length >> 1], p95: d[Math.floor(d.length * 0.95)], max: d[d.length - 1] }; }, [n0, Date.now() - t0])));
   }
+  if (process.env.DIFF) { // DIFF=x,y,w,h (top-left coords): count canvas pixels that change between 4 snapshots 600 ms apart (video/animation check)
+    const [x, y, w, h] = process.env.DIFF.split(',').map(Number); const snap = () => pg.evaluate(([x, y, w, h]) => { const g = window.player.gl, H = window.player.canvas.height, b = new Uint8Array(w * h * 4); g.readPixels(x, H - y - h, w, h, g.RGBA, g.UNSIGNED_BYTE, b); return Array.from(b); }, [x, y, w, h]);
+    let prev = await snap(); const res = []; for (let i = 0; i < 4; i++) { await pg.waitForTimeout(600); const cur = await snap(); let n = 0; for (let j = 0; j < cur.length; j += 4) if (Math.abs(cur[j] - prev[j]) + Math.abs(cur[j + 1] - prev[j + 1]) + Math.abs(cur[j + 2] - prev[j + 2]) > 30) n++; res.push(n); prev = cur; } console.log('diff:', JSON.stringify(res), 'of', w * h);
+  }
   if (process.env.CLICK) { const [cx, cy] = process.env.CLICK.split(',').map(Number); await pg.locator('#stage').click({ position: { x: cx, y: cy } }); await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
   if (process.env.KEYS) { for (const k of process.env.KEYS.split(',')) { await pg.keyboard.press(k); await pg.waitForTimeout(300); } await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
   console.log('log:', (await pg.locator('#log').textContent()).split(/(?=import call:|\[pp\]|TRAP)/).filter((l) => !/mmap addr|PPB_GetInterface/.test(l)).join('').slice(-(+process.env.LOGN || 2500)));

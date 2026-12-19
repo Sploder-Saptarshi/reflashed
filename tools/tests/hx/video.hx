@@ -15,16 +15,14 @@ class Main extends flash.display.Sprite {
     v = new flash.media.Video(160,120); v.x = 80; v.y = 20; addChild(v); v.attachNetStream(ns);
     ns.play(null);
     ns.appendBytes(h264 ? new FlvB() : new FlvA());
-    addChild(ind); t.y = 150; t.width = 320; t.height = 80; t.textColor = 0; t.background = true; t.backgroundColor = 0xffffff; addChild(t);
+    addChild(ind); t.y = 160; t.width = 320; t.height = 80; t.textColor = 0; t.background = true; t.backgroundColor = 0xffffff; addChild(t);
     addEventListener(flash.events.Event.ENTER_FRAME, onf);
   }
-  function onf(_) {
-    bd.fillRect(bd.rect, 0); bd.draw(v);
-    var s = 0.; var px = bd.getVector(bd.rect); for (p in px) s += (p & 255) + ((p >> 8) & 255) + ((p >> 16) & 255);
-    frames++; if (Math.abs(s - prev) > 1000) changes++; prev = s;
-    ind.graphics.clear(); ind.graphics.beginFill(changes > 3 ? 0x00cc00 : 0xcc0000); ind.graphics.drawRect(0,0,20,20); ind.graphics.endFill();
-    t.text = "frames=" + frames + " changes=" + changes + " sum=" + s + " t=" + ns.time + " vw=" + v.videoWidth;
-    if (frames % 15 == 0) trace(t.text);
+  function onf(_) { try { onf2(); } catch (e:Dynamic) { t.text = 'ERR ' + e; } }
+  function onf2() {   // (BitmapData.draw(video) throws SecurityError 2123 for appendBytes streams, so no pixel readback in AS3; pptest compares canvas pixels instead)
+    frames++; var tm = ns.time; if (tm != prev) changes++; prev = tm;
+    ind.graphics.clear(); ind.graphics.beginFill(changes > 3 ? 0x00cc00 : 0xcc0000); ind.graphics.drawRect(290,210,30,30); ind.graphics.endFill();
+    t.text = "frames=" + frames + " tchanges=" + changes + " t=" + tm + " vw=" + v.videoWidth + "x" + v.videoHeight;
   }
   static function main() { flash.Lib.current.addChild(new Main()); }
 }
