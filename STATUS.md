@@ -50,3 +50,4 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 - Input: PPP_InputEvent implemented (mouse + keyboard); click.swf turns green, key.swf reacts to keyCode 66 in the PPAPI player. Stage3D textured quad and depth test verified pixel-exact (docs/pp-st3dtex.png, docs/pp-st3ddepth.png).
 - gen32p difftest pass=10 and web/test.js ok after the shared-file changes.
 - Open: gzip size (needs ~30% fewer bytes: the 141 functions >100 KB are 25% of the code; coverage-driven pruning or -Oz/wasm-opt), wheel/IME/mouse-lock, wmode=window.
+- wasm-opt -Oz on gen_ppr/flash.wasm ran >75 min (3 GB RSS, no output) and was lost to a container restart; no result. Not needed for the brotli goal; retry with OPT=1 tools/pp_release.sh in a long-lived session.
