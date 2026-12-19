@@ -799,3 +799,8 @@ Evidence (clang -S of the old lifted forms): every op is `v128.load` from the gl
 Changes: tools/simd.py (MMX computed in 128-bit domain on the low half, wasm intrinsics for pack/pmulh/pmaddwd/pavg/psadbw/pshufb); tools/simdpromo.py (xmm/mm -> locals, flush before call/return, reload after); tools/simdrelift.py (rewrites old lifted lines to new forms using frozen tools/simd_v1.py); tools/simd_difftest.py/.js (old-vs-new differential, 153 ops PASS).
 Applied to 23 hot functions in gen_simd (list: top-60 of the profile). Build: chunk_xtra_080c9109 needs 5-7 GB and >10 min; two parallel compiles of it (gen_pp + gen_simd) get OOM-killed, run one at a time (JOBS=1). Build wrapper used: build.sh with R fixed to repo runtime and `$SHIMF=-DRT_CPUID_SIMD` added to the shim clang line.
 NOT DONE: fps measurement scalar vs SIMD after the changes, st3d/corpus gates, rt_cpuid default, recipe for gen_pp/gen_ppr. Recipe to try: cpuidpatch.py; simdrelift.py <elf> <gen> @hot; simdpromo.py <gen> @hot; build with -DRT_CPUID_SIMD.
+
+## Session 39: coarse guest clock
+- `runtime/libc_shim.c` `rt_clk()`: `imp_clock_gettime` / `imp_gettimeofday` call the host clock only every `RT_CLK_N` (32) reads per clock and reuse the last value otherwise (Flash reads the clock ~70k times per frame, each a wasm->js call; Session 38).
+- Run 3 gameplay, dev gen_pp, Chrome JSPI+JIT, quiet machine (load ~1), 2 runs each: 51.1 / 50.8 fps before, 54.8 / 56.2 after. st3d px [26,153,51,255]; corpus jit=1 40/41 (bd_draw_copy only); jitlog all zero.
+- Threads build: the cache is in shared memory but guest code holds the baton, so only one worker reads/writes it at a time.

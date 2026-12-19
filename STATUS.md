@@ -100,3 +100,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset), inline lrintf: rainbow 16.5->22.8 fps, Run 3 35->52 fps
 - Session 38: GL sync (getError drains, texture binding query, uniform location) removed in web/gles2.js; Run 3 ~41 -> ~48 fps; clock_time_get (70k calls/frame) needs a runtime-side fix.
 - Session 37: SIMD fast paths: tools built (simdpromo/simdrelift/difftest), gen_simd built but fps/gates unmeasured; see NOTES.
+- Session 39: coarse guest clock, Run 3 51 -> 55 fps (dev).

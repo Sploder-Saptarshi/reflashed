@@ -123,8 +123,18 @@ void imp_lrint(void) { RV(lrint(DARG(0))); }
 
 /* time */
 void imp_time(void) { time_t t = time(0); if (ARG(0)) ST32(ARG(0), (u32)t); RV(t); }
-void imp_gettimeofday(void) { struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); if (ARG(0)) { ST32(ARG(0), ts.tv_sec); ST32(ARG(0) + 4, ts.tv_nsec / 1000); } RV(0); }
-void imp_clock_gettime(void) { struct timespec ts; clock_gettime(ARG(0) == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &ts); ST32(ARG(1), ts.tv_sec); ST32(ARG(1) + 4, ts.tv_nsec); RV(0); }
+/* Coarse guest clock: Flash reads the time ~70k times per frame (NOTES Session 38) and each read is a wasm->js call.
+   Only every RT_CLK_N-th read per clock goes to the host; the others reuse the last value (stale by a few microseconds). */
+#ifndef RT_CLK_N
+#define RT_CLK_N 32
+#endif
+static void rt_clk(int id, struct timespec *ts) {
+  static struct timespec c[2]; static unsigned n[2];
+  if ((n[id]++ % RT_CLK_N) == 0) clock_gettime(id ? CLOCK_MONOTONIC : CLOCK_REALTIME, &c[id]);
+  *ts = c[id];
+}
+void imp_gettimeofday(void) { struct timespec ts; rt_clk(0, &ts); if (ARG(0)) { ST32(ARG(0), ts.tv_sec); ST32(ARG(0) + 4, ts.tv_nsec / 1000); } RV(0); }
+void imp_clock_gettime(void) { struct timespec ts; rt_clk(ARG(0) == 0 ? 0 : 1, &ts); ST32(ARG(1), ts.tv_sec); ST32(ARG(1) + 4, ts.tv_nsec); RV(0); }
 
 /* ---- printf family with i386 va layout ---- */
 static int x86_vformat(char *out, size_t cap, const char *f, u32 ap) {
