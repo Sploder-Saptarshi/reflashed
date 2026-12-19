@@ -17,6 +17,7 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
   const scdp = process.env.PROFSTART ? await pg.context().newCDPSession(pg) : null; if (scdp) { await scdp.send('Profiler.enable'); await scdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await scdp.send('Profiler.start'); } // PROFSTART=file.json: CPU profile of startup until DidCreate
   await pg.goto(`${base}/pp.html?swf=/tests/${swf}${process.env.PPB_TRACE ? '&trace=1' : ''}${process.env.GLLOG ? '&gllog=1' : ''}${process.env.QS || ''}`);
   await pg.waitForTimeout(+process.env.WAIT || 20000);
+  if (process.env.EVAL) console.log('eval:', JSON.stringify(await pg.evaluate((e) => eval(e), process.env.EVAL)));  // EVAL=js expr evaluated in the page (window.player...)
   if (process.env.PERF) { // PERF=ms: fps + frame-time stats over the window; PROF=file.json: CPU profile (CDP) of the same window
     const cdp = process.env.PROF ? await pg.context().newCDPSession(pg) : null; if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
     const n0 = await pg.evaluate(() => (window.player.swapT || []).length); const t0 = Date.now(); await pg.waitForTimeout(+process.env.PERF);

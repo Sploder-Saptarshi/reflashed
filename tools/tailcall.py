@@ -35,10 +35,34 @@ def dispatch(path):
     open(path, 'w').write(s.replace(old, new)); return True
 
 
+CACHE = r"""static u32 ci_ck[16384]; static void (*ci_cf[16384])(void);
+__attribute__((noinline)) static void (*ci_slow(u32 t, u32 h))(void){
+  u32 lo = 0, hi = %(n)s;
+  while (lo < hi) { u32 m = (lo + hi) >> 1; if (ci_addr[m] < t) lo = m + 1; else hi = m; }
+  if (lo < %(n)su && ci_addr[lo] == t) { ci_ck[h] = t; ci_cf[h] = ci_fn[lo]; return ci_fn[lo]; }
+  return 0;
+}
+static inline void (*ci_find(u32 t))(void){ u32 h = (t ^ (t >> 14)) & 16383u; return ci_ck[h] == t && ci_cf[h] ? ci_cf[h] : ci_slow(t, h); }
+void call_ind(u32 t){ void (*f)(void) = ci_find(t); if (f) { f(); return; } call_ind_miss_r(t); }
+u32 tail_tgt;
+void tail_go(void){ u32 t = tail_tgt; void (*f)(void) = ci_find(t); if (f) { __attribute__((musttail)) return f(); } call_ind_miss_r(t); }
+"""
+
+
+def cache(path):
+    """direct-mapped lookup cache in front of the 73k-entry binary search: the AVM2 interpreter dispatches each
+    opcode through an indirect jmp, and the 17-step search was 44% of CPU on a CrossBridge game."""
+    s = open(path).read()
+    if 'ci_find' in s: return False
+    a = s.index('void call_ind(u32 t){'); b = s.index('void tail_ind(u32 t)')
+    n = re.search(r'u32 lo = 0, hi = (\d+);', s[a:]).group(1)
+    open(path, 'w').write(s[:a] + CACHE % {'n': n} + s[b:]); return True
+
+
 def run(d):
     n = sum(chunk(p) for p in glob.glob(f'{d}/chunk_*.c'))
-    return n, dispatch(f'{d}/dispatch.c')
+    return n, dispatch(f'{d}/dispatch.c'), cache(f'{d}/dispatch.c')
 
 
 if __name__ == '__main__':
-    print('chunks changed %d, dispatch changed %s' % run(sys.argv[1].rstrip('/')))
+    print('chunks changed %d, dispatch changed %s, cache added %s' % run(sys.argv[1].rstrip('/')))
