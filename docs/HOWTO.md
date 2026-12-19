@@ -118,5 +118,6 @@ Needs a venv with unicorn+capstone+numpy (`/home/user/work/venv`).
 - Native dumps: `python3 tools/jitsurvey/njit_diff.py corpus /home/user/work/jitdump/nat/d --seeds 100 [--fn SUBSTR] [--bisect]`
 - Synthetic edge cases: `python3 tools/jitsurvey/njit_diff.py synth --seeds 50 [--only alu|shift|sse|...]`
 - Functions JIT-compiled in the browser: run with `QS='&jit=1&jitdump=2' node web/pptest.js X.swf o.png > log` (console `JITD` chunks, works even if the page crashes), or `jitdump=1` with `EVAL='window.player.jit.dumps'`; then `njit_diff.py corpus log --bisect`.
+- JIT speed benchmark (Session 25): `tools/mkcorpus.sh jitbench; mv tools/tests/corpus/jitbench.swf tools/tests/`, then `QS='&jit=1' UNTIL=1 WAIT=60000 TESTDIR=tools/tests node web/pptest.js jitbench.swf o.png`; profile with `GEN=... WAIT=300 PERF=3500 PROF=x.json` + `tools/cpuprof.py`. Needs dispatch.c patched by `tools/tailcall.py` (`cache_install`) for the ci_install fast path.
 - Regression gate: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` must stay 88/88.
 - JIT + try/catch (Session 23): NanoJIT code calls `_setjmp`; jit.js wraps such functions in `sj_run` and resumes at the setjmp return point. Check `stats.sj` via `EVAL='JSON.stringify(window.player.jit.stats)'`. If JIT pages abort with no RuntimeError, suspect an uncaught longjmp exception.

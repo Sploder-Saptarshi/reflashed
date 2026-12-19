@@ -203,6 +203,8 @@
     const sameSt = (a, b) => a && b && a.k === b.k && a.sz === b.sz;
     const edge = (j) => { if (!edgeSt.has(j)) edgeSt.set(j, st); else if (!sameSt(edgeSt.get(j), st)) edgeSt.set(j, null); };
     const reg = (n) => cfg.reg[n];
+    const direct = (i) => { if (i.t === undefined || !cfg.lookup) return 0; const v = cfg.lookup(i.t >>> 0); if (v) usesTbl = true; return v; }; // Session 25: static call to a lifted function -> call_indirect with the table index known now (skips jit_call + 2 cache probes)
+    let usesTbl = false;
     const spill = () => { for (let r = 0; r < 8; r++) e.c(reg(r)).get(r).mem(O.st32); };
     const reload = () => { for (const r of [0, 1, 2, 4]) e.c(reg(r)).mem(O.ld32).set(r); };
     const addr = (m) => { let first = true; if (m.base >= 0) { e.get(m.base); first = false; } if (m.idx >= 0) { e.get(m.idx); if (m.sc) e.c(m.sc).b(O.shl); if (!first) e.b(O.add); first = false; } if (first) e.c(m.disp); else if (m.disp) e.c(m.disp).b(O.add); };
@@ -371,13 +373,13 @@
           case 'jcc': { cond(i.cc); const j = bidx.get(i.t); edge(j); if (j > k) e.br_if(j - k - 1); else { e.b(O.if, 0x40); e.c(j).set(PC).br(N - 1 - k + 1); e.b(O.end); } break; }
           case 'jmp':
             if (i.t !== undefined && !i.tail) jump(i.t);
-            else { if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill(); e.get(TE).call(0).b(O.ret); }
+            else { const di = direct(i); if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill(); if (di) e.c(di).b(0x11, 0, 0); else e.get(TE).call(0); e.b(O.ret); }
             st = null; break;
           case 'ret': e.get(R4).c(4 + i.n).b(O.add).set(R4); spill(); e.b(O.ret); st = null; break;
           case 'call':
             if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill();
             e.c(reg(R4)).get(R4).c(4).b(O.sub).tee(TD).mem(O.st32); e.get(TD).c(i.a + i.len).mem(O.st32);
-            e.get(TE).call(0); reload(); st = null; break;
+            { const di = direct(i); if (di) e.c(di).b(0x11, 0, 0); else e.get(TE).call(0); } reload(); st = null; break;
           default: sse(i);
         }
       }
@@ -393,17 +395,17 @@
     const out = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], put = (id, a) => { out.push(id); uleb(out, a.length); for (const x of a) out.push(x); };
     put(1, [2, 0x60, 0, 0, 0x60, 1, 0x7f, 0]);
     const str = (s) => [s.length, ...[...s].map((c) => c.charCodeAt(0))];
-    put(2, [2, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1]);
+    put(2, usesTbl ? [3, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1, ...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [2, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1]);
     put(3, [1, 0]); put(7, [1, ...str('f'), 0, 1]);
     const loc = [3, 17, 0x7f, 3, 0x7c, 2, 0x7e], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
-    return { sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
+    return { tbl: usesTbl, sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
   }
 
   // ---------------------------------------------------------------- host glue (browser)
   class NJit {
     constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
-    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0 }; } return this._cfg; }
+    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
       base >>>= 0; len >>>= 0; if (!(prot & 4)) return 0;
@@ -422,7 +424,7 @@
       try {
         const R = this.regions, r = translate(m, t, (a) => R.some((q) => a >= q.base && a < q.end), 0, this.cfg());
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
-        const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } }) };
+        const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call, tbl: this.p.EX.__indirect_function_table } }) };
         const tbl = this.p.EX.__indirect_function_table; let idx = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); tbl.set(idx, inst.instance.exports.f); let fidx = idx;
         if (r.sj) { // calls _setjmp: run the body under sj_run (sjlj.cpp) so a longjmp lands back in the body (see Session 23)
           const idx2 = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1), wb = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 8, 2, 0x60, 1, 0x7f, 0, 0x60, 0, 0, 2, 14, 1, 3, 101, 110, 118, 6, 115, 106, 95, 114, 117, 110, 0, 0, 3, 2, 1, 1, 7, 5, 1, 1, 119, 0, 1, 10];

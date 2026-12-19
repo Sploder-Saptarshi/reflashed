@@ -35,6 +35,11 @@ def dispatch(path):
     open(path, 'w').write(s.replace(old, new)); return True
 
 
+INSTALL_C = r"""/* Session 25: runtime.c installs NanoJIT-translated functions here so lifted->JIT calls hit the cache (no ci_slow, jd_in, JSPI import) */
+void ci_install(u32 t, void (*f)(void)){ u32 h = (t ^ (t >> 14)) & 16383u; ci_ck[h] = t; ci_cf[h] = f; }
+u32 ci_lookup(u32 t){ void (*f)(void) = ci_find(t); return (u32)(unsigned long)f; }
+void ci_remove(u32 t){ u32 h = (t ^ (t >> 14)) & 16383u; if (ci_ck[h] == t) { ci_ck[h] = 0; ci_cf[h] = 0; } }
+"""
 CACHE = r"""static u32 ci_ck[16384]; static void (*ci_cf[16384])(void);
 __attribute__((noinline)) static void (*ci_slow(u32 t, u32 h))(void){
   u32 lo = 0, hi = %(n)s;
@@ -43,7 +48,7 @@ __attribute__((noinline)) static void (*ci_slow(u32 t, u32 h))(void){
   return 0;
 }
 static inline void (*ci_find(u32 t))(void){ u32 h = (t ^ (t >> 14)) & 16383u; return ci_ck[h] == t && ci_cf[h] ? ci_cf[h] : ci_slow(t, h); }
-void call_ind(u32 t){ void (*f)(void) = ci_find(t); if (f) { f(); return; } call_ind_miss_r(t); }
+INSTALLvoid call_ind(u32 t){ void (*f)(void) = ci_find(t); if (f) { f(); return; } call_ind_miss_r(t); }
 u32 tail_tgt;
 void tail_go(void){ u32 t = tail_tgt; void (*f)(void) = ci_find(t); if (f) { __attribute__((musttail)) return f(); } call_ind_miss_r(t); }
 """
@@ -56,12 +61,20 @@ def cache(path):
     if 'ci_find' in s: return False
     a = s.index('void call_ind(u32 t){'); b = s.index('void tail_ind(u32 t)')
     n = re.search(r'u32 lo = 0, hi = (\d+);', s[a:]).group(1)
-    open(path, 'w').write(s[:a] + CACHE % {'n': n} + s[b:]); return True
+    open(path, 'w').write(s[:a] + (CACHE % {'n': n}).replace('INSTALL', INSTALL_C) + s[b:]); return True
+
+
+def cache_install(path):
+    """add ci_install/ci_remove to a dispatch.c generated before Session 25 (idempotent)"""
+    s = open(path).read()
+    if 'ci_lookup' in s or 'ci_find' not in s: return False
+    k = s.index('\n', s.index('static inline void (*ci_find')) + 1
+    open(path, 'w').write(s[:k] + INSTALL_C + s[k:]); return True
 
 
 def run(d):
     n = sum(chunk(p) for p in glob.glob(f'{d}/chunk_*.c'))
-    return n, dispatch(f'{d}/dispatch.c'), cache(f'{d}/dispatch.c')
+    return n, dispatch(f'{d}/dispatch.c'), cache(f'{d}/dispatch.c') or cache_install(f'{d}/dispatch.c')
 
 
 if __name__ == '__main__':

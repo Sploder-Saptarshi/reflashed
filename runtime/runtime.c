@@ -22,7 +22,11 @@ IMPORT_NOTE("host_jit_prot") u32 host_jit_prot(u32 base, u32 len, u32 prot);
 u32 rt_host_jit(u32 t);
 static u32 jc_k[1024], jc_f[1024], jit_dead[1024];
 #define JH(t) ((((t) >> 2) ^ ((t) >> 12)) & 1023u)
-static void jc_flush(void) { for (int i = 0; i < 1024; i++) { jc_k[i] = 0; jc_f[i] = 0; jit_dead[i] = 0; } }
+/* Session 25: translated functions are also installed in dispatch.c's ci cache (weak: older generated dispatch.c lacks these), so lifted->JIT calls (AVM2 invoking compiled methods) skip ci_slow + jd_in + the JSPI import */
+__attribute__((weak)) void ci_install(u32 t, void (*f)(void)); __attribute__((weak)) void ci_remove(u32 t);
+static u32 ji_list[65536]; static u32 ji_n;
+static void ji_install(u32 t, u32 idx) { if (ci_install && ji_n < 65536) { ji_list[ji_n++] = t; ci_install(t, (void (*)(void))(unsigned long)idx); } }
+static void jc_flush(void) { for (int i = 0; i < 1024; i++) { jc_k[i] = 0; jc_f[i] = 0; jit_dead[i] = 0; } if (ci_remove) { for (u32 i = 0; i < ji_n; i++) ci_remove(ji_list[i]); } ji_n = 0; }
 void jit_call(u32 t) { u32 h = JH(t); if (jc_k[h] == t && jc_f[h]) { ((void (*)(void))(unsigned long)jc_f[h])(); return; } call_ind(t); }
 void jd_note(u32 base, u32 len, u32 prot) { if (host_jit_prot(base, len, prot)) jc_flush(); if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 4096) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
 void jd_note_unused(u32 base, u32 len) { if (jd_n < 4096) { for (int i = 0; i < jd_n; i++) if (jd_reg[i].base == base) { jd_reg[i].len = len; return; } } }
@@ -37,7 +41,7 @@ static int jd_try(u32 t) {
   return 0;
 }
 static int jd_in(u32 t) { for (int i = 0; i < jd_n; i++) if (t >= jd_reg[i].base && t < jd_reg[i].base + jd_reg[i].len) return 1; return 0; }
-void call_ind_miss_r(u32 t) { if (jd_n && jd_in(t)) { u32 h = JH(t); if (jit_dead[h] != t) { u32 idx = rt_host_jit(t); if (idx) { jc_k[h] = t; jc_f[h] = idx; ((void (*)(void))(unsigned long)idx)(); return; } jit_dead[h] = t; } }
+void call_ind_miss_r(u32 t) { if (jd_n) { u32 h = JH(t); if (jc_k[h] == t && jc_f[h]) { ((void (*)(void))(unsigned long)jc_f[h])(); return; } } if (jd_n && jd_in(t)) { u32 h = JH(t); if (jit_dead[h] != t) { u32 idx = rt_host_jit(t); if (idx) { jc_k[h] = t; jc_f[h] = idx; ji_install(t, idx); ((void (*)(void))(unsigned long)idx)(); return; } jit_dead[h] = t; } }
   if (jd_n && jd_try(t)) return; if (t >= 0xf0000000u && rt_native_call(t)) return; if (t < 0x8000000u && t > 0x1000u && (t & 0xf0000000u) == 0) miss_dump(t); host_trap("call_ind_miss", t); __builtin_trap(); }
 void call_ind_miss(u32 t) { if (t >= 0xf0000000u && rt_native_call(t)) return; host_trap("call_ind_miss", t); __builtin_trap(); }
 
