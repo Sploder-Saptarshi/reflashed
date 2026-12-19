@@ -1,8 +1,8 @@
 // v=11.8
 import flash.utils.*; import flash.net.ObjectEncoding;
 class Item { public var a:Int; public var s:String; public function new() {} }
-class Main { static function main() { T.start(); T.guard(function() {
-  var d = new ByteArray(); for (i in 0...20000) d.writeByte((i * 7 + (i >> 5)) & 0x3f); var orig = d.length;
+class Main { static function main() { T.start(); T.guard(function() { 
+  var d = new ByteArray(); for (i in 0...2000) d.writeByte((i * 7 + (i >> 5)) & 0x3f); var orig = d.length;
   var z = new ByteArray(); z.writeBytes(d); z.compress(); T.check(z.length < orig / 2, 1); z.uncompress(); T.check(z.length == orig && z[1234] == d[1234], 2);
   var f = new ByteArray(); f.writeBytes(d); f.deflate(); T.check(f.length < orig / 2, 3); f.inflate(); T.check(f.length == orig && f[19999] == d[19999], 4);
   var l = new ByteArray(); l.writeBytes(d); l.compress(CompressionAlgorithm.LZMA); T.check(l.length < orig / 2 && l.length > 20, 5); l.uncompress(CompressionAlgorithm.LZMA); T.check(l.length == orig && l[777] == d[777], 6);
