@@ -518,3 +518,15 @@ int rt_curl_call(u32 t) {
   }
   esp += 4; return 1;
 }
+
+/* Session 34: CPUID emulation for the lifted plugin (see tools/cpuidpatch.py): Intel-like, MMX+SSE+SSE2, no SSE3+ so only the SSE2 paths are taken. */
+void rt_cpuid(void) {
+#ifndef RT_CPUID_SIMD
+  eax = ebx = ecx = edx = 0; return;  /* default: no features (scalar paths measured faster than the lowered MMX/SSE2 ones, NOTES Session 34) */
+#endif
+  u32 leaf = eax;
+  if (leaf == 0) { eax = 1; ebx = 0x756e6547; edx = 0x49656e69; ecx = 0x6c65746e; }
+  else if (leaf == 1) { eax = 0x000106a5; ebx = 0x00010800; ecx = 0; edx = (1u<<0)|(1u<<4)|(1u<<8)|(1u<<15)|(1u<<23)|(1u<<24)|(1u<<25)|(1u<<26); }
+  else if (leaf == 0x80000000u) { eax = 0x80000000u; ebx = ecx = edx = 0; }
+  else { eax = ebx = ecx = edx = 0; }
+}

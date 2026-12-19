@@ -299,6 +299,23 @@ class SimdMixin:
         return [self.wr(i, ops[0], f'(u32)(__builtin_wasm_bitmask_i8x16((s8x16)__builtin_shufflevector((u8x8)mm[{regnum(i, ops[1])}],(u8x8)mm[{regnum(i, ops[1])}],0,1,2,3,4,5,6,7,0,1,2,3,4,5,6,7))&0xff)', 32)]
     def i_movmskps(self, i, ops, *_): return [self.wr(i, ops[0], f'(u32)__builtin_wasm_bitmask_i32x4((s32x4)xmm[{regnum(i, ops[1])}])', 32)]
     def i_movmskpd(self, i, ops, *_): return [self.wr(i, ops[0], f'(u32)__builtin_wasm_bitmask_i64x2((s64x2)xmm[{regnum(i, ops[1])}])', 32)]
+    # Session 34: scalar reciprocal / MMX<->SSE conversions / shufpd / movq2dq (were UNIMPL; hit once CPUID reports SSE2)
+    def i_rcpss(self, i, ops, *_): return [self._sw(i, ops[0], False, f'1.0f/{self._sf(i, ops[1], False)}')]
+    def i_rsqrtss(self, i, ops, *_): return [self._sw(i, ops[0], False, f'1.0f/__builtin_sqrtf({self._sf(i, ops[1], False)})')]
+    def _ps2pi(self, i, ops, rnd):   # mm <- 2 floats (low half of xmm / m64)
+        src = f'((f32x4)xmm[{regnum(i, ops[1])}])' if is_xmm(i, ops[1]) else f'VLD(f32x2,{self.addr(i, ops[1])})'
+        cv = (lambda k: f'(u32)cvtt_d2i(__builtin_rint((double)a_[{k}]))') if rnd else (lambda k: f'(u32)cvtt_d2i((double)a_[{k}])')
+        return [f'{{ __typeof__({src}) a_={src}; u32x2 r_={{ {cv(0)}, {cv(1)} }}; mm[{regnum(i, ops[0])}]=(u64x1)r_; }}']
+    def i_cvttps2pi(self, i, ops, *_): return self._ps2pi(i, ops, False)
+    def i_cvtps2pi(self, i, ops, *_): return self._ps2pi(i, ops, True)
+    def i_cvtpi2ps(self, i, ops, *_):
+        n = regnum(i, ops[0])
+        src = f'((u32x2)mm[{regnum(i, ops[1])}])' if not is_xmm(i, ops[1]) and ops[1].type == X.X86_OP_REG else f'VLD(u32x2,{self.addr(i, ops[1])})'
+        return [f'{{ u32x2 s_={src}; f32x4 d_=(f32x4)xmm[{n}]; d_[0]=(float)(s32)s_[0]; d_[1]=(float)(s32)s_[1]; xmm[{n}]=(u64x2)d_; }}']
+    def i_movq2dq(self, i, ops, *_): return [f'xmm[{regnum(i, ops[0])}]=(u64x2){{ mm[{regnum(i, ops[1])}][0], 0 }};']
+    def i_shufpd(self, i, ops, *_):
+        imm = int(ops[2].imm)
+        return [f'{{ u64x2 a_={self.V(i, ops[0], "u64x2")}, b_={self.V(i, ops[1], "u64x2")}; {self.W(i, ops[0], f"__builtin_shufflevector(a_,b_,{imm & 1},{2 + ((imm >> 1) & 1)})")} }}']
     def i_rcpps(self, i, ops, *_): return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; {self.W(i, ops[0], "1.0f/a_")} }}']
     def i_rsqrtps(self, i, ops, *_): return [f'{{ f32x4 a_={self.V(i, ops[1], "f32x4")}; {self.W(i, ops[0], "1.0f/__builtin_elementwise_sqrt(a_)")} }}']
     def i_movsldup(self, i, ops, *_): return [f'{{ u32x4 a_={self.V(i, ops[1], "u32x4")}; {self.W(i, ops[0], "__builtin_shufflevector(a_,a_,0,0,2,2)")} }}']
