@@ -45,7 +45,7 @@ class PepperPlayer extends FlashPlayer {
     const ex = this.EX, dv = () => this.dv(), J = this.J, TLS = 0x0e000000, ex_ = J.exports;
     this.W = 320; this.H = 240; this.heap = 0x0c000000; this.vfs['/' + swfName] = swfBytes; this.dbgOpen = /[?&]dbgopen/.test(location.search); this.vfs['/etc/adobe/mms.cfg'] = new TextEncoder().encode(/[?&]jit=1/.test(location.search) ? 'AS3OSR=0\nAS3Inline=0\n' : 'AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n'); this.vfs['/etc/adobe/mm.cfg'] = new TextEncoder().encode('ErrorReportingEnable=1\n');   // trace() capture: NOTES Session 15
     let sp = 0x0f000000 - 64; this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true); this.w('esp', sp - 0x1000);
-    if (/[?&]jit=1/.test(location.search) && window.NJit && !/[?&]nojitx/.test(location.search)) this.jit = new NJit(this);
+    if (/[?&]jit=1/.test(location.search) && window.NJit && !/[?&]nojitx/.test(location.search)) { this.jit = new NJit(this); this.jit.reserve(); }
     if (ex.rt_libc_init) ex.rt_libc_init();
     const EXs = this.EX; EXs.rt_set_jspi(1);
     const rhc = WebAssembly.promising(EXs.rt_host_call); this.promisingThread = WebAssembly.promising(EXs.rt_thread_main); this.rhc = rhc;

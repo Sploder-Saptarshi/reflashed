@@ -81,7 +81,7 @@ class FlashPlayer {
     } };
     if (self.envOverrides) Object.assign(imports.env, self.envOverrides());
     this.module = wasm instanceof WebAssembly.Module ? wasm : null; const inst = await WebAssembly.instantiate(wasm, imports); const instance = inst.instance || inst; this.mark('instantiate_done');
-    this.EX = instance.exports; this.loadElf(); this.setupGot(); this.mark('mem_setup_done');
+    this.EX = instance.exports; if (this.jit && this.jit.reserve) this.jit.reserve(); this.loadElf(); this.setupGot(); this.mark('mem_setup_done');
   }
   loadElf() {
     const elf = this.elf, dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);

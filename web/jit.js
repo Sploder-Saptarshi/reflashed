@@ -398,17 +398,17 @@
       for (const [t] of this.bad) if (t >= base && t < base + len) { this.bad.delete(t); }
       return dropped;
     }
-    translate(t) { t >>>= 0; const f = this.fn.get(t); if (f) return f.idx; if (this.bad.has(t)) return 0; if (this.pend.has(t)) return this.pend.get(t);
-      const pr = this._tr(t).finally(() => this.pend.delete(t)); this.pend.set(t, pr); return pr; }
-    async _tr(t) {
+    reserve(n = 32768) { const tbl = this.p.EX.__indirect_function_table; this.slot = tbl.grow(n); this.slotEnd = this.slot + n; } // grow the table once, before any wasm runs: growing it under suspended frames crashed V8
+    translate(t) { t >>>= 0; const f = this.fn.get(t); if (f) return f.idx; if (this.bad.has(t)) return 0; return this._tr(t); } // synchronous: no JSPI suspension per new function
+    _tr(t) {
       const t0 = performance.now(), m = new Uint8Array(this.p.memory.buffer);
       const rg = this.regions.filter((r) => t >= r.base && t < r.end).sort((a, b) => (b.end - b.base) - (a.end - a.base))[0];
       if (!rg) { this.bad.set(t, 'no-region'); return 0; }
       try {
         const R = this.regions, r = translate(m, t, (a) => R.some((q) => a >= q.base && a < q.end), 0, this.cfg());
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
-        const inst = await WebAssembly.instantiate(r.bytes, { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } });
-        const tbl = this.p.EX.__indirect_function_table, idx = tbl.grow(1, inst.instance.exports.f);
+        const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } }) };
+        const tbl = this.p.EX.__indirect_function_table, idx = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); tbl.set(idx, inst.instance.exports.f);
         if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); if (this.dump2) for (let o = 0; o < h.length; o += 200) console.log(`JITD ${t.toString(16)} ${lo.toString(16)} ${(o / 2).toString(16)} ${h.slice(o, o + 200)}`); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
         this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) });
         const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
