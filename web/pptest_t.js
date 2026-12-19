@@ -18,6 +18,6 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
   while (Date.now() - t0 < (+process.env.WAIT || 60000) || process.env.QUIET && !last) { if (!process.env.QUIET) await pg.waitForTimeout(1000); last = await Promise.race([pg.evaluate(() => window.ppt.probe()), new Promise((r) => setTimeout(() => r(null), 3000))]); if (last && last.px && last.px[1] > 100 && last.px[0] < 80 && !process.env.FULL) break; if (process.env.QUIET) break; }
   console.log('info:', JSON.stringify(await pg.evaluate(() => window.ppt.info))); console.log('elapsed ms:', Date.now() - t0);
   console.log('log:', (await pg.evaluate(() => window.ppt.logs.join(''))).slice(-(+process.env.LOGN || 1500)));
-  if (last) { console.log('marks:', JSON.stringify(last.marks)); console.log('frames:', last.frames, 'glCalls:', last.glCalls); console.log('px:', JSON.stringify(last.px)); } else console.log('worker unresponsive (blocked?)');
+  if (last) { console.log('marks:', JSON.stringify(last.marks)); console.log('frames:', last.frames, 'glCalls:', last.glCalls); console.log('px:', JSON.stringify(last.px)); console.log('stats(worker0 host_block):', JSON.stringify(last.stats), 'hostGL:', JSON.stringify(last.gl), 'baton hold ms per role:', JSON.stringify(last.holdMs), 'acquisitions:', JSON.stringify(last.acqs)); } else console.log('worker unresponsive (blocked?)');
   await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close(); process.exit(0);
 })();

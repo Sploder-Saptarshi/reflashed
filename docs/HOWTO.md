@@ -134,3 +134,8 @@ After a fresh lift of gen_pp, run `python3 tools/spinpatch.py <gen_dir>` before 
 
 ### Key-press tests (pptest.js)
 `KEYS='Space@8000,Space@9000'` sends real key events (ms after CLICK), `KEYHOLD` hold ms, `SHOTS=ms,count` screenshots `<out>-N.png`, `EVALEND=js`. PERF measures after keys. Use `WAIT=8000` before `CLICK`. JIT: `NJIT_ROBUST=1|force` for tools/jitsurvey; `&jitforce`, `&norobust` in the page URL.
+
+
+## Threads (no-JSPI) variant (Session 29)
+Build: `cp` the gen_pp objects to `/home/user/work/gen_ppt` (everything except flash*.wasm), then `tools/link_threads.sh` (~1 min, relink only; never touches gen_pp/gen_ppr).
+Run: `GEN=/home/user/work/gen_ppt QUIET=1 WAIT=8000 QS='&threads=8' node web/pptest_t.js st3d.swf docs/ppt-st3d.png` (expected `px: [26,153,51,255]`; `FULL=1` keeps polling for 25 s, `LOGN=n` log length, `QS='&threads=0'` = single-worker cooperative mode (black), `QS='&verbose'` keeps CallOnMainThread log lines, `XARGS='--renderer-cmd-prefix=...'` extra chromium args, `JSF='--flag'` extra V8 flags). Prints `info:` (JSPI hidden/offered, shared memory, cross-origin isolation), marks, frames, px, baton hold stats. Page: `web/pp_t.html?swf=/tests/x.swf&threads=8` served with `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp`.

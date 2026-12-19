@@ -10,10 +10,10 @@ if (!/[?&]keepjspi/.test(location.search)) { delete WebAssembly.Suspending; dele
 const HAD = { suspending: typeof WebAssembly.Suspending, promising: typeof WebAssembly.promising };
 const NTHREADS = +(new URLSearchParams(location.search).get('threads') || 0);
 const KEY = 16, WOKEN = 48, SEQ = 80, JOB = 112;   // Int32 slots of the shared sync array S, indexed by worker role (0 = host worker, 1..N = pool)
-let S = null, ROLE = 0, held = false;
+let S = null, ROLE = 0, held = false, heldAt = 0;
 // ticket lock: S[0] next ticket, S[1] now serving, S[2] wait-sequence counter
-const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; if (Atomics.add(S, 3, 1) !== 0) postMessage({ type: 'log', s: '[BATON VIOLATED role ' + ROLE + ']\n', role: ROLE }); };   // S[3] = workers inside guest code (must be <= 1)
-const rel = () => { if (!held) postMessage({ type: 'log', s: '[rel without baton role ' + ROLE + ']\n', role: ROLE }); Atomics.sub(S, 3, 1); held = false; Atomics.add(S, 1, 1); Atomics.notify(S, 1); };
+const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; heldAt = performance.now(); Atomics.add(S, 190 + ROLE, 1); if (Atomics.add(S, 3, 1) !== 0) postMessage({ type: 'log', s: '[BATON VIOLATED role ' + ROLE + ']\n', role: ROLE }); };   // S[3] = workers inside guest code (must be <= 1)
+const rel = () => { if (!held) postMessage({ type: 'log', s: '[rel without baton role ' + ROLE + ']\n', role: ROLE }); Atomics.sub(S, 3, 1); Atomics.add(S, 170 + ROLE, Math.round((performance.now() - heldAt) * 1000)); held = false; Atomics.add(S, 1, 1); Atomics.notify(S, 1); };
 const withBaton = (f) => (...a) => { if (!S || held) return f(...a); acq(); try { return f(...a); } finally { rel(); } };
 if (!WebAssembly.Suspending) WebAssembly.Suspending = class { constructor(f) { return f; } };   // lets PepperPlayer.envOverrides() be reused; the blocking imports are replaced below
 if (!WebAssembly.promising) WebAssembly.promising = (f) => async (...a) => withBaton(f)(...a);   // host -> guest entry points take the baton
@@ -26,14 +26,15 @@ let lbuf = '', ltimer = 0;   // batched + capped: unthrottled per-call log postM
 const say = (s) => { if (/CallOnMainThread/.test(s) && !/[?&]verbose/.test(location.search)) return; lbuf = (lbuf + s).slice(-8000); if (!ltimer) ltimer = setTimeout(() => { ltimer = 0; postMessage({ type: 'log', s: lbuf, role: ROLE }); lbuf = ''; }, 1000); };
 class ThreadPlayer extends PepperPlayer {
   constructor(canvas, opts) { super(canvas, opts); this.memory = opts.memory; }
-  hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } return super.hostGL(name, argp); }
+  hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } const t0 = performance.now(); try { return super.hostGL(name, argp); } finally { const g = (self.__gl = self.__gl || { n: 0, ms: 0 }); g.n++; g.ms += performance.now() - t0; } }
   envOverrides() {
     const e = super.envOverrides(), cell = new Int32Array(new SharedArrayBuffer(4)), self = this;
     if (!S) e.host_block = (key, ms) => { Atomics.wait(cell, 0, 0, ms < 0 ? Infinity : ms); return 110; };
     else {
       // block: publish (key, seq), release the baton, Atomics.wait on our WOKEN slot (timeout = ms), re-take the baton. Return 0 if woken, 110 on timeout (same contract as the JSPI host_block).
-      e.host_block = (key, ms) => { S[KEY + ROLE] = key; Atomics.store(S, WOKEN + ROLE, 0); S[SEQ + ROLE] = Atomics.add(S, 2, 1); rel();
-        Atomics.wait(S, WOKEN + ROLE, 0, ms < 0 ? Infinity : ms); acq(); S[KEY + ROLE] = 0; return Atomics.load(S, WOKEN + ROLE) ? 0 : 110; };
+      e.host_block = (key, ms) => { if (ms === 0 && !key && Atomics.load(S, 0) - Atomics.load(S, 1) === 1) return 110;   // pure yield and nobody queued for the baton: skip the release/re-take round trip
+        S[KEY + ROLE] = key; Atomics.store(S, WOKEN + ROLE, 0); S[SEQ + ROLE] = Atomics.add(S, 2, 1); rel();
+        const t0 = performance.now(); Atomics.wait(S, WOKEN + ROLE, 0, ms < 0 ? Infinity : ms); const t1 = performance.now(); acq(); const st = (self.__st = self.__st || { n: 0, wait: 0, acq: 0, ms: 0 }); st.n++; st.wait += t1 - t0; st.acq += performance.now() - t1; st.ms += ms > 0 ? ms : 0; /* stats for the probe */ S[KEY + ROLE] = 0; return Atomics.load(S, WOKEN + ROLE) ? 0 : 110; };
       e.host_wake = (key, n) => { if (!key) return; const w = []; for (let r = 0; r <= NTHREADS; r++) if (S[KEY + r] === key && !Atomics.load(S, WOKEN + r)) w.push(r);
         w.sort((a, b) => S[SEQ + a] - S[SEQ + b]); for (const r of (n < 0 ? w : w.slice(0, n))) { S[KEY + r] = 0; Atomics.store(S, WOKEN + r, 1); Atomics.notify(S, WOKEN + r); } };
       e.host_spawn = (idx) => { for (let r = 1; r <= NTHREADS; r++) if (!S[JOB + r] && !S[160 + r]) { S[160 + r] = 1; Atomics.store(S, JOB + r, idx + 1); Atomics.notify(S, JOB + r); return; } say('[error] no free pool worker for thread ' + idx + '\n'); };
@@ -75,6 +76,6 @@ onmessage = async (ev) => {
     postMessage({ type: 'started' });
   } else if (m.type === 'probe') {
     let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(160, 120, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
-    postMessage({ type: 'probe', px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls });
+    postMessage({ type: 'probe', px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
   }
 };

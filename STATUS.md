@@ -92,3 +92,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 - Session 27: worker test fixed (isolate-lock spin yields via tools/spinpatch.py + per-loop PPB_MessageLoop queues); jit=1 corpus 40/41 (bd_draw_copy only). NOTES Session 27.
 - Session 30: jit.js pushad/popad + robust stepper fallback; Run 3 MISS not reproduced (see NOTES).
 - Session 31: rainbow demo crash fixed (PPB resource buffers leaked ~35 MB/frame -> 2 GB heap OOM); see NOTES.
+- Session 29: no-JSPI 'real threads' variant (shared Memory + Workers + Atomics, OffscreenCanvas): relinks existing objects with --shared-memory (no recompile); st3d/st3dtri/st3dtex/st3ddepth match the JSPI pixels; slow (perf.swf ~3.5 fps), no input/audio yet (docs/NOTES.md Session 29).
