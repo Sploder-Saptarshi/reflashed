@@ -9,9 +9,9 @@ window.ppt = { info: null, started: false, last: null, logs, ready: 0, probe() {
 const onmsg = (e) => { const m = e.data; if (m.type === 'info') window.ppt.info = m; else if (m.type === 'started') window.ppt.started = true; else if (m.type === 'log') logs.push(m.s); else if (m.type === 'pool-ready') window.ppt.ready++; else if (m.type === 'probe') { window.ppt.last = m; probes.shift()(m); } };
 const mk = () => { const w = new Worker('pp_worker.js' + location.search); w.onmessage = onmsg; w.onerror = (e) => logs.push('worker error: ' + e.message + '\n'); return w; };
 const host = mk();
-(async () => { const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: 16384, shared: true }), sync = new SharedArrayBuffer(4096);   // maximum = the link's --max-memory
+(async () => { const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: 16384, shared: true }), sync = new SharedArrayBuffer(4096), prof = P.has('prof') ? new SharedArrayBuffer(1 << 24) : null;   // maximum = the link's --max-memory
   const module = await WebAssembly.compileStreaming(fetch('assets/flash.wasm')), b = await (await fetch(q)).arrayBuffer(), off = document.getElementById('stage').transferControlToOffscreen();
-  host.postMessage({ type: 'init', role: 0, memory, module, sync });
-  for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, memory, module, sync });
+  host.postMessage({ type: 'init', role: 0, memory, module, sync, prof, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() });
+  for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, memory, module, sync, prof, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() });
   host.postMessage({ type: 'start', canvas: off, swf: b, name: q.split('/').pop() }, [off, b]); })();
 </script>

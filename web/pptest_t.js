@@ -19,5 +19,6 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
   console.log('info:', JSON.stringify(await pg.evaluate(() => window.ppt.info))); console.log('elapsed ms:', Date.now() - t0);
   console.log('log:', (await pg.evaluate(() => window.ppt.logs.join(''))).slice(-(+process.env.LOGN || 1500)));
   if (last) { console.log('marks:', JSON.stringify(last.marks)); console.log('frames:', last.frames, 'glCalls:', last.glCalls); console.log('px:', JSON.stringify(last.px)); console.log('stats(worker0 host_block):', JSON.stringify(last.stats), 'hostGL:', JSON.stringify(last.gl), 'baton hold ms per role:', JSON.stringify(last.holdMs), 'acquisitions:', JSON.stringify(last.acqs)); } else console.log('worker unresponsive (blocked?)');
+  if (last && last.prof) fs.writeFileSync(process.env.PROFOUT || '/tmp/prof.json', JSON.stringify({ ring: last.ring, prof: last.prof, swapT: last.swapT }));
   await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close(); process.exit(0);
 })();
