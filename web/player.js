@@ -11,7 +11,7 @@ class FlashPlayer {
   }
   get ctx() { return this._ctx || (this._ctx = this.canvas.getContext('2d')); }
   u8() { return new Uint8Array(this.memory.buffer); }
-  dv() { return new DataView(this.memory.buffer); }
+  dv() { let b = this._dvb; if (b === undefined || b.byteLength === 0 || this._dvsh) { b = this.memory.buffer; if (b !== this._dvb) { this._dvb = b; this._dv = new DataView(b); this._dvsh = typeof SharedArrayBuffer !== 'undefined' && b instanceof SharedArrayBuffer; } } return this._dv; }   // perf: one DataView per buffer; a detached (grown) ArrayBuffer has byteLength 0 so the slow memory.buffer getter is only read then (SAB: always)
   hostFont(op, css, txt, a, b) {   // device fonts for PPB_BrowserFont_Trusted: canvas 2D measure/draw. op 0 width, 1 metrics(out int32[5] at a), 2 draw white text as RGBA into a (w=b&65535,h=b>>16)
     if (typeof OffscreenCanvas === 'undefined') return -1;
     const c = this._fc || (this._fc = new OffscreenCanvas(8, 8).getContext('2d')); c.font = css;
@@ -60,7 +60,9 @@ class FlashPlayer {
       fd_prestat_dir_name: (fd, p) => { self.u8()[p] = 47; return 0; },
       environ_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, environ_get: () => 0,
       args_sizes_get: (c, s) => { self.dv().setUint32(c, 0, true); self.dv().setUint32(s, 0, true); return 0; }, args_get: () => 0,
-      clock_time_get: (id, prec, p) => { self.dv().setBigUint64(p, id === 0 ? BigInt(Date.now() + (self.clkOff ?? (self.clkOff = Date.UTC(2020, 11, 1) - Date.now()))) * 1000000n : BigInt(Math.floor(performance.now() * 1e6)), true); return 0; },
+      clock_time_get: (id, prec, p) => {   // perf: no BigInt / Date alloc; 64-bit ns written as two exact 32-bit limbs (Flash calls this ~70k times per frame; the remaining cost is the wasm->js transition itself, see NOTES Session 38)
+        let ms, fn; if (id === 0) { ms = Date.now() + (self.clkOff ?? (self.clkOff = Date.UTC(2020, 11, 1) - Date.now())); fn = 0; } else { const t = performance.now(); ms = Math.floor(t); fn = Math.floor((t - ms) * 1e6); }
+        const ml = ms % 1048576, B = (ms - ml) / 1048576 * 1e6, Bl = B % 4096, lt = Bl * 1048576 + ml * 1e6 + fn, c = Math.floor(lt / 4294967296), d = self.dv(); d.setUint32(p, lt - c * 4294967296, true); d.setUint32(p + 4, (B - Bl) / 4096 + c, true); return 0; },
       clock_res_get: (id, p) => { self.dv().setBigUint64(p, 1000n, true); return 0; },
       random_get: (p, n) => { const b = self.u8().subarray(p, p + n); for (let o = 0; o < n; o += 65536) crypto.getRandomValues(b.subarray(o, Math.min(n, o + 65536))); return 0; },
       proc_exit: (c) => { throw new Error('exit ' + c); }, sched_yield: () => 0, poll_oneoff: () => 58,

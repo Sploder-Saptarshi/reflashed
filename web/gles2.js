@@ -17,25 +17,34 @@ function glExtensions(gl) {
     const u8 = (p, n) => new Uint8Array(getBuf(), p, n), f32 = (p, n) => new Float32Array(getBuf(), p, n), i32 = (p, n) => new Int32Array(getBuf(), p, n);
     const u8s = (p, n) => { const v = u8(p, n); return typeof SharedArrayBuffer !== "undefined" && v.buffer instanceof SharedArrayBuffer ? v.slice() : v; };   // threads build: some browsers mishandle SharedArrayBuffer-backed views in texImage2D/bufferData (renderer crash, Session 35)
     const objOf = (id) => (id ? objs[id] : null);
-    const cs = (p) => { const m = new Uint8Array(getBuf()); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); };
+    const cs = (p) => { const m = new Uint8Array(getBuf()); let e = p, r = ''; while (m[e]) { r += String.fromCharCode(m[e]); e++; } return r; };   // ASCII identifiers (was a TextDecoder per call)
     const OBJARG = new Set(['program', 'shader', 'buffer', 'texture', 'framebuffer', 'renderbuffer']);
     const pixSize = (fmt, type, w, h) => { const ch = { 0x1906: 1, 0x1907: 3, 0x1908: 4, 0x1909: 1, 0x190A: 2 }[fmt] || 4; const bpp = { 0x1401: ch, 0x8033: 2, 0x8034: 2, 0x8363: 2, 0x1406: 4 * ch, 0x8D61: 2 * ch }[type] || ch; const al = 4; return (((w * bpp + al - 1) & ~(al - 1))) * h; };
     const gen = (n, p, mk) => { for (let i = 0; i < n; i++) { objs.push(mk()); dvf().setUint32(p + 4 * i, objs.length - 1, true); } };
     const del = (n, p, rm) => { for (let i = 0; i < n; i++) { const id = dvf().getUint32(p + 4 * i, true); if (id && objs[id]) { rm(objs[id]); objs[id] = null; } } };
     const putStr = (s, p, max, lenp) => { const b = new TextEncoder().encode(s); const n = Math.min(b.length, Math.max(0, max - 1)); u8(p, n + 1).set(b.subarray(0, n)); u8(p, n + 1)[n] = 0; if (lenp) dvf().setInt32(lenp, n, true); };
+    // perf (Session 38): the getError() drains after glGet* and the getParameter() in TexParameter* were synchronous GPU round trips (14 % of main-thread time).
+    // Drain only the first time a pname is used (to learn if it raises an error); track the 2D/cube texture bindings in JS instead of querying them. &glerr=1 (pp.js) keeps checking every call.
+    const gcl = {}; const drain = (k) => { if (gcl[k] === 1) return; gcl[k] = 1; while (gl.getError()); };
+    const tbu = []; let au = 0;   // per texture unit: [2D, cube] bindings
+    const tbOf = (u) => tbu[u] || (tbu[u] = { 0xde1: null, 0x8513: null });
+    const ulc = new Map();   // program object -> Map(name -> loc index): GetUniformLocation was 8000 sync calls per 20 s
     const SP = {
       GenBuffers: (a) => gen(a[1], a[2], () => gl.createBuffer()), GenTextures: (a) => gen(a[1], a[2], () => gl.createTexture()),
       GenFramebuffers: (a) => gen(a[1], a[2], () => gl.createFramebuffer()), GenRenderbuffers: (a) => gen(a[1], a[2], () => gl.createRenderbuffer()),
-      DeleteBuffers: (a) => del(a[1], a[2], (o) => gl.deleteBuffer(o)), DeleteTextures: (a) => del(a[1], a[2], (o) => gl.deleteTexture(o)),
+      DeleteBuffers: (a) => del(a[1], a[2], (o) => gl.deleteBuffer(o)), DeleteTextures: (a) => del(a[1], a[2], (o) => { for (const u of tbu) if (u) for (const t in u) if (u[t] === o) u[t] = null; gl.deleteTexture(o); }),
+      BindTexture: (a) => { const o = objOf(a[2]), tb = tbOf(au); if (a[1] in tb) tb[a[1]] = o; gl.bindTexture(a[1], o); },
+      ActiveTexture: (a) => { au = (a[1] - 0x84c0) | 0; gl.activeTexture(a[1]); },
       DeleteFramebuffers: (a) => del(a[1], a[2], (o) => gl.deleteFramebuffer(o)), DeleteRenderbuffers: (a) => del(a[1], a[2], (o) => gl.deleteRenderbuffer(o)),
       CreateShader: (a) => { objs.push(gl.createShader(a[1])); return objs.length - 1; }, CreateProgram: () => { objs.push(gl.createProgram()); return objs.length - 1; },
-      DeleteShader: (a) => { gl.deleteShader(objOf(a[1])); }, DeleteProgram: (a) => { gl.deleteProgram(objOf(a[1])); },
+      DeleteShader: (a) => { gl.deleteShader(objOf(a[1])); }, DeleteProgram: (a) => { ulc.delete(objOf(a[1])); gl.deleteProgram(objOf(a[1])); },
       ShaderSource: (a) => { let s = ''; const D = dvf(); for (let i = 0; i < a[2]; i++) { const sp = D.getUint32(a[3] + 4 * i, true); const l = a[4] ? D.getInt32(a[4] + 4 * i, true) : -1; s += l >= 0 ? new TextDecoder().decode(u8(sp, l)) : cs(sp); } gl.shaderSource(objOf(a[1]), s); },
       GetShaderiv: (a) => { let v = gl.getShaderParameter(objOf(a[1]), a[2]); if (typeof v === 'boolean') v = v ? 1 : 0; dvf().setInt32(a[3], v | 0, true); },
       GetProgramiv: (a) => { let v = gl.getProgramParameter(objOf(a[1]), a[2]); if (typeof v === 'boolean') v = v ? 1 : 0; dvf().setInt32(a[3], v | 0, true); },
       GetShaderInfoLog: (a) => putStr(gl.getShaderInfoLog(objOf(a[1])) || '', a[4], a[2], a[3]), GetProgramInfoLog: (a) => putStr(gl.getProgramInfoLog(objOf(a[1])) || '', a[4], a[2], a[3]),
       GetAttribLocation: (a) => gl.getAttribLocation(objOf(a[1]), cs(a[2])), BindAttribLocation: (a) => gl.bindAttribLocation(objOf(a[1]), a[2], cs(a[3])),
-      GetUniformLocation: (a) => { const l = gl.getUniformLocation(objOf(a[1]), cs(a[2])); if (!l) return -1; locs.push(l); return locs.length - 1; },
+      GetUniformLocation: (a) => { const po = objOf(a[1]); let m = ulc.get(po); if (!m) ulc.set(po, m = new Map()); const nm = cs(a[2]); let r = m.get(nm); if (r === undefined) { const l = gl.getUniformLocation(po, nm); if (!l) r = -1; else { locs.push(l); r = locs.length - 1; } m.set(nm, r); } return r; },
+      LinkProgram: (a) => { ulc.delete(objOf(a[1])); gl.linkProgram(objOf(a[1])); },
       GetActiveAttrib: (a) => { const r = gl.getActiveAttrib(objOf(a[1]), a[2]); if (!r) return; putStr(r.name, a[6], a[3], a[4]); dvf().setInt32(a[5], r.size, true); dvf().setUint32(a[5] + 0, r.size, true); },
       GetActiveUniform: (a) => { const r = gl.getActiveUniform(objOf(a[1]), a[2]); if (!r) return; putStr(r.name, a[7], a[3], a[4]); dvf().setInt32(a[5], r.size, true); dvf().setUint32(a[6], r.type, true); },
       BufferData: (a) => gl.bufferData(a[1], a[3] ? u8s(a[3], a[2]) : a[2], a[4]), BufferSubData: (a) => gl.bufferSubData(a[1], a[2], u8s(a[4], a[3])),
@@ -45,14 +54,14 @@ function glExtensions(gl) {
       VertexAttribPointer: (a) => gl.vertexAttribPointer(a[1], a[2], a[3], !!(a[4] & 255), a[5], a[6]), DrawElements: (a) => gl.drawElements(a[1], a[2], a[3], a[4]),
       ReadPixels: (a) => gl.readPixels(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[7], pixSize(a[5], a[6], a[3], a[4]))),
       GetError: () => gl.getError(), GetString: (a) => { const k = a[1]; if (!strCache[k]) { const s = new TextEncoder().encode((k === 0x1f03 ? glExtensions(gl) : k === 0x1f02 ? 'OpenGL ES 2.0 (WebGL 1.0)' : k === 0x8b8c ? 'OpenGL ES GLSL ES 1.00' : (gl.getParameter(k) || '')) + '\0'); const p = alloc(s.length); u8(p, s.length).set(s); strCache[k] = p; } return strCache[k]; },
-      GetIntegerv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setInt32(a[2] + 4 * i, v[i] | 0, true); else D.setInt32(a[2], typeof v === 'boolean' ? +v : (v | 0), true);  })(a); while (gl.getError()); return r; },
-      GetFloatv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setFloat32(a[2] + 4 * i, v[i], true); else D.setFloat32(a[2], +v || 0, true);  })(a); while (gl.getError()); return r; },
-      GetBooleanv: (a) => { const r = ((a) => { u8(a[2], 1)[0] = gl.getParameter(a[1]) ? 1 : 0;  })(a); while (gl.getError()); return r; },
+      GetIntegerv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setInt32(a[2] + 4 * i, v[i] | 0, true); else D.setInt32(a[2], typeof v === 'boolean' ? +v : (v | 0), true);  })(a); drain(a[1]); return r; },
+      GetFloatv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setFloat32(a[2] + 4 * i, v[i], true); else D.setFloat32(a[2], +v || 0, true);  })(a); drain(a[1]); return r; },
+      GetBooleanv: (a) => { const r = ((a) => { u8(a[2], 1)[0] = gl.getParameter(a[1]) ? 1 : 0;  })(a); drain(a[1]); return r; },
       GetBufferParameteriv: (a) => dvf().setInt32(a[3], gl.getBufferParameter(a[1], a[2]) | 0, true), GetRenderbufferParameteriv: (a) => dvf().setInt32(a[3], gl.getRenderbufferParameter(a[1], a[2]) | 0, true),
       GetFramebufferAttachmentParameteriv: (a) => { const v = gl.getFramebufferAttachmentParameter(a[1], a[2], a[3]); dvf().setInt32(a[4], v && v !== true ? (objs.indexOf(v) > 0 ? objs.indexOf(v) : v | 0) : +v || 0, true); },
       // WebGL has no default (name 0) texture: Flash sets parameters while texture 0 is bound; skip those (they only raise INVALID_OPERATION)
-      TexParameteri: (a) => { if (a[2] >= 0x2800 && a[2] <= 0x2803 && gl.getParameter(a[1] === 0x8513 ? gl.TEXTURE_BINDING_CUBE_MAP : gl.TEXTURE_BINDING_2D)) gl.texParameteri(a[1], a[2], a[3]); },
-      TexParameterf: (a) => { if (a[2] >= 0x2800 && a[2] <= 0x2803 && gl.getParameter(a[1] === 0x8513 ? gl.TEXTURE_BINDING_CUBE_MAP : gl.TEXTURE_BINDING_2D)) gl.texParameterf(a[1], a[2], a[3]); },
+      TexParameteri: (a) => { if (a[2] >= 0x2800 && a[2] <= 0x2803 && (a[1] === 0x8513 ? tbOf(au)[0x8513] : tbOf(au)[0xde1])) gl.texParameteri(a[1], a[2], a[3]); },
+      TexParameterf: (a) => { if (a[2] >= 0x2800 && a[2] <= 0x2803 && (a[1] === 0x8513 ? tbOf(au)[0x8513] : tbOf(au)[0xde1])) gl.texParameterf(a[1], a[2], a[3]); },
       GetTexParameteriv: (a) => dvf().setInt32(a[3], gl.getTexParameter(a[1], a[2]) | 0, true),
       GetShaderPrecisionFormat: (a) => { const r = gl.getShaderPrecisionFormat(a[1], a[2]) || { rangeMin: 0, rangeMax: 0, precision: 0 }; const D = dvf(); D.setInt32(a[3], r.rangeMin, true); D.setInt32(a[3] + 4, r.rangeMax, true); D.setInt32(a[4], r.precision, true); },
       GetAttachedShaders: () => 0, Flush: () => gl.flush(), Finish: () => gl.finish(), IsEnabled: (a) => +gl.isEnabled(a[1]),
