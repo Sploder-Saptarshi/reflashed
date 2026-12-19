@@ -520,3 +520,9 @@ Fix (runtime/libc_shim.c only): pthread_attr_getstack reports the real 1 MB boun
 Measured (gen_pp, WASM=flash.wasm, pptest, ms): before (S16 release) first_swap 10627 / didcreate_done 14312; after first_swap 7894-8227, didcreate_done 8125-8587. compile_done ~3.0 s, libc_init_done 7.1-7.4 s (init_array about 4 s still, mostly Liftoff of first-run code), so remaining startup is ~3 s compile + 4 s static init + ~1 s Flash init. Profile after: (program) 8.75 s, no wasm function over 0.5%; f_08a65f98 gone.
 Regression (gen_pp): st3d px (26,153,51) ok; tone AUDIO=1 rms 0.2122 peak 0.30 440 Hz ok; corpus sharedobj/urlloader_bin/regex/bytearray_comp 4/4 PASS. The release build (gen_ppr) was not rebuilt: the libc_shim.c change needs tools/pp_release.sh WOPT=1 PACK=1 (~7 min) before release numbers.
 Next: the 4 s init_array snapshot idea from Session 16.
+
+## Session 18: table dispatch (startup 8.5 s -> 1.3 s)
+- `--trace-wasm-compilation-times` (DEBUG=pw:browser JSFLAGS="--liftoff-only --trace-wasm-compilation-times" node web/pptest.js st3d.swf x.png): 4125 functions Liftoff-compiled at startup, 4.39 s total, of which 4.23 s was ONE function: func[73235] `call_ind` (body 2.4 MB, the 73151-case `switch` in dispatch.c).
+- Fix: tools/dispatch_table.py rewrites dispatch.c into a sorted `ci_addr[]` + `ci_fn[]` pointer table with binary search (PLT cases become `ci_plt_<addr>` wrappers). gen.py calls it after every dispatch.c write; run `python3 tools/dispatch_table.py <gendir>` on an existing gendir (idempotent), then incremental build.sh (only dispatch.o recompiles, 11 s).
+- gen_pp marks (st3d): compile_done 3303 -> 776 ms, libc_init_done 7515 -> 864, didcreate_done 8547 -> 1301 ms. st3d px (26,153,51); tone rms 0.212; perf.swf 60.1 fps; local corpus 37/40 (same 3 known failures).
+- Also: web/player.js prime table is a constant now (mem setup 0.8 s -> 0.01 s); `PROFSTART=file.json` in pptest profiles startup.

@@ -3,6 +3,7 @@
 import sys, os, re, argparse, collections
 sys.path.insert(0, os.path.dirname(__file__))
 from lifter import *
+import dispatch_table
 
 NORETURN = {'exit', '_exit', 'abort', '__stack_chk_fail', '__assert_fail', '__cxa_pure_virtual',
             'pthread_exit', '__longjmp_chk', 'longjmp', '_longjmp', 'siglongjmp', 'g_assertion_message',
@@ -365,6 +366,7 @@ def main():
             fh.write('default: call_ind_miss_r(t);} }\n')
             fh.write('void tail_ind(u32 t){ call_ind(t); }\n')
             fh.write(f'const u32 ENTRY=0x{img.entry:x}u;\n')
+        dispatch_table.rewrite(f'{a.outdir}/dispatch.c')
         print('added', len(b2), 'functions;', len((f2 - known) - set(b2)), 'unlifted stubs')
         return
     seeds = {img.entry} | set(img.exports.values())
@@ -417,6 +419,7 @@ def main():
         fh.write('void tail_ind(u32 t){ call_ind(t); }\n')
         # import stubs
         fh.write(f'const u32 ENTRY=0x{img.entry:x}u;\n')
+    dispatch_table.rewrite(f'{a.outdir}/dispatch.c')
     names = sorted(set(img.plt.values()))
     with open(f'{a.outdir}/imports.h', 'w') as fh:
         for n in names: fh.write(f'void imp_{n}(void);\n')
