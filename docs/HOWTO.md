@@ -121,3 +121,8 @@ Needs a venv with unicorn+capstone+numpy (`/home/user/work/venv`).
 - JIT speed benchmark (Session 25): `tools/mkcorpus.sh jitbench; mv tools/tests/corpus/jitbench.swf tools/tests/`, then `QS='&jit=1' UNTIL=1 WAIT=60000 TESTDIR=tools/tests node web/pptest.js jitbench.swf o.png`; profile with `GEN=... WAIT=300 PERF=3500 PROF=x.json` + `tools/cpuprof.py`. Needs dispatch.c patched by `tools/tailcall.py` (`cache_install`) for the ci_install fast path.
 - Regression gate: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` must stay 88/88.
 - JIT + try/catch (Session 23): NanoJIT code calls `_setjmp`; jit.js wraps such functions in `sj_run` and resumes at the setjmp return point. Check `stats.sj` via `EVAL='JSON.stringify(window.player.jit.stats)'`. If JIT pages abort with no RuntimeError, suspect an uncaught longjmp exception.
+
+### Release build with JIT
+`WOPT=1 PACK=1 nohup tools/pp_release.sh > log &` (~15 min with wasm-opt + brotli q11).
+Test: `QS="&jit=1" UNTIL=1 GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 TESTDIR=tools/tests/corpus node web/pptest.js longloop.swf o.png`.
+If the page hangs, check that the link has `--export=__wasm_call_ctors` (see NOTES Session 24b).

@@ -606,3 +606,16 @@ Changes
 Numbers (machine shared with another build, noisy; same-conditions pairs): jitbench until-green jit=1 3493 ms -> 2810 ms after (1); with (3) ~2.95 s vs 3.0 s `&nodirect` in a loaded run. longloop 1.45-1.57 s (startup-bound, unchanged within noise), perf.swf 60 fps both.
 Gates: njit_test 88/88; njit_diff corpus --seeds 20 0 diverge (427 runs); synth --seeds 20 0 diverge (2766 same); corpus jit=1 39/41 (bd_draw_copy, worker). The diff harness has no `cfg.lookup`, so the call_indirect emission is covered only by the browser corpus.
 Not done: direct calls to already-translated JIT callees (8.5 M calls; needs invalidation of baked indexes), skipping spills of callee-saved regs (lifted callees read ebx/esi/edi/ebp globals, unsafe without per-callee analysis). Remaining profile: JIT code 410 ms, AVM2 helpers (f_08192b4a, f_08a660b0 ...) dominate.
+
+## Session 24b: release build + JIT
+
+- In `EXPORTS=min` mode the release link hung with `?jit=1` (main thread spinning in
+  `assert_invariants`/`internal_register_preopened_fd`). Cause: wasm-ld wrapped every function
+  export in a `command_export` wrapper that re-runs `__wasm_call_ctors` on each call, and the JIT
+  calls exports (`jit_call`, `ci_lookup`, ...) constantly. Fix: `--export=__wasm_call_ctors` in
+  build.sh (the linker then treats the module as a reactor and emits no wrappers).
+- The JIT needs `--export-table` and the exports `jit_call sj_run sj_resume xmm fpu_top fpu_st ci_lookup`
+  (tools/pp_release.sh EXTRA_EXPORTS); wasm-opt needs `--enable-tail-call`.
+- If gen_ppr goes stale: delete leftover `chunk_xtra_*.c/.o` that gen_pp no longer has (duplicate symbols),
+  and copy gen_pp/dispatch.c over it when ci_install/ci_remove are reported as redefined.
+- Verified: release flash.opt.wasm st3d px (26,153,51); jit=1 longloop green in 1451 ms (dev: ~1400).
