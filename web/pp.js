@@ -5,6 +5,8 @@ class PepperPlayer extends FlashPlayer {
     const spin = (() => { const mc = new MessageChannel(), q = []; mc.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return (f) => { q.push(f); mc.port2.postMessage(0); }; })(); // JSPI coroutine threads (same as host/run.js): host_block suspends the calling wasm stack
     const self = this; this.waiters = new Map();
     return {
+      host_jit: new WebAssembly.Suspending((t) => self.jit ? self.jit.translate(t) : 0),   // NanoJIT->wasm (web/jit.js); only with ?jit=1
+      host_jit_prot: (b, l, p) => self.jit ? self.jit.prot(b, l, p) : 0,
       host_block: new WebAssembly.Suspending((key, ms) => new Promise((res) => { let t, w = null; const fin = (v) => { if (w === null) return; w = null; clearTimeout(t); res(v); };
         const rec = { fin }; w = rec; if (key) { let l = self.waiters.get(key); if (!l) self.waiters.set(key, l = []); l.push(rec); }
         if (ms >= 0) { const due = performance.now() + ms, expire = () => { if (key) { const l = self.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); };
@@ -43,6 +45,7 @@ class PepperPlayer extends FlashPlayer {
     const ex = this.EX, dv = () => this.dv(), J = this.J, TLS = 0x0e000000, ex_ = J.exports;
     this.W = 320; this.H = 240; this.heap = 0x0c000000; this.vfs['/' + swfName] = swfBytes; this.dbgOpen = /[?&]dbgopen/.test(location.search); this.vfs['/etc/adobe/mms.cfg'] = new TextEncoder().encode(/[?&]jit=1/.test(location.search) ? 'AS3OSR=0\nAS3Inline=0\n' : 'AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n'); this.vfs['/etc/adobe/mm.cfg'] = new TextEncoder().encode('ErrorReportingEnable=1\n');   // trace() capture: NOTES Session 15
     let sp = 0x0f000000 - 64; this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true); this.w('esp', sp - 0x1000);
+    if (/[?&]jit=1/.test(location.search) && window.NJit && !/[?&]nojitx/.test(location.search)) this.jit = new NJit(this);
     if (ex.rt_libc_init) ex.rt_libc_init();
     const EXs = this.EX; EXs.rt_set_jspi(1);
     const rhc = WebAssembly.promising(EXs.rt_host_call); this.promisingThread = WebAssembly.promising(EXs.rt_thread_main); this.rhc = rhc;

@@ -221,6 +221,8 @@ static int jblock(u32 key, int unused, int ms) { Ctx c; ctx_save(&c); int r = ho
 /* PPB_URLLoader fetch (ppb_shim.c): a Suspending import like host_block, so the CPU registers / shadow stack / setjmp state must survive the suspension
    (other coroutines and the pump run meanwhile; without this the page crashed right after the fetch resolved). */
 __attribute__((import_module("env"), import_name("host_fetch"))) int host_fetch(const char *url, u32 *out);
+__attribute__((import_module("env"), import_name("host_jit"))) u32 host_jit(u32 t);
+u32 rt_host_jit(u32 t) { Ctx c; ctx_save(&c); u32 r = host_jit(t); ctx_load(&c); return r; }   /* NanoJIT->wasm translation (web/jit.js) may suspend (async compile) */
 int rt_host_fetch(const char *url, u32 *out) { Ctx c; ctx_save(&c); int r = host_fetch(url, out); ctx_load(&c); return r; }
 typedef struct { u32 addr, owner, count; } Mx;
 static Mx mx[16384]; static int mxwait;

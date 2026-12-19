@@ -15,7 +15,7 @@ if [ "${EXPORTS:-all}" = min ]; then
   for n in eax ecx edx ebx esp ebp esi edi fs_base gs_base df rt_cov_at rt_cov_count rt_gtk_activate rt_gtk_expose rt_gtk_input rt_libc_init rt_np_fill_netscape rt_np_nreq rt_np_inval rt_wake_ms rt_np_req_clear rt_np_req_notify rt_np_req_url rt_np_set_wl rt_present rt_pump rt_ring rt_ring_n rt_stderr_ptr rt_stdin_ptr rt_stdout_ptr rt_thread_entry $EXTRA_EXPORTS; do EXP="$EXP --export-if-defined=$n"; done
 else EXP="--export-all --export=__stack_pointer"; fi
 # initial memory 127 MB (0x7f00000): wasi-libc malloc seeds its heap with [__heap_base, __heap_end = initial memory); above 0x8000000 lie the x86 image, GOT cells (0xd000000) and stacks (0xe800000), so the heap must end there. JS creates 256 MB and later sbrk growth lands above it.
-wasm-ld --no-entry $EXP --allow-undefined --import-memory=env,memory --initial-memory=${INITMEM:-133169152} \
+wasm-ld --no-entry --growable-table $EXP --allow-undefined --import-memory=env,memory --initial-memory=${INITMEM:-133169152} \
   chunk_*.o dispatch.o runtime.o libc_shim.o gtk_shim.o np_shim.o ppb_shim.o cxx_pp.o gdk_draw.o cxx_shim.o alsa_shim.o sjlj.o import_stubs.o -L/usr/lib/wasm32-wasi -lc -lm \
   /usr/lib/llvm-18/lib/clang/18/lib/wasi/libclang_rt.builtins-wasm32.a -o flash.wasm
 if [ -n "$RELEASE" ]; then llvm-strip --strip-all flash.wasm 2>/dev/null || llvm-strip --strip-debug flash.wasm; fi

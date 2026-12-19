@@ -69,7 +69,7 @@ class FlashPlayer {
       host_present: (p, w, h) => self.present(p, w, h), host_gl: (n, a) => (self.hostGL ? self.hostGL(self.cstr(n), a) : 0),
       host_font: (op, cp, tp, a, b) => self.hostFont(op, self.cstr(cp), self.cstr(tp), a, b),
       host_audio_write: (p, frames, rate, ch, bytes) => self.audioWrite(p, frames, rate, ch, bytes),
-      host_fetch: () => -2, host_vfs: () => -1, host_block: () => 0, host_wake: () => {}, host_spawn: () => {},
+      host_fetch: () => -2, host_jit: () => 0, host_jit_prot: () => 0, host_vfs: () => -1, host_block: () => 0, host_wake: () => {}, host_spawn: () => {},
       host_try: () => { const sp = self.EX.__stack_pointer.value; try { self.EX.rt_thread_entry(); return 0; } catch (e) { if (e instanceof WebAssembly.RuntimeError) { self.EX.__stack_pointer.value = sp; return 1; } throw e; } },
       host_log: (p) => self.log('import call: ' + self.cstr(p)),
       host_trap: (w, a) => self.log(`TRAP: ${self.cstr(w)} @0x${a.toString(16)}`),

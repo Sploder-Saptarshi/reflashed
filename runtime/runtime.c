@@ -16,7 +16,15 @@ static void miss_dump(u32 t) { char b[600], *o = b; u32 e = esp; o = hx(o, "MISS
 /* NanoJIT survey instrumentation (Session 20): inert unless the miss lands in an anonymous mapping that was mmap'd/mprotect'd PROT_EXEC.
    Dumps the buffer as "JD <base> <off> <hex>" log lines and emulates `xor eax,eax; ret` so the run continues (more buffers/methods). */
 static struct { u32 base, len; } jd_reg[64]; static int jd_n, jd_dumps;
-void jd_note(u32 base, u32 len, u32 prot) { if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 64) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
+/* Session 21 JIT bridge: host_jit(t) (JS, JSPI-suspending) translates the NanoJIT function at t into a wasm function in the shared table and returns its table index (0 = unsupported).
+   jc_* is a direct-mapped cache of those indexes; jit_call() is what translated code calls (cache probe, else call_ind). */
+IMPORT_NOTE("host_jit_prot") u32 host_jit_prot(u32 base, u32 len, u32 prot);
+u32 rt_host_jit(u32 t);
+static u32 jc_k[1024], jc_f[1024], jit_dead[1024];
+#define JH(t) ((((t) >> 2) ^ ((t) >> 12)) & 1023u)
+static void jc_flush(void) { for (int i = 0; i < 1024; i++) { jc_k[i] = 0; jc_f[i] = 0; jit_dead[i] = 0; } }
+void jit_call(u32 t) { u32 h = JH(t); if (jc_k[h] == t && jc_f[h]) { ((void (*)(void))(unsigned long)jc_f[h])(); return; } call_ind(t); }
+void jd_note(u32 base, u32 len, u32 prot) { if (host_jit_prot(base, len, prot)) jc_flush(); if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 64) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
 void jd_note_unused(u32 base, u32 len) { if (jd_n < 64) { for (int i = 0; i < jd_n; i++) if (jd_reg[i].base == base) { jd_reg[i].len = len; return; } } }
 static int jd_try(u32 t) {
   for (int i = 0; i < jd_n; i++) if (t >= jd_reg[i].base && t < jd_reg[i].base + jd_reg[i].len) {
@@ -28,7 +36,9 @@ static int jd_try(u32 t) {
   }
   return 0;
 }
-void call_ind_miss_r(u32 t) { if (jd_n && jd_try(t)) return; if (t >= 0xf0000000u && rt_native_call(t)) return; if (t < 0x8000000u && t > 0x1000u && (t & 0xf0000000u) == 0) miss_dump(t); host_trap("call_ind_miss", t); __builtin_trap(); }
+static int jd_in(u32 t) { for (int i = 0; i < jd_n; i++) if (t >= jd_reg[i].base && t < jd_reg[i].base + jd_reg[i].len) return 1; return 0; }
+void call_ind_miss_r(u32 t) { if (jd_n && jd_in(t)) { u32 h = JH(t); if (jit_dead[h] != t) { u32 idx = rt_host_jit(t); if (idx) { jc_k[h] = t; jc_f[h] = idx; ((void (*)(void))(unsigned long)idx)(); return; } jit_dead[h] = t; } }
+  if (jd_n && jd_try(t)) return; if (t >= 0xf0000000u && rt_native_call(t)) return; if (t < 0x8000000u && t > 0x1000u && (t & 0xf0000000u) == 0) miss_dump(t); host_trap("call_ind_miss", t); __builtin_trap(); }
 void call_ind_miss(u32 t) { if (t >= 0xf0000000u && rt_native_call(t)) return; host_trap("call_ind_miss", t); __builtin_trap(); }
 
 u64x2 psadbw16(u8x16 a, u8x16 b) {
