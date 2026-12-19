@@ -84,7 +84,8 @@
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
       _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[flashwasm]', e); }
-      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
+      _trace(t) { this.dispatchEvent(new CustomEvent('flashwasm-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF
+      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[trace\] ([\s\S]*)/.exec(s); if (m) this._trace(m[1]); if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
       // load(src): src = URL string (resolved against the page) or { bytes: Uint8Array, name }. Honours autoplay config: may wait for a click.
       async load(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
@@ -121,7 +122,7 @@
           let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, view, fitCss: true, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
           this.instance = { backend: 'threads', handle: h, canvas: c }; this._fit(); return; }
         const pp = new PepperPlayer(c, { base: AS(''), elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct', log: (s) => this._log(s) });
-        pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
+        pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.onTrace = (t) => this._trace(t); pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
         this.instance = { backend: 'jspi', pp, canvas: c }; this._fit();
       }
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
@@ -149,8 +150,7 @@
   function replace(el) {
     const d = describe(el); if (!d.url) return null; define(); const pl = document.createElement(TAG), r = el.getBoundingClientRect();
     for (const a of ['id', 'name', 'class', 'title', 'style', 'align', 'hspace', 'vspace']) if (el.hasAttribute(a)) pl.setAttribute(a, el.getAttribute(a));   // id/name stay on the replacement: ExternalInterface lookups use them
-    const dflt = Math.round(r.width) === 300 && Math.round(r.height) === 150;   // the browser's default replaced-element size is not a requested size
-    const w = cssSize(d.w) || cssSize(el.style.width) || (r.width && !dflt ? r.width + 'px' : null), h = cssSize(d.h) || cssSize(el.style.height) || (r.height && !dflt ? r.height + 'px' : null);   // none -> the SWF's size (header)
+    const w = cssSize(d.w) || cssSize(el.style.width) || (r.width && Math.round(r.width) !== 300 ? r.width + 'px' : null), h = cssSize(d.h) || cssSize(el.style.height) || (r.height && Math.round(r.height) !== 150 ? r.height + 'px' : null);   // 300 / 150 = the browser's default replaced-element size, not a requested one (so a CSS size of exactly 300 or 150 is ignored)   // none -> the SWF's size (header)
     if (w) pl.style.width = w; if (h) pl.style.height = h; const P = d.P;
     const bg = P.bgcolor && /^#?[0-9a-f]{3,8}$/i.test(P.bgcolor.trim()) ? (P.bgcolor.trim()[0] === '#' ? '' : '#') + P.bgcolor.trim() : null; if (low(P.wmode) === 'transparent') pl.style.background = 'transparent'; else if (bg) pl.style.background = bg;
     const params = {}; for (const k of PNAMES) if (P[k] != null && k !== 'wmode') params[k] = P[k]; params.scale = low(P.scale) || undefined; if (!params.scale) delete params.scale;

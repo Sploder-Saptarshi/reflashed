@@ -2,8 +2,11 @@
 // StageScaleMode.NO_SCALE: traces stageWidth/stageHeight at start and on every Event.RESIZE; magenta square at the bottom-right corner, green at the top-left, red 1px border (the view edge)
 import flash.display.*;
 import flash.events.*;
+import flash.net.*;
 
 class Main {
+  // trace() is not captured by this build: also report through a relative URL (test harness: route */report?m=...)
+  static function say(m:String) { trace(m); var l = new URLLoader(); l.addEventListener(IOErrorEvent.IO_ERROR, function(e) {}); l.load(new URLRequest("report?m=" + StringTools.urlEncode(m))); }
   static var sp:Sprite;
   static function draw() {
     var st = flash.Lib.current.stage, w = st.stageWidth, h = st.stageHeight, g = sp.graphics;
@@ -16,8 +19,8 @@ class Main {
     var st = flash.Lib.current.stage;
     st.scaleMode = StageScaleMode.NO_SCALE; st.align = StageAlign.TOP_LEFT;
     sp = new Sprite(); flash.Lib.current.addChild(sp);
-    trace("START " + st.stageWidth + "x" + st.stageHeight);
+    say("START " + st.stageWidth + "x" + st.stageHeight);
     draw();
-    st.addEventListener(Event.RESIZE, function(e) { trace("RESIZE " + st.stageWidth + "x" + st.stageHeight); draw(); });
+    st.addEventListener(Event.RESIZE, function(e) { say("RESIZE " + st.stageWidth + "x" + st.stageHeight); draw(); });
   }
 }
