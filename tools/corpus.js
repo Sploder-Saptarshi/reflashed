@@ -18,7 +18,7 @@ async function runOne(br, base, name) {
   const ctx = await br.newContext(); const pg = await ctx.newPage(); const logs = []; const tmo = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(new Error('blocked')), ms))]);
   pg.on('console', (m) => logs.push(m.text())); pg.on('pageerror', (e) => res.errors.push(e.message.slice(0, 160)));
   try {
-    await pg.goto(`${base}/pp.html?swf=/tests/${CDIR}/${name}.swf`);
+    await pg.goto(`${base}/pp.html?swf=/tests/${CDIR}/${name}.swf${process.env.QS || ''}`);
     let last = null, stable = 0;
     while (Date.now() - t0 < TMO) {
       await pg.waitForTimeout(500);
@@ -29,6 +29,7 @@ async function runOne(br, base, name) {
       if (logs.some((l) => /TRAP/.test(l))) { await pg.waitForTimeout(300); res.verdict = 'TRAP'; break; }
     }
     res.ms = Date.now() - t0;
+    try { res.jit = await tmo(pg.evaluate(() => window.player.jit && window.player.jit.stats), 3000); } catch (e) {}   // QS='&jit=1': NanoJIT bridge stats
     const lg = logs.join('\n') + '\n' + (await tmo(pg.locator('#log').textContent(), 3000).catch(() => ''));
     for (const l of lg.split('\n')) { if (/TRAP/.test(l)) res.traps.push(l.trim().slice(0, 140)); const m = l.match(/call_ind_miss @0x([0-9a-f]+)/); if (m && !res.misses.includes(m[1])) res.misses.push(m[1]); if (/unhandled|unimpl|not implemented/i.test(l) && /PPB|ppb/.test(l)) res.unimpl.push(l.trim().slice(0, 140)); }
     res.traps = [...new Set(res.traps)].slice(0, 4); res.unimpl = [...new Set(res.unimpl)].slice(0, 6);

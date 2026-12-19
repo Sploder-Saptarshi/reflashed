@@ -16,6 +16,9 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
   if (process.env.AUDIO) await pg.addInitScript(() => { window.__aud = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { try { window.__aud.push(new Float32Array(this.buffer.getChannelData(0))); } catch (e) {} return o.apply(this, a); }; });
   const scdp = process.env.PROFSTART ? await pg.context().newCDPSession(pg) : null; if (scdp) { await scdp.send('Profiler.enable'); await scdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await scdp.send('Profiler.start'); } // PROFSTART=file.json: CPU profile of startup until DidCreate
   await pg.goto(`${base}/pp.html?swf=/tests/${swf}${process.env.PPB_TRACE ? '&trace=1' : ''}${process.env.GLLOG ? '&gllog=1' : ''}${process.env.QS || ''}`);
+  const tg = Date.now(); if (process.env.UNTIL) { // UNTIL=1: poll the centre pixel until it is green (corpus pass) and print the elapsed ms (timing of a test SWF, jit=0 vs jit=1)
+    let ok = false; while (Date.now() - tg < (+process.env.WAIT || 20000)) { const b = await pg.evaluate(() => { try { const g = window.player.gl, a = new Uint8Array(4); g.readPixels(160, 120, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (e) { return [0, 0, 0, 0]; } }); if (b[1] > 150 && b[0] < 60 && b[2] < 60) { ok = true; break; } await pg.waitForTimeout(100); }
+    console.log('until-green:', ok ? Date.now() - tg : 'TIMEOUT', 'ms'); } else
   await pg.waitForTimeout(+process.env.WAIT || 20000);
   if (process.env.EVAL) console.log('eval:', JSON.stringify(await pg.evaluate((e) => eval(e), process.env.EVAL)));  // EVAL=js expr evaluated in the page (window.player...)
   if (process.env.PERF) { // PERF=ms: fps + frame-time stats over the window; PROF=file.json: CPU profile (CDP) of the same window

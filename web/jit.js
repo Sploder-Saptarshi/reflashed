@@ -77,12 +77,14 @@
       const mb = m[p], X87 = (o) => done(Object.assign({ mn: 'x87' }, o)), OPS = ['add', 'mul', 'com', 'comp', 'sub', 'subr', 'div', 'divr'];
       if ((mb >> 6) !== 3) {
         const q = modrm(), r = q.reg;
-        if (op === 0xd8 || op === 0xdc) { if (r === 2 || r === 3) return U('x87:fcom-mem'); const o = OPS[r]; return X87({ k: 'bin', op: o.replace('r', ''), rev: o.length > 3 || o === 'subr' || o === 'divr', dst: 0, src: 'mem', dbl: op === 0xdc, d: q.rm }); }
+        if (op === 0xd8 || op === 0xdc) { if (r === 2 || r === 3) return X87({ k: 'fcom', pop: r === 3, src: 'mem', dbl: op === 0xdc, d: q.rm }); const o = OPS[r]; return X87({ k: 'bin', op: o.replace('r', ''), rev: o.length > 3 || o === 'subr' || o === 'divr', dst: 0, src: 'mem', dbl: op === 0xdc, d: q.rm }); }
         const f = (op === 0xdd ? { 0: 'fld64', 2: 'fst64', 3: 'fstp64' } : op === 0xd9 ? { 0: 'fld32', 2: 'fst32', 3: 'fstp32' } : op === 0xdb ? { 0: 'fild32', 2: 'fist32', 3: 'fistp32' } : op === 0xdf ? { 5: 'fild64' } : {})[r];
         if (f) return X87({ k: f, d: q.rm }); return U('x87:' + op.toString(16) + '/' + r);
       }
       p++; const i = mb & 7, r = (mb >> 3) & 7;
       if (op === 0xd9) { if (r === 0) return X87({ k: 'fldst', i }); if (r === 1) return X87({ k: 'fxch', i }); if (mb === 0xe0) return X87({ k: 'fchs' }); if (mb === 0xe1) return X87({ k: 'fabs' }); if (mb === 0xe8) return X87({ k: 'fld1' }); if (mb === 0xee) return X87({ k: 'fldz' }); if (mb === 0xfa) return X87({ k: 'fsqrt' }); }
+      if (op === 0xd8 && (r === 2 || r === 3)) return X87({ k: 'fcom', pop: r === 3, src: i });
+      if (op === 0xdf && mb === 0xe0) return X87({ k: 'fnstsw' });
       if (op === 0xd8 && r !== 2 && r !== 3) { const o = OPS[r]; return X87({ k: 'bin', op: o.replace('r', ''), rev: o.length > 3 || o === 'subr' || o === 'divr', dst: 0, src: i }); }
       if ((op === 0xdc || op === 0xde) && r !== 2 && r !== 3) { const o = [OPS[0], OPS[1], '', '', 'subr', 'sub', 'divr', 'div'][r]; if (o) return X87({ k: 'bin', op: o.replace('r', ''), rev: o === 'subr' || o === 'divr', dst: i, src: 0, pop: op === 0xde }); }
       if (op === 0xdd && (r === 2 || r === 3)) return X87({ k: 'fstst', i, pop: r === 3 });
@@ -212,27 +214,30 @@
     const fl = (i, kind, sz) => { // set flag state from TA,TB,TD (a, b, result; zero-extended sz)
       if (!i.fl) { st = null; return; }
       const s = sz === 32 ? 0 : 32 - sz, sh = () => { if (s) e.c(s).b(O.shl); };
-      if (kind === 'logic') { e.get(TD); sh(); e.set(FR); st = { k: 'logic' }; return; }
-      e.get(TA); sh(); e.set(FA); e.get(TB); sh(); e.set(FB); e.get(FA).get(FB).b(kind === 'sub' ? O.sub : O.add).set(FR); st = { k: kind };
+      if (kind === 'logic') { e.get(TD); sh(); e.set(FR); st = { k: 'logic', sz }; return; }
+      e.get(TA); sh(); e.set(FA); e.get(TB); sh(); e.set(FB); e.get(FA).get(FB).b(kind === 'sub' ? O.sub : O.add).set(FR); st = { k: kind, sz };
     };
     const cond = (cc) => {
       if (!st) throw new Unsup('flags-unknown', 0);
-      const base = cc >> 1, G = (x) => e.get(x);
+      const base = cc >> 1, G = (x) => e.get(x), sz8 = st.sz === 8;
       if (st.k === 'sub') switch (base) {
         case 0: G(FA); G(FB); e.b(O.xor); G(FA); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u); break;
         case 1: G(FA); G(FB); e.b(O.lt_u); break; case 2: G(FR); e.b(O.eqz); break; case 3: G(FA); G(FB); e.b(O.le_u); break;
         case 4: G(FR); e.c(31).b(O.shr_u); break; case 6: G(FA); G(FB); e.b(O.lt_s); break; case 7: G(FA); G(FB); e.b(O.le_s); break;
-        default: throw new Unsup('cc-parity', 0); }
+        case 5: G(FR); e.c(32 - (st.sz || 32)).b(O.shr_u); e.c(255).b(O.and, 0x69).c(1).b(O.and, O.eqz); break;
+        default: throw new Unsup('cc-parity:' + st.k + base, 0); }
       else if (st.k === 'add') switch (base) {
         case 0: G(FA); G(FR); e.b(O.xor); G(FB); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u); break;
         case 1: G(FR); G(FA); e.b(O.lt_u); break; case 2: G(FR); e.b(O.eqz); break; case 3: G(FR); G(FA); e.b(O.le_u); break;
         case 4: G(FR); e.c(31).b(O.shr_u); break;
         case 6: case 7: G(FR); e.c(31).b(O.shr_u); G(FA); G(FR); e.b(O.xor); G(FB); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u, O.xor); if (base === 7) { G(FR); e.b(O.eqz, O.or); } break;
-        default: throw new Unsup('cc-parity', 0); }
+        case 5: G(FR); e.c(32 - (st.sz || 32)).b(O.shr_u); e.c(255).b(O.and, 0x69).c(1).b(O.and, O.eqz); break;
+        default: throw new Unsup('cc-parity:' + st.k + base, 0); }
       else if (st.k === 'logic') switch (base) {
         case 0: case 1: e.c(0); break; case 2: case 3: G(FR); e.b(O.eqz); break;
         case 4: case 6: G(FR); e.c(31).b(O.shr_u); break; case 7: G(FR); e.c(0).b(O.le_s); break;
-        default: throw new Unsup('cc-parity', 0); }
+        case 5: G(FR); e.c(32 - (st.sz || 32)).b(O.shr_u); e.c(255).b(O.and, 0x69).c(1).b(O.and, O.eqz); break;
+        default: throw new Unsup('cc-parity:' + st.k + base, 0); }
       else if (st.k === 'fcmp') switch (base) {   // ucomisd: unordered -> ZF=PF=CF=1; SF=OF=0
         case 0: case 4: case 6: e.c(0); break;
         case 1: G(DA); G(DB); e.b(O.fge, O.eqz); break;
@@ -288,6 +293,13 @@
             case 'bin': { const opc = { add: O.fadd, mul: O.fmul, sub: O.fsub, div: O.fdiv }[i.op];
               stA(i.dst); const X = () => { stA(i.dst); e.mem(O.ldf64); }, Y = () => { if (i.src === 'mem') { addr(D); e.mem(i.dbl ? O.ldf64 : O.ldf32); if (!i.dbl) e.b(O.promote); } else { stA(i.src); e.mem(O.ldf64); } };
               if (i.rev) { Y(); X(); } else { X(); Y(); } e.b(opc).mem(O.stf64); if (i.pop) pop(); return; }
+            case 'fcom': if (i.src === 'mem') { addr(D); e.mem(i.dbl ? O.ldf64 : O.ldf32); if (!i.dbl) e.b(O.promote); e.set(DB); } else { stA(i.src); e.mem(O.ldf64).set(DB); }
+              stA(0); e.mem(O.ldf64).set(DA); st = { k: 'fcmp' }; if (i.pop) pop(); return;
+            case 'fnstsw': { if (!st || st.k !== 'fcmp') throw new Unsup('fnstsw-nostate', i.a);
+              const G = (n) => e.get(n);
+              store(R(0), 16, () => { G(DA); G(DB); e.b(O.flt); G(DA); G(DA); e.b(O.fne); G(DB); G(DB); e.b(O.fne, O.or).set(TE); e.get(TE).b(O.or);   // C0 = lt|unord
+                e.c(8).b(O.shl); e.get(TE).c(10).b(O.shl).b(O.or);   // C2 = unord
+                G(DA); G(DB); e.b(O.feq); e.get(TE).b(O.or).c(14).b(O.shl).b(O.or); }); return; }
             case 'fcomi': if (i.fl) { stA(0); e.mem(O.ldf64).set(DA); stA(i.i); e.mem(O.ldf64).set(DB); st = { k: 'fcmp' }; } else st = null; if (i.pop) pop(); return;
           }
           throw new Unsup('emit:x87:' + i.k, i.a); }
