@@ -70,7 +70,7 @@ let CLKOFF = null;   // CLOCK_REALTIME offset must be identical in every worker 
 const common = { log: (s) => { if (!/mmap addr|PPB_GetInterface/.test(s)) say(s); }, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' };
 let player = null, init = null;
 async function poolMain() {   // pooled worker: instantiate the shared module, then run Flash threads on request
-  const pl = new ThreadPlayer(null, { ...common, memory: init.memory }); pl.wasmModule = init.module; pl.clkOff = CLKOFF; pl.noInit = true; pl.base = '/assets/'; await pl.load();
+  const pl = new ThreadPlayer(null, { ...common, memory: init.memory }); pl.wasmModule = init.module; pl.clkOff = CLKOFF; pl.noInit = true; pl.base = init.base || '/assets/'; await pl.load();
   let own = 0;   // every wasm instance starts with the same __stack_pointer; frames below SET_SP (rt_thread_main's own) would collide between workers, so each pool worker gets a private C stack
   const rtm = withBaton((i) => { if (!own) own = pl.EX.malloc(262144); pl.EX.__stack_pointer.value = own + 262144 - 64; return pl.EX.rt_thread_main(i); }); postMessage({ type: 'pool-ready', role: ROLE });
   for (;;) { if (!Atomics.load(S, JOB + ROLE)) { const w = Atomics.waitAsync(S, JOB + ROLE, 0); if (w.async) await w.value; }   // idle workers keep their event loop (no parked-forever isolates)
@@ -85,7 +85,7 @@ onmessage = async (ev) => {
   else if (m.type === 'start') {
     const canvas = m.canvas; canvas.dataset = {};   // PepperPlayer writes canvas.dataset.*
     try {
-      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; player.onTrace = (t) => say('[trace] ' + t + '\n');
+      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n');
       postMessage({ type: 'info', had: HAD, offered: HAD0, shared: player.memory.buffer instanceof SharedArrayBuffer, isolated: self.crossOriginIsolated, threads: NTHREADS });
       await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); say('started\n');
     } catch (e) { say('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }

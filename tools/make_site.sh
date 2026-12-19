@@ -9,7 +9,10 @@ cp "$GEN/got.json" "$R/site/assets/got.json"
 cp "$ELFD/pp.json" "$R/site/assets/"; rm -f "$R/site/assets/pp.elf"
 python3 -I -c "import brotli,sys; open(sys.argv[2],'wb').write(brotli.compress(open(sys.argv[1],'rb').read(), quality=11, lgwin=24))" "$ELFD/pp.elf" "$R/site/assets/pp.elf.br"
 cp "$R/host/gles2_sigs.json" "$R/site/assets/"
-cp "$R"/web/{gles2,player,jit,pp}.js "$R/site/js/"
+cp "$R"/web/{gles2,player,jit,pp,pp_worker,pp_t_host}.js "$R/site/js/"
+# threads (no-JSPI) build: needs GEN_T/flash_t.opt.wasm.br (tools/link_threads.sh with EXPORTS=min WOPT=1, then brotli q11); skipped when missing
+GEN_T="${GEN_T:-/home/user/work/gen_ppt}"
+if [ -f "$GEN_T/flash_t.opt.wasm.br" ]; then cp "$GEN_T/flash_t.opt.wasm.br" "$R/site/assets/flash_t.wasm.br"; else rm -f "$R/site/assets/flash_t.wasm.br"; echo "note: no $GEN_T/flash_t.opt.wasm.br, site has no threads fallback"; fi
 T="$(mktemp -d)"; mkdir "$T/flash-wasm-site"; cp -r "$R/site/." "$T/flash-wasm-site/"
 mkdir -p "$(dirname "$OUT")"; rm -f "$OUT"
 (cd "$T" && python3 -c "
