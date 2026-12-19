@@ -69,3 +69,6 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 Corpus (Session 13): 23/38 PASS on wasm, no lift misses or traps. Open: SharedObject (ModuleLocal VFS), Worker busy-loop, bytearray_comp hang, bd_draw_copy alpha, urlloader_bin crash. Release and gen32p not rebuilt after host_fetch.
 
 Corpus (Session 14): 37/40 on wasm, 35/40 native (NPAPI dropped). ModuleLocal in-memory VFS done (sharedobj passes); host_fetch crash fixed (registers saved across the Suspending import). Open: bd_draw_copy alpha multiplier of ColorTransform in draw, worker spin, txt_html hang, interpreter stack overflow in 20000-iteration loops. See docs/NOTES.md Session 14.
+
+## Session 15
+trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnable=1). Ruffle avm2 sample: 86/105 pass (incl. 11 loose). See docs/NOTES.md Session 15.

@@ -100,3 +100,6 @@ Note: tool-runner shells in this environment background any command after about 
 - `tools/native_corpus.sh [names]` gives native verdicts (needs Xvfb :9 and /tmp/nat/host2).
 - Verdict: centre pixel green = pass, red (G=step, B=errorID) = fail.
 - Corpus debugging: `T.d(v)` in a test paints debug swatches, `tools/native_corpus.sh n; python3 -I tools/natvals.py n` prints fail codes and values from the native run; `T.verbose=true` T.logs every check (wasm, shown in MD msgs). `tools/native_corpus.sh` fails bd_encode/loader_img/snd_*/urlloader_bin for host reasons.
+
+## Ruffle corpus (session 15)
+`python3 -I tools/trace_patch.py /home/user/work/gen_pp` then incremental `ELF=... ./build.sh /home/user/work/gen_pp`; run `STRIDE=5 PAR=3 node tools/ruffle_run.js avm2` (results in /home/user/work/ruffle_runs/<kind>.jsonl; summarise with ruffle_runs/agg.py). Corpus data is untrusted: never copy into the repo.
