@@ -39,10 +39,12 @@ static void ret_str(u32 sret, const char *s) { ret_var(sret, V_STRING, new_str(s
 
 /* ---- resources ---- */
 enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO, R_FONT, R_FMENU, R_FLOOP };
-struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; u32 cb, user; int playing, legacy; double t0, produced; };
+struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; u32 cb, user; int playing, legacy; double t0, produced; void *x; int ns; u32 ocb, ouser, rcb, ruser, rbuf, rn; };   /* x: request = struct nrq, response = status line; ns: loader net state (1 opening, 2 open, 3 failed) */
 static struct res res_[256]; static int nres = 1;
 /* A resource slot owns its pixel/data buffers: freed when the last reference is released (a slot is reused only after that). */
-static void res_free_bufs(struct res *r) { free(r->px); free(r->data); r->px = 0; r->data = 0; }
+struct nrq { char method[16]; char *hdr; unsigned char *body; u32 blen, bcap; int cred, follow, recup, recdn; };
+static int nnet, netlog; static void net_close(u32 id); __attribute__((import_module("env"), import_name("host_vfs"))) int host_vfs(int op, int a, int b, int c); void rt_sleep_ms(int ms);
+static void res_free_bufs(struct res *r) { if (r->type == R_LOADER && r->ns) net_close(100 + (u32)(r - res_)); if (r->type == R_REQ && r->x) { struct nrq *q = r->x; free(q->hdr); free(q->body); } free(r->x); r->x = 0; free(r->px); free(r->data); r->px = 0; r->data = 0; }
 static u32 res_new(int t, u32 inst) { int i = -1; for (int k = 0; k < 255 && i < 0; k++) { int j = 1 + ((nres - 1 + k) % 255 + 255) % 255; if (res_[j].rc <= 0) i = j; }   /* next free slot after the last one handed out */
   if (i < 0) { i = nres; if (i >= 256 || i < 1) i = 1; res_free_bufs(&res_[i]); }   /* all 255 live (a leak in the plugin): recycle round-robin */
   nres = i + 1; memset(&res_[i], 0, sizeof res_[i]); res_[i].type = t; res_[i].rc = 1; res_[i].inst = inst; return 100 + i; }
@@ -57,7 +59,9 @@ static void queue_cb(u32 func, u32 user, int result, double delay) { queue_cb_l(
 /* PP_CompletionCallback = {func,user,flags} at ARG(k..k+2): returns value for the PPAPI function */
 static int finish(int k, int result) { u32 f = ARG(k); if (!f) return result; queue_cb(f, ARG(k + 1), result, 0); return -1; }
 static void audio_pump(double t);
+static void net_poll(void);
 static int pump_loop(u32 loop) {
+  if (!loop) net_poll();
   int ran = 0; double t = now_ms(); audio_pump(t);
   for (int i = 0; i < nq; i++) if (q[i].loop == loop && q[i].due <= t) {
     struct pcb c = q[i]; memmove(&q[i], &q[i + 1], (nq - i - 1) * sizeof q[0]); nq--; i = -1;   /* a callback may yield and let other coroutines edit the queue: rescan */
@@ -191,19 +195,59 @@ FILE *vfs_fdopen(int fd, const char *mode) { cookie_io_functions_t f = { ck_read
 H(console_log) { if (ARG(2) == V_STRING) lg("PPB_Console: %s", vars[ARG(4) % 256].s); return 0; }
 /* URL loading: file paths only (file:// or plain); "marker" URLs are just logged and fail */
 H(req_create) { eax = res_new(R_REQ, ARG(0)); return 0; }
-H(req_setprop) { struct res *r = R(ARG(0)); if (ARG(1) == 0 && ARG(2) == V_STRING) { strncpy(r->url, vars[ARG(4) % 256].s, 511); } eax = 1; return 0; }
+/* Session 45: full URLRequest networking. PPB_URLRequestInfo keeps method/headers/body/credential flags in a struct nrq (res.x); URLLoader.Open hands them to the host
+   (host_vfs ops 10..18, web/pp.js netOp: fetch streaming; web/pp_worker.js: sync XHR, whole body buffered). Completion is polled: net_poll() (from pump_loop(0)) asks the host whether
+   the headers / the next chunk are there and queues the PPAPI callback, so no suspending import and no JSPI context to save. */
+static struct nrq *nrq_of(struct res *r) { if (!r->x) { struct nrq *q = calloc(1, sizeof *q); q->follow = 1; r->x = q; } return r->x; }
+H(req_setprop) { struct res *r = R(ARG(0)); u32 p = ARG(1), t = ARG(2), v = ARG(4); if (r->type != R_REQ) { eax = 0; return 0; } struct nrq *q = nrq_of(r); const char *s = t == V_STRING ? vars[v % 256].s : "";
+  if (netlog < 60) { netlog++; lg("URLRequest SetProperty %u type=%u val=%s%.200s", p, t, t == V_STRING ? "" : "#", t == V_STRING ? s : (t == V_BOOL || t == V_INT ? (v ? "1" : "0") : "?")); }
+  switch (p) { case 0: if (t == V_STRING) strncpy(r->url, s, 511); break;
+    case 1: if (t == V_STRING) snprintf(q->method, sizeof q->method, "%s", s); break;
+    case 2: if (t == V_STRING) { free(q->hdr); q->hdr = strdup(s); } break;
+    case 4: q->follow = v & 1; break; case 5: q->recdn = v & 1; break; case 6: q->recup = v & 1; break; case 9: q->cred = v & 1; break;
+    default: break; }   /* 3 STREAMTOFILE, 7 CUSTOMREFERRERURL, 8 ALLOWCROSSORIGINREQUESTS (the browser decides: CORS), 10..13: ignored */
+  eax = 1; return 0; }
+H(req_appenddata) { struct res *r = R(ARG(0)); u32 p = ARG(1), n = ARG(2); if (r->type != R_REQ) { eax = 0; return 0; } struct nrq *q = nrq_of(r);
+  if (q->blen + n > q->bcap) { q->bcap = (q->blen + n) * 2 + 64; q->body = realloc(q->body, q->bcap); } memcpy(q->body + q->blen, (void *)(unsigned long)p, n); q->blen += n;
+  if (netlog < 60) { netlog++; lg("URLRequest AppendDataToBody %u bytes (total %u)", n, q->blen); } eax = 1; return 0; }
+H(req_appendfile) { lg("URLRequest AppendFileToBody: unsupported"); eax = 0; return 0; }
 H(ldr_create) { eax = res_new(R_LOADER, ARG(0)); return 0; }
 static char swf_dir[512];
-H(ldr_open) { struct res *l = R(ARG(0)), *rq = R(ARG(1)); strcpy(l->url, rq->url); lg("URLLoader open %s", l->url);
-  { u32 out[2] = {0, 0}; int hr = rt_host_fetch(l->url, out); if (hr >= 0) { l->data = (char *)(unsigned long)out[0]; l->size = out[1]; l->pos = 0; eax = finish(2, 0); return 0; } if (hr != -2) { eax = finish(2, -2); return 0; } }
+static void net_close(u32 id) { struct res *l = R(id); if (l->type == R_LOADER && l->ns) { host_vfs(16, (int)id, 0, 0); l->ns = 0; l->ocb = l->rcb = 0; if (nnet > 0) nnet--; } }
+static char *net_str(u32 id, int which) { int n = host_vfs(12, (int)id, which, 0); char *s = malloc((n > 0 ? n : 0) + 1); if (n > 0) host_vfs(13, (int)id, which, (int)(long)s); s[n > 0 ? n : 0] = 0; return s; }
+static void net_poll(void) { if (!nnet) return;
+  for (int i = 1; i < 256; i++) { struct res *l = &res_[i]; if (l->type != R_LOADER || !l->ns) continue; u32 id = 100 + i;
+    if (l->ns == 1 && l->ocb) { int p = host_vfs(11, (int)id, 0, 0); if (p) { l->ns = p > 0 ? 2 : 3; queue_cb(l->ocb, l->ouser, p > 0 ? 0 : -2, 0); l->ocb = 0; } }
+    if (l->ns == 2 && l->rcb) { int n = host_vfs(14, (int)id, (int)l->rbuf, (int)l->rn); if (n) { queue_cb(l->rcb, l->ruser, n == -3 ? 0 : n < 0 ? -2 : n, 0); l->rcb = 0; } } } }
+H(ldr_open) { struct res *l = R(ARG(0)), *rq = R(ARG(1)); u32 lid = ARG(0); struct nrq *q = rq->x; strcpy(l->url, rq->url);
+  const char *m = q && q->method[0] ? q->method : (q && q->blen ? "POST" : "GET");
+  lg("URLLoader open %s %s hdr=[%.300s] body=%u cred=%d follow=%d", m, l->url, q && q->hdr ? q->hdr : "", q ? q->blen : 0, q ? q->cred : 0, q ? q->follow : 1);
+  u32 sp[10] = {(u32)(unsigned long)l->url, (u32)(unsigned long)m, (u32)(unsigned long)(q ? q->hdr : 0), (u32)(unsigned long)(q ? q->body : 0), q ? q->blen : 0, q ? q->cred : 0, q ? q->follow : 1, q ? q->recup : 0, q ? q->recdn : 0, 0};
+  net_close(lid);
+  if (host_vfs(10, (int)lid, (int)(long)sp, 0) == 0) { l->ns = 1; nnet++; l->pos = 0;
+    if (ARG(2)) { l->ocb = ARG(2); l->ouser = ARG(3); eax = (u32)-1; return 0; }
+    int p; while (!(p = host_vfs(11, (int)lid, 0, 0))) rt_sleep_ms(2); l->ns = p > 0 ? 2 : 3; eax = p > 0 ? 0 : (u32)-2; return 0; }
   char pb[1100]; const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7; else if (!strncmp(p, "http://localhost/", 17)) { snprintf(pb, sizeof pb, "%s/%s", swf_dir, p + 17); p = pb; }
   FILE *f = fopen(p, "rb"); if (!f) { eax = finish(2, -2); return 0; }
   fseek(f, 0, SEEK_END); l->size = ftell(f); fseek(f, 0, SEEK_SET); l->data = malloc(l->size + 1); fread(l->data, 1, l->size, f); fclose(f); l->pos = 0;
   eax = finish(2, 0); return 0; }
-H(ldr_resp) { u32 r = res_new(R_RESP, 0); strcpy(R(r)->url, R(ARG(0))->url); R(r)->size = R(ARG(0))->size; eax = r; return 0; }
-H(ldr_read) { struct res *l = R(ARG(0)); u32 n = ARG(2); if (n > l->size - l->pos) n = l->size - l->pos; memcpy((void *)(unsigned long)ARG(1), l->data + l->pos, n); l->pos += n; eax = n; return 0; }
-H(ldr_progress) { struct res *l = R(ARG(0)); if (ARG(1)) { ST32(ARG(1), l->pos); ST32(ARG(1) + 4, 0); } if (ARG(2)) { ST32(ARG(2), l->size); ST32(ARG(2) + 4, 0); } eax = 1; return 0; }
+H(ldr_resp) { u32 lid = ARG(0); u32 r = res_new(R_RESP, 0); struct res *p = R(r), *l = R(lid);
+  if (l->ns == 2) { char *u = net_str(lid, 0); snprintf(p->url, sizeof p->url, "%s", u); free(u); p->x = net_str(lid, 3); p->data = (unsigned char *)net_str(lid, 4); p->size = strlen((char *)p->data); p->ev[0] = host_vfs(18, (int)lid, 0, 0); p->ev[1] = 1;
+    lg("URLLoader GetResponseInfo status=%d %s", p->ev[0], (char *)p->x); }
+  else { strcpy(p->url, l->url); p->size = l->size; }
+  eax = r; return 0; }
+H(ldr_read) { struct res *l = R(ARG(0)); u32 n = ARG(2);
+  if (l->ns) { u32 id = ARG(0); int k = host_vfs(14, (int)id, (int)ARG(1), (int)n); if (k > 0) { eax = k; return 0; } if (k == -3) { eax = 0; return 0; } if (k < 0) { eax = (u32)-2; return 0; }
+    if (ARG(3)) { l->rcb = ARG(3); l->ruser = ARG(4); l->rbuf = ARG(1); l->rn = n; eax = (u32)-1; return 0; }
+    while (!(k = host_vfs(14, (int)id, (int)ARG(1), (int)n))) rt_sleep_ms(2); eax = k > 0 ? k : k == -3 ? 0 : (u32)-2; return 0; }
+  if (n > l->size - l->pos) n = l->size - l->pos; memcpy((void *)(unsigned long)ARG(1), l->data + l->pos, n); l->pos += n; eax = n; return 0; }
+static void put64(u32 p, int v) { ST32(p, (u32)v); ST32(p + 4, v < 0 ? 0xffffffffu : 0); }
+H(ldr_progress) { struct res *l = R(ARG(0)); if (l->ns) { int o[4] = {0, -1, 0, 0}; host_vfs(15, (int)ARG(0), (int)(long)o, 0); if (ARG(1)) put64(ARG(1), o[0]); if (ARG(2)) put64(ARG(2), o[1]); eax = 1; return 0; }
+  if (ARG(1)) { ST32(ARG(1), l->pos); ST32(ARG(1) + 4, 0); } if (ARG(2)) { ST32(ARG(2), l->size); ST32(ARG(2) + 4, 0); } eax = 1; return 0; }
+H(ldr_upprogress) { struct res *l = R(ARG(0)); int o[4] = {0, -1, 0, 0}; if (l->ns) host_vfs(15, (int)ARG(0), (int)(long)o, 0); if (ARG(1)) put64(ARG(1), o[2]); if (ARG(2)) put64(ARG(2), o[3]); eax = l->ns ? 1 : 0; return 0; }
+H(ldr_close) { net_close(ARG(0)); return 0; }
 H(resp_getprop) { struct res *r = R(ARG(1)); u32 sr = ARG(0);
+  if (r->ev[1] == 1) { switch (ARG(2)) { case 0: ret_str(sr, r->url); break; case 1: case 2: ret_str(sr, ""); break; case 3: ret_var(sr, V_INT, (u32)r->ev[0]); break; case 4: ret_str(sr, r->x ? (char *)r->x : ""); break; case 5: ret_str(sr, (char *)r->data); break; default: ret_var(sr, V_UNDEF, 0); } return 1; }
   switch (ARG(2)) { case 0: { char b[600]; const char *bn = strrchr(r->url, '/'); snprintf(b, sizeof b, "http://localhost/%s", bn ? bn + 1 : r->url); ret_str(sr, b); } break; case 3: ret_var(sr, V_INT, 200); break; case 4: ret_str(sr, "HTTP/1.1 200 OK"); break;
     case 5: { char b[200]; snprintf(b, sizeof b, "Content-Type: application/x-shockwave-flash\nContent-Length: %u\n", r->size); ret_str(sr, b); } break;
     default: ret_var(sr, V_UNDEF, 0); }
@@ -373,7 +417,9 @@ H(fm_show) { struct res *r = R(ARG(0)); if (r->type != R_FMENU || !ARG(3)) { eax
   lg("Flash_Menu Show at %d,%d", x, y); host_vfs(6, (int)(long)r->data, (int)r->size, ((x & 0xffff) | (y << 16))); eax = (u32)-1; return 0; }
 void rt_ppb_menu_done(int ok, int id) { if (!fmpend.busy) return; if (ok && fmpend.sel) ST32(fmpend.sel, (u32)id); fmpend.res = ok ? 0 : -40; fmpend.done = 1; }   /* the callback is run by fml_run (nested loop) or rt_ppb_pump */
 static int fm_complete(void) { if (!fmpend.done) return 0; fmpend.done = 0; fmpend.busy = 0; esp -= 4; ST32(esp, (u32)fmpend.res); esp -= 4; ST32(esp, fmpend.user); esp -= 4; ST32(esp, 0); call_ind(fmpend.func); esp += 8; return 1; }
-H(fl_navigate) { struct res *r = R(ARG(0)); const char *t = (const char *)(unsigned long)ARG(1); lg("Flash Navigate url=%s target=%s", r->url, t ? t : ""); host_vfs(7, (int)(long)r->url, t && strcmp(t, "_self") ? 1 : 0, 0); eax = 0; return 0; }
+H(fl_navigate) { struct res *r = R(ARG(0)); const char *t = (const char *)(unsigned long)ARG(1); struct nrq *q = r->x; lg("Flash Navigate url=%s target=%s method=%s body=%u hdr=[%.200s]", r->url, t ? t : "", q ? q->method : "", q ? q->blen : 0, q && q->hdr ? q->hdr : "");
+  u32 sp[6] = {(u32)(unsigned long)r->url, (u32)(unsigned long)(q ? q->method : ""), (u32)(unsigned long)(q ? q->hdr : 0), (u32)(unsigned long)(q ? q->body : 0), q ? q->blen : 0, (u32)(unsigned long)(t ? t : "")};
+  host_vfs(17, (int)(long)sp, 0, 0); eax = 0; return 0; }
 
 /* PPB_Flash_MessageLoop;0.1: Flash runs a nested loop on the main thread while its menu is up (Create, Show(cb), Run, cb -> Quit). Run keeps running the main queue and yields to the host until Quit. */
 H(fml_create) { eax = res_new(R_FLOOP, ARG(0)); return 0; }
@@ -458,7 +504,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Console", "Log", console_log},
   {"PPB_URLRequestInfo", "Create", req_create}, {"PPB_URLRequestInfo", "SetProperty", req_setprop}, {"PPB_URLRequestInfo", "IsURLRequestInfo", h_ret1},
   {"PPB_URLLoader", "Create", ldr_create}, {"PPB_URLLoader", "Open", ldr_open}, {"PPB_URLLoader", "GetResponseInfo", ldr_resp}, {"PPB_URLLoaderTrusted", "GrantUniversalAccess", h_ret0}, {"PPB_URLLoader", "ReadResponseBody", ldr_read},
-  {"PPB_URLLoader", "GetDownloadProgress", ldr_progress}, {"PPB_URLLoader", "IsURLLoader", h_ret1},
+  {"PPB_URLLoader", "GetDownloadProgress", ldr_progress}, {"PPB_URLLoader", "GetUploadProgress", ldr_upprogress}, {"PPB_URLLoader", "Close", ldr_close}, {"PPB_URLRequestInfo", "AppendDataToBody", req_appenddata}, {"PPB_URLRequestInfo", "AppendFileToBody", req_appendfile}, {"PPB_URLLoader", "IsURLLoader", h_ret1},
   {"PPB_URLResponseInfo", "GetProperty", resp_getprop}, {"PPB_URLResponseInfo", "IsURLResponseInfo", h_ret1},
   {"PPB_ImageData", "GetNativeImageDataFormat", img_fmt}, {"PPB_ImageData", "IsImageDataFormatSupported", h_ret1}, {"PPB_ImageData", "Create", img_create},
   {"PPB_ImageData", "Describe", img_describe}, {"PPB_ImageData", "Map", img_map}, {"PPB_ImageData", "IsImageData", h_ret1},
