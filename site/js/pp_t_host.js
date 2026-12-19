@@ -7,12 +7,13 @@ const eiRun = (script) => { let r, t = 0; try { r = (0, eval)(script); } catch (
   if (t !== 6) { if (r === undefined) t = 0; else if (r === null) t = 1; else if (typeof r === 'boolean') { t = 2; r = r ? 1 : 0; } else if (typeof r === 'number') { if (Number.isInteger(r) && Math.abs(r) < 2147483648) t = 3; else { t = 4; r = String(r); } } else if (typeof r === 'string') t = 5; else t = 0; }
   return JSON.stringify({ t, r: t === 0 || t === 1 ? null : r }); };
 const lsOp = (m) => { let r = null; try { const LS = localStorage; if (m.op === 'keys') { const a = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith('ppvfs:')) a.push(k); } r = JSON.stringify(a); } else if (m.op === 'get') r = LS.getItem(m.k); else if (m.op === 'set') { LS.setItem(m.k, m.v); r = ''; } else if (m.op === 'del') { LS.removeItem(m.k); r = ''; } else if (m.op === 'ei') r = eiRun(m.k); } catch (e) { } lsReply(m.rb, r); };
-const A = { ctx: null, next: 0 };
+const A = { ctx: null, gain: null, vol: 1, next: 0 };   // gain: master volume node (element `volume`, I.setVolume)
 const audio = (m) => {
   if (!A.ctx) { try { A.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: m.rate }); } catch (e) { return; } const rs = () => { if (A.ctx.state === 'suspended') A.ctx.resume(); }; ['pointerdown', 'keydown', 'click'].forEach((n) => window.addEventListener(n, rs)); rs(); }
+  if (!A.gain) { A.gain = A.ctx.createGain(); A.gain.gain.value = A.vol; A.gain.connect(A.ctx.destination); }
   const ctx = A.ctx, i16 = new Int16Array(m.pcm), buf = ctx.createBuffer(m.ch, m.frames, m.rate);
   for (let c = 0; c < m.ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < m.frames; i++) d[i] = i16[i * m.ch + c] / 32768; }
-  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); const t = Math.max(ctx.currentTime + 0.02, A.next); src.start(t); A.next = t + m.frames / m.rate; };
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(A.gain); const t = Math.max(ctx.currentTime + 0.02, A.next); src.start(t); A.next = t + m.frames / m.rate; };
 // input: same DOM->PP_InputEvent mapping as PepperPlayer.attach() (web/pp.js), incl. pointer-capture drag-out, the Win7 context menu (web/ctxmenu.js) and cursors (posted by the worker); events go to the worker queue
 const attachInput = (c, I) => { const snd = (ev) => I.host.postMessage({ type: 'ev', ev }); c.tabIndex = 0; I.quality = 'high';
   const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) | (e.buttons & 1 ? 64 : 0) | (e.buttons & 4 ? 128 : 0) | (e.buttons & 2 ? 256 : 0);
@@ -40,6 +41,7 @@ const attachInput = (c, I) => { const snd = (ev) => I.host.postMessage({ type: '
 window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, worker: 'pp_worker.js', wasm: 'assets/flash.wasm', base: '/assets/' (optional), search: '?threads=8&...', params, swfBase, onlog }
   const P = new URLSearchParams(o.search), N = +(P.get('threads') || 0), search = o.search || '', probes = [], logs = [];
   const I = { host: null, workers: [], info: null, started: false, last: null, logs, ready: 0, audioFrames: 0, quality: 'high', canvas: o.canvas, probe(x, y) { return new Promise((r) => { probes.push(r); I.host.postMessage({ type: 'probe', x, y }); }); },
+    audio: A, setVolume(v) { A.vol = Math.max(0, Math.min(1, +v || 0)); if (A.gain) A.gain.gain.value = A.vol; },
     terminate() { for (const w of I.workers) w.terminate(); I.workers.length = 0; } };
   const eiEl = o.eiElement || o.canvas, pend = new Map(); let eiN = 0; if (!eiEl.id) eiEl.id = 'flashwasm-' + Math.random().toString(36).slice(2, 8); I.eiCbs = new Set(); I.eiId = eiEl.id;
   // page -> AS3 (ExternalInterface callbacks registered by the SWF): methods on the element / handle that RETURN A PROMISE (the worker answers {type:'ei-ret'}); the page cannot block on the worker (no Atomics.wait on the main thread)

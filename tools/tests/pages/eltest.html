@@ -36,7 +36,8 @@ const sl = (ms) => new Promise((r) => setTimeout(r, ms));
     p.resume(); await sl(1500);
     const pxr = await p.probe(); chk('resume: repaint', pxr && pxr[0] > 150 && pxr[2] < 80, pxr); chk('playing event', ev.includes('playing'), ev);
     p.volume = 0.25; chk('volume set', p.volume === 0.25 && ev.includes('volumechange'), [p.volume, ev]);
-    const g = p.instance && p.instance.pp && p.instance.pp.audio && p.instance.pp.audio.gain; chk('volume reaches gain (or lazy)', !g || Math.abs(g.gain.value - 0.25) < 1e-6, g && g.gain.value);
+    const au = p.instance && ((p.instance.pp && p.instance.pp.audio) || (p.instance.handle && p.instance.handle.audio)), g = au && au.gain; chk('volume reaches gain (or lazy)', !g || Math.abs(g.gain.value - 0.25) < 1e-6, g && g.gain.value);
+    if (p.instance && p.instance.backend === 'threads') chk('threads volume stored', Math.abs(p.instance.handle.audio.vol - 0.25) < 1e-6, p.instance.handle.audio.vol);
     p.volume = 5; chk('volume clamp', p.volume === 1, p.volume);
     p.destroy(); chk('destroy -> idle', p.readyState === 0, p.readyState);
   } catch (e) { R.exception = String(e && e.stack || e); console.log('EXC ' + R.exception); }
