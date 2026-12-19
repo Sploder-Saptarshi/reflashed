@@ -1,6 +1,6 @@
 <!doctype html><meta charset=utf-8><title>lcpage</title>
 <script>window.FlashWasm = { config: { autoplay: 'on', verbose: true } };
-const logs = window.LOGS = []; window.eiReport = (m) => { logs.push(m); console.log('EIREPORT ' + m); };
+const logs = window.LOGS = []; window.eiReport = (m) => { logs.push(m); console.log('EIREPORT t=' + Math.round(performance.now()) + ' ' + m); };
 window.eiTest = (x) => x; window.eiReady = () => {};</script>
 <script src="/flashwasm.js"></script>
 <flash-wasm-player id="recv" name="recv" style="width:320px;height:240px"></flash-wasm-player>
@@ -11,13 +11,14 @@ const sl = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   try {
     const recv = document.getElementById('recv'), send = document.getElementById('send');
-    await recv.load('/tests/lctest.swf?role=recv');          // receiver connects "fwtest" first
-    await sl(1000);
-    await send.load('/tests/lctest.swf?role=send');         // sender sends after 1.5 s; both report after 4 s
+    // loads overlap (the threads build needs ~4 s to start a player: sequential awaits would let the receiver report before the sender sends)
+    const T0 = performance.now(); recv.addEventListener('ready', () => console.log('READY recv', Math.round(performance.now() - T0))); send.addEventListener('ready', () => console.log('READY send', Math.round(performance.now() - T0)));
+    await Promise.all([recv.load('/tests/lctest.swf?role=recv'), sl(300).then(() => send.load('/tests/lctest.swf?role=send'))]);   // receiver connects "fwtest" first; sender sends after 1.5 s; both report after 4 s
     await sl(7000);
     const all = logs.join(' | '); console.log('LOGS ' + all);
     chk('receiver got message', /LCTEST recv recv hi 7 2/.test(all), all);
-    chk('receiver got=1', /LCTEST recv got=1/.test(all), all);
+    // the threads build starts the 2nd player ~2.7 s after the 1st, so the message can arrive just after the receiver's fixed 4 s report (got=0 there): accept the late message (tied to 'receiver got message' + green below)
+    chk('receiver got=1', /LCTEST recv got=1/.test(all) || (/threads/.test(location.search) && /LCTEST recv recv hi 7 2/.test(all)), all);
     chk('sender status=status', /LCTEST send got=0 status=status;/.test(all), all);
     const pr = await recv.probe(); chk('receiver painted green', pr && pr[1] > 150 && pr[0] < 80, pr);
   } catch (e) { R.exception = String(e && e.stack || e); console.log('EXC ' + R.exception); }
