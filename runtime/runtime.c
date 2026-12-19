@@ -13,7 +13,22 @@ void host_log(const char *);
 static char *hx(char *o, const char *tag, u32 v) { while (*tag) *o++ = *tag++; for (int i = 28; i >= 0; i -= 4) *o++ = "0123456789abcdef"[(v >> i) & 15]; *o++ = ' '; return o; }
 static void miss_dump(u32 t) { char b[600], *o = b; u32 e = esp; o = hx(o, "MISS t=", t); o = hx(o, "eax=", eax); o = hx(o, "ecx=", ecx); o = hx(o, "edx=", edx); o = hx(o, "esi=", esi); o = hx(o, "edi=", edi); o = hx(o, "ebp=", ebp); o = hx(o, "esp=", e);
   for (int i = 0; i < 6; i++) o = hx(o, "s=", LD32(e + 4 * i)); o = hx(o, "[eax]=", LD32(eax)); o = hx(o, "[eax+4]=", LD32(eax + 4)); o = hx(o, "[eax+8]=", LD32(eax + 8)); o = hx(o, "[edx]=", LD32(edx)); o = hx(o, "[edx+8]=", LD32(edx + 8)); o = hx(o, "code=", LD32(t)); o = hx(o, "", LD32(t + 4)); o = hx(o, "", LD32(t + 8)); o = hx(o, "", LD32(t + 12)); *o = 0; host_log(b); }
-void call_ind_miss_r(u32 t) { if (t >= 0xf0000000u && rt_native_call(t)) return; if (t < 0x8000000u && t > 0x1000u && (t & 0xf0000000u) == 0) miss_dump(t); host_trap("call_ind_miss", t); __builtin_trap(); }
+/* NanoJIT survey instrumentation (Session 20): inert unless the miss lands in an anonymous mapping that was mmap'd/mprotect'd PROT_EXEC.
+   Dumps the buffer as "JD <base> <off> <hex>" log lines and emulates `xor eax,eax; ret` so the run continues (more buffers/methods). */
+static struct { u32 base, len; } jd_reg[64]; static int jd_n, jd_dumps;
+void jd_note(u32 base, u32 len, u32 prot) { if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 64) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
+void jd_note_unused(u32 base, u32 len) { if (jd_n < 64) { for (int i = 0; i < jd_n; i++) if (jd_reg[i].base == base) { jd_reg[i].len = len; return; } } }
+static int jd_try(u32 t) {
+  for (int i = 0; i < jd_n; i++) if (t >= jd_reg[i].base && t < jd_reg[i].base + jd_reg[i].len) {
+    if (jd_dumps >= 40) return 0; jd_dumps++;
+    u32 b = jd_reg[i].base, n = jd_reg[i].len; while (n && LD8(b + n - 1) == 0) n--;
+    char l[400], *o = l; o = hx(o, "JDHDR base=", b); o = hx(o, "len=", n); o = hx(o, "miss=", t); o = hx(o, "ret=", LD32(esp)); o = hx(o, "eax=", eax); o = hx(o, "ecx=", ecx); o = hx(o, "edx=", edx); *o = 0; host_log(l);
+    for (u32 off = 0; off < n; off += 96) { char h[330]; char *q = h; q = hx(q, "JD ", b); q = hx(q, "", off); for (u32 k = off; k < off + 96 && k < n; k++) { u8 v = LD8(b + k); *q++ = "0123456789abcdef"[v >> 4]; *q++ = "0123456789abcdef"[v & 15]; } *q = 0; host_log(h); }
+    eax = 0; esp += 4; return 1;
+  }
+  return 0;
+}
+void call_ind_miss_r(u32 t) { if (jd_n && jd_try(t)) return; if (t >= 0xf0000000u && rt_native_call(t)) return; if (t < 0x8000000u && t > 0x1000u && (t & 0xf0000000u) == 0) miss_dump(t); host_trap("call_ind_miss", t); __builtin_trap(); }
 void call_ind_miss(u32 t) { if (t >= 0xf0000000u && rt_native_call(t)) return; host_trap("call_ind_miss", t); __builtin_trap(); }
 
 u64x2 psadbw16(u8x16 a, u8x16 b) {

@@ -59,9 +59,11 @@ void imp_memmove(void) { RV(memmove(PTR(0), PTR(1), ARG(2))); }
 void imp_memset(void) { RV(memset(PTR(0), ARG(1), ARG(2))); }
 void imp_memchr(void) { RV(memchr(PTR(0), ARG(1), ARG(2))); }
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
-void imp_mmap(void) { u32 len = ARG(1); { char b[96]; snprintf(b, sizeof b, "mmap addr=%x len=%x prot=%x flags=%x", ARG(0), len, ARG(2), ARG(3)); host_log(b); } if ((ARG(3) & 0x10) && ARG(0)) { if (ARG(3) & 0x20) memset(PTR(0), 0, len); RV(ARG(0)); } else if (ARG(3) & 0x20 /*MAP_ANON*/) { void *p = aligned_alloc(65536, (len + 65535) & ~65535u); if (p) memset(p, 0, len); RV(p ? p : (void *)-1); } else RV(-1); }
+void jd_note(u32, u32, u32);
+void imp_mmap(void) { u32 len = ARG(1); { char b[96]; snprintf(b, sizeof b, "mmap addr=%x len=%x prot=%x flags=%x", ARG(0), len, ARG(2), ARG(3)); host_log(b); } if ((ARG(3) & 0x10) && ARG(0)) { if (ARG(3) & 0x20) memset(PTR(0), 0, len); RV(ARG(0)); } else if (ARG(3) & 0x20 /*MAP_ANON*/) { void *p = aligned_alloc(65536, (len + 65535) & ~65535u); if (p) memset(p, 0, len); RV(p ? p : (void *)-1); if (p) jd_note((u32)(unsigned long)p, len, ARG(2)); } else RV(-1); }
 void imp_munmap(void) { RV(0); }
-void imp_mprotect(void) { RV(0); }
+void jd_note(u32, u32, u32);
+void imp_mprotect(void) { jd_note(ARG(0), ARG(1), ARG(2)); RV(0); }
 
 /* strings */
 void imp_strlen(void) { RV(strlen(STR(0))); }
