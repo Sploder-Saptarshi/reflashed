@@ -102,3 +102,4 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 - Session 37: SIMD fast paths: tools built (simdpromo/simdrelift/difftest), gen_simd built but fps/gates unmeasured; see NOTES.
 - Session 39: coarse guest clock, Run 3 51 -> 55 fps (dev).
 - Session 40: SIMD (MMX/SSE/SSE2) is now the default CPUID; rainbow ~20.2 -> ~21.6 fps (+7 %), Run 3 unchanged; hot SIMD list tools/simdhot_list.txt exhausted, st3d/corpus 40/41 pass.
+- Session 41: Windows 7 (vendored 7.css) right-click menu, drag capture outside the canvas, SetCursor hover cursors (Chrome+Firefox verified); Flash's own menu items and custom cursor images need C shim work. See NOTES.
