@@ -99,3 +99,4 @@ Note: tool-runner shells in this environment background any command after about 
 - `PAR=3 TMO=40000 node tools/corpus.js` runs them in Chromium (env GEN, ELF_DIR, WASM, BR, OUT, MD, CDIR). Don't rebuild gen_pp during a run.
 - `tools/native_corpus.sh [names]` gives native verdicts (needs Xvfb :9 and /tmp/nat/host2).
 - Verdict: centre pixel green = pass, red (G=step, B=errorID) = fail.
+- Corpus debugging: `T.d(v)` in a test paints debug swatches, `tools/native_corpus.sh n; python3 -I tools/natvals.py n` prints fail codes and values from the native run; `T.verbose=true` T.logs every check (wasm, shown in MD msgs). `tools/native_corpus.sh` fails bd_encode/loader_img/snd_*/urlloader_bin for host reasons.

@@ -67,3 +67,5 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 - Not done: IME composition events, PPB_Flash_FontFile (not requested), embedded-font/complex text shaping checks, camera/mic, networking beyond URLLoader, wmode=window, lazy cold module.
 
 Corpus (Session 13): 23/38 PASS on wasm, no lift misses or traps. Open: SharedObject (ModuleLocal VFS), Worker busy-loop, bytearray_comp hang, bd_draw_copy alpha, urlloader_bin crash. Release and gen32p not rebuilt after host_fetch.
+
+Corpus (Session 14): 37/40 on wasm, 35/40 native (NPAPI dropped). ModuleLocal in-memory VFS done (sharedobj passes); host_fetch crash fixed (registers saved across the Suspending import). Open: bd_draw_copy alpha multiplier of ColorTransform in draw, worker spin, txt_html hang, interpreter stack overflow in 20000-iteration loops. See docs/NOTES.md Session 14.
