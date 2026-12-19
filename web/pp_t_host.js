@@ -2,7 +2,11 @@
 // Per-instance state lives in the object startThreaded() returns (several players per page, web/flashwasm.js); window.ppt mirrors the most recently started one (pp_t.html / pptest_t.js).
 window.ppt = { info: null, started: false, last: null, logs: [], ready: 0, probe() { return Promise.reject(new Error('no threaded player started')); } };
 const lsReply = (rb, str) => { const R = new Int32Array(rb, 0, 2), d = str === null ? null : new TextEncoder().encode(str); if (d && d.length > rb.byteLength - 8) { R[1] = -1; } else if (d) { new Uint8Array(rb, 8).set(d); R[1] = d.length; } else R[1] = -1; Atomics.store(R, 0, 1); Atomics.notify(R, 0); };
-const lsOp = (m) => { let r = null; try { const LS = localStorage; if (m.op === 'keys') { const a = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith('ppvfs:')) a.push(k); } r = JSON.stringify(a); } else if (m.op === 'get') r = LS.getItem(m.k); else if (m.op === 'set') { LS.setItem(m.k, m.v); r = ''; } else if (m.op === 'del') { LS.removeItem(m.k); r = ''; } } catch (e) { } lsReply(m.rb, r); };
+// ExternalInterface ExecuteScript from the worker (Session 52): eval in the page's global scope, answer JSON {t,r} with t = PP_Var-ish type code of pp.js eiOp (0 undefined, 1 null, 2 bool, 3 int, 4 double (r as string), 5 string, 6 exception)
+const eiRun = (script) => { let r, t = 0; try { r = (0, eval)(script); } catch (e) { r = String(e && e.message || e); t = 6; }
+  if (t !== 6) { if (r === undefined) t = 0; else if (r === null) t = 1; else if (typeof r === 'boolean') { t = 2; r = r ? 1 : 0; } else if (typeof r === 'number') { if (Number.isInteger(r) && Math.abs(r) < 2147483648) t = 3; else { t = 4; r = String(r); } } else if (typeof r === 'string') t = 5; else t = 0; }
+  return JSON.stringify({ t, r: t === 0 || t === 1 ? null : r }); };
+const lsOp = (m) => { let r = null; try { const LS = localStorage; if (m.op === 'keys') { const a = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith('ppvfs:')) a.push(k); } r = JSON.stringify(a); } else if (m.op === 'get') r = LS.getItem(m.k); else if (m.op === 'set') { LS.setItem(m.k, m.v); r = ''; } else if (m.op === 'del') { LS.removeItem(m.k); r = ''; } else if (m.op === 'ei') r = eiRun(m.k); } catch (e) { } lsReply(m.rb, r); };
 const A = { ctx: null, next: 0 };
 const audio = (m) => {
   if (!A.ctx) { try { A.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: m.rate }); } catch (e) { return; } const rs = () => { if (A.ctx.state === 'suspended') A.ctx.resume(); }; ['pointerdown', 'keydown', 'click'].forEach((n) => window.addEventListener(n, rs)); rs(); }
@@ -35,13 +39,19 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   const P = new URLSearchParams(o.search), N = +(P.get('threads') || 0), search = o.search || '', probes = [], logs = [];
   const I = { host: null, workers: [], info: null, started: false, last: null, logs, ready: 0, audioFrames: 0, quality: 'high', canvas: o.canvas, probe(x, y) { return new Promise((r) => { probes.push(r); I.host.postMessage({ type: 'probe', x, y }); }); },
     terminate() { for (const w of I.workers) w.terminate(); I.workers.length = 0; } };
+  const eiEl = o.eiElement || o.canvas, pend = new Map(); let eiN = 0; if (!eiEl.id) eiEl.id = 'flashwasm-' + Math.random().toString(36).slice(2, 8); I.eiCbs = new Set(); I.eiId = eiEl.id;
+  // page -> AS3 (ExternalInterface callbacks registered by the SWF): methods on the element / handle that RETURN A PROMISE (the worker answers {type:'ei-ret'}); the page cannot block on the worker (no Atomics.wait on the main thread)
+  I.pause = () => { I.host.postMessage({ type: 'pause' }); if (A.ctx && A.ctx.suspend) A.ctx.suspend(); }; I.resume = () => { I.host.postMessage({ type: 'resume' }); if (A.ctx && A.ctx.resume) A.ctx.resume(); };
+  I.callExternal = (name, args) => new Promise((res, rej) => { const id = ++eiN; pend.set(id, { res, rej }); I.host.postMessage({ type: 'ei-call', id, name, args: [...(args || [])] }); });
+  const eiCb = (m) => { if (m.on) { I.eiCbs.add(m.name); if (!(m.name in eiEl) || (eiEl.eiOwn && eiEl.eiOwn.has(m.name))) { (eiEl.eiOwn = eiEl.eiOwn || new Set()).add(m.name); eiEl[m.name] = (...a) => I.callExternal(m.name, a); } eiEl.dispatchEvent && eiEl.dispatchEvent(new CustomEvent('flashwasm-callback', { detail: { name: m.name } })); }
+    else { I.eiCbs.delete(m.name); if (eiEl.eiOwn && eiEl.eiOwn.has(m.name)) { eiEl.eiOwn.delete(m.name); delete eiEl[m.name]; } } };
   const navigate = (q) => {   // navigateToURL from the Flash worker (no DOM there): same behaviour as PepperPlayer.netNavigate (pp.js)
     const tgt = ['_self', '_top', '_parent'].includes(q.target) ? '_self' : q.target || '_blank';
     try { if (q.method !== 'POST' && !q.body) { window.open(q.url, tgt); return; }
       const f = document.createElement('form'); f.method = 'POST'; f.action = q.url; f.target = tgt; f.style.display = 'none'; const ct = (q.headers.find((h) => /^content-type$/i.test(h[0])) || ['', ''])[1];
       if (q.body && (!ct || /x-www-form-urlencoded/i.test(ct))) for (const [k, v] of new URLSearchParams(new TextDecoder().decode(q.body))) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
       document.body.appendChild(f); f.submit(); f.remove(); } catch (e) { console.log('[navigate] failed: ' + e.message); } };
-  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'nav') navigate(m.q); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
+  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'ei-cb') eiCb(m); else if (m.type === 'ei-ret') { const p = pend.get(m.id); pend.delete(m.id); if (p) m.err ? p.rej(new Error(m.err)) : p.res(m.v); } else if (m.type === 'nav') navigate(m.q); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
     else if (m.type === 'log') { logs.push(m.s); if (o.onlog) o.onlog(m.s); } else if (m.type === 'cursor') o.canvas.style.cursor = m.css; else if (m.type === 'pool-ready') I.ready++; else if (m.type === 'probe') { I.last = m; probes.shift()(m); } };
   const mk = () => { const w = new Worker(o.worker + search); w.onmessage = onmsg; w.onerror = (e) => { const t = 'worker error: ' + e.message + '\n'; logs.push(t); if (o.onlog) o.onlog(t); }; I.workers.push(w); return w; };
   // view (Session 46): CSS px + devicePixelRatio, from o.view or the SWF header; I.setView() (live resize / DPR change) forwards to the worker, which sends DidChangeView
@@ -54,4 +64,4 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), common = { memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
   I.host.postMessage({ type: 'init', role: 0, ...common });
   for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, ...common });
-  I.host.postMessage({ type: 'start', canvas: off, swf: o.swf, name: o.name, params: o.params || {}, swfBase: o.swfBase || '', view: I.view }, [off, o.swf]); return I; };
+  addEventListener('pagehide', () => I.host.postMessage({ type: 'bye' })); I.host.postMessage({ type: 'start', eiId: I.eiId, canvas: off, swf: o.swf, name: o.name, params: o.params || {}, swfBase: o.swfBase || '', view: I.view }, [off, o.swf]); return I; };

@@ -22,11 +22,11 @@ const sl = (ms) => new Promise((r) => setTimeout(r, ms));
     chk('swf ei ready', !!window.eiReadyFlag);
     await sl(1500);
     chk('callbacks list', p.callbacks.includes('echo') && p.callbacks.includes('add'), p.callbacks);
-    chk('callExternal add', p.callExternal('add', 2, 3) === 5, p.callExternal('add', 2, 3));
-    const o = { a: [1, 'x', true, null], n: 2.5 }; chk('callExternal echo', JSON.stringify(p.callExternal('echo', o)) === JSON.stringify(o), p.callExternal('echo', o));
-    chk('element.hello()', p.hello() === 'hello from AS3', p.hello && p.hello());
-    chk('element.add()', p.add(10, 20) === 30);
-    chk('element.ready()', p.ready() === true);
+    const ad = await p.callExternal('add', 2, 3); chk('callExternal add', ad === 5, ad);   // threads backend: callExternal and element methods return Promises (await works for both builds)
+    const o = { a: [1, 'x', true, null], n: 2.5 }; const ec = await p.callExternal('echo', o); chk('callExternal echo', JSON.stringify(ec) === JSON.stringify(o), ec);
+    const he = await p.hello(); chk('element.hello()', he === 'hello from AS3', he);
+    chk('element.add()', (await p.add(10, 20)) === 30);
+    chk('element.ready()', (await p.ready()) === true);
     chk('flashwasm-callback event', ev.includes('flashwasm-callback'), ev);
     p.setColor(0x2222cc); await sl(1000);
     const px = await p.probe(); chk('setColor repaint', px && px[2] > 150 && px[0] < 80, px);
