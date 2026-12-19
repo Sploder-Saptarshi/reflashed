@@ -192,6 +192,16 @@ def patch_abs(code, at):
     return bytes(c)
 
 def corpus_funcs(d, only):
+    if d.endswith('.log') or d.endswith('.json'):   # browser dump: pptest 'eval: [[entry,lo,hex],..]' (QS='&jit=1&jitdump=1' EVAL='window.player.jit.dumps')
+        txt = open(d).read(); arr = json.loads(next(l for l in txt.split('\n') if l.startswith('eval: '))[6:]); g = collections.OrderedDict()
+        for t, lo, h in arr: g.setdefault(t, []).append((lo, bytes.fromhex(h)))
+        for t, segs in g.items():
+            mn = min(l for l, _ in segs); mx = max(l + len(b) for l, b in segs)
+            if mx - mn > CS - 16 or (only and only not in '%x' % t): continue
+            img = bytearray(mx - mn)
+            for l, b in segs: img[l - mn:l - mn + len(b)] = b
+            yield 'dump_%x' % t, patch_abs(bytes(img), CODE), t - mn
+        return
     last = {}
     for f in sorted(glob.glob(os.path.join(d, '*.bin'))):
         m = re.match(r'(\w+?)_(\d+)_([0-9a-f]+)_', os.path.basename(f))
@@ -204,7 +214,8 @@ def corpus_funcs(d, only):
 def bisect(U, W, name, code, entry_off, case, fid):
     u0 = U.run(case, code, CODE, CODE + entry_off, CODE, CODE + len(code)); tr = list(U.trace)
     def probe(n):
-        c2 = bytearray(code); c2[tr[n] - CODE] = 0xc3
+        c2 = bytearray(code); S = len(code) + 16; c2 += b'\xcc' * 16 + b'\xbc' + struct.pack('<I', ESP0) + b'\xc3'; pc = tr[n] - CODE   # cut: jmp to 'mov esp,ESP0; ret' stub
+        c2[pc:pc + 5] = b'\xe9' + struct.pack('<i', S - (pc + 5))
         u = U.run(case, bytes(c2), CODE, CODE + entry_off, CODE, CODE + len(c2))
         if 'skip' in u: return None
         w = W.call({'op': 'load', 'id': 'bis', 'code': base64.b64encode(bytes(c2)).decode(), 'at': CODE, 'entry': CODE + entry_off, 'lo': CODE, 'hi': CODE + len(c2)})

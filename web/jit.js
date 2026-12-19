@@ -89,6 +89,7 @@
       if ((op === 0xdc || op === 0xde) && r !== 2 && r !== 3) { const o = [OPS[0], OPS[1], '', '', 'subr', 'sub', 'divr', 'div'][r]; if (o) return X87({ k: 'bin', op: o.replace('r', ''), rev: o === 'subr' || o === 'divr', dst: i, src: 0, pop: op === 0xde }); }
       if (op === 0xdd && (r === 2 || r === 3)) return X87({ k: 'fstst', i, pop: r === 3 });
       if ((op === 0xdb && (r === 5 || r === 6)) || (op === 0xdf && (r === 5 || r === 6))) return X87({ k: 'fcomi', i, pop: op === 0xdf });
+      if (op === 0xde && mb === 0xd9) return X87({ k: 'fcom', pop: 2, src: 1 });   // fcompp
       return U('x87:' + op.toString(16) + ':' + mb.toString(16));
     }
     switch (op) {
@@ -256,6 +257,8 @@
       const mv128 = () => { for (const h of [0, 8]) { if (D.t === 'x') e.c(xaddr(D.n)); else addr(D); x64(S, h); e.mem(O.st64, h); } };
       const arith = { add: [O.fadd, O.f32add], sub: [O.fsub, O.f32sub], mul: [O.fmul, O.f32mul], div: [O.fdiv, O.f32div], min: [O.fmin, O.f32min], max: [O.fmax, O.f32max] };
       const m2 = /^(add|sub|mul|div|min|max)(sd|ss)$/.exec(mn);
+      if (m2 && (m2[1] === 'min' || m2[1] === 'max')) { // x86: d = (d < s) ? d : s (resp. >): returns s on NaN / equal zeros, unlike wasm fmin/fmax
+        const dbl = m2[2] === 'sd', mn1 = m2[1] === 'min'; xstore(D, dbl, () => { xload(D, dbl); xload(S, dbl); xload(D, dbl); xload(S, dbl); e.b(dbl ? (mn1 ? O.flt : O.fgt) : (mn1 ? 93 : 94), O.select); }); return; }
       if (m2) { const dbl = m2[2] === 'sd'; xstore(D, dbl, () => { xload(D, dbl); xload(S, dbl); e.b(arith[m2[1]][dbl ? 0 : 1]); }); return; }
       switch (mn) {
         case 'sqrtsd': xstore(D, 1, () => { xload(S, 1); e.b(O.fsqrt); }); return;
@@ -296,7 +299,7 @@
               stA(i.dst); const X = () => { stA(i.dst); e.mem(O.ldf64); }, Y = () => { if (i.src === 'mem') { addr(D); e.mem(i.dbl ? O.ldf64 : O.ldf32); if (!i.dbl) e.b(O.promote); } else { stA(i.src); e.mem(O.ldf64); } };
               if (i.rev) { Y(); X(); } else { X(); Y(); } e.b(opc).mem(O.stf64); if (i.pop) pop(); return; }
             case 'fcom': if (i.src === 'mem') { addr(D); e.mem(i.dbl ? O.ldf64 : O.ldf32); if (!i.dbl) e.b(O.promote); e.set(DB); } else { stA(i.src); e.mem(O.ldf64).set(DB); }
-              stA(0); e.mem(O.ldf64).set(DA); st = { k: 'fcmp' }; if (i.pop) pop(); return;
+              stA(0); e.mem(O.ldf64).set(DA); st = { k: 'fcmp' }; if (i.pop) { pop(); if (i.pop === 2) pop(); } return;
             case 'fnstsw': { if (!st || st.k !== 'fcmp') throw new Unsup('fnstsw-nostate', i.a);
               const G = (n) => e.get(n);
               store(R(0), 16, () => { G(DA); G(DB); e.b(O.flt); G(DA); G(DA); e.b(O.fne); G(DB); G(DB); e.b(O.fne, O.or).set(TE); e.get(TE).b(O.or);   // C0 = lt|unord
@@ -384,7 +387,7 @@
 
   // ---------------------------------------------------------------- host glue (browser)
   class NJit {
-    constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; }
+    constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=1/.test(q); this.dumps = []; }
     cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
@@ -406,6 +409,7 @@
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
         const inst = await WebAssembly.instantiate(r.bytes, { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } });
         const tbl = this.p.EX.__indirect_function_table, idx = tbl.grow(1, inst.instance.exports.f);
+        if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
         this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) });
         const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
         if (this.nlog++ < 12) this.log(`JIT ok ${t.toString(16)} x86=${r.segs.length}seg insns=${r.n} blocks=${r.blocks} wasm=${r.bytes.length}B idx=${idx}`);
