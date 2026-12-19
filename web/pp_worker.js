@@ -28,8 +28,9 @@ importScripts('gles2.js', 'player.js', 'pp.js');
 let lbuf = '', ltimer = 0;   // batched + capped: unthrottled per-call log postMessages (CallOnMainThread spam) flooded the page's main thread
 const say = (s) => { if (/CallOnMainThread/.test(s) && !/[?&]verbose/.test(location.search)) return; lbuf = (lbuf + s).slice(-8000); if (!ltimer) ltimer = setTimeout(() => { ltimer = 0; postMessage({ type: 'log', s: lbuf, role: ROLE }); lbuf = ''; }, 1000); };
 class ThreadPlayer extends PepperPlayer {
-  constructor(canvas, opts) { super(canvas, opts); this.memory = opts.memory; }
+  constructor(canvas, opts) { super(canvas, opts); this.memory = opts.memory; this.evq = []; }
   tick() { if (!PROF) return super.tick(); if (!this.running) return; if (!this.busy) { const t = performance.now(); const o = this.rhc; if (!this._w) { this._w = 1; this.rhc = (...a) => { const t0 = performance.now(); return o(...a).finally(() => { PROF.pump.push([Math.round(t0), a[0], +(performance.now() - t0).toFixed(1)]); }); }; } } return super.tick(); }
+  attach() { this.evq = []; }   // input: the page owns the canvas element and forwards DOM events (type 'ev' messages, web/pp_t.html) into this queue, delivered by PepperPlayer.tick()
   hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } const t0 = performance.now(); try { return super.hostGL(name, argp); } finally { const g = (self.__gl = self.__gl || { n: 0, ms: 0 }); g.n++; g.ms += performance.now() - t0; } }
   envOverrides() {
     const e = super.envOverrides(), cell = new Int32Array(new SharedArrayBuffer(4)), self = this;
@@ -81,8 +82,9 @@ onmessage = async (ev) => {
       await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); say('started\n');
     } catch (e) { say('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
     postMessage({ type: 'started' });
+  } else if (m.type === 'ev') { if (player && player.evq) player.evq.push(m.ev);
   } else if (m.type === 'probe') {
-    let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(160, 120, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
-    postMessage({ type: 'probe', ring: PB && Array.from(PB.subarray(8, 8 + Atomics.load(PB, 0))), prof: PROF, swapT: player && player.swapT && player.swapT.map(Math.round), px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
+    let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(m.x ?? 160, 240 - 1 - (m.y ?? 119), 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
+    postMessage({ type: 'probe', nev: player && player.nev, ring: PB && Array.from(PB.subarray(8, 8 + Atomics.load(PB, 0))), prof: PROF, swapT: player && player.swapT && player.swapT.map(Math.round), px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
   }
 };
