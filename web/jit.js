@@ -183,8 +183,8 @@
     }
     const order = [...ins.keys()].sort((x, y) => x - y), flo = order[0], fhi = order[order.length - 1] + ins.get(order[order.length - 1]).len;
     // flag liveness: a flag setter materializes its state only if a consumer follows before the next setter / call / jump
-    const isSetter = (i) => (i.mn === 'x87' && i.k === 'fcomi') || ['add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'ucomi', 'x87fcomi', 'shl', 'shr', 'sar', 'rol', 'ror', 'imul', 'imul1', 'mul', 'imul3'].includes(i.mn);
-    const isCons = (i) => i.mn === 'jcc' || i.mn === 'setcc' || i.mn === 'cmov';
+    const isSetter = (i) => (i.mn === 'x87' && i.k === 'fcomi') || ['adc', 'sbb', 'add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'ucomi', 'x87fcomi', 'shl', 'shr', 'sar', 'rol', 'ror', 'imul', 'imul1', 'mul', 'imul3'].includes(i.mn);
+    const isCons = (i) => i.mn === 'adc' || i.mn === 'sbb' || i.mn === 'jcc' || i.mn === 'setcc' || i.mn === 'cmov';
     for (let k = 0; k < order.length; k++) { const i = ins.get(order[k]); if (!isSetter(i)) continue; i.fl = false;
       for (let j = k + 1; j < order.length; j++) { const n = ins.get(order[j]); if (n.a !== ins.get(order[j - 1]).a + ins.get(order[j - 1]).len) break; if (isCons(n)) { i.fl = true; break; } if (isSetter(n) || ['call', 'ret', 'jmp', 'bad'].includes(n.mn)) break; } }
     // 2. blocks
@@ -334,7 +334,8 @@
             e.get(TA).get(TB).b(opc).set(TD);
             if (i.mn !== 'cmp' && i.mn !== 'test') store(i.d, sz, () => e.get(TD));
             fl(i, (i.mn === 'add') ? 'add' : (i.mn === 'sub' || i.mn === 'cmp') ? 'sub' : 'logic', sz); break; }
-          case 'adc': case 'sbb': throw new Unsup(i.mn, i.a);
+          case 'adc': case 'sbb': { if (i.fl) throw new Unsup(i.mn + '-fl', i.a); cond(2); e.set(TE); load(i.d, sz); e.set(TA); load(i.s, sz); e.set(TB);
+            const o2 = i.mn === 'adc' ? O.add : O.sub; e.get(TA).get(TB).b(o2).get(TE).b(o2).set(TD); store(i.d, sz, () => e.get(TD)); st = null; break; }
           case 'neg': load(i.d, sz); e.set(TB); e.c(0).set(TA); e.c(0).get(TB).b(O.sub).set(TD); store(i.d, sz, () => e.get(TD)); fl(i, 'sub', sz); break;
           case 'not': store(i.d, sz, () => { load(i.d, sz); e.c(-1).b(O.xor); }); break;
           case 'shl': case 'shr': case 'sar': case 'rol': case 'ror': {
