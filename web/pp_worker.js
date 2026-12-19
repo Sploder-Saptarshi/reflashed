@@ -37,6 +37,7 @@ const say = (s) => { if (/CallOnMainThread/.test(s) && !/[?&]verbose/.test(locat
 class ThreadPlayer extends PepperPlayer {
   constructor(canvas, opts) { super(canvas, opts); this.memory = opts.memory; this.evq = []; }
   tick() { if (!PROF) return super.tick(); if (!this.running) return; if (!this.busy) { const t = performance.now(); const o = this.rhc; if (!this._w) { this._w = 1; this.rhc = (...a) => { const t0 = performance.now(); return o(...a).finally(() => { PROF.pump.push([Math.round(t0), a[0], +(performance.now() - t0).toFixed(1)]); }); }; } } return super.tick(); }
+  audioWrite(p, frames, rate, ch, bytes) { if (bytes !== 2) return; const b = new Int16Array(frames * ch); b.set(new Int16Array(this.memory.buffer, p, frames * ch)); postMessage({ type: 'audio', pcm: b.buffer, frames, rate, ch }, [b.buffer]); }   // no AudioContext in workers: PCM goes to the page (web/pp_t.html), same scheduling as PepperPlayer.audioWrite
   attach() { this.evq = []; }   // input: the page owns the canvas element and forwards DOM events (type 'ev' messages, web/pp_t.html) into this queue, delivered by PepperPlayer.tick()
   hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } const t0 = performance.now(); try { return super.hostGL(name, argp); } finally { const g = (self.__gl = self.__gl || { n: 0, ms: 0 }); g.n++; g.ms += performance.now() - t0; } }
   envOverrides() {

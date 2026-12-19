@@ -8,7 +8,13 @@ const P = new URLSearchParams(location.search), q = P.get('swf'), N = +(P.get('t
 window.ppt = { info: null, started: false, last: null, logs, ready: 0, probe(x, y) { return new Promise((r) => { probes.push(r); host.postMessage({ type: 'probe', x, y }); }); } };
 const lsReply = (rb, str) => { const R = new Int32Array(rb, 0, 2), d = str === null ? null : new TextEncoder().encode(str); if (d && d.length > rb.byteLength - 8) { R[1] = -1; } else if (d) { new Uint8Array(rb, 8).set(d); R[1] = d.length; } else R[1] = -1; Atomics.store(R, 0, 1); Atomics.notify(R, 0); };
 const lsOp = (m) => { let r = null; try { const LS = localStorage; if (m.op === 'keys') { const a = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith('ppvfs:')) a.push(k); } r = JSON.stringify(a); } else if (m.op === 'get') r = LS.getItem(m.k); else if (m.op === 'set') { LS.setItem(m.k, m.v); r = ''; } else if (m.op === 'del') { LS.removeItem(m.k); r = ''; } } catch (e) { } lsReply(m.rb, r); };
-const onmsg = (e) => { const m = e.data; if (m.type === 'ls') lsOp(m); else if (m.type === 'info') window.ppt.info = m; else if (m.type === 'started') window.ppt.started = true; else if (m.type === 'log') logs.push(m.s); else if (m.type === 'pool-ready') window.ppt.ready++; else if (m.type === 'probe') { window.ppt.last = m; probes.shift()(m); } };
+const A = { ctx: null, next: 0 };
+const audio = (m) => { window.ppt.audioFrames = (window.ppt.audioFrames || 0) + m.frames;
+  if (!A.ctx) { try { A.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: m.rate }); } catch (e) { return; } const rs = () => { if (A.ctx.state === 'suspended') A.ctx.resume(); }; ['pointerdown', 'keydown', 'click'].forEach((n) => window.addEventListener(n, rs)); rs(); }
+  const ctx = A.ctx, i16 = new Int16Array(m.pcm), buf = ctx.createBuffer(m.ch, m.frames, m.rate);
+  for (let c = 0; c < m.ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < m.frames; i++) d[i] = i16[i * m.ch + c] / 32768; }
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); const t = Math.max(ctx.currentTime + 0.02, A.next); src.start(t); A.next = t + m.frames / m.rate; };
+const onmsg = (e) => { const m = e.data; if (m.type === 'audio') audio(m); else if (m.type === 'ls') lsOp(m); else if (m.type === 'info') window.ppt.info = m; else if (m.type === 'started') window.ppt.started = true; else if (m.type === 'log') logs.push(m.s); else if (m.type === 'pool-ready') window.ppt.ready++; else if (m.type === 'probe') { window.ppt.last = m; probes.shift()(m); } };
 const mk = () => { const w = new Worker('pp_worker.js' + location.search); w.onmessage = onmsg; w.onerror = (e) => logs.push('worker error: ' + e.message + '\n'); return w; };
 const host = mk();
 // input: same DOM->PP_InputEvent mapping as PepperPlayer.attach() (web/pp.js); the events are posted to the worker, which queues them for tick()
