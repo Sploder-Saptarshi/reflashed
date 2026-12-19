@@ -53,7 +53,8 @@ void imp__ZNKSs13find_first_ofEPKcjj(void) { char *a = S(0); u32 pos = ARG(2), n
 void imp__ZNKSs17find_first_not_ofEPKcjj(void) { char *a = S(0); u32 pos = ARG(2), n = ARG(3), l = LEN(a); const char *s = STR(1); for (; pos < l; pos++) if (!memchr(s, a[pos], n)) { RV(pos); return; } RV(NPOS); }
 void imp__ZNKSs17find_first_not_ofEcj(void) { char *a = S(0); u32 pos = ARG(2), l = LEN(a); for (; pos < l; pos++) if (a[pos] != (char)ARG(1)) { RV(pos); return; } RV(NPOS); }
 void imp__ZNKSs16find_last_not_ofEPKcjj(void) { char *a = S(0); u32 l = LEN(a); if (!l) { RV(NPOS); return; } u32 pos = ARG(2), n = ARG(3); if (pos > l - 1) pos = l - 1; const char *s = STR(1); for (;; pos--) { if (!memchr(s, a[pos], n)) { RV(pos); return; } if (!pos) break; } RV(NPOS); }
-void imp__ZNKSt3tr14hashISsEclESs(void) { char *a = (char *)(unsigned long)ARG(1); u32 len = LEN(a), h = 0xc70f6907u ^ len; const u8 *d = (u8 *)a; u32 m = 0x5bd1e995; u32 n = len;
+/* std::string is passed by invisible reference (non-trivial copy ctor): ARG(1) points at the string object, whose single member is the data pointer. Hashing the object address itself read LEN from garbage (up to 150 MB per call in Flash's settings panel -> 4 fps). */
+void imp__ZNKSt3tr14hashISsEclESs(void) { char *a = S(1); u32 len = LEN(a), h = 0xc70f6907u ^ len; const u8 *d = (u8 *)a; u32 m = 0x5bd1e995; u32 n = len;
   for (; n >= 4; n -= 4, d += 4) { u32 k = d[0] | d[1] << 8 | d[2] << 16 | (u32)d[3] << 24; k *= m; k ^= k >> 24; k *= m; h *= m; h ^= k; }
   switch (n) { case 3: h ^= d[2] << 16; case 2: h ^= d[1] << 8; case 1: h ^= d[0]; h *= m; } h ^= h >> 13; h *= m; h ^= h >> 15; RV(h); }
 void imp__ZSt20__throw_length_errorPKc(void) { rt_unimpl("throw_length_error", 0); }
