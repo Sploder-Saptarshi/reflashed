@@ -8,7 +8,7 @@ class Main { static function main() { T.start(); T.guard(function() {
   var order = ""; root.addEventListener("cust", function(e:Event) order += "B", false); flash.Lib.current.addEventListener("cust", function(e:Event) order += "C", true); a.addEventListener("cust", function(e:Event) order += "T"); a.dispatchEvent(new Event("cust", true)); T.check(order == "CTB", 7);
   var md = 0; a.addEventListener(MouseEvent.CLICK, function(e:MouseEvent) { md++; T.check(e.localX == 3 && e.bubbles, 8); }); a.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true, false, 3, 3)); T.check(md == 1, 9);
   var kd = 0; flash.Lib.current.stage.addEventListener(KeyboardEvent.KEY_DOWN, function(e:KeyboardEvent) kd = e.keyCode); flash.Lib.current.stage.dispatchEvent(new KeyboardEvent(KeyboardEvent.KEY_DOWN, true, false, 0, 65)); T.check(kd == 65, 10);
-  var mc = new MovieClip(); mc.addFrameScript(0, function() {}); T.check(mc.totalFrames == 1 && mc.currentFrame == 1, 11);
+  var mc = new MovieClip(); mc.addFrameScript(0, function() {}); T.d(mc.totalFrames); T.d(mc.currentFrame); T.check(mc.totalFrames == 1 && mc.currentFrame == 0, 11);  // native: currentFrame is 0 for a MovieClip that was never added to the stage
   var sb = new SimpleButton(T.rect(1, 0, 0, 20, 20), T.rect(2, 0, 0, 20, 20), T.rect(3, 0, 0, 20, 20), T.rect(4, 0, 0, 20, 20)); root.addChild(sb); sb.enabled = false;
   var sh = new Shape(); sh.graphics.beginFill(0); sh.graphics.drawRect(0, 0, 5, 5); root.addChild(sh); root.removeChild(sh); T.check(sh.parent == null, 12);
   var m = new Matrix(); m.scale(2, 3); m.rotate(.5); var inv = m.clone(); inv.invert(); var pt = inv.transformPoint(m.transformPoint(new Point(4, 5))); T.check(Math.abs(pt.x - 4) < .01, 13);

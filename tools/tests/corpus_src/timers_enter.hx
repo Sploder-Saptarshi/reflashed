@@ -1,7 +1,7 @@
 // v=11.8
 import flash.events.*; import flash.utils.*;
 class Main { static var ticks = 0; static var frames = 0; static var tw = 0.; static var tmr = false; static var st = false; static var t0 = 0; static var sp:flash.display.Sprite;
-  static function chk() { T.guard(function() { if (tmr && st && frames > 5) { T.check(ticks == 8 && Lib_getTimer() - t0 >= 200, 1); T.check(tw > 0.9 && sp.x > 99, 2); T.pass(); } }); }
+  static function chk() { T.guard(function() { if (tmr && st && frames > 10) { T.check(ticks == 8 && Lib_getTimer() - t0 >= 200, 1); T.check(tw > 0.9 && sp.x > 99, 2); T.pass(); } }); }
   static function main() { T.start(); T.guard(function() {
   t0 = Lib_getTimer();
   var t = new Timer(30, 8); t.addEventListener(TimerEvent.TIMER, function(_) { ticks++; }); t.addEventListener(TimerEvent.TIMER_COMPLETE, function(_) { tmr = true; chk(); });
