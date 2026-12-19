@@ -15,7 +15,8 @@ static inline float FARG(int s) { float f; __builtin_memcpy(&f, (void *)(unsigne
 #define M1(n) void imp_##n(void) { FRET(n(DARG(0))); }
 #define M1F(n) void imp_##n(void) { FRET(n(FARG(0))); }
 M1(ceil) M1(floor) M1(log10) M1F(floorf)
-void imp_lrintf(void) { RV((int)lrintf(FARG(0))); }
+/* Session 36: rintf = f32.nearest (ties-to-even, same as x86 default MXCSR); out of range/NaN gives the x86 "integer indefinite" 0x80000000 */
+void imp_lrintf(void) { float r = __builtin_rintf(FARG(0)); eax = (r >= -2147483648.0f && r < 2147483648.0f) ? (u32)(int)r : 0x80000000u; }
 
 /* operator new/delete */
 void imp__Znwj(void) { RV(malloc(ARG(0) ? ARG(0) : 1)); }

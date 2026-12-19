@@ -11,6 +11,12 @@ FLUSH = ' '.join(f'{r}=r_{r};' for r in R); RELOAD = ' '.join(f'r_{r}={r};' for 
 SAFE = set('__typeof__ FPOP FPUSH u8 u16 u32 u64 s8 s16 s32 s64 LD8 LD16 LD32 LD64 ST8 ST16 ST32 ST64 F_ZF F_SF F_CF F_OF F_PF F_AF SETF SETX SETFL SETFLAGS VLD VST cvtt_d2i ldf32 ldf64 stf32 stf64 u32tof32 u64tof64 if switch for while sizeof ST SIGN SMASK SBIT FCOMI'.split())
 CALL = re.compile(r'\b(f_[0-9a-f]{8}|call_ind|call_ind_miss\w*|imp_\w+)\(([^;{}]*)\);')
 ID = re.compile(r'\b([A-Za-z_][A-Za-z_0-9]*)\(')
+LRINTF = ('{ float f_; __builtin_memcpy(&f_, (void *)(unsigned long)(r_esp + 4), 4); f_ = __builtin_rintf(f_); '
+          'r_eax = (f_ >= -2147483648.0f && f_ < 2147483648.0f) ? (u32)(int)f_ : 0x80000000u; }')   # Session 36: inline lrintf (f32.nearest = ties-even, x86 default), no flush/reload
+OLD_LRINTF = '{ %s imp_lrintf(); %s }' % (FLUSH, RELOAD)
+def call_sub(m):
+    if m.group(1) == 'imp_lrintf': return LRINTF
+    return '{ %s %s(%s); %s }' % (FLUSH, m.group(1), m.group(2), RELOAD)
 def promote(body):
     code = re.sub(r'/\*.*?\*/', '', body)
     if 'UNIMPL' in code or 'setjmp' in code or 'tail_go' in code: return None
@@ -23,7 +29,7 @@ def promote(body):
     b = re.sub(r'\b(eax|ecx|edx|ebx|esp|ebp|esi|edi)\b', r'r_\1', b)   # rename first: FLUSH/RELOAD below name both the global and the local
     b = re.sub(r'(?<![A-Za-z_0-9])return;', lambda m: '{ %s return; }' % FLUSH, b)
     b = re.sub(r'\bRET\((\d+)\);', lambda m: '{ r_esp+=%d; %s return; }' % (4 + int(m.group(1)), FLUSH), b)
-    b = CALL.sub(lambda m: '{ %s %s(%s); %s }' % (FLUSH, m.group(1), m.group(2), RELOAD), b)
+    b = CALL.sub(call_sub, b)
     b = b.replace('CCVARS;', 'CCVARS; u32 ' + ','.join(f'r_{r}={r}' for r in R) + ';', 1)
     b = b.rstrip()
     assert b.endswith('}')
@@ -38,7 +44,10 @@ for p in sorted(glob.glob(g + '/chunk_*.c')):
         e = re.search(r'^void f_[0-9a-f]{8}\(void\)\{', s[m.end():], re.M)
         end = m.end() + e.start() if e else len(s)
         body = s[m.start():end]
-        if 'u32 r_eax=' in body: print(n, 'already'); continue
+        if 'u32 r_eax=' in body:
+            if OLD_LRINTF in body and not report: s = s[:m.start()] + body.replace(OLD_LRINTF, LRINTF) + s[end:]; ch = True; print(n, 'lrintf inlined'); end = m.start() + len(body.replace(OLD_LRINTF, LRINTF)) + 0
+            else: print(n, 'already')
+            continue
         r = promote(body)
         if r is None or isinstance(r, tuple): print(n, 'SKIP', r, p); continue
         if report: print(n, 'ok', len(body)); continue

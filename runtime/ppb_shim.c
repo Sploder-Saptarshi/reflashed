@@ -209,7 +209,7 @@ H(resp_getprop) { struct res *r = R(ARG(1)); u32 sr = ARG(0);
   return 1; }
 /* Graphics2D / ImageData */
 H(img_fmt) { eax = 0; return 0; }
-H(img_create) { u32 sz = ARG(2); u32 r = res_new(R_IMG, ARG(0)); R(r)->w = LD32(sz); R(r)->h = LD32(sz + 4); R(r)->px = calloc(R(r)->w * R(r)->h + 1, 4); eax = r; return 0; }
+H(img_create) { u32 sz = ARG(2); u32 r = res_new(R_IMG, ARG(0)); R(r)->w = LD32(sz); R(r)->h = LD32(sz + 4); { size_t n = (size_t)R(r)->w * R(r)->h + 1; R(r)->px = ARG(3) ? calloc(n, 4) : malloc(n * 4); } eax = r; return 0; }   /* Session 36: init_to_zero is always 0 from Flash (sizes vary per call, up to 14 MB; exact-size pooling never hit), so skip calloc's memset: 5.6% of rainbow. dlmalloc recycles the freed chunks (Session 31 free-on-release stays). */
 H(img_describe) { struct res *r = R(ARG(0)); u32 d = ARG(1); ST32(d, 0); ST32(d + 4, r->w); ST32(d + 8, r->h); ST32(d + 12, r->w * 4); eax = 1; return 0; }
 H(img_map) { eax = (u32)(unsigned long)R(ARG(0))->px; return 0; }
 H(g2d_create) { u32 sz = ARG(1); u32 r = res_new(R_G2D, ARG(0)); R(r)->w = LD32(sz); R(r)->h = LD32(sz + 4); R(r)->px = calloc(R(r)->w * R(r)->h + 1, 4); eax = r; return 0; }
