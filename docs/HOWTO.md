@@ -85,3 +85,11 @@ Note: tool-runner shells in this environment background any command after about 
 - Release: `WOPT=1 PACK=1 tools/pp_release.sh` (link + wasm-opt -O1 + strip, ~7 min incremental; PACK writes flash.opt.wasm.br q11 and .gz). Serve with `GEN=/home/user/work/gen_ppr node web/serve_pp.js 8080` (Content-Encoding: br) and open `/?swf=/tests/tone.swf`.
   Test the opt build: `GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 node web/pptest.js st3d.swf o.png`. (Do not pass OPT=1 to the script env: build.sh reads OPT as a clang flag; the wasm-opt switch is WOPT.)
 - Which functions run (pruning data): `node24 <flags> --trace-wasm-compilation-times host/run.js flash.wasm pp.elf x.swf 2>&1 | grep "Compiled function"`.
+
+## PPAPI media, fonts, input, pacing (session 12)
+- New test SWFs (tools/tests/hx, assets in tools/tests/hx/assets; `tools/mkhx.sh` copies them; Stage3D/media ones need `-swf-version 11.8`): snd, sndlcd, video (FLV Sorenson+MP3), video264 (H.264+AAC), textin (input TextField, device fonts, wheel).
+- Check video/audio: `AUDIO=1 DIFF=80,20,160,120 node web/pptest.js video264.swf o.png` (diff: = changed canvas pixels between snapshots; audio: = WebAudio rms/peak/hz). Input: `CLICK=100,25 KEYS=h,i WHEEL=100,100,-240 node web/pptest.js textin.swf o.png` (screenshot shows the text).
+- Lift misses in a PPAPI run: `SWF=video264.swf tools/iterpp.sh N` (pptest based; lifts the first call_ind_miss, rebuilds gen_pp incrementally, repeat). For function pointers stored through a GOT-base register or in vtables (.data.rel.ro absolute pointers) bulk-lift with
+  the scan described in NOTES Session 12 instead of one by one (each round trip is about 4 min). `gen.py --add @file` takes one comma-separated line.
+- Debug a trap in a lifted function: dump the object with `rt_dbg` from gen_pp/chunk_XXXXX.c (see Session 6 notes), restore the chunk, rebuild (incremental `ELF=/home/user/work/pp403/pp.elf ./build.sh /home/user/work/gen_pp`, ~1.5 min).
+- Release: `WOPT=1 PACK=1 tools/pp_release.sh` takes ~12 min now (the brotli q11 pack alone is ~5 min); pptest BR=1 serves the .br, so wait for `wrote .br` before testing with BR=1 (a stale .br from a previous run is served silently).

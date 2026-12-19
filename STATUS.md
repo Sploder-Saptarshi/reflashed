@@ -58,3 +58,10 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 - Size: `WOPT=1 PACK=1 tools/pp_release.sh` -> wasm-opt -O1 (2.5 min): 167.9 MB raw, gzip 19.78 MB, brotli q11 10.25 MB (<15 MB, served with Content-Encoding: br by web/serve_pp.js); passes st3d/st3dtri/st3dtex/click/tone/perf. gzip still > 15 MB.
 - Pruning: only 7.1% of code bytes (5114/61977 functions) run across tone/st3dtri/perf/click; lazy cold module is feasible with JSPI but needs build/lifter work (NOTES Session 11), not implemented.
 - gen32p difftest pass=10, web/test.js ok (perf 60 fps) after the shared-file change.
+
+## PPAPI update (session 12)
+- Media: embedded MP3 `Sound`, `Sound.loadCompressedDataFromByteArray`, and `NetStream`+`Video` with FLV (Sorenson/MP3) and H.264/AAC (appendBytes) work in headless Chromium: audio rms 0.056-0.08, video pixels change every 600 ms. Flash decodes in software, no PPB_VideoDecoder/WebCodecs needed.
+- Text: PPB_BrowserFont_Trusted implemented over canvas 2D (host_font import); device-font TextFields render, input TextField receives typed text; std::tr1 __prime_list GOT data supplied (fixed a div-by-zero). Mouse wheel (PPB_WheelInputEvent, type 5) works.
+- Pacing: precise block timers + rAF-driven pump: perf.swf 59.1 fps, st3dtri60 59.3-59.5 fps (was 57.x). 600+ more functions lifted (GOT-register lea targets, vtables).
+- Release (gen_ppr, WOPT+PACK): brotli q11 10.43 MB, gzip 20.04 MB; st3d/st3dtri/st3dtex/click/tone/video264/textin/perf pass. gen32p difftest pass=10.
+- Not done: IME composition events, PPB_Flash_FontFile (not requested), embedded-font/complex text shaping checks, camera/mic, networking beyond URLLoader, wmode=window, lazy cold module.
