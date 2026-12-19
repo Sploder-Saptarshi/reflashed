@@ -652,27 +652,58 @@ u32 rt_ppp_getif(u32 fn, const char *name) {
   esp -= 4; ST32(esp, (u32)(unsigned long)name); esp -= 4; ST32(esp, 0); call_ind(fn); esp += 4; return eax;
 }
 
-/* ---- LocalConnection bridge between player instances (Session 50). Flash's LocalConnection transport (flash/platform/pepper/pep_localconnection.cpp) is a per-process message queue behind a
- * channel object whose virtual methods are lifted at 0x8cb0f30 (Read(this,&data,&len)), 0x8cb0f64 (Poll(this), runs on every idle tick), 0x8cb0f8a (Done(this), message consumed) and
- * 0x8cb0fb0 (Write(this,buf,len,t,a,b), the AMF message "domain:name", origin, method, args). tools/lcpatch.py hooks Write/Poll/Done in the lifted chunk:
- *  - Write: the message is also broadcast (host_vfs 25, web/pp.js: BroadcastChannel) to the other instances of the origin;
- *  - an instance receiving a message injects it into its own queue (rt_lc_in -> Write), its Poll then delivers it to its own connection;
- *  - Done of an injected message tells the host (host_vfs 26) to ack the sender, whose rt_lc_ack does Read+Done on its own queue so the sender sees the message consumed (StatusEvent "status"). */
-static u32 lc_chan, lc_inj, lc_pend;
+/* ---- LocalConnection bridge between player instances (Sessions 50, 51). Flash's LocalConnection transport (flash/platform/pepper/pep_localconnection.cpp) is a channel object (this)
+ * with a stream at this+0x1c whose [stream+4] is a 64 KB "shared memory" segment: message slot (+8 timestamp, +0xc length, +0x10 AMF "domain:name", origin, method, args) and a registry of
+ * connection names at +0xa010 ("name\0::<scope>\0::<flag>\0" entries, double NUL end). The segment is private to the plugin (no shmget), so two players do not see each other. Lifted methods
+ * (tools/lcpatch.py): Write 0x8cb0fb0 (this,buf,len,t,a,b): fails with 2 ("error" StatusEvent) when the registry lacks the name or the lookup result != a; Read 0x8cb0f30; Poll 0x8cb0f64 (every
+ * idle tick); Done 0x8cb0f8a (message consumed -> the sender sees "status"); lookup 0x842e780. Bridge:
+ *  - registry: Poll copies a changed registry of this player to the host (host_vfs 27); the host merges the registries of the other players and hands them back (rt_lc_in kind 5, lc_rem);
+ *    the lookup hook (rt_lc_lk) answers from lc_rem, so a Write for a name that is connected in another player passes the sender's check;
+ *  - Write: the message is also broadcast (host_vfs 25); other players inject it with Write on whichever of their channels accepts it (the registry must hold the name with the same scope);
+ *  - when the injected Write was accepted and the receiving connection consumed it (Done) the host acks the sender (host_vfs 26, kind 4) and the sender's channel runs Done, so the status is "status";
+ *    an unmatched message gets no ack and is dropped by the sender's own stale-message timeout (-> "error"). */
+static int lc_dbg;
+static u32 lc_chan[4], lc_nch, lc_wchan, lc_inj, lc_ackpend;
+static u8 lc_mine[4][0x5c10]; static u32 lc_minen[4];
+static u8 lc_rem[0x8000];
+static void lc_dump(const char *tag, u32 sp) {
+  if (!lc_dbg) return; u32 th = LD32(sp + 4), st = th + 0x1c, seg = LD32(st + 4);
+  lg("LC %s inj=%u this=%x seg=%x t=%u len=%u", tag, lc_inj, th, seg, seg ? LD32(seg + 8) : 0, seg ? LD32(seg + 12) : 0);
+}
+void rt_lc_read(u32 sp) { lc_dump("read", sp); }
 void rt_lc_wr(u32 sp) {
-  u32 len = LD32(sp + 12); lc_chan = LD32(sp + 4); if (lc_inj || !len || len > 0x8000) return;
+  u32 len = LD32(sp + 12); lc_dump("write", sp); if (lc_inj || !len || len > 0x8000) return; lc_wchan = LD32(sp + 4);
   u8 *b = malloc(len + 12); if (!b) return; ST32((u32)(unsigned long)b, LD32(sp + 16)); ST32((u32)(unsigned long)b + 4, LD32(sp + 20)); ST32((u32)(unsigned long)b + 8, LD32(sp + 24));
   memcpy(b + 12, (void *)(unsigned long)LD32(sp + 8), len); host_vfs(25, (int)(long)b, (int)(len + 12), 0); free(b); }
-
-void rt_lc_poll(u32 sp) { lc_chan = LD32(sp + 4); }
-void rt_lc_done(u32 sp) { (void)sp; if (!lc_inj && lc_pend) { lc_pend--; host_vfs(26, 0, 0, 0); } }
-static void lc_call(u32 fn, int n, u32 *a) { for (int i = n - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); }
-u32 rt_lc_run(int kind, u32 p, u32 n) {
-  if (!lc_chan) return 0;
-  if (kind == 3) { u32 a[6] = { lc_chan, p + 12, n - 12, LD32(p), LD32(p + 4), LD32(p + 8) }; lc_inj = 1; lc_pend++; lc_call(0x8cb0fb0, 6, a); lc_inj = 0; return 1; }
-  { esp -= 32; u32 o = esp; ST32(o, 0); ST32(o + 4, 0); ST32(o + 8, 0); ST32(o + 12, 0); u32 a[3] = { lc_chan, o, o + 8 }; lc_inj = 1; lc_call(0x8cb0f30, 3, a); u32 b[1] = { lc_chan }; lc_call(0x8cb0f8a, 1, b); lc_inj = 0; return 1; }
+/* registry snapshot of this channel's segment (up to the double NUL), sent to the host when it changed */
+void rt_lc_poll(u32 sp) {
+  u32 th = LD32(sp + 4), seg = LD32(th + 0x20), k; for (k = 0; k < lc_nch; k++) if (lc_chan[k] == th) break;
+  if (k == lc_nch) { if (k == 4) return; lc_chan[lc_nch++] = th; lc_minen[k] = 0xffffffffu; }
+  if (!seg) return; u32 n = 0; const u8 *r = (const u8 *)(unsigned long)(seg + 0xa010);
+  while (n < 0x5c00 && !(r[n] == 0 && r[n + 1] == 0)) n++;
+  n += 2;   /* include the double NUL terminator */
+  if (n != lc_minen[k] || memcmp(lc_mine[k], r, n)) { memcpy(lc_mine[k], r, n); lc_minen[k] = n; host_vfs(27, (int)(long)lc_mine[k], (int)n, (int)k); }
 }
-u32 rt_lc_in(u32 p, u32 n) { u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; u32 r = rt_host_call(3, p, n, 0, 0, 0, 0);
-  eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7]; return r; }
-u32 rt_lc_ack(void) { u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; u32 r = rt_host_call(4, 0, 0, 0, 0, 0, 0);
+void rt_lc_done(u32 sp) { lc_dump("done", sp); if (!lc_inj && lc_ackpend) { lc_ackpend = 0; host_vfs(26, 0, 0, 0); } }
+/* lookup override: scope digit of a name registered in another player (0 = not remote) */
+u32 rt_lc_lk(u32 sp) {
+  const char *nm = (const char *)(unsigned long)LD32(sp + 8); if (!nm || !*nm || !lc_rem[0]) return 0;
+  for (const char *p = (const char *)lc_rem; *p; p += strlen(p) + 1) {
+    if (p[0] == ':' && p[1] == ':') continue;
+    const char *a = p + strlen(p) + 1;
+    if (!strcmp(p, nm) && a[0] == ':' && a[1] == ':' && a[2]) return (u32)(a[2] - '0') ? (u32)(a[2] - '0') : 1;
+  }
+  return 0;
+}
+static void lc_call(u32 fn, int n, u32 *a) { for (int i = n - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); }
+/* host -> guest, on a fresh stack (rt_host_call): kind 3 injected message (p: t,a,b + AMF), 4 ack for our last Write, 5 merged registries of the other players (p, n bytes, double-NUL ended) */
+u32 rt_lc_run(int kind, u32 p, u32 n) {
+  if (kind == 5) { if (n > sizeof lc_rem - 2) n = sizeof lc_rem - 2; memcpy(lc_rem, (void *)(unsigned long)p, n); lc_rem[n] = lc_rem[n + 1] = 0; return 1; }
+  if (kind == 4) { if (!lc_wchan) return 0; u32 b[1] = { lc_wchan + 0x1c }; lc_inj = 1; lc_call(0x842e80e, 1, b); lc_inj = 0; return eax; }   /* stream Done: clears the slot, the sender sees consumption */
+  if (kind == 3 && n > 12) for (u32 k = 0; k < lc_nch; k++) {
+    u32 a[6] = { lc_chan[k], p + 12, n - 12, LD32(p), LD32(p + 4), LD32(p + 8) }; lc_inj = 1; lc_call(0x8cb0fb0, 6, a); lc_inj = 0;
+    if ((eax & 0xff) == 1) { lc_ackpend = 1; return 1; } }   /* accepted by this player: its Done will ack */
+  return 0;
+}
+u32 rt_lc_in(u32 kind, u32 p, u32 n) { u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; u32 r = rt_host_call((int)kind, p, n, 0, 0, 0, 0);
   eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7]; return r; }

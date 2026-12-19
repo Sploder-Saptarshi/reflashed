@@ -274,7 +274,7 @@ u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3) {
   if (kind == 0) { for (int i = nargs - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); r = eax; }
   else if (kind == 1) r = rt_ppb_pump();
   else if (kind == 2) r = (u32)(unsigned long)rt_ppb_invoke_run((const char *)(unsigned long)fn);   /* page -> AS3 ExternalInterface call (ppb_shim.c) */
-  else if (kind == 3 || kind == 4) r = rt_lc_run(kind, fn, (u32)nargs);   /* LocalConnection bridge (ppb_shim.c) */
+  else if (kind >= 3 && kind <= 5) r = rt_lc_run(kind, fn, (u32)nargs);   /* LocalConnection bridge (ppb_shim.c) */
   SET_SP(sp0); if (stk_key) tsd[0][stk_key - 1] = old_stk; hcs_set(sx, 0); free((void *)(unsigned long)sx); free((void *)(unsigned long)sh); return r;
 }
 void rt_thread_body(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }

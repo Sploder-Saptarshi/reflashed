@@ -14,7 +14,10 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
     : chromium.launch({ args: ['--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }));
   const ctx = await br.newContext(); const pg = await ctx.newPage(); pg.on('console', (m) => console.log('[page]', m.text().slice(0, 400))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
   await pg.goto(`${base}/pages/${page}.html${process.env.QS || ''}`);
+  // PAGES='lcrole.html?role=recv,lcrole.html?role=send': extra tabs of the same browser context (BroadcastChannel is shared), opened 1 s apart; results printed per tab
+  const extra = []; for (const u of (process.env.PAGES || '').split(',').filter(Boolean)) { await pg.waitForTimeout(1000); const p2 = await ctx.newPage(); p2.on('console', (m) => { if (/EIREPORT|CHK/.test(m.text())) console.log('[tab ' + u + ']', m.text().slice(0, 300)); }); await p2.goto(`${base}/pages/${u}`); extra.push([u, p2]); }
   const t0 = Date.now(); while (Date.now() - t0 < (+process.env.WAIT || 100000)) { if (await pg.evaluate(() => window.TESTDONE)) break; await pg.waitForTimeout(300); }
+  for (const [u, p2] of extra) { const t1 = Date.now(); while (Date.now() - t1 < 30000 && !(await p2.evaluate(() => window.TESTDONE))) await p2.waitForTimeout(300); console.log('TABRESULT', u, JSON.stringify(await p2.evaluate(() => window.RESULTS))); }
   console.log('RESULT', JSON.stringify(await pg.evaluate(() => window.RESULTS)));
   await pg.screenshot({ path: process.env.SHOT || '/tmp/claude-0/s/038445781107/scratchpad/s50/' + page + '.png' }); await br.close(); srv.close();
 })();

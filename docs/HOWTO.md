@@ -191,9 +191,14 @@ Flash content loaded through the player uses the browser's `fetch` for URLLoader
 - Page side: `ExternalInterface.call("fn", ...)` evals `fn(...)` in the page (dotted names ok, arrays/objects/strings/numbers/bool/null via the `__flash__toXML` protocol). `ExternalInterface.addCallback("name", f)` makes `player.name(...)` (PepperPlayer) and `element.name(...)` (<flash-wasm-player>) callable synchronously; `element.callExternal('name', ...args)` and `element.callbacks` (list). Event `flashwasm-callback` {name} on registration.
 - Element API: `load(url|{bytes,name})`, `play()`, `pause()`, `resume()`, `volume` (0..1), `readyState` (0 idle,1 loading,2 loaded/click-to-play,3 starting,4 running,-1 error), `isPlaying`, `metadata` (SWF header size/fps), events `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `flashwasm-state`, `flashwasm-resize`, `flashwasm-trace`. JSPI build only; the threads backend has no ExternalInterface/pause/volume.
 - Callback discovery: Flash stores callbacks in its scriptable object, so names are found by probing PPP_Class HasMethod with identifier strings taken from the SWF (compressed SWFs ok, ZWS not). Names built at run time only work via `callExternal`.
-- LocalConnection: works between connections inside one player instance; no bridge between two players/pages (see NOTES Session 49).
+- LocalConnection: works inside one player and (Session 51) across players of the same origin (two elements on a page, other tabs); see Session 51 below.
 
 ## Session 50: element API test, LocalConnection bridge (experimental)
 - Element API test: `PAGE=eltest node web/eltest.js` (Playwright, serves web/ + gen_pp; `BROWSER=firefox xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" ...` for Firefox; prints `RESULT {...}`, screenshot in scratch dir). Page: `tools/tests/pages/eltest.html`.
-- LocalConnection bridge: after a fresh lift run `python3 -I tools/lcpatch.py <gen_dir>` (idempotent; hooks Write/Poll/Done of pep_localconnection.cpp) with the other patchers, then `build.sh`. Enabled only with page query `?lcbridge=1`. Test: `PAGE=lcpage QS='&lcbridge=1' node web/eltest.js` (recv + send element; currently FAILS, see NOTES).
-- `rt_lc_in` / `rt_lc_ack` are exported (pp_release.sh, link_threads.sh).
+- LocalConnection bridge: after a fresh lift run `python3 -I tools/lcpatch.py <gen_dir>` (idempotent; hooks Write/Poll/Done of pep_localconnection.cpp) with the other patchers, then `build.sh`. (Session 51: now on by default, `?lcbridge=0` disables.)
+- `rt_lc_in(kind,p,n)` is exported (pp_release.sh); `rt_lc_ack` no longer exists.
+
+## Session 51: LocalConnection across players
+- After a fresh lift: `python3 -I tools/lcpatch.py <gen_dir>` (now also overrides the registry lookup f_0842e780), then `build.sh`. Bridge is on by default (BroadcastChannel `flashwasm-localconnection`); `?lcbridge=0` turns it off. JSPI build only (not the threads build).
+- Tests (all use `lctest.swf`): two elements on one page `PAGE=lcpage node web/eltest.js` (4 checks); one player alone must report `status=error`: `PAGE=lcrole QS='?role=send' node web/eltest.js`; two tabs: `PAGE=lcrole QS='?role=recv' PAGES='lcrole.html?role=send' node web/eltest.js` (prints `TABRESULT`); single instance `PAGE=lcboth`. Firefox: `BROWSER=firefox xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" ...`.
+- Debug: set `lc_dbg = 1` in ppb_shim.c (logs `LC write/read/done` with channel, segment, timestamp, length).

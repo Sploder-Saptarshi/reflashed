@@ -18,7 +18,7 @@ class PepperPlayer extends FlashPlayer {
       // in-memory VFS persistence (ppb_shim.c PPB_Flash_File_ModuleLocal): localStorage 'ppvfs:<path>' = base64 data ('dir/' keys = directories)
       host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } if (op === 6) { const j = new TextDecoder().decode(self.u8().slice(a, a + b)); self.flashMenuShow(JSON.parse(j), (c << 16) >> 16, c >> 16); return 0; }   // PPB_Flash_Menu Show (ppb_shim.c): json tree, location
         if (op === 7) { self.openUrl(self.cstr(a), b); return 0; }   // PPB_Flash Navigate (Global Settings, About ...)
-        if (op === 25 || op === 26) return self.lcOp(op, a, b, c);   // LocalConnection bridge (ppb_shim.c, Session 50)
+        if (op >= 25 && op <= 27) return self.lcOp(op, a, b, c);   // LocalConnection bridge (ppb_shim.c, Sessions 50, 51)
         if (op >= 20 && op <= 24) return self.eiOp(op, a, b, c);   // ExternalInterface: ExecuteScript (ppb_shim.c, Session 49)
         if (op >= 10 && op <= 18) return self.netOp(op, a, b, c);   // URLRequest networking (ppb_shim.c, Session 45)
         const LS = globalThis.localStorage, P = 'ppvfs:';
@@ -192,16 +192,31 @@ class PepperPlayer extends FlashPlayer {
   eiExpose(k) { const f = (...a) => this.callExternal(k, a); for (const t of [this, this.eiElement, this.eiMirror]) if (t && (!(k in t) || (t.eiOwn && t.eiOwn.has(k)))) { (t.eiOwn = t.eiOwn || new Set()).add(k); t[k] = f; }
     this.log('[ExternalInterface] callback ' + k + ' registered\n'); this.eiElement && this.eiElement.dispatchEvent && this.eiElement.dispatchEvent(new CustomEvent('flashwasm-callback', { detail: { name: k } })); }
   eiUnexpose(k) { for (const t of [this, this.eiElement, this.eiMirror]) if (t && t.eiOwn && t.eiOwn.has(k)) { t.eiOwn.delete(k); delete t[k]; } }
-  // ---- LocalConnection across player instances (Session 50): ppb_shim.c "LocalConnection bridge". op 25: a message was written to this instance's LC queue (blob at a, length b: 3 u32 params + AMF) -> broadcast;
-  // op 26: an injected message was consumed here -> ack the sender. Other instances (same page or other tabs of the origin) inject the blob (rt_lc_in), the sender gets rt_lc_ack.
-  lcInit() { if (this.lcBC || typeof BroadcastChannel === 'undefined' || !/[?&]lcbridge/.test(location.search)) return;   // experimental, opt-in (?lcbridge=1): see NOTES Session 50 this.lcId = Math.random().toString(36).slice(2); this.lcFrom = [];
-    const bc = this.lcBC = new BroadcastChannel('flashwasm-localconnection');
-    bc.onmessage = (e) => { const m = e.data;  if (!m || m.from === this.lcId || !this.EX || !this.EX.rt_lc_in) return;
-      if (m.t === 'msg') { const p = this.EX.malloc(m.d.length); this.u8().set(m.d, p); this.lcFrom.push(m.from); try { this.EX.rt_lc_in(p, m.d.length); } finally { this.EX.free(p); } }
-      else if (m.t === 'ack' && m.to === this.lcId) this.EX.rt_lc_ack(); }; }
-  lcOp(op, a, b) { this.lcInit(); if (!this.lcBC) return 0;
-    if (op === 25) this.lcBC.postMessage({ t: 'msg', from: this.lcId, d: this.u8().slice(a, a + b) });
-    else { const to = this.lcFrom.shift(); if (to) this.lcBC.postMessage({ t: 'ack', from: this.lcId, to }); }
+  // ---- LocalConnection across player instances (Sessions 50, 51): see runtime/ppb_shim.c "LocalConnection bridge". BroadcastChannel 'flashwasm-localconnection' links every player of the origin (same page or other tabs).
+  // host_vfs op 25: a message was written to this player's LC slot (blob at a, length b: t,a,b + AMF) -> broadcast; op 26: an injected message was consumed here -> ack its sender;
+  // op 27: the connection registry of channel c changed (a, b bytes) -> broadcast (re-sent every 2 s as a heartbeat, entries of silent players expire after 7 s). Incoming: rt_lc_in(3 message | 4 ack | 5 merged remote registries).
+  lcInit() { if (this.lcBC || typeof BroadcastChannel === 'undefined' || /[?&]lcbridge=0/.test(location.search)) return;
+    this.lcId = Math.random().toString(36).slice(2); this.lcFrom = []; this.lcMine = new Map(); this.lcRemote = new Map();
+    const bc = this.lcBC = new BroadcastChannel('flashwasm-localconnection'); const ex = () => this.EX && this.EX.rt_lc_in;
+    const call = (kind, d) => { if (!d) return this.EX.rt_lc_in(kind, 0, 0); const p = this.EX.malloc(d.length + 4); this.u8().set(d, p); try { return this.EX.rt_lc_in(kind, p, d.length); } finally { this.EX.free(p); } };
+    this.lcPush = () => { if (!ex()) return; const now = Date.now(), parts = []; let n = 0;
+      for (const [f, ch] of this.lcRemote) for (const [c, r] of ch) { if (now - r.t > 7000) { ch.delete(c); continue; } const d = r.d.subarray(0, Math.max(0, r.d.length - 1)); if (d.length > 1) { parts.push(d); n += d.length; } }
+      const out = new Uint8Array(n + 2); let o = 0; for (const d of parts) { out.set(d, o); o += d.length; }
+      const key = out.join(); if (key !== this.lcPushed) { this.lcPushed = key; call(5, out); } };
+    const post = (m) => { try { bc.postMessage(Object.assign({ from: this.lcId }, m)); } catch (e) {} };
+    this.lcSendRegs = () => { for (const [c, d] of this.lcMine) post({ t: 'reg', c, d }); };
+    bc.onmessage = (e) => { const m = e.data; if (!m || m.from === this.lcId || !ex()) return;
+      if (m.t === 'msg') { if (call(3, m.d)) this.lcFrom.push(m.from); }
+      else if (m.t === 'ack') { if (m.to === this.lcId) call(4, null); }
+      else if (m.t === 'reg') { let ch = this.lcRemote.get(m.from); if (!ch) this.lcRemote.set(m.from, ch = new Map()); ch.set(m.c, { d: m.d, t: Date.now() }); this.lcPush(); }
+      else if (m.t === 'bye') { this.lcRemote.delete(m.from); this.lcPush(); }
+      else if (m.t === 'hello') this.lcSendRegs(); };
+    this.lcTimer = setInterval(() => { this.lcSendRegs(); this.lcPush && this.lcPush(); }, 2000);
+    typeof addEventListener === 'function' && addEventListener('pagehide', () => post({ t: 'bye' })); post({ t: 'hello' }); this.lcPostFn = post; }
+  lcOp(op, a, b, c) { this.lcInit(); if (!this.lcBC) return 0;
+    if (op === 25) this.lcPostFn({ t: 'msg', d: this.u8().slice(a, a + b) });
+    else if (op === 27) { const d = this.u8().slice(a, a + b); this.lcMine.set(c, d); this.lcPostFn({ t: 'reg', c, d }); }
+    else { const to = this.lcFrom.shift(); if (to) this.lcPostFn({ t: 'ack', to }); }
     return 0; }
   eiOp(op, a, b, c) {
     this.eiEnsure(); const m = this.u8();
