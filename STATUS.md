@@ -66,6 +66,7 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 - Text: PPB_BrowserFont_Trusted implemented over canvas 2D (host_font import); device-font TextFields render, input TextField receives typed text; std::tr1 __prime_list GOT data supplied (fixed a div-by-zero). Mouse wheel (PPB_WheelInputEvent, type 5) works.
 - Pacing: precise block timers + rAF-driven pump: perf.swf 59.1 fps, st3dtri60 59.3-59.5 fps (was 57.x). 600+ more functions lifted (GOT-register lea targets, vtables).
 - Release (gen_ppr, WOPT+PACK): brotli q11 10.43 MB, gzip 20.04 MB; st3d/st3dtri/st3dtex/click/tone/video264/textin/perf pass. gen32p difftest pass=10.
+- Startup (Session 18): table dispatch replaces the 73k-case call_ind switch; release page-load to running ~0.95 s (was ~14 s). Brotli 10.25 MB.
 - Not done: IME composition events, PPB_Flash_FontFile (not requested), embedded-font/complex text shaping checks, camera/mic, networking beyond URLLoader, wmode=window, lazy cold module.
 
 Corpus (Session 13): 23/38 PASS on wasm, no lift misses or traps. Open: SharedObject (ModuleLocal VFS), Worker busy-loop, bytearray_comp hang, bd_draw_copy alpha, urlloader_bin crash. Release and gen32p not rebuilt after host_fetch.
