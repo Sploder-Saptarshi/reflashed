@@ -30,8 +30,8 @@ const attachInput = (c) => { const snd = (ev) => host.postMessage({ type: 'ev', 
 window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, worker: 'pp_worker.js', wasm: 'assets/flash.wasm', base: '/assets/' (optional), search: '?threads=8&...' }
   const P = new URLSearchParams(o.search), N = +(P.get('threads') || 0), search = o.search || '';
   host = mk(o, search); attachInput(o.canvas);
-  const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: 16384, shared: true }), sync = new SharedArrayBuffer(4096), prof = P.has('prof') ? new SharedArrayBuffer(1 << 24) : null;   // maximum = the link's --max-memory
-  const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), common = { memory, module, sync, prof, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
+  const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: +(P.get('maxmem') || 32768), shared: true }), sync = new SharedArrayBuffer(4096), prof = P.has('prof') ? new SharedArrayBuffer(1 << 24) : null, jit = P.get('jit') === '1' ? new SharedArrayBuffer(256 << 20) : null;   // maximum = the link's --max-memory
+  const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), common = { memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
   host.postMessage({ type: 'init', role: 0, ...common });
   for (let k = 1; k <= N; k++) mk(o, search).postMessage({ type: 'init', role: k, ...common });
   host.postMessage({ type: 'start', canvas: off, swf: o.swf, name: o.name }, [off, o.swf]); };

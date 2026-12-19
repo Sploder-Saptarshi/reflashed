@@ -13,9 +13,9 @@ const KEY = 16, WOKEN = 48, SEQ = 80, JOB = 112;   // Int32 slots of the shared 
 const PROF = /[?&]prof/.test(location.search) ? { ev: [], pump: [], raf: 0, tmr: 0 } : null;   // &prof: record host_block events + pump timings (docs/NOTES.md Session 33)
 let PB = null;   // shared profile ring (page-allocated): 8 int32 per record [type(1 block,2 wake), role, key, ms, t*10, waited*10, acq*10, ret]
 const prec = (ty, key, ms, t, w, a, r) => { const i = Atomics.add(PB, 0, 8) + 8; if (i + 8 > PB.length) return; PB[i] = ty; PB[i + 1] = ROLE; PB[i + 2] = key; PB[i + 3] = ms; PB[i + 4] = Math.round(t * 10); PB[i + 5] = Math.round(w * 10); PB[i + 6] = Math.round(a * 10); PB[i + 7] = r; };
-let S = null, ROLE = 0, held = false, heldAt = 0;
+let S = null, ROLE = 0, held = false, heldAt = 0, JITO = null, JL = null, JB = null;
 // ticket lock: S[0] next ticket, S[1] now serving, S[2] wait-sequence counter
-const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; heldAt = performance.now(); Atomics.add(S, 190 + ROLE, 1); if (Atomics.add(S, 3, 1) !== 0) postMessage({ type: 'log', s: '[BATON VIOLATED role ' + ROLE + ']\n', role: ROLE }); };   // S[3] = workers inside guest code (must be <= 1)
+const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; if (JITO) JITO.sync(); heldAt = performance.now(); Atomics.add(S, 190 + ROLE, 1); if (Atomics.add(S, 3, 1) !== 0) postMessage({ type: 'log', s: '[BATON VIOLATED role ' + ROLE + ']\n', role: ROLE }); };   // S[3] = workers inside guest code (must be <= 1)
 const rel = () => { if (!held) postMessage({ type: 'log', s: '[rel without baton role ' + ROLE + ']\n', role: ROLE }); Atomics.sub(S, 3, 1); Atomics.add(S, 170 + ROLE, Math.round((performance.now() - heldAt) * 1000)); held = false; Atomics.add(S, 1, 1); Atomics.notify(S, 1); };
 const withBaton = (f) => (...a) => { if (!S || held) return f(...a); acq(); try { return f(...a); } finally { rel(); } };
 if (!WebAssembly.Suspending) WebAssembly.Suspending = class { constructor(f) { return f; } };   // lets PepperPlayer.envOverrides() be reused; the blocking imports are replaced below
@@ -24,7 +24,36 @@ if (!WebAssembly.promising) WebAssembly.promising = (f) => async (...a) => withB
 const _dec = TextDecoder.prototype.decode; TextDecoder.prototype.decode = function (v, o) { if (v && v.buffer instanceof SharedArrayBuffer) v = new Uint8Array(v).slice(); return _dec.call(this, v, o); };
 const _grv = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = (a) => { if (a.buffer instanceof SharedArrayBuffer) { const t = new Uint8Array(a.byteLength); _grv(t); new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(t); return a; } return _grv(a); };
 self.window = self;   // player.js/pp.js assign window.FlashPlayer
-importScripts('gles2.js', 'player.js', 'pp.js');
+importScripts('gles2.js', 'player.js', 'pp.js', 'jit.js');
+// JIT in the threads build (docs/NOTES.md Session 35). Every worker has its own instance and therefore its own indirect function table, but the C-side caches (jc_*, ci_*) in the shared memory hold table indices.
+// So the table indices come from one shared counter, and every translation / invalidation is appended to a shared log (JL: Int32 view of a page-allocated SAB: [0]=end word, [1]=next table index, [2]=slot end, [3]=slot base;
+// records: [type,nwords,...]: 1 install {t,idx0,idx2,nWasm,nWb,nSegs,(lo,hi,0)*nSegs, bytes...}, 2 drop {t}, 3 exec region {base,len}). Guest code only runs under the baton, so there is one writer at a time, and each worker
+// replays the log in acq() before it runs guest code: it compiles the module on its own instance and puts it into its own table (same index everywhere).
+if (/[?&]jit=1/.test(location.search) && self.NJit) {
+  const Base = self.NJit;
+  class ThreadJit extends Base {
+    constructor(p) { super(p); this.rd = 8; this.syncMs = 0; this.syncN = 0; JITO = this; }
+    reserve() { super.reserve(); if (ROLE === 0) { JL[1] = this.slot; JL[2] = this.slotEnd; JL[3] = this.slot; Atomics.store(JL, 0, 8); } }
+    alloc() { const i = Atomics.add(JL, 1, 1); if (i >= JL[2]) throw new Error('jit table full'); return i; }
+    append(w, bytes) { const end = Atomics.load(JL, 0), n = w.length + ((bytes.reduce((a, b) => a + b.length, 0) + 3) >> 2); if (end + n > JL.length) throw new Error('jit log full'); JL.set(w, end); let o = (end + w.length) * 4; for (const b of bytes) { JB.set(b, o); o += b.length; } JL[end + 1] = n; Atomics.store(JL, 0, end + n); this.rd = end + n; }
+    publish(t, bytes, idx0, wbU, idx2) { const segs = this.fn.get(t).segs; this.append([1, 0, t, idx0, idx2, bytes.length, wbU ? wbU.length : 0, segs.length, ...segs.flatMap(([lo, hi]) => [lo, hi, 0])], [bytes, ...(wbU ? [wbU] : []), ...segs.map((g) => g[2])]); }
+    translate(t) { this.sync(); return super.translate(t); }
+    prot(base, len, prot) { this.sync(); const before = [...this.fn.keys()], r = super.prot(base, len, prot);
+      if (prot & 4) this.append([3, 0, base >>> 0, len >>> 0], []); for (const t of before) if (!this.fn.has(t)) this.append([2, 0, t], []); return r; }
+    sync() { const end = Atomics.load(JL, 0); if (end <= this.rd) return; const t0 = performance.now();
+      if (!this.chk && JL[3]) { this.chk = 1; if (this.slot !== JL[3]) say('[jit] table slot base differs: ' + this.slot + ' vs ' + JL[3] + '\n'); }
+      while (this.rd < end) { const w = this.rd, ty = JL[w]; this.rd += JL[w + 1];
+        try {
+          if (ty === 1) { const t = JL[w + 2], i0 = JL[w + 3], i2 = JL[w + 4], nw = JL[w + 5], nb = JL[w + 6], ns = JL[w + 7]; let o = (w + 8 + 3 * ns) * 4; const bytes = JB.slice(o, o + nw); o += nw; const wbU = nb ? JB.slice(o, o + nb) : null; o += nb; const segs = [];
+            for (let k = 0; k < ns; k++) { const lo = JL[w + 8 + 3 * k], hi = JL[w + 9 + 3 * k]; segs.push([lo, hi, JB.slice(o, o + hi - lo)]); o += hi - lo; }
+            this.install(bytes, i0, wbU, i2); this.fn.set(t, { idx: nb ? i2 : i0, segs }); this.syncN++; }
+          else if (ty === 2) { this.fn.delete(JL[w + 2]); this.stats.inval++; }
+          else if (ty === 3) { const base = JL[w + 2] >>> 0, len = JL[w + 3] >>> 0; if (!this.regions.some((r) => r.base <= base && base + len <= r.end)) this.regions.push({ base, end: base + len }); for (const [t] of this.bad) if (t >= base && t < base + len) this.bad.delete(t); }
+        } catch (e) { say('[jit] replay failed: ' + e.message + '\n'); } }
+      this.syncMs += performance.now() - t0; }
+  }
+  self.NJit = ThreadJit;
+}
 // VFS persistence: localStorage does not exist in workers. host_vfs (pp.js) uses globalThis.localStorage synchronously, so a shim forwards each call to the page (postMessage {type:'ls'}),
 // which owns the real localStorage, and blocks on a per-worker shared reply buffer (Atomics.wait) until the page answers. Keys are listed once per host_vfs op 0 (cached for key(i)).
 if (typeof localStorage === 'undefined') {
@@ -52,7 +81,7 @@ class ThreadPlayer extends PepperPlayer {
         w.sort((a, b) => S[SEQ + a] - S[SEQ + b]); for (const r of (n < 0 ? w : w.slice(0, n))) { S[KEY + r] = 0; Atomics.store(S, WOKEN + r, 1); Atomics.notify(S, WOKEN + r); } };
       e.host_spawn = (idx) => { for (let r = 1; r <= NTHREADS; r++) if (!S[JOB + r] && !S[160 + r]) { S[160 + r] = 1; Atomics.store(S, JOB + r, idx + 1); Atomics.notify(S, JOB + r); return; } say('[error] no free pool worker for thread ' + idx + '\n'); };
     }
-    e.host_jit = () => 0; e.host_jit_prot = () => 0;
+    if (!JL) { e.host_jit = () => 0; e.host_jit_prot = () => 0; }   // &jit=1: the base class imports (pp.js) call player.jit; the WebAssembly.Suspending shim above makes them synchronous
     e.host_fetch = (urlp, outp) => { const was = held; let b = null, u = self.cstr(urlp);   // sync XHR (workers may); the baton is released around the request so other Flash threads keep running
       if (was) rel();
       try { const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
@@ -70,7 +99,7 @@ let CLKOFF = null;   // CLOCK_REALTIME offset must be identical in every worker 
 const common = { log: (s) => { if (!/mmap addr|PPB_GetInterface/.test(s)) say(s); }, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' };
 let player = null, init = null;
 async function poolMain() {   // pooled worker: instantiate the shared module, then run Flash threads on request
-  const pl = new ThreadPlayer(null, { ...common, memory: init.memory }); pl.wasmModule = init.module; pl.clkOff = CLKOFF; pl.noInit = true; pl.base = init.base || '/assets/'; await pl.load();
+  const pl = new ThreadPlayer(null, { ...common, memory: init.memory }); pl.wasmModule = init.module; pl.clkOff = CLKOFF; pl.noInit = true; pl.base = init.base || '/assets/'; await pl.load(); if (JL && self.NJit) { pl.jit = new self.NJit(pl); pl.jit.reserve(); }
   let own = 0;   // every wasm instance starts with the same __stack_pointer; frames below SET_SP (rt_thread_main's own) would collide between workers, so each pool worker gets a private C stack
   const rtm = withBaton((i) => { if (!own) own = pl.EX.malloc(262144); pl.EX.__stack_pointer.value = own + 262144 - 64; return pl.EX.rt_thread_main(i); }); postMessage({ type: 'pool-ready', role: ROLE });
   for (;;) { if (!Atomics.load(S, JOB + ROLE)) { const w = Atomics.waitAsync(S, JOB + ROLE, 0); if (w.async) await w.value; }   // idle workers keep their event loop (no parked-forever isolates)
@@ -80,7 +109,7 @@ async function poolMain() {   // pooled worker: instantiate the shared module, t
 onmessage = async (ev) => {
   const m = ev.data;
   if (m.type === 'init') { init = m; ROLE = m.role; CLKOFF = m.clkOff;
-    if (m.origin) { const pn = performance.now.bind(performance), off = performance.timeOrigin - m.origin; performance.now = () => pn() + off; } if (m.prof) PB = new Int32Array(m.prof); if (NTHREADS > 0) S = new Int32Array(m.sync); if (ROLE > 0) poolMain().catch((e) => say('pool ' + ROLE + ' failed: ' + e.message + '\n')); }
+    if (m.origin) { const pn = performance.now.bind(performance), off = performance.timeOrigin - m.origin; performance.now = () => pn() + off; } if (m.prof) PB = new Int32Array(m.prof); if (m.jit) { JL = new Int32Array(m.jit); JB = new Uint8Array(m.jit); } if (NTHREADS > 0) S = new Int32Array(m.sync); if (ROLE > 0) poolMain().catch((e) => say('pool ' + ROLE + ' failed: ' + e.message + '\n')); }
     // performance.now() has a per-worker time origin: CLOCK_MONOTONIC deadlines computed in one worker were off by hundreds of ms in another (Flash's timer thread then slept ~700 ms per frame: perf.swf 3.5 fps, Session 33)
   else if (m.type === 'start') {
     const canvas = m.canvas; canvas.dataset = {};   // PepperPlayer writes canvas.dataset.*
@@ -93,6 +122,6 @@ onmessage = async (ev) => {
   } else if (m.type === 'ev') { if (player && player.evq) player.evq.push(m.ev);
   } else if (m.type === 'probe') {
     let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(m.x ?? 160, 240 - 1 - (m.y ?? 119), 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
-    postMessage({ type: 'probe', nev: player && player.nev, ring: PB && Array.from(PB.subarray(8, 8 + Atomics.load(PB, 0))), prof: PROF, swapT: player && player.swapT && player.swapT.map(Math.round), px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
+    postMessage({ type: 'probe', nev: player && player.nev, ring: PB && Array.from(PB.subarray(8, 8 + Atomics.load(PB, 0))), prof: PROF, swapT: player && player.swapT && player.swapT.map(Math.round), px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, jit: player && player.jit && { stats: player.jit.stats, syncMs: player.jit.syncMs, syncN: player.jit.syncN, fn: player.jit.fn.size, log: JL && JL[0] }, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
   }
 };
