@@ -230,7 +230,7 @@
         default: throw new Unsup('cc-parity:' + st.k + base, 0); }
       else if (st.k === 'add') switch (base) {
         case 0: G(FA); G(FR); e.b(O.xor); G(FB); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u); break;
-        case 1: G(FR); G(FA); e.b(O.lt_u); break; case 2: G(FR); e.b(O.eqz); break; case 3: G(FR); G(FA); e.b(O.le_u); break;
+        case 1: G(FR); G(FA); e.b(O.lt_u); break; case 2: G(FR); e.b(O.eqz); break; case 3: G(FR); G(FA); e.b(O.lt_u); G(FR); e.b(O.eqz, O.or); break;
         case 4: G(FR); e.c(31).b(O.shr_u); break;
         case 6: case 7: G(FR); e.c(31).b(O.shr_u); G(FA); G(FR); e.b(O.xor); G(FB); G(FR); e.b(O.xor, O.and).c(31).b(O.shr_u, O.xor); if (base === 7) { G(FR); e.b(O.eqz, O.or); } break;
         case 5: G(FR); e.c(32 - (st.sz || 32)).b(O.shr_u); e.c(255).b(O.and, 0x69).c(1).b(O.and, O.eqz); break;
