@@ -70,8 +70,22 @@ class PepperPlayer extends FlashPlayer {
     const pos = (e) => { const r = c.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * c.width / r.width), Math.floor((e.clientY - r.top) * c.height / r.height)]; };
     const btn = (e) => [0, 1, 2][e.button] ?? 0;
     const mouse = (type) => (e) => { const [x, y] = pos(e); this.evq.push([type, mods(e), btn(e), x, y, type <= 1 ? (e.detail || 1) : 0, 0, null]); e.preventDefault(); };
-    c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', mouse(1)); c.addEventListener('mousemove', mouse(2));
-    c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4)); c.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Drag capture: pointer capture on pointerdown routes the following mousemove/mouseup to the canvas even outside it (Chrome and Firefox);
+    // pos() is unclamped so Flash sees coordinates outside the stage. A window-level mouseup/blur fallback releases a stuck button.
+    this.heldBtn = 0;
+    c.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') { this.heldBtn |= 1 << e.button; try { c.setPointerCapture(e.pointerId); } catch (_) {} } });
+    const rel = (e) => { if (e.pointerType === 'mouse') { this.heldBtn &= ~(1 << e.button); try { c.releasePointerCapture(e.pointerId); } catch (_) {} } };
+    c.addEventListener('pointerup', rel); c.addEventListener('pointercancel', rel);
+    window.addEventListener('mouseup', (e) => { if (e.target !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
+    c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { this.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
+    c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
+    c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.contextMenu(e.clientX, e.clientY); });
+    // Cursors: PPB_CursorControl(Dev);0.4 SetCursor / PPB_MouseCursor;1.0 SetCursor are not implemented in the C shim; their unhandled-call log line carries (instance, type, custom image) which we turn into canvas.style.cursor.
+    const CUR = ['default', 'crosshair', 'pointer', 'text', 'wait', 'help', 'e-resize', 'n-resize', 'ne-resize', 'nw-resize', 's-resize', 'se-resize', 'sw-resize', 'w-resize', 'ns-resize', 'ew-resize', 'nesw-resize', 'nwse-resize', 'col-resize', 'row-resize', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'all-scroll', 'move', 'vertical-text', 'cell', 'context-menu', 'alias', 'progress', 'no-drop', 'copy', 'none', 'not-allowed', 'zoom-in', 'zoom-out', 'grab', 'grabbing'];
+    const ol = this.log; this.cursorLog = 0;
+    this.log = (s) => { const m = /PPB_(?:CursorControl\(Dev\);0\.4|MouseCursor;1\.0)\[\d\] SetCursor a0=\w+ a1=(\w+) a2=(\w+)/.exec(s);
+      if (m) { const t = m[1] | 0, css = t === -1 ? 'default' : (CUR[t] || 'default'); this.cursorLog++; if (c.style.cursor !== css) { c.style.cursor = css; ol.call(this, 'cursor type ' + t + ' -> ' + css + '\n'); } this.lastCursorType = t; return; }   // custom image (type -1) needs the C shim to read the image resource: falls back to the arrow
+      return ol.call(this, s); };
     c.addEventListener('wheel', (e) => { const [x, y] = pos(e), k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1, sc = (v) => Math.round(-v * k * 1.2);   // PPAPI wheel delta: up positive, 120 per tick
       this.evq.push([5, mods(e), 0, sc(e.deltaX), sc(e.deltaY), e.deltaMode === 2 ? 1 : 0, 0, null]); e.preventDefault(); }, { passive: false });
     const key = (e) => { if (e.type === 'keyup') { this.evq.push([8, mods(e), 0, 0, 0, 0, e.keyCode, null]); return; }
@@ -81,6 +95,18 @@ class PepperPlayer extends FlashPlayer {
       e.preventDefault(); };
     c.addEventListener('keydown', key); c.addEventListener('keyup', key);
     c.addEventListener('focus', () => this.evq.push('focus1')); c.addEventListener('blur', () => this.evq.push('focus0'));
+  }
+  // Right-click menu (Windows 7 look, web/ctxmenu.js). Flash's own menu (PPB_Flash_Menu) is shown instead when the C shim forwards it (this.flashMenu), else the default host menu.
+  async contextMenu(x, y) {
+    if (!window.FlashContextMenu) return;
+    const q = this.quality || 'high';
+    const items = [{ id: 'q', label: 'Quality', children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: q === k, label: k[0].toUpperCase() + k.slice(1) })) },
+      { id: 'settings', label: 'Settings...', divider: true }, { id: 'about', label: 'About Flash WASM' }];
+    if (this.flashMenu) items.splice(0, items.length, ...this.flashMenu);
+    const it = await window.FlashContextMenu.show(x, y, items); this.canvas.dataset.menu = it ? it.id : 'cancel';
+    if (!it) return; if (/^q:/.test(it.id)) this.quality = it.id.slice(2);
+    if (it.id === 'about') alert('Flash WASM: Adobe Flash Player 32 (PPAPI) lifted to WebAssembly.');
+    if (this.onMenu) this.onMenu(it);
   }
   async deliver(ev) { // runs on the main plugin context, only from tick() while no other host call is active
     const d = this.dv(), EX = this.EX;

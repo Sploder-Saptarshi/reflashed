@@ -4,7 +4,7 @@
 <p><input type="file" id="pick" accept=".swf"> or drop a .swf anywhere on this page. <span id="status"></span></p>
 <canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas>
 <pre id="log" style="max-height:8em;overflow:auto"></pre>
-<script src="js/gles2.js"></script><script src="js/player.js"></script><script src="js/jit.js"></script><script src="js/pp.js"></script>
+<link rel="stylesheet" href="js/vendor/7css/7.scoped.css"><script src="js/ctxmenu.js"></script><script src="js/gles2.js"></script><script src="js/player.js"></script><script src="js/jit.js"></script><script src="js/pp.js"></script>
 <script>
 const logEl = document.getElementById('log'), st = document.getElementById('status');
 const log = (s) => { if (/mmap addr|PPB_GetInterface/.test(s)) return; logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };

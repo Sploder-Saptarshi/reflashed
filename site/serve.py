@@ -4,7 +4,7 @@ Any file X missing on disk but present as X.br is served with Content-Encoding: 
 import http.server, os, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
+TYPES = {'.html': 'text/html', '.css': 'text/css', '.txt': 'text/plain', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
          '.swf': 'application/x-shockwave-flash', '.elf': 'application/octet-stream'}
 
 class H(http.server.SimpleHTTPRequestHandler):
