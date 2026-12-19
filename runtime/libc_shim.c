@@ -287,6 +287,9 @@ void rt_block(void) { block_here(); }
 void imp_usleep(void) { if (jspi) { jblock(0, 0, (int)(ARG(0) / 1000)); RV(0); return; } block_here(); RV(0); }
 void imp_sleep(void) { if (jspi) { jblock(0, 0, (int)(ARG(0) * 1000)); RV(0); return; } block_here(); RV(0); }
 void imp_nanosleep(void) { if (jspi) { u32 t = ARG(0); jblock(0, 0, (int)(LD32(t) * 1000 + LD32(t + 4) / 1000000)); RV(0); return; } block_here(); RV(0); }
+/* spinlock retry hook (tools/spinpatch.py): the lock holder may be a suspended coroutine, so let others run */
+void rt_spin_yield(void) { if (jspi) jblock(0, 0, 0); else block_here(); }
+void rt_sleep_ms(int ms) { if (jspi) jblock(0, 0, ms); else block_here(); }
 void imp_sched_yield(void) { block_here(); RV(0); }
 void imp_pthread_cond_wait(void) { if (jspi) { jcond(ARG(0), ARG(1), -1); RV(0); return; } block_here(); RV(0); }
 void imp_pthread_cond_timedwait(void) { if (jspi) { RV(jcond(ARG(0), ARG(1), abs_ms(ARG(2)))); return; } block_here(); RV(110); }

@@ -89,3 +89,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 - Session 25: JIT call overhead: lifted->JIT calls cached in dispatch ci cache (no JSPI import per call), direct call_indirect to lifted targets; jitbench 3.5 s -> 2.8 s, corpus jit=1 39/41 (NOTES Session 25).
 - Session 26: Run 3 (third-party game) loads and plays at ~56-60 fps in all configs (interp, JIT, release); see NOTES.
 - Standalone zip-able site: site/ + tools/make_site.sh (python3 serve.py, file picker/drag-drop SWF loader; verified st3d and longloop?jit=1 in Chromium).
+- Session 27: worker test fixed (isolate-lock spin yields via tools/spinpatch.py + per-loop PPB_MessageLoop queues); jit=1 corpus 40/41 (bd_draw_copy only). NOTES Session 27.

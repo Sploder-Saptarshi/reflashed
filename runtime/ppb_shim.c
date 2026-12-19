@@ -45,21 +45,23 @@ static u32 res_new(int t, u32 inst) { int i = nres++; if (i >= 256) i = nres = 2
 static struct res *R(u32 id) { static struct res nil; return id >= 100 && id < 356 ? &res_[id - 100] : &nil; }
 
 /* ---- completion callbacks ---- */
-struct pcb { u32 func, user; int result; double due; };
+struct pcb { u32 func, user; int result; double due; u32 loop; };   /* loop 0 = main thread loop (run by the JS pump), else the PPB_MessageLoop resource of a thread that called Run */
 static struct pcb q[256]; static int nq;
 static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
-static void queue_cb(u32 func, u32 user, int result, double delay) { if (nq < 256) { q[nq].func = func; q[nq].user = user; q[nq].result = result; q[nq].due = now_ms() + delay; nq++; } }
+static void queue_cb_l(u32 loop, u32 func, u32 user, int result, double delay) { if (nq < 256) { q[nq].loop = loop; q[nq].func = func; q[nq].user = user; q[nq].result = result; q[nq].due = now_ms() + delay; nq++; } }
+static void queue_cb(u32 func, u32 user, int result, double delay) { queue_cb_l(0, func, user, result, delay); }
 /* PP_CompletionCallback = {func,user,flags} at ARG(k..k+2): returns value for the PPAPI function */
 static int finish(int k, int result) { u32 f = ARG(k); if (!f) return result; queue_cb(f, ARG(k + 1), result, 0); return -1; }
 static void audio_pump(double t);
-int rt_ppb_pump(void) {
+static int pump_loop(u32 loop) {
   int ran = 0; double t = now_ms(); audio_pump(t);
-  for (int i = 0; i < nq; i++) if (q[i].due <= t) {
-    struct pcb c = q[i]; memmove(&q[i], &q[i + 1], (nq - i - 1) * sizeof q[0]); nq--; i--;
+  for (int i = 0; i < nq; i++) if (q[i].loop == loop && q[i].due <= t) {
+    struct pcb c = q[i]; memmove(&q[i], &q[i + 1], (nq - i - 1) * sizeof q[0]); nq--; i = -1;   /* a callback may yield and let other coroutines edit the queue: rescan */
     esp -= 4; ST32(esp, (u32)c.result); esp -= 4; ST32(esp, c.user); esp -= 4; ST32(esp, 0); call_ind(c.func); esp += 12; ran++;
   }
   return ran;
 }
+int rt_ppb_pump(void) { return pump_loop(0); }
 int rt_ppb_pending(void) { return nq; }
 static int g_w = 320, g_h = 240;
 void rt_ppb_set_size(int w, int h) { g_w = w; g_h = h; }
@@ -85,9 +87,16 @@ H(view_getrect) { u32 r = ARG(1); ST32(r, 0); ST32(r + 4, 0); ST32(r + 8, g_w); 
 H(view_scale) { FPUSH(1.0); return 0; }
 H(view_point) { ST32(ARG(1), 0); ST32(ARG(1) + 4, 0); eax = 1; return 0; }
 H(loop_create) { eax = res_new(R_LOOP, 0); return 0; }
-H(loop_main) { static u32 m; if (!m) m = res_new(R_LOOP, 0); eax = m; return 0; }
-H(loop_run) { for (int g = 0; g < 100000 && nq; g++) rt_ppb_pump(); eax = 0; return 0; }
-H(loop_post) { queue_cb(ARG(1), ARG(2), 0, (double)(int32_t)ARG(4)); if (logall < 40) { logall++; lg("PostWork func=%x user=%x delay=%d", ARG(1), ARG(2), (int)ARG(4)); } return 0; }
+static u32 main_loop, quit_loop[16]; static int nquit;
+H(loop_main) { if (!main_loop) main_loop = res_new(R_LOOP, 0); eax = main_loop; return 0; }
+void rt_sleep_ms(int ms);
+H(loop_run) { u32 l = ARG(0);
+  if (l == main_loop) { for (int g = 0; g < 100000 && nq; g++) rt_ppb_pump(); eax = 0; return 0; }
+  /* a worker thread's own message loop: run only its callbacks, sleep (yield to other coroutines) until PostQuit */
+  for (int g = 0; g < 100000000; g++) { int q_ = 0; for (int i = 0; i < nquit; i++) if (quit_loop[i] == l) q_ = 1; if (q_) break; if (!pump_loop(l)) rt_sleep_ms(2); }
+  eax = 0; return 0; }
+H(loop_quit) { if (nquit < 16) quit_loop[nquit++] = ARG(0); eax = 0; return 0; }
+H(loop_post) { queue_cb_l(ARG(0) == main_loop ? 0 : ARG(0), ARG(1), ARG(2), 0, (double)(int32_t)ARG(4)); if (logall < 40) { logall++; lg("PostWork func=%x user=%x delay=%d", ARG(1), ARG(2), (int)ARG(4)); } return 0; }
 H(flash_tz) { FPUSH(0.0); return 0; }
 H(flash_args) { ret_str(ARG(0), ""); return 1; }
 H(flash_noproxy) { ret_var(ARG(0), V_UNDEF, 0); return 1; }
@@ -144,7 +153,7 @@ H(flfile_query) { const char *p = (const char *)(unsigned long)ARG(1); u32 o = A
   int i = vfind(q); if (i < 0) { eax = (u32)-20; return 0; } memset((void *)(unsigned long)o, 0, 40); u64 sz = vn[i].dir ? 0 : vn[i].len; memcpy((void *)(unsigned long)o, &sz, 8);
   ST32(o + 8, vn[i].dir ? 1 : 0); memcpy((void *)(unsigned long)(o + 16), &vn[i].ctime, 8); memcpy((void *)(unsigned long)(o + 24), &vn[i].mtime, 8); memcpy((void *)(unsigned long)(o + 32), &vn[i].mtime, 8); eax = 0; return 0; }
 H(flfile_mkdir) { const char *p = (const char *)(unsigned long)ARG(1); char q[512]; vinit(); if (!p || vnorm(q, p) <= 0) { eax = (u32)-4; return 0; }
-  int i = vfind(q), r = 0; if (i >= 0) r = vn[i].dir ? -21 : -21; else if ((r = vparents(q)) == 0) { i = vmk(q, 1, 0, 0); if (i < 0) r = -8; else vsave(i); } lg("CreateDir %s -> %d", q, r); eax = (u32)r; return 0; }
+  int i = vfind(q), r = 0; if (i >= 0) r = vn[i].dir ? 0 : -21; else if ((r = vparents(q)) == 0) { i = vmk(q, 1, 0, 0); if (i < 0) r = -8; else vsave(i); } lg("CreateDir %s -> %d", q, r); eax = (u32)r; return 0; }
 H(flfile_dir) { const char *p = (const char *)(unsigned long)ARG(1); u32 o = ARG(2); char q[512]; vinit(); if (!p || !o || vnorm(q, p) < 0) { eax = (u32)-4; return 0; }
   int d = vfind(q); if (d < 0) { eax = (u32)-20; return 0; } if (!vn[d].dir) { eax = (u32)-7; return 0; }
   int n = 0; for (int i = 0; i < VN_MAX; i++) if (vn[i].path && i != d && vchild(q, vn[i].path)) n++;
@@ -403,7 +412,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_View", "IsView", h_ret1}, {"PPB_View", "GetRect", view_getrect}, {"PPB_View", "IsVisible", h_ret1}, {"PPB_View", "IsPageVisible", h_ret1}, {"PPB_View", "GetClipRect", view_getrect},
   {"PPB_View", "GetDeviceScale", view_scale}, {"PPB_View", "GetCSSScale", view_scale}, {"PPB_View", "GetScrollOffset", view_point},
   {"PPB_MessageLoop", "Create", loop_create}, {"PPB_MessageLoop", "GetForMainThread", loop_main}, {"PPB_MessageLoop", "GetCurrent", loop_main},
-  {"PPB_MessageLoop", "Run", loop_run}, {"PPB_MessageLoop", "PostWork", loop_post},
+  {"PPB_MessageLoop", "Run", loop_run}, {"PPB_MessageLoop", "PostWork", loop_post}, {"PPB_MessageLoop", "PostQuit", loop_quit},
   {"PPB_Flash", "GetLocalTimeZoneOffset", flash_tz}, {"PPB_Flash", "GetCommandLineArgs", flash_args}, {"PPB_Flash", "GetProxyForURL", flash_noproxy},
   {"PPB_Flash", "GetSetting", flash_getsetting}, {"PPB_Flash", "IsRectTopmost", h_ret1}, {"PPB_Flash", "SetCrashData", h_ret1},
   {"PPB_Flash_File_ModuleLocal", "CreateThreadAdapterForInstance", h_ret1}, {"PPB_Flash_File_ModuleLocal", "OpenFile", flfile_open}, {"PPB_Flash_File_ModuleLocal", "QueryFile", flfile_query},

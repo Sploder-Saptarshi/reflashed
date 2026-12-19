@@ -3,7 +3,7 @@ Flash Player 32 running as WebAssembly - local SWF viewer
 
 Run
 ---
-  cd site            (the unzipped folder)
+  cd flash-wasm-site            (the unzipped folder)
   python3 serve.py 8080
   open http://localhost:8080/   (use http://localhost:8080/?jit=1 for the JIT)
 
