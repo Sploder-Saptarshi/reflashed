@@ -106,3 +106,9 @@ Note: tool-runner shells in this environment background any command after about 
 
 ## Startup timing (session 16)
 `REPEAT=2 CACHE=1 GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 node web/pptest.js st3d.swf o.png` prints `loadN: wall .. marks {...}` (several loads in one context); a normal run prints `marks:`. `JSFLAGS=""` drops `--liftoff-only`. Page flags `?nostream` (arrayBuffer loader).
+
+## Runtime NanoJIT bridge (jit=1)
+- Needs flash.wasm built with `--growable-table` (build.sh does it; relink-only is enough).
+- `QS='&jit=1' TESTDIR=tools/tests/corpus node web/pptest.js longloop.swf /tmp/x.png`; `UNTIL=1` prints ms until the centre pixel is green; `EVAL='JSON.stringify(window.player.jit.stats)'` shows translated/failed counts.
+- Whole corpus: `QS='&jit=1' PAR=3 TMO=40000 node tools/corpus.js` (QS is appended to the page URL; per-test jit stats in the json).
+- Offline translator test: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` (`V=1` for failures). Logs: `JITX unsupported ...`.
