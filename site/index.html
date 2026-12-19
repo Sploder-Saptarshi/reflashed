@@ -2,34 +2,27 @@
 <meta charset="utf-8"><title>Flash Player 32 on WebAssembly</title>
 <body style="font-family:sans-serif;margin:8px">
 <p><input type="file" id="pick" accept=".swf"> or drop a .swf anywhere on this page. <span id="status"></span></p>
-<canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas>
+<div id="host"></div>
 <pre id="log" style="max-height:8em;overflow:auto"></pre>
-<link rel="stylesheet" href="js/vendor/7css/7.scoped.css"><script src="js/ctxmenu.js"></script><script src="js/gles2.js"></script><script src="js/player.js"></script><script src="js/jit.js"></script><script src="js/pp.js"></script>
+<!-- The viewer is a client of the embeddable polyfill (flashwasm.js, see demo.html and docs/HOWTO.md): one code path for backend choice (JSPI default; threads+JIT when JSPI is missing and the page is cross-origin isolated, or ?threads=1; ?jspi=1 forces JSPI; ?jit=1 JSPI JIT, ?jit=0 no JIT in threads), loading, input, menu, cursors. -->
+<script>window.FlashWasm = { config: { autoplay: 'on' } };   // the user just picked the file: no click-to-play</script>
+<script src="flashwasm.js"></script>
 <script>
 const logEl = document.getElementById('log'), st = document.getElementById('status');
-const log = (s) => { if (/mmap addr|PPB_GetInterface/.test(s)) return; logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
-let started = false;
+const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
+let pl = null;
 async function run(bytes, name) {
-  if (started) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
-  // Session 35 (measured, docs/NOTES.md): threads+JIT is about equal to JSPI+JIT (Run 3: 35.5 vs 38.3 fps, rainbow/perf identical), so JSPI stays the default where it exists; the threads build (with JIT) is used when JSPI is
-  // missing and the page is cross-origin isolated (serve.py sends COOP/COEP), or with ?threads=1 (forced). ?jspi=1 forces JSPI. ?jit=0 disables the JIT in the threads build.
-  const Q = new URLSearchParams(location.search), hasJspi = typeof WebAssembly !== 'undefined' && WebAssembly.Suspending && WebAssembly.promising;
-  const iso = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated && typeof OffscreenCanvas !== 'undefined';
-  const threads = iso && (!hasJspi || (Q.get('threads') === '1' && Q.get('jspi') !== '1')), jspi = !threads && hasJspi;
-  if (!jspi && !threads) { st.textContent = 'This browser lacks WebAssembly JSPI (Chrome/Edge 137+, Firefox 153+) and the page is not cross-origin isolated (SharedArrayBuffer needs the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp, which serve.py sends; some hosts/proxies strip them). Use serve.py on http://localhost, or a newer browser.'; return; }
-  started = true; st.textContent = 'Loading player (10 MB download + compile, can take several seconds)...';
-  if (threads) { try { await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'js/pp_t_host.js'; e.onload = ok; e.onerror = () => no(new Error('cannot load js/pp_t_host.js')); document.head.appendChild(e); });
-      const buf = bytes.slice().buffer; await startThreaded({ canvas: document.getElementById('stage'), swf: buf, name, worker: 'js/pp_worker.js', wasm: 'assets/flash_t.wasm', base: new URL('assets/', location.href).href, search: '?threads=8&jit=' + (Q.get('jit') === '0' ? '0' : '1') + '&' + location.search.slice(1).replace(/(^|&)(jit|threads|jspi)=[^&]*/g, '') });
-      st.textContent = 'Running ' + name + ' (threads build + JIT)'; window.ppt.logs.push = (x) => log(x); } catch (e) { st.textContent = 'Error: ' + e.message; } return; }
-  try {
-    const p = window.player = new PepperPlayer(document.getElementById('stage'), { log, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });
-    await p.load(); p.attach && p.attach(); await p.startPP(bytes, name); st.textContent = 'Running ' + name; log('started\n');
-  } catch (e) { st.textContent = 'Error: ' + e.message; log('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
+  if (pl) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
+  pl = FlashWasm.createPlayer(); pl.style.cssText = 'width:322px;height:242px;border:0;outline:1px solid #888'; pl.onLog = log;
+  pl.addEventListener('flashwasm-state', (e) => { const d = e.detail; st.textContent = d.state === 'running' ? 'Running ' + name + (pl.backend === 'threads' ? ' (threads build + JIT)' : '') : d.state === 'error' ? 'Error: ' + d.message : 'Loading player (10 MB download + compile, can take several seconds)...';
+    if (d.state === 'running') { if (pl.instance.pp) window.player = pl.instance.pp; log('started\n'); } if (d.state === 'error') log('ERR ' + d.message + '\n'); });
+  window.flashPlayer = pl; document.getElementById('host').appendChild(pl);
+  try { await pl.load({ bytes, name }); } catch (e) { /* shown in the status */ }
 }
 async function runFile(f) { if (f) run(new Uint8Array(await f.arrayBuffer()), f.name); }
 document.getElementById('pick').addEventListener('change', (e) => runFile(e.target.files[0]));
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); runFile(e.dataTransfer.files[0]); });
-const q = new URLSearchParams(location.search).get('swf');   // optional ?swf=URL (same-origin or CORS-enabled); add &jit=1 for the JIT
+const q = new URLSearchParams(location.search).get('swf');   // optional ?swf=URL (same-origin or CORS-enabled)
 if (q) fetch(q).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then((b) => run(new Uint8Array(b), q.split('/').pop().split('?')[0])).catch((e) => { st.textContent = 'Cannot fetch ' + q + ': ' + e.message; });
 </script>

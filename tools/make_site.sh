@@ -10,6 +10,7 @@ cp "$ELFD/pp.json" "$R/site/assets/"; rm -f "$R/site/assets/pp.elf"
 python3 -I -c "import brotli,sys; open(sys.argv[2],'wb').write(brotli.compress(open(sys.argv[1],'rb').read(), quality=11, lgwin=24))" "$ELFD/pp.elf" "$R/site/assets/pp.elf.br"
 cp "$R/host/gles2_sigs.json" "$R/site/assets/"
 cp "$R"/web/{gles2,player,jit,pp,pp_worker,pp_t_host,ctxmenu}.js "$R/site/js/"
+cp "$R/web/flashwasm.js" "$R/site/flashwasm.js"; cp "$R/tools/tests/st3d.swf" "$R/tools/tests/hover.swf" "$R/site/assets/"   # polyfill entry (site root: publicPath = its directory) + the demo.html test SWFs (our own)
 mkdir -p "$R/site/js/vendor/7css" && cp "$R"/web/vendor/7css/* "$R/site/js/vendor/7css/"
 # threads build = the DEFAULT of site/index.html when crossOriginIsolated (JSPI build is the fallback / ?jspi=1); links with MAXMEM=2147483648: needs GEN_T/flash_t.opt.wasm.br (tools/link_threads.sh with EXPORTS=min WOPT=1, then brotli q11); skipped when missing
 GEN_T="${GEN_T:-/home/user/work/gen_ppt}"

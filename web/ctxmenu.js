@@ -30,5 +30,16 @@
       closer = () => { for (const [n, f, o] of ev) window.removeEventListener(n, f, o); }; w.addEventListener('contextmenu', (e) => e.preventDefault());
     });
   }
-  window.FlashContextMenu = { show, close, get open() { return !!host; } };
+  // Default host menu shared by the JSPI host (web/pp.js) and the threads page (web/pp_t_host.js). st = { quality, flashMenu, onMenu } is the per-player state, canvas.dataset.menu records the pick (tests).
+  async function showDefault(st, x, y, canvas) {
+    const q = st.quality || 'high';
+    const items = [{ id: 'q', label: 'Quality', children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: q === k, label: k[0].toUpperCase() + k.slice(1) })) },
+      { id: 'settings', label: 'Settings...', divider: true }, { id: 'about', label: 'About Flash WASM' }];
+    if (st.flashMenu) items.splice(0, items.length, ...st.flashMenu);
+    const it = await show(x, y, items); if (canvas && canvas.dataset) canvas.dataset.menu = it ? it.id : 'cancel';
+    if (!it) return; if (/^q:/.test(it.id)) st.quality = it.id.slice(2);
+    if (it.id === 'about') alert('Flash WASM: Adobe Flash Player 32 (PPAPI) lifted to WebAssembly.');
+    if (st.onMenu) st.onMenu(it);
+  }
+  window.FlashContextMenu = { show, showDefault, close, get open() { return !!host; } };
 })();
