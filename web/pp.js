@@ -1,12 +1,15 @@
 // Browser host for the PPAPI (Pepper) Flash Player: PPP_* sequence + Stage3D via PPB_Graphics3D/PPB_OpenGLES2 -> WebGL (web/gles2.js).
 // usage: const p = new PepperPlayer(canvas, {base:'assets/', elfName:'pp.elf', jsonName:'pp.json'}); await p.load(); await p.startPP(bytes, 'movie.swf');
 class PepperPlayer extends FlashPlayer {
-  envOverrides() { // JSPI coroutine threads (same as host/run.js): host_block suspends the calling wasm stack
+  envOverrides() {
+    const spin = (() => { const mc = new MessageChannel(), q = []; mc.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return (f) => { q.push(f); mc.port2.postMessage(0); }; })(); // JSPI coroutine threads (same as host/run.js): host_block suspends the calling wasm stack
     const self = this; this.waiters = new Map();
     return {
       host_block: new WebAssembly.Suspending((key, ms) => new Promise((res) => { let t, w = null; const fin = (v) => { if (w === null) return; w = null; clearTimeout(t); res(v); };
         const rec = { fin }; w = rec; if (key) { let l = self.waiters.get(key); if (!l) self.waiters.set(key, l = []); l.push(rec); }
-        if (ms >= 0) t = setTimeout(() => { if (key) { const l = self.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); }, ms); })),
+        if (ms >= 0) { const due = performance.now() + ms, expire = () => { if (key) { const l = self.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); };
+          // precise timeout: setTimeout has 1-2 ms (and 4 ms when nested) jitter, which made the 60 fps frame timer run at 57 fps; sleep until 2.5 ms before the deadline, then poll through MessageChannel (no clamping)
+          const arm = () => { if (w === null) return; const r = due - performance.now(); if (r <= 0) expire(); else if (r > 3.5) t = setTimeout(arm, r - 2.5); else spin(arm); }; arm(); } })),
       host_wake: (key, n) => { const l = self.waiters.get(key); if (!l) return; const k = n < 0 ? l.length : Math.min(n, l.length); for (const r of l.splice(0, k)) r.fin(0); },
       host_spawn: (idx) => { self.promisingThread(idx).catch((e) => self.log('[thread ' + idx + '] failed: ' + e.message + '\n')); },
     };
@@ -76,7 +79,9 @@ class PepperPlayer extends FlashPlayer {
     if (!this.running) return;
     if (!this.busy && this.evq && this.evq.length) { this.busy = true; const ev = this.evq.shift(); this.deliver(ev).then(() => { this.busy = false; }, (e) => { this.log('input failed: ' + e.message + '\n'); this.busy = false; }); }
     else if (!this.busy) { this.busy = true; this.rhc(1, 0, 0, 0, 0, 0, 0).then(() => { this.busy = false; }, (e) => { this.log('pump failed: ' + e.message + '\n'); this.busy = false; }); }
-    this.timer = setTimeout(() => this.tick(), 5);
+    // next pump: whichever comes first of the display refresh (rAF, vsync-aligned frame pacing) and a 4 ms timer (rAF is throttled in background tabs)
+    let fired = false; const go = () => { if (fired) return; fired = true; clearTimeout(this.timer); this.tick(); };
+    this.timer = setTimeout(go, 4); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go);
   }
 }
 if (typeof window !== 'undefined') window.PepperPlayer = PepperPlayer;
