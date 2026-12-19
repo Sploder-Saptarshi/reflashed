@@ -14,6 +14,7 @@
 #define ARG(n) LD32(esp + 4 + 4 * (n))
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 __attribute__((import_module("env"), import_name("host_present"))) void host_present(const unsigned *fb, int w, int h);
+__attribute__((import_module("env"), import_name("host_audio_write"))) void host_audio_write(const void *buf, int frames, int rate, int channels, int bytes);
 __attribute__((import_module("env"), import_name("host_gl"))) u32 host_gl(const char *name, u32 argp);
 #define PPB_BASE 0xf4000000u
 #define PPB_NSLOT 160
@@ -34,8 +35,8 @@ static u32 new_str(const char *s, u32 len) { int i = nvars++ % 256; if (!i) i = 
 static void ret_str(u32 sret, const char *s) { ret_var(sret, V_STRING, new_str(s, strlen(s))); }
 
 /* ---- resources ---- */
-enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT };
-struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; };
+enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO };
+struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; u32 cb, user; int playing, legacy; double t0, produced; };
 static struct res res_[256]; static int nres = 1;
 static u32 res_new(int t, u32 inst) { int i = nres++; if (i >= 256) i = nres = 2; memset(&res_[i], 0, sizeof res_[i]); res_[i].type = t; res_[i].rc = 1; res_[i].inst = inst; return 100 + i; }
 static struct res *R(u32 id) { static struct res nil; return id >= 100 && id < 356 ? &res_[id - 100] : &nil; }
@@ -47,8 +48,9 @@ static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t
 static void queue_cb(u32 func, u32 user, int result, double delay) { if (nq < 256) { q[nq].func = func; q[nq].user = user; q[nq].result = result; q[nq].due = now_ms() + delay; nq++; } }
 /* PP_CompletionCallback = {func,user,flags} at ARG(k..k+2): returns value for the PPAPI function */
 static int finish(int k, int result) { u32 f = ARG(k); if (!f) return result; queue_cb(f, ARG(k + 1), result, 0); return -1; }
+static void audio_pump(double t);
 int rt_ppb_pump(void) {
-  int ran = 0; double t = now_ms();
+  int ran = 0; double t = now_ms(); audio_pump(t);
   for (int i = 0; i < nq; i++) if (q[i].due <= t) {
     struct pcb c = q[i]; memmove(&q[i], &q[i + 1], (nq - i - 1) * sizeof q[0]); nq--; i--;
     esp -= 4; ST32(esp, (u32)c.result); esp -= 4; ST32(esp, c.user); esp -= 4; ST32(esp, 0); call_ind(c.func); esp += 12; ran++;
@@ -242,7 +244,40 @@ H(in_move) { ST32(ARG(0), 0); ST32(ARG(0) + 4, 0); eax = ARG(0); return 1; }
 H(in_keycode) { eax = R(ARG(0))->ev[6]; return 0; }
 H(in_text) { ret_str(ARG(0), R(ARG(1))->evtext); return 1; }
 H(in_code) { ret_str(ARG(0), ""); return 1; }
+
+/* ---- PPB_AudioConfig / PPB_Audio / PPB_AudioOutput(Dev): the plugin's audio callback is driven from the pump in real time
+   (frames due = elapsed * rate + 3 buffers lead); output goes to host_audio_write (node: WAV dump, browser: WebAudio) ---- */
+H(ac_create) { u32 r = res_new(R_ACFG, ARG(0)); R(r)->w = ARG(1); R(r)->h = ARG(2); lg("AudioConfig Create rate=%u frames=%u -> %u", ARG(1), ARG(2), r); eax = r; return 0; }
+H(ac_recommend) { u32 n = ARG(2); if (n < 64) n = 64; if (n > 32768) n = 32768; eax = n; return 0; }
+H(ac_rate) { eax = R(ARG(0))->type == R_ACFG ? R(ARG(0))->w : 0; return 0; }
+H(ac_frames) { eax = R(ARG(0))->type == R_ACFG ? R(ARG(0))->h : 0; return 0; }
+H(ac_is) { eax = R(ARG(0))->type == R_ACFG; return 0; }
+H(ac_recrate) { eax = 44100; return 0; }
+H(au_create_legacy) { u32 r = res_new(R_AUDIO, ARG(0)); struct res *a = R(r), *c = R(ARG(1)); a->legacy = 1; a->w = c->w; a->h = c->h; a->cb = ARG(2); a->user = ARG(3); a->ev[4] = ARG(1); lg("Audio Create cfg=%u cb=%x -> %u", ARG(1), ARG(2), r); eax = r; return 0; }
+H(ao_create) { eax = res_new(R_AUDIO, ARG(0)); return 0; }
+H(au_is) { eax = R(ARG(0))->type == R_AUDIO; return 0; }
+H(ao_enum) { lg("AudioOutput EnumerateDevices -> 0 devices"); eax = finish(3, 0); return 0; }
+H(ao_monitor) { eax = 0; return 0; }
+H(ao_open) { struct res *a = R(ARG(0)), *c = R(ARG(2)); a->w = c->w; a->h = c->h; a->cb = ARG(3); a->user = ARG(4); a->ev[4] = ARG(2); a->legacy = 0; lg("AudioOutput Open rate=%u frames=%u cb=%x", a->w, a->h, a->cb); eax = finish(5, 0); return 0; }
+H(ao_getcfg) { eax = R(ARG(0))->ev[4]; return 0; }
+H(ao_start) { struct res *a = R(ARG(0)); if (a->type == R_AUDIO && a->cb) { if (!a->data) a->data = malloc(a->h * 4 + 64); a->playing = 1; a->t0 = now_ms(); a->produced = 0; lg("Audio StartPlayback %u", ARG(0)); eax = 1; } else eax = 0; return 0; }
+H(ao_stop) { R(ARG(0))->playing = 0; eax = 1; return 0; }
+H(ao_close) { R(ARG(0))->playing = 0; return 0; }
+static void audio_pump(double t) {
+  for (int i = 1; i < 256; i++) { struct res *a = &res_[i]; if (a->type != R_AUDIO || !a->playing || !a->cb || !a->h) continue;
+    double due = (t - a->t0) * a->w / 1000.0 + 3.0 * a->h; int n = 0;
+    while (a->produced < due && n++ < 8) {
+      u32 sz = a->h * 4, sv = esp; memset(a->data, 0, sz);
+      if (a->legacy) { esp -= 4; ST32(esp, a->user); esp -= 4; ST32(esp, sz); esp -= 4; ST32(esp, (u32)(unsigned long)a->data); }
+      else { double lat = 0.02; u32 w[2]; memcpy(w, &lat, 8); esp -= 4; ST32(esp, a->user); esp -= 4; ST32(esp, w[1]); esp -= 4; ST32(esp, w[0]); esp -= 4; ST32(esp, sz); esp -= 4; ST32(esp, (u32)(unsigned long)a->data); }
+      esp -= 4; ST32(esp, 0); call_ind(a->cb); esp = sv;
+      host_audio_write(a->data, a->h, a->w, 2, 2); a->produced += a->h; }
+  }
+}
 static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
+  {"PPB_AudioConfig", "CreateStereo16Bit", ac_create}, {"PPB_AudioConfig", "RecommendSampleFrameCount", ac_recommend}, {"PPB_AudioConfig", "IsAudioConfig", ac_is}, {"PPB_AudioConfig", "GetSampleRate", ac_rate}, {"PPB_AudioConfig", "GetSampleFrameCount", ac_frames}, {"PPB_AudioConfig", "RecommendSampleRate", ac_recrate},
+  {"PPB_Audio", "Create", au_create_legacy}, {"PPB_Audio", "IsAudio", au_is}, {"PPB_Audio", "GetCurrentConfig", ao_getcfg}, {"PPB_Audio", "StartPlayback", ao_start}, {"PPB_Audio", "StopPlayback", ao_stop},
+  {"PPB_AudioOutput(Dev)", "Create", ao_create}, {"PPB_AudioOutput(Dev)", "IsAudioOutput", au_is}, {"PPB_AudioOutput(Dev)", "EnumerateDevices", ao_enum}, {"PPB_AudioOutput(Dev)", "MonitorDeviceChange", ao_monitor}, {"PPB_AudioOutput(Dev)", "Open", ao_open}, {"PPB_AudioOutput(Dev)", "GetCurrentConfig", ao_getcfg}, {"PPB_AudioOutput(Dev)", "StartPlayback", ao_start}, {"PPB_AudioOutput(Dev)", "StopPlayback", ao_stop}, {"PPB_AudioOutput(Dev)", "Close", ao_close},
   {"PPB_CharSet(Dev)", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet(Dev)", "CharSetToUTF16", cs_to_utf16}, {"PPB_CharSet_Trusted", "UTF16ToCharSet", cs_from_utf16}, {"PPB_CharSet_Trusted", "CharSetToUTF16", cs_to_utf16},
   {"PPB_CharSet(Dev)", "GetDefaultCharSet", cs_default}, {"PPB_CharSet_Trusted", "GetDefaultCharSet", cs_default},
   {"PPB_Memory(Dev)", "MemAlloc", mem_alloc}, {"PPB_Memory(Dev)", "MemFree", mem_free},

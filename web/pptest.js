@@ -9,9 +9,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 (async () => {
   await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`;
-  const br = await chromium.launch({ args: ['--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const pg = await br.newPage();
+  const br = await chromium.launch({ args: ['--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }); const pg = await br.newPage();
   pg.on('console', (m) => console.log('[page]', m.text().slice(0, 300))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
   if (process.env.GLSRC) await pg.addInitScript(() => { for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) { const o = C.prototype.shaderSource; C.prototype.shaderSource = function (sh, src) { console.log('SHADER:\n' + src); return o.call(this, sh, src); }; const d = C.prototype.drawElements; C.prototype.drawElements = function (...a) { console.log('DRAWEL ' + a.join(',') + ' err=' + this.getError()); return d.apply(this, a); }; const e = C.prototype.getProgramParameter; } });
+  if (process.env.AUDIO) await pg.addInitScript(() => { window.__aud = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { try { window.__aud.push(new Float32Array(this.buffer.getChannelData(0))); } catch (e) {} return o.apply(this, a); }; });
   await pg.goto(`${base}/pp.html?swf=/tests/${swf}${process.env.PPB_TRACE ? '&trace=1' : ''}${process.env.QS || ''}`);
   await pg.waitForTimeout(+process.env.WAIT || 20000);
   if (process.env.CLICK) { const [cx, cy] = process.env.CLICK.split(',').map(Number); await pg.locator('#stage').click({ position: { x: cx, y: cy } }); await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
@@ -21,6 +22,9 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
   if (process.env.GLLOG) console.log('gllog:', await pg.evaluate(() => (window.player.glLog || []).join(' ')));
   console.log('px:', JSON.stringify(await pg.evaluate(() => { const g = window.player.gl; const b = new Uint8Array(4); g.readPixels(160, 120, 1, 1, g.RGBA, g.UNSIGNED_BYTE, b); return Array.from(b); })));
   if (process.env.PX) console.log('pxs:', JSON.stringify(await pg.evaluate((l) => { const g = window.player.gl, H = window.player.canvas.height; return l.split(';').map((q) => { const [x, y] = q.split(',').map(Number); const b = new Uint8Array(4); g.readPixels(x, H - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, b); return [x, y, ...b]; }); }, process.env.PX)));
+  if (process.env.AUDIO) console.log('audio:', JSON.stringify(await pg.evaluate(() => { const c = window.__aud, n = c.reduce((a, b) => a + b.length, 0), all = new Float32Array(n); let o = 0; for (const b of c) { all.set(b, o); o += b.length; }
+    let s2 = 0, pk = 0, zc = 0, f = -1, l = -1; for (let i = 0; i < n; i++) { s2 += all[i] * all[i]; pk = Math.max(pk, Math.abs(all[i])); if (i && all[i - 1] < 0 && all[i] >= 0) { zc++; if (f < 0) f = i; l = i; } }
+    const rate = window.player && window.player.audio && window.player.audio.ctx ? window.player.audio.ctx.sampleRate : 0; return { chunks: c.length, frames: n, rate, rms: Math.sqrt(s2 / (n || 1)), peak: pk, hz: l > f ? (zc - 1) * rate / (l - f) : 0, ctxState: window.player.audio && window.player.audio.ctx && window.player.audio.ctx.state }; })));
   console.log('events:', await pg.evaluate(() => document.getElementById('stage').dataset.events));
   await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close();
 })();

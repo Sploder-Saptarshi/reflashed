@@ -2,6 +2,12 @@
 /* FP32 >= .371 blocks all content after 2021-01-12 (EOL time bomb, 'EnableWhitelist blocks'); report a pre-EOL wall clock. FAKE_DATE=0 disables. */
 const CLK_OFF = process.env.FAKE_DATE === '0' ? 0 : Date.UTC(2020, 11, 1) - Date.now();
 globalThis.tStart = Date.now(); globalThis.waiters = new Map(); const fs = require('fs'); const path = require('path');
+globalThis.dumpAudio = () => {
+    if (globalThis.audio) { const A = globalThis.audio, pcm = Buffer.concat(A.chunks), h = Buffer.alloc(44);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(A.ch, 22); h.writeUInt32LE(A.rate, 24);
+      h.writeUInt32LE(A.rate * A.ch * A.bytes, 28); h.writeUInt16LE(A.ch * A.bytes, 32); h.writeUInt16LE(A.bytes * 8, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+      const wp = process.env.AUDIO_WAV || '/tmp/audio.wav'; fs.writeFileSync(wp, Buffer.concat([h, pcm])); console.error(`[audio] ${A.frames} frames ${A.rate} Hz ${A.ch} ch -> ${wp}`); }
+};
 const [,, wasmPath, elfPath, ...args] = process.argv;
 const elf = fs.readFileSync(elfPath);
 const memory = new WebAssembly.Memory({ initial: 4096, maximum: 32768 }); // 256MB start
@@ -265,10 +271,7 @@ function pluginMode(ex, J, sp0, args) {
     }
     if (ex.rt_cov_count) { globalThis.covMark('end'); const n = ex.rt_cov_count(); const L = []; const M = globalThis.covM || []; let mi = 0; for (let i = 0; i < n; i++) { while (mi < M.length && M[mi][1] <= i) L.push('## ' + M[mi++][0]); L.push(ex.rt_cov_at(i).toString(16)); } while (mi < M.length) L.push('## ' + M[mi++][0]); fs.writeFileSync('/tmp/cov.txt', L.join('\n')); console.error('[cov] %d functions', n); }
     if (process.env.PERF) { const f = globalThis.frames || 0; console.error(`[perf] frames=${f} first_frame_ms=${globalThis.tFirst ? globalThis.tFirst - globalThis.tStart : -1} fps=${f > 1 ? ((f - 1) * 1000 / (globalThis.tLast - globalThis.tFirst)).toFixed(1) : 0}`); }
-    if (globalThis.audio) { const A = globalThis.audio, pcm = Buffer.concat(A.chunks), h = Buffer.alloc(44);
-      h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(A.ch, 22); h.writeUInt32LE(A.rate, 24);
-      h.writeUInt32LE(A.rate * A.ch * A.bytes, 28); h.writeUInt16LE(A.ch * A.bytes, 32); h.writeUInt16LE(A.bytes * 8, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
-      const wp = process.env.AUDIO_WAV || '/tmp/audio.wav'; fs.writeFileSync(wp, Buffer.concat([h, pcm])); console.error(`[audio] ${A.frames} frames ${A.rate} Hz ${A.ch} ch -> ${wp}`); }
+    globalThis.dumpAudio();
     console.error('[np] timers fired', fired);
     if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[np] ring entries', n); }
     console.error('[np] done');
@@ -303,5 +306,6 @@ async function ppMode(ex, J, args) {
   if (process.env.DUMPAT) for (const a of process.env.DUMPAT.split(',')) { const ad = parseInt(a, 16); const w = Array.from({length: 12}, (_, i) => dv().getUint32(ad + 4 * i, true).toString(16).padStart(8, '0')).join(' '); console.error('[dump]', a, w); }
   if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); fs.writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[pp] ring entries', n); }
   console.error('[pp] callbacks run', ran, 'gl calls', JSON.stringify(globalThis.glc || {}));
+  globalThis.dumpAudio();
   process.exit(process.exitCode || 0);
 }
