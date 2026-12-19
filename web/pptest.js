@@ -22,13 +22,6 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
     console.log('until-green:', ok ? Date.now() - tg : 'TIMEOUT', 'ms'); } else
   await pg.waitForTimeout(+process.env.WAIT || 20000);
   if (process.env.EVAL) console.log('eval:', JSON.stringify(await pg.evaluate((e) => eval(e), process.env.EVAL)));  // EVAL=js expr evaluated in the page (window.player...)
-  if (process.env.PERF) { // PERF=ms: fps + frame-time stats over the window; PROF=file.json: CPU profile (CDP) of the same window
-    const cdp = process.env.PROF ? await pg.context().newCDPSession(pg) : null; if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
-    const n0 = await pg.evaluate(() => (window.player.swapT || []).length); const t0 = Date.now(); await pg.waitForTimeout(+process.env.PERF);
-    if (cdp) { const { profile } = await cdp.send('Profiler.stop'); fs.writeFileSync(process.env.PROF, JSON.stringify(profile)); }
-    console.log('perf:', JSON.stringify(await pg.evaluate(([n0, ms]) => { const t = window.player.swapT.slice(n0), d = []; for (let i = 1; i < t.length; i++) d.push(t[i] - t[i - 1]); d.sort((a, b) => a - b);
-      return { swaps: t.length, fps: +(t.length * 1000 / ms).toFixed(1), meanMs: +(d.reduce((a, b) => a + b, 0) / (d.length || 1)).toFixed(1), p50: d[d.length >> 1], p95: d[Math.floor(d.length * 0.95)], max: d[d.length - 1] }; }, [n0, Date.now() - t0])));
-  }
   if (process.env.DIFF) { // DIFF=x,y,w,h (top-left coords): count canvas pixels that change between 4 snapshots 600 ms apart (video/animation check)
     const [x, y, w, h] = process.env.DIFF.split(',').map(Number); const snap = () => pg.evaluate(([x, y, w, h]) => { const g = window.player.gl, H = window.player.canvas.height, b = new Uint8Array(w * h * 4); g.readPixels(x, H - y - h, w, h, g.RGBA, g.UNSIGNED_BYTE, b); return Array.from(b); }, [x, y, w, h]);
     let prev = await snap(); const res = []; for (let i = 0; i < 4; i++) { await pg.waitForTimeout(600); const cur = await snap(); let n = 0; for (let j = 0; j < cur.length; j += 4) if (Math.abs(cur[j] - prev[j]) + Math.abs(cur[j + 1] - prev[j + 1]) + Math.abs(cur[j + 2] - prev[j + 2]) > 30) n++; res.push(n); prev = cur; } console.log('diff:', JSON.stringify(res), 'of', w * h);
@@ -41,6 +34,13 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
     for (const k of ks) { const w = kt0 + k.t - Date.now(); if (w > 0) await pg.waitForTimeout(w); await pg.keyboard.down(k.n); await pg.waitForTimeout(+process.env.KEYHOLD || 80); await pg.keyboard.up(k.n); if (!process.env.KEYS.includes('@')) await pg.waitForTimeout(220); }
     if (process.env.KEYS.includes('@')) { const w = kt0 + (+process.env.CLICKWAIT || 8000) - Date.now(); if (w > 0) await pg.waitForTimeout(w); } else await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
   if (process.env.SHOTS) { const [iv, n] = process.env.SHOTS.split(',').map(Number); for (let i = 0; i < n; i++) { await pg.waitForTimeout(iv); await pg.locator('#stage').screenshot({ path: out.replace(/\.png$/, '') + '-' + i + '.png' }); } }
+  if (process.env.PERF) { // (runs after CLICK/KEYS/SHOTS, so it measures gameplay when those are given) // PERF=ms: fps + frame-time stats over the window; PROF=file.json: CPU profile (CDP) of the same window
+    const cdp = process.env.PROF ? await pg.context().newCDPSession(pg) : null; if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
+    const n0 = await pg.evaluate(() => (window.player.swapT || []).length); const t0 = Date.now(); await pg.waitForTimeout(+process.env.PERF);
+    if (cdp) { const { profile } = await cdp.send('Profiler.stop'); fs.writeFileSync(process.env.PROF, JSON.stringify(profile)); }
+    console.log('perf:', JSON.stringify(await pg.evaluate(([n0, ms]) => { const t = window.player.swapT.slice(n0), d = []; for (let i = 1; i < t.length; i++) d.push(t[i] - t[i - 1]); d.sort((a, b) => a - b);
+      return { swaps: t.length, fps: +(t.length * 1000 / ms).toFixed(1), meanMs: +(d.reduce((a, b) => a + b, 0) / (d.length || 1)).toFixed(1), p50: d[d.length >> 1], p95: d[Math.floor(d.length * 0.95)], max: d[d.length - 1] }; }, [n0, Date.now() - t0])));
+  }
   if (process.env.WHEEL) { const [wx, wy, dy] = process.env.WHEEL.split(',').map(Number); await pg.mouse.move(wx, wy); await pg.mouse.wheel(0, dy); await pg.waitForTimeout(+process.env.CLICKWAIT || 3000); }  // WHEEL=x,y,deltaY (page coords; canvas is at 0,0)
   console.log('log:', (await pg.locator('#log').textContent()).split(/(?=import call:|\[pp\]|TRAP)/).filter((l) => !/mmap addr|PPB_GetInterface/.test(l)).join('').slice(-(+process.env.LOGN || 2500)));
   if (scdp) { await pg.waitForFunction(() => window.player && window.player.marks && window.player.marks.didcreate_done, null, { timeout: 120000 }).catch(() => {}); const { profile } = await scdp.send('Profiler.stop'); fs.writeFileSync(process.env.PROFSTART, JSON.stringify(profile)); }

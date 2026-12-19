@@ -646,3 +646,23 @@ Root cause (two bugs, found with gdb sampling of the spinning renderer + perf ma
 1. Hang: the main-thread callback coroutine spun forever in lifted `f_08a5d10e` (x86 `xchg [edi],eax; test; jnz` spinlock, the AVM isolate-enter lock at isolate+480, owner at +484). Owner was 102 = the Worker thread (slot 3), a suspended JSPI coroutine; JSPI threads only switch at `host_block`, so the spinner never let it run. Fix: `tools/spinpatch.py <gen_dir>` inserts `rt_spin_yield()` (runtime/libc_shim.c, `jblock(0,0,0)`) in that retry loop (chunk_0452e.c; re-run it after a fresh lift).
 2. Exposed by (1): the plugin's worker thread called PPB_MessageLoop.Run on its own loop, but `loop_run` pumped the single global callback queue inline on the worker's stack, so main-thread callbacks (CallOnMainThread/PostWork) ran on the worker coroutine (PPB handler returned with esp +0x18 and clobbered ebp/edi, then OOB, renderer abort). Fix (runtime/ppb_shim.c): callbacks carry a loop id (0 = main, run by the JS pump), `PostWork(loop)` queues on that loop, `Run` on a non-main loop runs only its own callbacks and sleeps (`rt_sleep_ms`, yields) until `PostQuit` (new handler).
 Gates: corpus jit=1 40/41 (only bd_draw_copy FAIL, worker now PASS 1.4 s); njit_test 88/88; st3d px 26,153,51.
+
+## Session 31: rainbow demo crash
+
+User SWF "3d rainbow is so awesome 3" (28 KB, not committed) was laggy and died after ~20 s with `pump failed: index out of bounds`; the `CallOnMainThread` stream in their console is only the first 40 lines of the capped log (`logall < 40`), not a spin.
+Reproduction (release flash.opt.wasm, TurboFan, jit 0 and 1 alike): Firefox 155: 66 frames then `pump failed: index out of bounds`, `TRAP: call_ind_miss`, `[thread N] failed`. Chrome: the renderer dies (`Page crashed`, SIGSEGV in the browser) within ~5-20 s. "index out of bounds" is Firefox's wording of the wasm memory trap (V8: "memory access out of bounds").
+Root cause: the wasm heap grew by ~35 MB per frame (256 MB at 1 s, 904 MB at 6 s, then the 2 GB `maximum` of the memory) and the failed `memory.grow` made malloc return NULL; the lifted code then dereferenced garbage (trap in a bilinear texture sampler, f_084710a0 `movzx edi,[ecx]`). Found by sampling: `memory.buffer.byteLength` over time (EVAL), then a CDP profile (PROF=) showing `memset`/`dlmalloc` under `calloc < img_create` (PPB_ImageData.Create). The demo draws via software ImageData and creates a new image each frame; `core_release` in runtime/ppb_shim.c only decremented `rc` and `res_new` memset the 256-slot ring over old slots, so each image's `px` buffer (and loader `data`) was never freed. (Not mmap/malloc/MemAlloc: counters showed 77 MB of mmap and 3 imp_malloc calls.)
+Fix (runtime/ppb_shim.c): a resource owns `px`/`data`; they are freed when the last reference is released (`res_free_bufs`), `res_new` takes the next slot with rc<=0 instead of blindly wrapping, and the host-owned view resource gets a huge refcount. Result: heap flat at 256 MB, no pump failures over 60 s (see below for fps).
+pp.js now logs the first wasm stack of a failed pump (dev build names), useful for the next trap.
+
+## Session 30: Run 3 JIT
+
+- User report: run3.swf with `?jit=1` shows `JITX unsupported ... why=op:60` then `import call: MISS ... eax=00000001`, `TRAP: call_ind_miss`, `pump failed`.
+- Not reproduced: Chrome release ~100 s random keys, Firefox (xvfb) ~100 s: 0 JITX/MISS/TRAP. Game works, camera follows. Likely trigger: setjmp/exception resume points (eax=1, mid-function entries) or recycled JIT memory; unconfirmed.
+- Cause of the unsupported op: jit.js decoder had no 0x60/0x61. Added pushad/popad (and 0x66 cbw/cwd).
+- Fallback: after a JITX failure the entry stayed unregistered; `call_ind_miss_r` -> `jd_try` (fake return only for first 40) -> trap. No x86 interpreter exists.
+- Fix: robust mode. On any `Unsup` in fast translate, retry with `cfg.robust`: failing/flag-setting steppable instrs run through host `Stepper` (import `xs`, flags via `gf`). `&norobust` disables, `&jitforce` steps every steppable instr (stress). Still unregistered: undecodable-at-entry, outside-region, jump-target, x87 `fnstsw-nostate`.
+- Tests: njit_test 88/88 (also NJIT_ROBUST=1 and =force); differential fuzzer + pushad/popad cases 0 diverge (normal and forced); corpus diff 0 diverge; `&jitforce` real game 0 JITX/MISS/TRAP (slow).
+- Gameplay fps (Chrome release, swiftshader, shared machine): jit=1 40.1, jit=0 34.4.
+- pptest.js: `KEYS=Space@8000,..`, `KEYHOLD`, `SHOTS=ms,count`, `EVALEND`, `jitlog:` line; PERF now runs after keys. CLICK needs WAIT>=8000 (menu loaded).
+- Shared scratchpad `run.sh` can be overwritten by other agents; use own subdir.

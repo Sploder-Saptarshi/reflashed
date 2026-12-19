@@ -105,8 +105,10 @@
       case 0x8d: { const q = modrm(); if (q.rm.t !== 'm') return U('lea-reg'); return done({ mn: 'lea', d: R(q.reg), s: q.rm }); }
       case 0x8f: { const q = modrm(); if (q.reg) return U('8f'); return done({ mn: 'pop', d: q.rm }); }
       case 0x90: return done({ mn: 'nop' });
-      case 0x98: return osz ? U('cbw') : done({ mn: 'cwde' });
-      case 0x99: return osz ? U('cwd') : done({ mn: 'cdq' });
+      case 0x98: return osz ? done({ mn: 'cbw' }) : done({ mn: 'cwde' });
+      case 0x99: return osz ? done({ mn: 'cwd' }) : done({ mn: 'cdq' });
+      case 0x60: return osz ? U('pushaw') : done({ mn: 'pushad' });   // Session 30: seen in Run 3 (exception-handling thunks)
+      case 0x61: return osz ? U('popaw') : done({ mn: 'popad' });
       case 0xa8: return done({ mn: 'test', sz: 8, d: R(0), s: I(imm8() & 255) });
       case 0xa9: return done({ mn: 'test', sz: vsz, d: R(0), s: I(immv()) });
       case 0xc0: case 0xc1: case 0xd0: case 0xd1: case 0xd2: case 0xd3: { const q = modrm(); const sz = (op & 1) ? vsz : 8; const c = op < 0xd0 ? I(imm8() & 255) : op < 0xd2 ? I(1) : R(1); return done({ mn: SHF[q.reg], sz, d: q.rm, s: c }); }
@@ -144,6 +146,7 @@
     f32add: 146, f32sub: 147, f32mul: 148, f32div: 149, f32min: 150, f32max: 151, f32sqrt: 145 };
   const LR = { eax: 0, ecx: 1, edx: 2, ebx: 3, esp: 4, ebp: 5, esi: 6, edi: 7 };
   const PC = 8, FA = 9, FB = 10, FR = 11, TA = 12, TB = 13, TC = 14, TD = 15, TE = 16, DA = 17, DB = 18, DC = 19, L1 = 20, L2 = 21, FC = 22; // FC: carry preserved across inc/dec
+  const STEPPABLE = new Set(['mov', 'lea', 'movzx', 'movsx', 'xchg', 'cwde', 'cdq', 'cbw', 'cwd', 'push', 'pop', 'leave', 'pushad', 'popad', 'add', 'or', 'adc', 'sbb', 'and', 'sub', 'xor', 'cmp', 'test', 'inc', 'dec', 'neg', 'not', 'shl', 'shr', 'sar', 'rol', 'ror', 'rcl', 'rcr', 'imul', 'imul3', 'imul1', 'mul', 'div', 'idiv', 'setcc', 'cmov', 'nop']);
   const GPR = ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi'];
 
   class Emit {
@@ -229,6 +232,9 @@
       e.get(TA); sh(); e.set(FA); e.get(TB); sh(); e.set(FB); e.get(FA).get(FB).b(kind === 'sub' ? O.sub : O.add).set(FR); st = { k: kind, sz };
     };
     const cond = (cc) => {
+      if (!st && cfg.robust) { const b = cc >> 1, T = () => e.get(TE), bit = (n) => { T(); if (n) e.c(n).b(O.shr_u); e.c(1).b(O.and); }; e.call(2).set(TE);   // eflags from the stepper: CF=0 PF=2 ZF=6 SF=7 OF=11
+        switch (b) { case 0: bit(11); break; case 1: bit(0); break; case 2: bit(6); break; case 3: bit(0); bit(6); e.b(O.or); break; case 4: bit(7); break; case 5: bit(2); break; case 6: bit(7); bit(11); e.b(O.xor); break; default: bit(7); bit(11); e.b(O.xor); bit(6); e.b(O.or); }
+        if (cc & 1) e.b(O.eqz); return; }
       if (!st) { if (soft) { soft = 2; e.c(0); return; } throw new Unsup('flags-unknown', 0); }
       const base = cc >> 1, G = (x) => e.get(x), sz8 = st.sz === 8;
       let sk = st.k; if (sk === 'inc' || sk === 'dec') { if (base === 1 || base === 3) { if (!st.cf) throw new Unsup('incdec-cf', 0); G(FC); if (base === 3) { G(FR); e.b(O.eqz, O.or); } if (cc & 1) e.b(O.eqz); return; } sk = sk === 'inc' ? 'add' : 'sub'; }
@@ -336,6 +342,12 @@
       const B = blocks[k]; if (targets.has(B.a)) st = entrySt.get(k) || null;
       for (const i of B.ins) {
         const sz = i.sz; lastA = i.a;
+        // Session 30 robust mode (cfg.robust, used by NJit as the fallback when the fast translation throws Unsup): integer flag setters whose flags are live, and
+        // any straight-line integer instruction the fast emitter rejects, are executed by the host stepper (import xs(addr)); flags then live in the stepper (import gf()).
+        const mark = e.a.length;
+        const stepIt = () => { e.a.length = mark; spill(); e.c(i.a).call(1); for (let r = 0; r < 8; r++) e.c(reg(r)).mem(O.ld32).set(r); st = null; };
+        if (cfg.robust && STEPPABLE.has(i.mn) && (cfg.force ? (i.mn !== 'setcc' && i.mn !== 'cmov' || !st) : (isSetter(i) && i.fl))) { stepIt(); continue; }
+        try {
         switch (i.mn) {
           case 'nop': break;
           case 'bad': e.b(O.unreachable); break;
@@ -348,6 +360,8 @@
           case 'cdq': e.get(0).c(31).b(O.shr_s).set(2); break;
           case 'push': load(i.s, 32); e.set(TD); e.get(R4).c(4).b(O.sub).set(R4); e.get(R4).get(TD).mem(O.st32); break;
           case 'pop': e.get(R4).mem(O.ld32).set(TD); e.get(R4).c(4).b(O.add).set(R4); if (i.d.t === 'm' && i.d.base === R4) throw new Unsup('pop-esp-mem', i.a); store(i.d, 32, () => e.get(TD)); break;
+          case 'pushad': e.get(R4).set(TD); for (let r = 0; r < 8; r++) { e.get(R4).c(4 * (r + 1)).b(O.sub).get(r === 4 ? TD : r).mem(O.st32); } e.get(R4).c(32).b(O.sub).set(R4); break;   // eax,ecx,edx,ebx,orig esp,ebp,esi,edi
+          case 'popad': for (const [r, o] of [[7, 0], [6, 4], [5, 8], [3, 16], [2, 20], [1, 24], [0, 28]]) { e.get(R4).mem(O.ld32, o).set(r); } e.get(R4).c(32).b(O.add).set(R4); break;   // esp slot (+12) skipped
           case 'leave': e.get(5).set(R4); e.get(R4).mem(O.ld32).set(5); e.get(R4).c(4).b(O.add).set(R4); break;
           case 'add': case 'sub': case 'and': case 'or': case 'xor': case 'cmp': case 'test': {
             load(i.d, sz); e.set(TA); load(i.s, sz); e.set(TB);
@@ -387,6 +401,7 @@
             { const di = direct(i); if (di) e.c(di).b(0x11, 0, 0); else e.get(TE).call(0); } reload(); st = null; break;
           default: sse(i);
         }
+        } catch (err) { if (cfg.robust && err instanceof Unsup && STEPPABLE.has(i.mn)) stepIt(); else throw err; }
       }
       const last = B.ins[B.ins.length - 1];
       if (!['ret', 'jmp', 'bad'].includes(last.mn) && k < N - 1) edge(k + 1);
@@ -398,20 +413,108 @@
     entrySt = nx; if (!soft || (same && soft !== 2)) break; }
     // 4. module
     const out = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], put = (id, a) => { out.push(id); uleb(out, a.length); for (const x of a) out.push(x); };
-    put(1, [2, 0x60, 0, 0, 0x60, 1, 0x7f, 0]);
+    const rb = !!cfg.robust; put(1, [3, 0x60, 0, 0, 0x60, 1, 0x7f, 0, 0x60, 0, 1, 0x7f]);
     const str = (s) => [s.length, ...[...s].map((c) => c.charCodeAt(0))];
-    put(2, usesTbl ? [3, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1, ...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [2, ...str('env'), ...str('memory'), 2, 0, 1, ...str('env'), ...str('jit_call'), 0, 1]);
-    put(3, [1, 0]); put(7, [1, ...str('f'), 0, 1]);
+    const impF = [...str('env'), ...str('jit_call'), 0, 1, ...(rb ? [...str('env'), ...str('xs'), 0, 1, ...str('env'), ...str('gf'), 0, 2] : [])], nimp = 2 + (rb ? 2 : 0) + (usesTbl ? 1 : 0);
+    put(2, [nimp, ...str('env'), ...str('memory'), 2, 0, 1, ...impF, ...(usesTbl ? [...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [])]);
+    put(3, [1, 0]); put(7, [1, ...str('f'), 0, rb ? 3 : 1]);
     const loc = [4, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
     return { tbl: usesTbl, sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
   }
 
+
+  // ---------------------------------------------------------------- host stepper (Session 30): executes ONE straight-line integer instruction against the register globals.
+  // Used by robust-mode translations (cfg.robust) for flag setters and for anything the fast emitter rejects, so an "unsupported" function still runs correctly (slower).
+  // It keeps the architectural EFLAGS (CF PF ZF SF OF) in this.ef; translated code reads them through import gf().
+  class Stepper {
+    constructor(getMem, cfg) { this.getMem = getMem; this.cfg = cfg; this.ef = 0; this.buf = null; this.dv = null; this.u8 = null; }
+    step(a) {
+      const m = this.getMem(); if (this.buf !== m.buffer) { this.buf = m.buffer; this.dv = new DataView(m.buffer); this.u8 = new Uint8Array(m.buffer); }
+      const i = decode(this.u8, a >>> 0); if (!i || i.unsup) throw new Error('stepper: cannot decode ' + (a >>> 0).toString(16));
+      this.exec(i);
+    }
+    r32(n) { return this.dv.getUint32(this.cfg.reg[n], true); }
+    w32(n, v) { this.dv.setUint32(this.cfg.reg[n], v >>> 0, true); }
+    ea(o) { let v = o.disp; if (o.base >= 0) v += this.r32(o.base); if (o.idx >= 0) v += this.r32(o.idx) * (1 << o.sc); return v >>> 0; }
+    rd(o, sz) {
+      if (o.t === 'i') return (sz === 32 ? o.v : o.v & ((1 << sz) - 1)) >>> 0;
+      if (o.t === 'r') { if (sz === 32) return this.r32(o.n); if (sz === 16) return this.r32(o.n) & 0xffff; return o.n < 4 ? this.r32(o.n) & 255 : (this.r32(o.n - 4) >>> 8) & 255; }
+      const x = this.ea(o); return sz === 32 ? this.dv.getUint32(x, true) : sz === 16 ? this.dv.getUint16(x, true) : this.dv.getUint8(x);
+    }
+    wr(o, sz, v) {
+      v >>>= 0;
+      if (o.t === 'r') { if (sz === 32) this.w32(o.n, v); else if (sz === 16) this.w32(o.n, (this.r32(o.n) & 0xffff0000) | (v & 0xffff)); else if (o.n < 4) this.w32(o.n, (this.r32(o.n) & 0xffffff00) | (v & 255)); else this.w32(o.n - 4, (this.r32(o.n - 4) & 0xffff00ff) | ((v & 255) << 8)); return; }
+      const x = this.ea(o); if (sz === 32) this.dv.setUint32(x, v, true); else if (sz === 16) this.dv.setUint16(x, v & 0xffff, true); else this.dv.setUint8(x, v & 255);
+    }
+    flags(cf, of, res, sz) { const M = sz === 32 ? 0xffffffff : (1 << sz) - 1; res = (res & M) >>> 0; let p = res & 255; p ^= p >> 4; p ^= p >> 2; p ^= p >> 1;
+      this.ef = (cf ? 1 : 0) | ((p & 1) ? 0 : 4) | (res === 0 ? 0x40 : 0) | ((res >>> (sz - 1)) & 1 ? 0x80 : 0) | (of ? 0x800 : 0); }
+    cc(c) { const f = this.ef, CF = f & 1, PF = (f >> 2) & 1, ZF = (f >> 6) & 1, SF = (f >> 7) & 1, OF = (f >> 11) & 1; let r;
+      switch (c >> 1) { case 0: r = OF; break; case 1: r = CF; break; case 2: r = ZF; break; case 3: r = CF | ZF; break; case 4: r = SF; break; case 5: r = PF; break; case 6: r = SF ^ OF; break; default: r = ZF | (SF ^ OF); }
+      return (c & 1) ? !r : !!r; }
+    push(v) { const sp = (this.r32(4) - 4) >>> 0; this.dv.setUint32(sp, v >>> 0, true); this.w32(4, sp); }
+    pop() { const sp = this.r32(4), v = this.dv.getUint32(sp, true); this.w32(4, (sp + 4) >>> 0); return v; }
+    alu(mn, a, b, sz, cin) { // returns result; sets flags (cmp/test too). sz in 8/16/32
+      const M = sz === 32 ? 0xffffffff : (1 << sz) - 1, top = 2 ** sz; let r, cf = 0, of = 0; const sb = sz - 1, sg = (x) => (x >>> sb) & 1;
+      switch (mn) {
+        case 'add': case 'adc': { const c = mn === 'adc' ? cin : 0, t = a + b + c; r = t % top; cf = t >= top ? 1 : 0; of = sg(a) === sg(b) && sg(r) !== sg(a) ? 1 : 0; break; }
+        case 'sub': case 'cmp': case 'sbb': { const c = mn === 'sbb' ? cin : 0, t = a - b - c; r = ((t % top) + top) % top; cf = t < 0 ? 1 : 0; of = sg(a) !== sg(b) && sg(r) !== sg(a) ? 1 : 0; break; }
+        case 'and': case 'test': r = (a & b) >>> 0; break; case 'or': r = (a | b) >>> 0; break; default: r = (a ^ b) >>> 0; }
+      r = (r & M) >>> 0; this.flags(cf, of, r, sz); return r; }
+    exec(i) {
+      const sz = i.sz || 32, M = sz === 32 ? 0xffffffff : (1 << sz) - 1, sext = (v, b) => (b === 32 ? v | 0 : (v << (32 - b)) >> (32 - b)), cin = this.ef & 1;
+      switch (i.mn) {
+        case 'nop': return;
+        case 'mov': this.wr(i.d, sz, this.rd(i.s, sz)); return;
+        case 'lea': this.w32(i.d.n, this.ea(i.s)); return;
+        case 'movzx': this.wr(i.d, sz, this.rd(i.s, i.ssz)); return;
+        case 'movsx': this.wr(i.d, sz, sext(this.rd(i.s, i.ssz), i.ssz) & M); return;
+        case 'xchg': { const x = this.rd(i.d, sz), y = this.rd(i.s, sz); this.wr(i.d, sz, y); this.wr(i.s, sz, x); return; }
+        case 'cwde': this.w32(0, sext(this.r32(0) & 0xffff, 16)); return;
+        case 'cdq': this.w32(2, (this.r32(0) | 0) < 0 ? 0xffffffff : 0); return;
+        case 'cbw': this.wr(R(0), 16, sext(this.r32(0) & 255, 8) & 0xffff); return;
+        case 'cwd': this.wr(R(2), 16, (this.r32(0) & 0x8000) ? 0xffff : 0); return;
+        case 'push': { const v = this.rd(i.s, 32); this.push(v); return; }
+        case 'pop': { const v = this.pop(); this.wr(i.d, 32, v); return; }
+        case 'leave': this.w32(4, this.r32(5)); this.w32(5, this.pop()); return;
+        case 'pushad': { const sp = this.r32(4); for (let r = 0; r < 8; r++) this.push(r === 4 ? sp : this.r32(r)); return; }
+        case 'popad': { for (const r of [7, 6, 5, -1, 3, 2, 1, 0]) { const v = this.pop(); if (r >= 0) this.w32(r, v); } return; }
+        case 'add': case 'adc': case 'sub': case 'sbb': case 'and': case 'or': case 'xor': { const a = this.rd(i.d, sz), b = this.rd(i.s, sz); this.wr(i.d, sz, this.alu(i.mn, a, b, sz, cin)); return; }
+        case 'cmp': case 'test': this.alu(i.mn, this.rd(i.d, sz), this.rd(i.s, sz), sz, 0); return;
+        case 'inc': case 'dec': { const a = this.rd(i.d, sz), r = ((i.mn === 'inc' ? a + 1 : a - 1) & M) >>> 0, sb = 1 << (sz - 1) >>> 0; this.flags(cin, i.mn === 'inc' ? a === (sb - 1 >>> 0) : a === sb, r, sz); this.ef = (this.ef & ~1) | cin; this.wr(i.d, sz, r); return; }
+        case 'neg': { const a = this.rd(i.d, sz); this.wr(i.d, sz, this.alu('sub', 0, a, sz, 0)); return; }
+        case 'not': this.wr(i.d, sz, ~this.rd(i.d, sz) & M); return;
+        case 'shl': case 'shr': case 'sar': case 'rol': case 'ror': case 'rcl': case 'rcr': {
+          let c = this.rd(i.s, i.s.t === 'i' ? 8 : 8) & 31; if (i.s.t === 'r') c = this.r32(1) & 31; if (!c) return;
+          const a = this.rd(i.d, sz), top = 2 ** sz; let r, cf, of = 0;
+          if (i.mn === 'shl') { r = Number((BigInt(a) << BigInt(c)) & BigInt(M)); cf = c <= sz ? Number((BigInt(a) >> BigInt(sz - c)) & 1n) : 0; of = ((r >>> (sz - 1)) & 1) ^ cf; this.flags(cf, of, r, sz); }
+          else if (i.mn === 'shr') { r = c >= sz ? 0 : Math.floor(a / 2 ** c); cf = c > sz ? 0 : Math.floor(a / 2 ** (c - 1)) % 2; of = (a >>> (sz - 1)) & 1; this.flags(cf, of, r, sz); }
+          else if (i.mn === 'sar') { const sa = sext(a, sz); r = (c >= sz ? (sa < 0 ? -1 : 0) : sa >> c) & M; cf = c >= sz ? (sa < 0 ? 1 : 0) : (sa >> (c - 1)) & 1; this.flags(cf, 0, r, sz); }
+          else if (i.mn === 'rol' || i.mn === 'ror') { const k = c % sz; r = k ? (i.mn === 'rol' ? ((a << k) | (a >>> (sz - k))) : ((a >>> k) | (a << (sz - k)))) & M : a; r >>>= 0; cf = i.mn === 'rol' ? r & 1 : (r >>> (sz - 1)) & 1; of = i.mn === 'rol' ? ((r >>> (sz - 1)) & 1) ^ cf : ((r >>> (sz - 1)) ^ (r >>> (sz - 2))) & 1; this.ef = (this.ef & ~0x801) | (cf ? 1 : 0) | (of ? 0x800 : 0); }
+          else { let v = BigInt(a), cy = BigInt(cin); const B = BigInt(sz); for (let k = 0; k < c % (sz + 1); k++) { if (i.mn === 'rcl') { const out = (v >> (B - 1n)) & 1n; v = ((v << 1n) | cy) & BigInt(M); cy = out; } else { const out = v & 1n; v = (v >> 1n) | (cy << (B - 1n)); cy = out; } } r = Number(v); cf = Number(cy); this.ef = (this.ef & ~0x801) | (cf ? 1 : 0); }
+          this.wr(i.d, sz, r); return; }
+        case 'imul': case 'imul3': { const a = BigInt(sext(this.rd(i.mn === 'imul' ? i.d : i.s, sz), sz)), b = BigInt(i.mn === 'imul' ? sext(this.rd(i.s, sz), sz) : i.imm), full = a * b, r = BigInt.asUintN(sz, full), ov = BigInt.asIntN(sz, full) !== full; this.wr(i.d, sz, Number(r)); this.flags(ov, ov, Number(r), sz); return; }
+        case 'mul': case 'imul1': { const sg = i.mn === 'imul1', cv = (v) => BigInt(sg ? sext(v, sz) : v), full = cv(this.rd(R(0), sz)) * cv(this.rd(i.d, sz)), lo = Number(BigInt.asUintN(sz, full)), hi = Number(BigInt.asUintN(sz, full >> BigInt(sz)));
+          if (sz === 8) this.wr(R(0), 16, lo | (hi << 8)); else { this.wr(R(0), sz, lo); this.wr(R(2), sz, hi); } const ov = sg ? BigInt.asIntN(sz, full) !== full : hi !== 0; this.flags(ov, ov, lo, sz); return; }
+        case 'div': case 'idiv': { const sg = i.mn === 'idiv', cv = (v) => BigInt(sg ? sext(v, sz) : v), B = BigInt(sz), dv = cv(this.rd(i.d, sz));
+          if (dv === 0n) throw new Error('stepper: #DE');
+          const raw = sz === 8 ? BigInt(this.rd(R(0), 16)) : (BigInt(this.rd(R(2), sz)) << B) | BigInt(this.rd(R(0), sz)), num2 = sg ? BigInt.asIntN(sz * 2, raw) : raw, q = num2 / dv, rem = num2 % dv;
+          if (sg ? (BigInt.asIntN(sz, q) !== q) : (q >> B) !== 0n) throw new Error('stepper: #DE overflow');
+          if (sz === 8) this.wr(R(0), 16, Number(BigInt.asUintN(8, q)) | (Number(BigInt.asUintN(8, rem)) << 8)); else { this.wr(R(0), sz, Number(BigInt.asUintN(sz, q))); this.wr(R(2), sz, Number(BigInt.asUintN(sz, rem))); } return; }
+        case 'setcc': this.wr(i.d, 8, this.cc(i.cc) ? 1 : 0); return;
+        case 'cmov': if (this.cc(i.cc)) this.wr(i.d, sz, this.rd(i.s, sz)); return;
+      }
+      throw new Error('stepper: unhandled ' + i.mn);
+    }
+  }
+
   // ---------------------------------------------------------------- host glue (browser)
   class NJit {
-    constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
+    // &jitforce: every translation in forced-stepper mode (stress test of the robust path); &norobust: old behaviour
+    constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; this.nrlog = 0; this.force = /[?&]jitforce/.test(typeof location !== 'undefined' ? location.search : ''); this.norobust = /[?&]norobust/.test(typeof location !== 'undefined' ? location.search : ''); const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
     cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
+    stepper() { return this._st || (this._st = new Stepper(() => this.p.memory, this.cfg())); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
       base >>>= 0; len >>>= 0; if (!(prot & 4)) return 0;
       if (!this.regions.some((r) => r.base <= base && base + len <= r.end)) this.regions.push({ base, end: base + len });
@@ -427,9 +530,13 @@
       const rg = this.regions.filter((r) => t >= r.base && t < r.end).sort((a, b) => (b.end - b.base) - (a.end - a.base))[0];
       if (!rg) { this.bad.set(t, 'no-region'); return 0; }
       try {
-        const R = this.regions, r = translate(m, t, (a) => R.some((q) => a >= q.base && a < q.end), 0, this.cfg());
+        const R = this.regions, inr = (a) => R.some((q) => a >= q.base && a < q.end); let r;
+        try { if (this.force) throw new Unsup('forced', t); r = translate(m, t, inr, 0, this.cfg()); }
+        catch (e0) { if (!(e0 instanceof Unsup) || this.norobust) throw e0;   // Session 30: fall back to a robust translation (host-stepped flag setters / unsupported straight-line ops) instead of leaving the entry unregistered
+          this.stats.robust = (this.stats.robust || 0) + 1; this.stats.rwhy = this.stats.rwhy || {}; this.stats.rwhy[e0.why] = (this.stats.rwhy[e0.why] || 0) + 1; if (this.nrlog++ < 20) this.log(`JITR robust entry=${t.toString(16)} fast-failed at=${(e0.a >>> 0).toString(16)} why=${e0.why}`);
+          r = translate(m, t, inr, 0, Object.assign({}, this.cfg(), { robust: 1, force: this.force ? 1 : 0 })); }
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
-        const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call, tbl: this.p.EX.__indirect_function_table } }) };
+        const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call, xs: (a) => this.stepper().step(a), gf: () => this.stepper().ef, tbl: this.p.EX.__indirect_function_table } }) };
         const tbl = this.p.EX.__indirect_function_table; let idx = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); tbl.set(idx, inst.instance.exports.f); let fidx = idx;
         if (r.sj) { // calls _setjmp: run the body under sj_run (sjlj.cpp) so a longjmp lands back in the body (see Session 23)
           const idx2 = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1), wb = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 8, 2, 0x60, 1, 0x7f, 0, 0x60, 0, 0, 2, 14, 1, 3, 101, 110, 118, 6, 115, 106, 95, 114, 117, 110, 0, 0, 3, 2, 1, 1, 7, 5, 1, 1, 119, 0, 1, 10];
@@ -450,6 +557,6 @@
       }
     }
   }
-  root.NJit = NJit; root.NJitDecode = decode; root.NJitTranslate = translate;
-  if (typeof module !== 'undefined') module.exports = { decode, translate, Unsup, NJit };
+  root.NJitStepper = Stepper; root.NJit = NJit; root.NJitDecode = decode; root.NJitTranslate = translate;
+  if (typeof module !== 'undefined') module.exports = { decode, translate, Unsup, NJit, Stepper };
 })(typeof window !== 'undefined' ? window : globalThis);

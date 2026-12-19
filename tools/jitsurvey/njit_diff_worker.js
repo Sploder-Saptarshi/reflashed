@@ -1,10 +1,11 @@
 // worker for njit_diff.py: line-delimited JSON over stdin/stdout. Runs web/jit.js translations in node with jit_call stubbed.
 // requests: {op:'init', img:path, aw, as, gw, gs} | {op:'load', id, code(b64), at, entry, lo, hi} | {op:'run', id, img, patches, regs, xmm, esp}
 const fs = require('fs'), path = require('path'), readline = require('readline');
-const { translate, Unsup } = require(path.join(__dirname, '../../web/jit.js'));
+const { translate, Unsup, Stepper } = require(path.join(__dirname, '../../web/jit.js'));
 const REG = 0x100, XMM = 0x200, FT = 0x300, FS = 0x310, PAGES = 272;
-const cfg = { reg: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => REG + 4 * i), xmm: XMM, fpuTop: FT, fpuSt: FS };
+const cfg = { reg: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => REG + 4 * i), xmm: XMM, fpuTop: FT, fpuSt: FS, robust: process.env.NJIT_ROBUST ? 1 : 0, force: process.env.NJIT_ROBUST === 'force' ? 1 : 0 };  // NJIT_ROBUST=1|force: Session 30 host-stepper mode (force = every steppable insn goes through the stepper)
 const memory = new WebAssembly.Memory({ initial: PAGES }), u8 = new Uint8Array(memory.buffer), u32 = new Uint32Array(memory.buffer), f64 = new Float64Array(memory.buffer);
+const stepper = new Stepper(() => memory, cfg);
 let imgs, W, fns = new Map(), calls = [];
 const M = 0xffffffff;
 function hs(t, a) { let h = t >>> 0; for (const x of a) h = (Math.imul(h ^ x, 0x9E3779B1) ^ (h >>> 15)) >>> 0; return h; }
@@ -22,7 +23,7 @@ function handle(r) {
     try {
       const t = translate(u8, r.entry, r.lo, r.hi, cfg);
       if (!WebAssembly.validate(t.bytes)) return { err: 'invalid-wasm' };
-      const inst = new WebAssembly.Instance(new WebAssembly.Module(t.bytes), { env: { memory, jit_call } });
+      const inst = new WebAssembly.Instance(new WebAssembly.Module(t.bytes), { env: { memory, jit_call, xs: (a) => stepper.step(a), gf: () => stepper.ef } });
       fns.set(r.id, inst.exports.f); if (fns.size > 400) fns.delete(fns.keys().next().value);
       return { ok: 1, n: t.n, blocks: t.blocks, wasm: t.bytes.length, wasmb64: r.dump ? Buffer.from(t.bytes).toString('base64') : undefined };
     } catch (x) { return x instanceof Unsup ? { unsup: x.why, at: (x.a >>> 0) } : { err: 'EXC ' + x.stack.split('\n').slice(0, 3).join(' | ') }; }

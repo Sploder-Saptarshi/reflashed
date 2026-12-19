@@ -77,7 +77,7 @@ def t_imul(r):
     c = sz_pre(sz) + (b'\x0f\xaf' + m if k == 0 else b'\x6b' + m + pk('<b', r.choice([-1, 2, 3, 127, -128, 0])) if k == 1 else b'\x69' + m + (pk('<H', imm(r) & 0xffff) if sz == 16 else pk('<I', imm(r))))
     return 'imul:%d:%d' % (sz, k), c, {}
 def t_mov(r):
-    k = r.randrange(11); sz = r.choice([8, 16, 32]); w = 0 if sz == 8 else 1
+    k = r.randrange(12); sz = r.choice([8, 16, 32]); w = 0 if sz == 8 else 1
     if k == 0: c = sz_pre(sz) + bytes([0x88 | w]) + rmop(r, r.randrange(4) if sz != 8 else r.randrange(8), sz)[0]
     elif k == 1: c = sz_pre(sz) + bytes([0x8a | w]) + rmop(r, r.randrange(4) if sz != 8 else r.randrange(8), sz)[0]
     elif k == 2: c = sz_pre(sz) + bytes([(0xb0 if sz == 8 else 0xb8) + r.randrange(8 if sz == 8 else 4)]) + immb(r, sz)
@@ -88,8 +88,9 @@ def t_mov(r):
     elif k == 7: c = b'\x8d' + mem(r.randrange(8), r.choice([6, 7, 3]), r.choice([0, 5, -9, 0x1000]), r.choice([None, 0, 1, 2, 3]), r.randrange(4)) if r.random() < .8 else r.choice([b'\x98', b'\x99', b'\x66\x98', b'\x66\x99'])
     elif k == 8: c = r.choice([bytes([0x50 + r.randrange(8)]), b'\x6a' + pk('<b', r.choice([-1, 5])), b'\x68' + pk('<I', imm(r)), b'\xff' + rmop(r, 6, 32, True)[0]]) + r.choice([bytes([0x58 + r.randrange(4)]), b'\x8f' + rmop(r, 0, 32, True, (0, 1, 2, 3))[0]])
     elif k == 9: c = b'\x0f' + bytes([0x40 + r.randrange(16)]) + rmop(r, r.randrange(4), 32, True)[0]; c = setter(r) + c
+    elif k == 11: c = r.choice([b'\x60\xb8' + pk('<I', imm(r)) + b'\x61', b'\x60\x8b\x44\x24\x0c\x89\x45\x20\x61', b'\x60\x8b\x44\x24\x1c\x89\x45\x24\x8b\x44\x24\x10\x89\x45\x28\x61', b'\x60\x68' + pk('<I', imm(r)) + b'\x8f\x44\x24\x04\x61'])   # pushad/popad (Session 30)
     else: c = setter(r) + b'\x0f' + bytes([0x90 + r.randrange(16)]) + rmop(r, 0, 8, True)[0]
-    return 'mov:%d' % k + ('' if k in (7, 8, 9, 10) else ':%d' % sz), c, {}
+    return 'mov:%d' % k + ('' if k in (7, 8, 9, 10, 11) else ':%d' % sz), c, {}
 def xm(r, reg, mem_ok=True, align=False, regs=range(8)):
     if mem_ok and r.random() < .4: return mem(reg, r.choice([6, 7]), r.choice([0, 16, -32, 0x40]) if align else r.choice([0, 8, -16, 4, 0x20, 12])), 1
     return bytes([0xc0 | (reg << 3) | r.choice(list(regs))]), 0

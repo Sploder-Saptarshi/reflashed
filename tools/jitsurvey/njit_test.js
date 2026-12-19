@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), { decode, translate, Unsup } = require('../../web/jit.js');
 const dir = process.argv[2], last = {};
 for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.bin')).sort()) { const m = /^(\w+?)_(\d+)_([0-9a-f]+)_/.exec(f); if (m) last[m[1] + m[3]] = f; }
-const BASE = 0x200000, cfg = { reg: [0x100, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118, 0x11c], xmm: 0x200, fpuTop: 0x300, fpuSt: 0x310 };
+const BASE = 0x200000, cfg = { reg: [0x100, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118, 0x11c], xmm: 0x200, fpuTop: 0x300, fpuSt: 0x310, robust: process.env.NJIT_ROBUST ? 1 : 0, force: process.env.NJIT_ROBUST === 'force' ? 1 : 0 };  // NJIT_ROBUST=1|force: Session 30 host-stepper translation mode
 let ok = 0, fail = 0, valid = 0, bytes = 0, wb = 0; const why = {}, lens = [];
 for (const f of Object.values(last)) {
   const b = fs.readFileSync(path.join(dir, f)), mem = new Uint8Array(BASE + b.length + 0x1000); mem.set(b, BASE);
