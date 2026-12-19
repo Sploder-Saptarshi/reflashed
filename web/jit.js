@@ -192,6 +192,7 @@
       for (let j = k + 1; j < order.length; j++) { const n = ins.get(order[j]); if (n.a !== ins.get(order[j - 1]).a + ins.get(order[j - 1]).len) break; if (isCons(n)) { i.fl = true; break; } if (isSetter(n) || ['call', 'ret', 'jmp', 'bad'].includes(n.mn)) break; } }
     // 2. blocks
     const leaders = new Set(targets); for (const a of order) { const i = ins.get(a); if (i.mn === 'jcc' || i.mn === 'jmp' || i.mn === 'ret') leaders.add(a + i.len); }
+    const sjPts = []; if (cfg.sj) for (const a of order) { const i = ins.get(a); if (i.mn === 'call' && i.t !== undefined && cfg.sj.has(i.t >>> 0)) { i.sjc = true; sjPts.push(a + i.len); leaders.add(a + i.len); targets.add(a + i.len); } }
     const blocks = []; for (const a of order) { const prev = blocks.length ? blocks[blocks.length - 1] : null; const last = prev && prev.ins[prev.ins.length - 1];
       if (!prev || leaders.has(a) || last.a + last.len !== a) blocks.push({ a, ins: [] }); blocks[blocks.length - 1].ins.push(ins.get(a)); }
     const bidx = new Map(blocks.map((b, i) => [b.a, i])), N = blocks.length;
@@ -314,7 +315,12 @@
     };
     const entryIdx = bidx.get(entry);
     for (let r = 0; r < 8; r++) e.c(reg(r)).mem(O.ld32).set(r);
-    e.c(entryIdx).set(PC); e.b(O.loop, 0x40); for (let j = N - 1; j >= 0; j--) e.b(O.block, 0x40);
+    e.c(entryIdx).set(PC);
+    if (sjPts.length) { // re-entered by sj_run after a longjmp: sj_resume = return address of the setjmp call; regs were restored into the globals
+      e.c(cfg.sjr).mem(O.ld32).b(O.if, 0x40);
+      for (const pt of sjPts) { e.c(cfg.sjr).mem(O.ld32).c(pt).b(O.eq, O.if, 0x40); e.c(bidx.get(pt)).set(PC); e.b(O.end); }
+      e.c(cfg.sjr).c(0).mem(O.st32); e.b(O.end); }
+    e.b(O.loop, 0x40); for (let j = N - 1; j >= 0; j--) e.b(O.block, 0x40);
     e.get(PC); e.b(O.br_table); uleb(e.a, N); for (let j = 0; j < N; j++) uleb(e.a, j); uleb(e.a, 0); e.b(O.end);
     for (k = 0; k < N; k++) {
       const B = blocks[k]; if (targets.has(B.a)) st = null;
@@ -382,13 +388,13 @@
     put(3, [1, 0]); put(7, [1, ...str('f'), 0, 1]);
     const loc = [3, 17, 0x7f, 3, 0x7c, 2, 0x7e], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
-    return { bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
+    return { sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
   }
 
   // ---------------------------------------------------------------- host glue (browser)
   class NJit {
     constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
-    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value }; } return this._cfg; }
+    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0 }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
       base >>>= 0; len >>>= 0; if (!(prot & 4)) return 0;
@@ -408,7 +414,13 @@
         const R = this.regions, r = translate(m, t, (a) => R.some((q) => a >= q.base && a < q.end), 0, this.cfg());
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
         const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } }) };
-        const tbl = this.p.EX.__indirect_function_table, idx = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); tbl.set(idx, inst.instance.exports.f);
+        const tbl = this.p.EX.__indirect_function_table; let idx = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); tbl.set(idx, inst.instance.exports.f); let fidx = idx;
+        if (r.sj) { // calls _setjmp: run the body under sj_run (sjlj.cpp) so a longjmp lands back in the body (see Session 23)
+          const idx2 = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1), wb = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 8, 2, 0x60, 1, 0x7f, 0, 0x60, 0, 0, 2, 14, 1, 3, 101, 110, 118, 6, 115, 106, 95, 114, 117, 110, 0, 0, 3, 2, 1, 1, 7, 5, 1, 1, 119, 0, 1, 10];
+          const cb = [0, 0x41]; let v = idx; for (;;) { const bt = v & 127; v >>= 7; if ((v === 0 && !(bt & 64)) || (v === -1 && (bt & 64))) { cb.push(bt); break; } cb.push(bt | 128); } cb.push(0x10, 0, 0x0b);
+          wb.push(cb.length + 2, 1, cb.length, ...cb);
+          const wi = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(wb)), { env: { sj_run: this.p.EX.sj_run } }); tbl.set(idx2, wi.exports.w); fidx = idx2; this.stats.sj = (this.stats.sj || 0) + 1; }
+        idx = fidx;
         if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); if (this.dump2) for (let o = 0; o < h.length; o += 200) console.log(`JITD ${t.toString(16)} ${lo.toString(16)} ${(o / 2).toString(16)} ${h.slice(o, o + 200)}`); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
         this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) });
         const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
