@@ -193,7 +193,14 @@ def patch_abs(code, at):
 
 def corpus_funcs(d, only):
     if d.endswith('.log') or d.endswith('.json'):   # browser dump: pptest 'eval: [[entry,lo,hex],..]' (QS='&jit=1&jitdump=1' EVAL='window.player.jit.dumps')
-        txt = open(d).read(); arr = json.loads(next(l for l in txt.split('\n') if l.startswith('eval: '))[6:]); g = collections.OrderedDict()
+        txt = open(d).read(); g = collections.OrderedDict()
+        if '] JITD ' in txt:   # &jitdump=2: console chunks 'JITD entry lo off hex'
+            parts = collections.OrderedDict()
+            for l in txt.split('\n'):
+                m = re.search(r'JITD ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+)\s*$', l)
+                if m: parts.setdefault((int(m[1], 16), int(m[2], 16)), []).append(m[4])
+            arr = [[t, lo, ''.join(v)] for (t, lo), v in parts.items()]
+        else: arr = json.loads(next(l for l in txt.split('\n') if l.startswith('eval: '))[6:])
         for t, lo, h in arr: g.setdefault(t, []).append((lo, bytes.fromhex(h)))
         for t, segs in g.items():
             mn = min(l for l, _ in segs); mx = max(l + len(b) for l, b in segs)

@@ -387,7 +387,7 @@
 
   // ---------------------------------------------------------------- host glue (browser)
   class NJit {
-    constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=1/.test(q); this.dumps = []; }
+    constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
     cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
@@ -409,7 +409,7 @@
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
         const inst = await WebAssembly.instantiate(r.bytes, { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call } });
         const tbl = this.p.EX.__indirect_function_table, idx = tbl.grow(1, inst.instance.exports.f);
-        if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
+        if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); if (this.dump2) for (let o = 0; o < h.length; o += 200) console.log(`JITD ${t.toString(16)} ${lo.toString(16)} ${(o / 2).toString(16)} ${h.slice(o, o + 200)}`); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
         this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) });
         const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
         if (this.nlog++ < 12) this.log(`JIT ok ${t.toString(16)} x86=${r.segs.length}seg insns=${r.n} blocks=${r.blocks} wasm=${r.bytes.length}B idx=${idx}`);

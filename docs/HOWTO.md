@@ -112,3 +112,10 @@ Note: tool-runner shells in this environment background any command after about 
 - `QS='&jit=1' TESTDIR=tools/tests/corpus node web/pptest.js longloop.swf /tmp/x.png`; `UNTIL=1` prints ms until the centre pixel is green; `EVAL='JSON.stringify(window.player.jit.stats)'` shows translated/failed counts.
 - Whole corpus: `QS='&jit=1' PAR=3 TMO=40000 node tools/corpus.js` (QS is appended to the page URL; per-test jit stats in the json).
 - Offline translator test: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` (`V=1` for failures). Logs: `JITX unsupported ...`.
+
+## JIT differential fuzzer (Session 22)
+Needs a venv with unicorn+capstone+numpy (`/home/user/work/venv`).
+- Native dumps: `python3 tools/jitsurvey/njit_diff.py corpus /home/user/work/jitdump/nat/d --seeds 100 [--fn SUBSTR] [--bisect]`
+- Synthetic edge cases: `python3 tools/jitsurvey/njit_diff.py synth --seeds 50 [--only alu|shift|sse|...]`
+- Functions JIT-compiled in the browser: run with `QS='&jit=1&jitdump=2' node web/pptest.js X.swf o.png > log` (console `JITD` chunks, works even if the page crashes), or `jitdump=1` with `EVAL='window.player.jit.dumps'`; then `njit_diff.py corpus log --bisect`.
+- Regression gate: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` must stay 88/88.
