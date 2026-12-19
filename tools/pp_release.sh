@@ -4,7 +4,7 @@
 SRC=${SRC:-/home/user/work/gen_pp}; DST=${DST:-/home/user/work/gen_ppr}; ELF=${ELF:-/home/user/work/pp403/pp.elf}
 mkdir -p $DST && cp -a -u $SRC/. $DST/ || exit 1
 EXPORTS=min RELEASE=1 ELF=$ELF JOBS=${JOBS:-4} \
- EXTRA_EXPORTS="malloc free rt_host_call rt_ppb_doc_loader rt_ppb_get_fn rt_ppb_pending rt_ppb_pump rt_ppb_set_url rt_ppb_trace rt_ppb_view rt_ppb_input_new rt_set_jspi rt_thread_main rt_gtk_input jit_call sj_run sj_resume xmm fpu_top fpu_st ci_lookup" \
+ EXTRA_EXPORTS="malloc free rt_host_call rt_ppb_doc_loader rt_ppb_get_fn rt_ppb_pending rt_ppb_pump rt_ppb_set_url rt_ppb_trace rt_ppb_view rt_ppb_set_size rt_ppb_menu_done rt_ppb_input_new rt_set_jspi rt_thread_main rt_gtk_input jit_call sj_run sj_resume xmm fpu_top fpu_st ci_lookup" \
  $(dirname $0)/../build.sh $DST || exit 1
 W=$DST/flash.wasm
 # WOPT=1: light binaryen pipeline that finishes in ~2.5 min (-O1 + strip + dfe + remove-unused; -Oz needed >75 min). Re-encoding alone (no padded LEBs) takes 181 -> 160 MB raw; -O1 is 168 MB raw but compresses better.

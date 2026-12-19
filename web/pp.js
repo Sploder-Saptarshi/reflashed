@@ -15,7 +15,9 @@ class PepperPlayer extends FlashPlayer {
       host_fetch: new WebAssembly.Suspending(async (urlp, outp) => { try { let u = self.cstr(urlp); const sw = self.swfBase ? new URL(self.swfBase, location.href) : new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
         const r = await fetch(u); if (!r.ok) return -r.status; const b = new Uint8Array(await r.arrayBuffer()); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (e) { return -1; } }),
       // in-memory VFS persistence (ppb_shim.c PPB_Flash_File_ModuleLocal): localStorage 'ppvfs:<path>' = base64 data ('dir/' keys = directories)
-      host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } const LS = globalThis.localStorage, P = 'ppvfs:';
+      host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } if (op === 6) { const j = new TextDecoder().decode(self.u8().slice(a, a + b)); self.flashMenuShow(JSON.parse(j), (c << 16) >> 16, c >> 16); return 0; }   // PPB_Flash_Menu Show (ppb_shim.c): json tree, location
+        if (op === 7) { self.openUrl(self.cstr(a), b); return 0; }   // PPB_Flash Navigate (Global Settings, About ...)
+        const LS = globalThis.localStorage, P = 'ppvfs:';
         if (op === 0) { self.vfsKeys = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith(P)) self.vfsKeys.push(k); } return self.vfsKeys.length; }
         if (op === 1) { const k = self.vfsKeys[a], v = atob(LS.getItem(k) || ''); const d = new Uint8Array(v.length); for (let i = 0; i < v.length; i++) d[i] = v.charCodeAt(i); self.vfsData = d;
           const p = new TextEncoder().encode(k.slice(P.length)); if (p.length + 1 > c) return -1; self.u8().set(p, b); self.u8()[b + p.length] = 0; return d.length; }
@@ -80,7 +82,7 @@ class PepperPlayer extends FlashPlayer {
     window.addEventListener('mouseup', (e) => { if (e.composedPath()[0] !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
     c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { this.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
     c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
-    c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.contextMenu(e.clientX, e.clientY); });
+    c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const [x, y] = pos(e); { const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? +q.get(k) : d; setTimeout(() => this.evq.push([g('ctxtype', 10), g('ctxmods', mods(e)), g('ctxbtn', 2), x, y, g('ctxclk', 1), 0, null]), g('ctxdelay', 0)); } this.menuAsked(e.clientX, e.clientY); });   // PP_INPUTEVENT_TYPE_CONTEXTMENU (10): Flash answers with PPB_Flash_Menu Create+Show
     this.hookCursor((css) => { if (c.style.cursor !== css) c.style.cursor = css; });
     c.addEventListener('wheel', (e) => { const [x, y] = pos(e), k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1, sc = (v) => Math.round(-v * k * 1.2);   // PPAPI wheel delta: up positive, 120 per tick
       this.evq.push([5, mods(e), 0, sc(e.deltaX), sc(e.deltaY), e.deltaMode === 2 ? 1 : 0, 0, null]); e.preventDefault(); }, { passive: false });
@@ -103,6 +105,15 @@ class PepperPlayer extends FlashPlayer {
   }
   // Right-click menu (Windows 7 look, web/ctxmenu.js). Flash's own menu (PPB_Flash_Menu) is shown instead when the C shim forwards it (this.flashMenu), else the default host menu.
   async contextMenu(x, y) { return window.FlashContextMenu && window.FlashContextMenu.showDefault(this, x, y, this.canvas); }
+  // Flash's own menu: PPB_Flash_Menu Show -> flashMenuShow(tree, x, y) (plugin coordinates); the pick/cancel goes back through rt_ppb_menu_done. Real Flash shows no menu when the SWF handles the right mouse button (hover.swf): nothing is shown then. player.defaultMenu=true restores the old host menu after 1.5 s without a Flash Show.
+  menuAsked(cx, cy) { this.menuPos = [cx, cy]; clearTimeout(this.menuT); this.flashShown = false; if (this.defaultMenu) this.menuT = setTimeout(() => { if (!this.flashShown) this.contextMenu(cx, cy); }, 1500); }
+  flashMenuShow(tree, x, y) {
+    this.flashShown = true; clearTimeout(this.menuT); const c = this.canvas, r = c.getBoundingClientRect(); const cx = this.menuPos ? this.menuPos[0] : r.left + x * r.width / c.width, cy = this.menuPos ? this.menuPos[1] : r.top + y * r.height / c.height;
+    const FM = window.FlashContextMenu, done = (ok, id) => { this.menuPos = null; this.EX.rt_ppb_menu_done(ok, id); };
+    if (!FM) return done(0, 0); FM.showFlash(tree, cx, cy, c).then((it) => done(it ? 1 : 0, it ? it.id : 0));
+  }
+  openUrl(url, newTab) { try { window.open(url, newTab ? '_blank' : '_self'); } catch (e) { } this.log('[navigate] ' + url + '\n'); }
+
   async deliver(ev) { // runs on the main plugin context, only from tick() while no other host call is active
     const d = this.dv(), EX = this.EX;
     if (typeof ev === 'string') { if (this.pppInst) await this.rhc(0, d.getUint32(this.pppInst + 12, true), 2, 1, ev === 'focus1' ? 1 : 0, 0, 0); return; }

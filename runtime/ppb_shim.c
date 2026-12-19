@@ -38,7 +38,7 @@ static u32 new_str(const char *s, u32 len) { int i = nvars++ % 256; if (!i) i = 
 static void ret_str(u32 sret, const char *s) { ret_var(sret, V_STRING, new_str(s, strlen(s))); }
 
 /* ---- resources ---- */
-enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO, R_FONT };
+enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO, R_FONT, R_FMENU, R_FLOOP };
 struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; u32 cb, user; int playing, legacy; double t0, produced; };
 static struct res res_[256]; static int nres = 1;
 /* A resource slot owns its pixel/data buffers: freed when the last reference is released (a slot is reused only after that). */
@@ -352,6 +352,35 @@ H(ms_unmap) { u32 mem = ARG(1); for (int i = 0; i < 16; i++) if (maps_[i].mem ==
   eax = 0; return 0; }
 
 
+
+/* ---- PPB_Flash_Menu;0.2 (Flash's own right-click menu): Create deep-copies the PP_Flash_Menu tree into a JSON string kept in the resource; Show hands it to the host (host_vfs op 6) and completes
+   later through rt_ppb_menu_done(ok,id) (host picked an item -> *selected_id = id, callback PP_OK; cancelled -> PP_ERROR_USERCANCEL). PPB_Flash::Navigate (Global Settings, About) -> host_vfs op 7 (open URL in a new tab). ---- */
+struct jb { char *p; u32 n, cap; };
+static void jb_put(struct jb *b, const char *s, u32 l) { if (b->n + l + 1 > b->cap) { b->cap = (b->n + l + 1) * 2 + 256; b->p = realloc(b->p, b->cap); } memcpy(b->p + b->n, s, l); b->n += l; b->p[b->n] = 0; }
+static void jb_str(struct jb *b, const char *s) { jb_put(b, "\"", 1); for (; s && *s; s++) { unsigned char c = *s; char t[8]; if (c == '"' || c == '\\') { t[0] = '\\'; t[1] = c; jb_put(b, t, 2); } else if (c < 0x20) { int l = snprintf(t, sizeof t, "\\u%04x", c); jb_put(b, t, l); } else jb_put(b, (char *)&c, 1); } jb_put(b, "\"", 1); }
+static void menu_json(struct jb *b, u32 m, int depth) {
+  jb_put(b, "[", 1); u32 n = m ? LD32(m) : 0, it = m ? LD32(m + 4) : 0; if (n > 512 || depth > 6) n = 0;
+  for (u32 i = 0; i < n; i++) { u32 a = it + 24 * i; char t[96]; snprintf(t, sizeof t, "%s{\"type\":%u,\"id\":%d,\"enabled\":%d,\"checked\":%d,\"name\":", i ? "," : "", LD32(a), (int)LD32(a + 8), LD32(a + 12) & 1, LD32(a + 16) & 1); jb_put(b, t, strlen(t));
+    jb_str(b, LD32(a + 4) ? (const char *)(unsigned long)LD32(a + 4) : ""); if (LD32(a) == 3) { jb_put(b, ",\"sub\":", 7); menu_json(b, LD32(a + 20), depth + 1); } jb_put(b, "}", 1); }
+  jb_put(b, "]", 1); }
+H(fm_create) { u32 r = res_new(R_FMENU, ARG(0)); struct jb b = {0, 0, 0}; menu_json(&b, ARG(1), 0); R(r)->data = (unsigned char *)b.p; R(r)->size = b.n; lg("Flash_Menu Create %s", b.p); eax = r; return 0; }
+H(fm_is) { eax = R(ARG(0))->type == R_FMENU; return 0; }
+static struct { u32 sel, func, user; int busy; } fmpend;
+H(fm_show) { struct res *r = R(ARG(0)); if (r->type != R_FMENU || !ARG(3)) { eax = (u32)-2; return 0; }
+  if (fmpend.busy) { eax = (u32)-40; return 0; }   /* a menu is already open */
+  fmpend.sel = ARG(2); fmpend.func = ARG(3); fmpend.user = ARG(4); fmpend.busy = 1; int x = ARG(1) ? (int)LD32(ARG(1)) : 0, y = ARG(1) ? (int)LD32(ARG(1) + 4) : 0;
+  lg("Flash_Menu Show at %d,%d", x, y); host_vfs(6, (int)(long)r->data, (int)r->size, ((x & 0xffff) | (y << 16))); eax = (u32)-1; return 0; }
+void rt_ppb_menu_done(int ok, int id) { if (!fmpend.busy) return; fmpend.busy = 0; if (ok && fmpend.sel) ST32(fmpend.sel, (u32)id); queue_cb(fmpend.func, fmpend.user, ok ? 0 : -40, 0); }
+H(fl_navigate) { struct res *r = R(ARG(0)); const char *t = (const char *)(unsigned long)ARG(1); lg("Flash Navigate url=%s target=%s", r->url, t ? t : ""); host_vfs(7, (int)(long)r->url, t && strcmp(t, "_self") ? 1 : 0, 0); eax = 0; return 0; }
+
+/* PPB_Flash_MessageLoop;0.1: Flash runs a nested loop on the main thread while its menu is up (Create, Show(cb), Run, cb -> Quit). Run keeps running the main queue and yields to the host until Quit. */
+H(fml_create) { eax = res_new(R_FLOOP, ARG(0)); return 0; }
+H(fml_is) { eax = R(ARG(0))->type == R_FLOOP; return 0; }
+H(fml_run) { struct res *l = R(ARG(0)); if (l->type != R_FLOOP) { eax = (u32)-2; return 0; }
+  for (long g = 0; g < 100000000 && !l->playing; g++) if (!pump_loop(0)) rt_sleep_ms(2);
+  eax = 0; return 0; }
+H(fml_quit) { R(ARG(0))->playing = 1; eax = 0; return 0; }
+
 /* ---- input events (PPP_InputEvent.HandleInputEvent): the host builds an event resource with rt_ppb_input_new, then calls the plugin ---- */
 /* ev[0]=type ev[1]=modifiers ev[2]=button ev[3]=x ev[4]=y ev[5]=clickcount ev[6]=keycode ev[7]=movement(packed x,y shorts) */
 u32 rt_ppb_input_new(int type, int mods, int button, int x, int y, int clicks, int keycode, const char *text) {
@@ -418,7 +447,9 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_MessageLoop", "Create", loop_create}, {"PPB_MessageLoop", "GetForMainThread", loop_main}, {"PPB_MessageLoop", "GetCurrent", loop_main},
   {"PPB_MessageLoop", "Run", loop_run}, {"PPB_MessageLoop", "PostWork", loop_post}, {"PPB_MessageLoop", "PostQuit", loop_quit},
   {"PPB_Flash", "GetLocalTimeZoneOffset", flash_tz}, {"PPB_Flash", "GetCommandLineArgs", flash_args}, {"PPB_Flash", "GetProxyForURL", flash_noproxy},
-  {"PPB_Flash", "GetSetting", flash_getsetting}, {"PPB_Flash", "IsRectTopmost", h_ret1}, {"PPB_Flash", "SetCrashData", h_ret1},
+  {"PPB_Flash", "GetSetting", flash_getsetting}, {"PPB_Flash", "IsRectTopmost", h_ret1}, {"PPB_Flash", "Navigate", fl_navigate},
+  {"PPB_Flash_MessageLoop", "Create", fml_create}, {"PPB_Flash_MessageLoop", "IsFlashMessageLoop", fml_is}, {"PPB_Flash_MessageLoop", "Run", fml_run}, {"PPB_Flash_MessageLoop", "Quit", fml_quit},
+  {"PPB_Flash_Menu", "Create", fm_create}, {"PPB_Flash_Menu", "IsFlashMenu", fm_is}, {"PPB_Flash_Menu", "Show", fm_show}, {"PPB_Flash", "SetCrashData", h_ret1},
   {"PPB_Flash_File_ModuleLocal", "CreateThreadAdapterForInstance", h_ret1}, {"PPB_Flash_File_ModuleLocal", "OpenFile", flfile_open}, {"PPB_Flash_File_ModuleLocal", "QueryFile", flfile_query},
   {"PPB_Flash_File_ModuleLocal", "RenameFile", flfile_rename}, {"PPB_Flash_File_ModuleLocal", "DeleteFileOrDir", flfile_delete}, {"PPB_Flash_File_ModuleLocal", "CreateDir", flfile_mkdir},
   {"PPB_Flash_File_ModuleLocal", "GetDirContents", flfile_dir}, {"PPB_Flash_File_ModuleLocal", "FreeDirContents", flfile_freedir}, {"PPB_Flash_File_ModuleLocal", "CreateTemporaryFile", flfile_fail},
