@@ -26,7 +26,9 @@ const attachInput = (c, I) => { const snd = (ev) => I.host.postMessage({ type: '
   window.addEventListener('mouseup', (e) => { if (e.composedPath()[0] !== c && I.heldBtn & (1 << e.button)) { I.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);
   c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { I.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
   c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
-  c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); if (window.FlashContextMenu) window.FlashContextMenu.showDefault(I, e.clientX, e.clientY, c); });
+  // Flash's own menu (Session 52, like pp.js): the CONTEXTMENU input event (type 10) makes Flash call PPB_Flash_Menu Show; the worker posts {type:'menu', tree}, the pick goes back as {type:'menu-done'}. I.defaultMenu = true: host menu after 1.5 s if Flash showed none.
+  c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const [x, y] = pos(e); I.menuPos = [e.clientX, e.clientY]; I.flashShown = false; clearTimeout(I.menuT); snd([10, mods(e), 2, x, y, 1, 0, null]);
+    if (I.defaultMenu) I.menuT = setTimeout(() => { if (!I.flashShown && window.FlashContextMenu) window.FlashContextMenu.showDefault(I, e.clientX, e.clientY, c); }, 1500); });
   c.addEventListener('wheel', (e) => { const [x, y] = pos(e), k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1, sc = (v) => Math.round(-v * k * 1.2);
     snd([5, mods(e), 0, sc(e.deltaX), sc(e.deltaY), e.deltaMode === 2 ? 1 : 0, 0, null]); e.preventDefault(); }, { passive: false });
   const key = (e) => { if (e.type === 'keyup') { snd([8, mods(e), 0, 0, 0, 0, e.keyCode, null]); return; }
@@ -45,13 +47,15 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   I.callExternal = (name, args) => new Promise((res, rej) => { const id = ++eiN; pend.set(id, { res, rej }); I.host.postMessage({ type: 'ei-call', id, name, args: [...(args || [])] }); });
   const eiCb = (m) => { if (m.on) { I.eiCbs.add(m.name); if (!(m.name in eiEl) || (eiEl.eiOwn && eiEl.eiOwn.has(m.name))) { (eiEl.eiOwn = eiEl.eiOwn || new Set()).add(m.name); eiEl[m.name] = (...a) => I.callExternal(m.name, a); } eiEl.dispatchEvent && eiEl.dispatchEvent(new CustomEvent('flashwasm-callback', { detail: { name: m.name } })); }
     else { I.eiCbs.delete(m.name); if (eiEl.eiOwn && eiEl.eiOwn.has(m.name)) { eiEl.eiOwn.delete(m.name); delete eiEl[m.name]; } } };
+  const flashMenu = (m) => { I.flashShown = true; clearTimeout(I.menuT); const FM = window.FlashContextMenu, [cx, cy] = I.menuPos || [0, 0], done = (ok, id) => { I.menuPos = null; Atomics.store(menuCell, 1, ok); Atomics.store(menuCell, 2, id); Atomics.store(menuCell, 0, 1); Atomics.notify(menuCell, 0); I.host.postMessage({ type: 'menu-done' }); };   // cell: read by the worker inside its nested menu loop (host_block); the message covers the idle case
+    if (!FM) return done(0, 0); FM.showFlash(m.tree, cx, cy, o.canvas).then((it) => done(it ? 1 : 0, it ? it.id : 0)); };
   const navigate = (q) => {   // navigateToURL from the Flash worker (no DOM there): same behaviour as PepperPlayer.netNavigate (pp.js)
     const tgt = ['_self', '_top', '_parent'].includes(q.target) ? '_self' : q.target || '_blank';
     try { if (q.method !== 'POST' && !q.body) { window.open(q.url, tgt); return; }
       const f = document.createElement('form'); f.method = 'POST'; f.action = q.url; f.target = tgt; f.style.display = 'none'; const ct = (q.headers.find((h) => /^content-type$/i.test(h[0])) || ['', ''])[1];
       if (q.body && (!ct || /x-www-form-urlencoded/i.test(ct))) for (const [k, v] of new URLSearchParams(new TextDecoder().decode(q.body))) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
       document.body.appendChild(f); f.submit(); f.remove(); } catch (e) { console.log('[navigate] failed: ' + e.message); } };
-  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'ei-cb') eiCb(m); else if (m.type === 'ei-ret') { const p = pend.get(m.id); pend.delete(m.id); if (p) m.err ? p.rej(new Error(m.err)) : p.res(m.v); } else if (m.type === 'nav') navigate(m.q); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
+  const onmsg = (e) => { const m = e.data; if (m.type === 'audio') { I.audioFrames += m.frames; audio(m); } else if (m.type === 'ls') lsOp(m); else if (m.type === 'ei-cb') eiCb(m); else if (m.type === 'menu') flashMenu(m); else if (m.type === 'ei-ret') { const p = pend.get(m.id); pend.delete(m.id); if (p) m.err ? p.rej(new Error(m.err)) : p.res(m.v); } else if (m.type === 'nav') navigate(m.q); else if (m.type === 'info') I.info = m; else if (m.type === 'started') { I.started = true; if (o.onstarted) o.onstarted(); }
     else if (m.type === 'log') { logs.push(m.s); if (o.onlog) o.onlog(m.s); } else if (m.type === 'cursor') o.canvas.style.cursor = m.css; else if (m.type === 'pool-ready') I.ready++; else if (m.type === 'probe') { I.last = m; probes.shift()(m); } };
   const mk = () => { const w = new Worker(o.worker + search); w.onmessage = onmsg; w.onerror = (e) => { const t = 'worker error: ' + e.message + '\n'; logs.push(t); if (o.onlog) o.onlog(t); }; I.workers.push(w); return w; };
   // view (Session 46): CSS px + devicePixelRatio, from o.view or the SWF header; I.setView() (live resize / DPR change) forwards to the worker, which sends DidChangeView
@@ -61,7 +65,7 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   if (!o.fitCss) { o.canvas.style.width = I.view.w + 'px'; o.canvas.style.height = I.view.h + 'px'; }
   I.host = mk(); attachInput(o.canvas, I); window.ppt = I;
   const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: +(P.get('maxmem') || 32768), shared: true }), sync = new SharedArrayBuffer(4096), prof = P.has('prof') ? new SharedArrayBuffer(1 << 24) : null, jit = P.get('jit') === '1' ? new SharedArrayBuffer(256 << 20) : null;   // maximum = the link's --max-memory
-  const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), common = { memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
+  const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), menuCell = new Int32Array(new SharedArrayBuffer(16)), common = { menu: menuCell.buffer, memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
   I.host.postMessage({ type: 'init', role: 0, ...common });
   for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, ...common });
   addEventListener('pagehide', () => I.host.postMessage({ type: 'bye' })); I.host.postMessage({ type: 'start', eiId: I.eiId, canvas: off, swf: o.swf, name: o.name, params: o.params || {}, swfBase: o.swfBase || '', view: I.view }, [off, o.swf]); return I; };

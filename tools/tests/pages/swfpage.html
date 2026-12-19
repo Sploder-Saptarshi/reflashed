@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>swfpage</title>
+<!-- one <flash-wasm-player> with ?swf=name.swf (from tools/tests); web/eltest.js STEPS=... drives it (resize / right-click / menu pick / screenshots), REPORT lines from report?m= are logged by the harness -->
+<script>window.FlashWasm = { config: { autoplay: 'on', verbose: /verbose=1/.test(location.search) } };
+window.eiReport = (m) => console.log('EIREPORT ' + m); window.eiTest = (x) => x; window.eiReady = () => {};</script>
+<script src="/flashwasm.js"></script>
+<flash-wasm-player id="p" name="p" style="display:block;width:480px;height:300px"></flash-wasm-player>
+<script>
+const q = new URLSearchParams(location.search), w = q.get('w'), h = q.get('h'), p = document.getElementById('p');
+if (w) p.style.width = w + 'px'; if (h) p.style.height = h + 'px';
+p.addEventListener('flashwasm-trace', (e) => console.log('TRACE ' + e.detail));
+p.load('/tests/' + (q.get('swf') || 'resize.swf')).then(() => setTimeout(() => { window.READY = true; }, +(q.get('settle') || 3000)));
+</script>
