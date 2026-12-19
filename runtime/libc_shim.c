@@ -264,7 +264,7 @@ static void jcreate(void) {
   Ctx c; ctx_save(&c); host_spawn(idx); ctx_load(&c); RV(0);
 }
 /* host -> guest call entry: runs fn on a fresh x86 + shadow stack as its own coroutine. kind 0: guest function with nargs stack args; 1: rt_ppb_pump */
-int rt_ppb_pump(void);
+int rt_ppb_pump(void); const char *rt_ppb_invoke_run(const char *xml);
 static u32 hcs[64]; /* live host-call x86 stacks (base, 1 MB each) so pthread_attr_getstack reports the real bounds */
 static void hcs_set(u32 o, u32 n) { for (int i = 0; i < 64; i++) if (hcs[i] == o) { hcs[i] = n; return; } }
 u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3) {
@@ -273,6 +273,7 @@ u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3) {
   cur_slot = 0; cur_id = ++co_ctr; rt_sj_set(0); SET_SP(sh + (1 << 20) - 64); esp = sx + (1 << 20) - 64;
   if (kind == 0) { for (int i = nargs - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); r = eax; }
   else if (kind == 1) r = rt_ppb_pump();
+  else if (kind == 2) r = (u32)(unsigned long)rt_ppb_invoke_run((const char *)(unsigned long)fn);   /* page -> AS3 ExternalInterface call (ppb_shim.c) */
   SET_SP(sp0); if (stk_key) tsd[0][stk_key - 1] = old_stk; hcs_set(sx, 0); free((void *)(unsigned long)sx); free((void *)(unsigned long)sh); return r;
 }
 void rt_thread_body(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }
@@ -451,9 +452,10 @@ static void do_mk(void) { const int *w = (const int *)PTR(0); struct tm t = {0};
 void imp_mktime(void) { do_mk(); } void imp_timegm(void) { do_mk(); }
 /* ---- sandbox-failing system interfaces ---- */
 #define FAIL(n) void imp_##n(void) { x86_errno = 38; RV(-1); }
+#define FAILL(n) void imp_##n(void) { char b[64]; snprintf(b, 64, "libc stub called: " #n " -> ENOSYS"); host_log(b); x86_errno = 38; RV(-1); }
 FAIL(bind) FAIL(connect) FAIL(socket) FAIL(send) FAIL(sendto) FAIL(recv) FAIL(recvfrom) FAIL(shutdown) FAIL(getsockopt) FAIL(setsockopt)
-FAIL(getsockname) FAIL(getpeername) FAIL(getaddrinfo) FAIL(pipe) FAIL(dup2) FAIL(execlp) FAIL(waitpid) FAIL(semctl) FAIL(semget) FAIL(semop)
-FAIL(shmctl) FAIL(shmdt) FAIL(shmget) FAIL(shmat) FAIL(quotactl) FAIL(scandir) FAIL(statvfs64) FAIL(readlink) FAIL(mkstemp) FAIL(chmod) FAIL(truncate) FAIL(chdir)
+FAIL(getsockname) FAIL(getpeername) FAIL(getaddrinfo) FAIL(pipe) FAIL(dup2) FAIL(execlp) FAIL(waitpid) FAILL(semctl) FAILL(semget) FAILL(semop)
+FAILL(shmctl) FAILL(shmdt) FAILL(shmget) FAILL(shmat) FAIL(quotactl) FAIL(scandir) FAIL(statvfs64) FAIL(readlink) FAIL(mkstemp) FAIL(chmod) FAIL(truncate) FAIL(chdir)
 FAIL(inet_ntop) FAIL(ioctl) FAIL(select)
 void imp_freeaddrinfo(void) {}
 void imp_poll(void) { RV(0); }

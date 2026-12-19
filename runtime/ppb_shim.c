@@ -70,7 +70,8 @@ static int pump_loop(u32 loop) {
   return ran;
 }
 static int fm_complete(void);
-int rt_ppb_pump(void) { return pump_loop(0) + fm_complete(); }
+static int names_dirty_p(void); static void names_refresh(void);
+int rt_ppb_pump(void) { int r = pump_loop(0) + fm_complete(); if (names_dirty_p()) names_refresh(); return r; }
 int rt_ppb_pending(void) { return nq; }
 static int g_w = 320, g_h = 240; static double g_dsf = 1.0;
 /* View rect in DIP (CSS px) and PPB_View::GetDeviceScale (milli, 0/absent = 1000): the plugin renders w*scale x h*scale device pixels. Hosts call it before DidChangeView. */
@@ -304,6 +305,63 @@ H(vd_getprop) { u32 obj = ARG(3), sr = ARG(0); const char *n = ARG(5) == V_STRIN
   else if (ARG(1) == 6 && ((obj == 2 && !strcmp(n, "href")) || (obj == 3 && (!strcmp(n, "URL") || !strcmp(n, "baseURI"))))) ret_str(sr, page_url);
   else ret_var(sr, V_UNDEF, 0);
   return 1; }
+
+/* ---- ExternalInterface / page scripting (Session 49) ----
+   Flash's AS3 ExternalInterface is plain AS3 that talks to the page through PPB_Instance_Private::ExecuteScript(js) (the __flash__ helper script,
+   "try { __flash__toXML(fn(args)) } catch (e) { "<exception>" }" calls, __flash__addCallback(element, name)) and the instance's scriptable object
+   (PPB_Var(Deprecated)::CreateObject + PPP_Class_Deprecated). ExecuteScript -> host_vfs ops 20..24 (eval in the page); page -> AS3 calls go through the plugin
+   object's "CallFunction" method: rt_ppb_invoke(xml) calls PPP_Class_Deprecated::Call synchronously (see rt_host_call kind 2). */
+static struct { u32 cls, data; } pobj[8]; static int npobj; static char *inv_res;
+H(vd_createobject) { u32 id = 100 + npobj; if (npobj < 8) { pobj[npobj].cls = ARG(2); pobj[npobj].data = ARG(3); npobj++; } lg("scripting CreateObject cls=%x data=%x -> object %u", ARG(2), ARG(3), id); ret_var(ARG(0), 6, id); return 1; }
+H(ei_exec) {
+  u32 sr = ARG(0), exc = ARG(6); const char *sc = ARG(2) == V_STRING ? vars[ARG(4) % 256].s : ""; static int nl; if (nl < 40) { nl++; lg("ExecuteScript(%.600s)", sc); }
+  int t = host_vfs(20, (int)(long)sc, 0, 0);   /* eval; result type: 0 undefined 1 null 2 bool 3 int 4 double 5 string 6 exception (string) */
+  if (t == 2 || t == 3) ret_var(sr, t == 2 ? V_BOOL : V_INT, (u32)host_vfs(22, 0, 0, 0));
+  else if (t == 4) { double d = 0; host_vfs(24, (int)(long)&d, 0, 0); ST32(sr, V_DOUBLE); ST32(sr + 4, 0); memcpy((void *)(unsigned long)(sr + 8), &d, 8); eax = sr; }
+  else if (t == 5 || t == 6) { int n = host_vfs(23, 0, 0, 0); char *b = malloc(n + 1); host_vfs(21, (int)(long)b, n + 1, 0); b[n] = 0; u32 id = new_str(b, n); free(b);
+    if (t == 5) ret_var(sr, V_STRING, id); else { if (exc) { ST32(exc, V_STRING); ST32(exc + 4, 0); ST32(exc + 8, id); ST32(exc + 12, 0); } ret_var(sr, V_UNDEF, 0); } }
+  else ret_var(sr, t == 1 ? V_NULL : V_UNDEF, 0);
+  return 1; }
+static int names_dirty, names_ver; static char *names_buf;
+H(vd_isinst) { names_dirty = 1; u32 id = ARG(2); int ok = ARG(0) == 6 && id >= 100 && id - 100 < (u32)npobj && pobj[id - 100].cls == ARG(4); if (ok && ARG(5)) ST32(ARG(5), pobj[id - 100].data); eax = ok; return 0; }
+H(ei_owner) { ret_var(ARG(0), 6, 1); return 1; }
+/* AS3 addCallback registers into the plugin object itself (Flash calls IsInstanceOf on it; GetAllPropertyNames lists nothing), like in Chrome the page can only probe it with HasMethod(name).
+   The host therefore passes candidate identifiers (strings found in the SWF, rt_ppb_set_cands) and after each registration signal names_refresh() keeps those the object answers HasMethod for. Runs at the end of a pump on the guest stack. */
+static char *cands; static u32 np_exc[4];
+void rt_ppb_set_cands(const char *s) { free(cands); cands = strdup(s); names_dirty = 1; }
+static void names_refresh(void) {
+  names_dirty = 0; if (!npobj || !cands) return;
+  size_t cap = strlen(cands) + 64, n = 0; free(names_buf); names_buf = malloc(cap); names_buf[0] = 0;
+  for (char *p = cands; *p; ) { char *e = strchr(p, '\n'); size_t l = e ? (size_t)(e - p) : strlen(p); if (l) {
+      u32 id = new_str(p, l), sv = esp; memset(np_exc, 0, sizeof np_exc);
+      esp -= 4; ST32(esp, (u32)(unsigned long)np_exc); esp -= 4; ST32(esp, 0); esp -= 4; ST32(esp, id); esp -= 4; ST32(esp, 0); esp -= 4; ST32(esp, V_STRING); esp -= 4; ST32(esp, pobj[0].data); esp -= 4; ST32(esp, 0);
+      call_ind(LD32(pobj[0].cls + 4)); esp = sv;
+      if (eax & 0xff) n += snprintf(names_buf + n, cap - n, "%s\n", vars[id].s); }
+    if (!e) break; p = e + 1; }
+  names_ver++; lg("ExternalInterface: plugin object methods: %.300s", names_buf);
+}
+static int names_dirty_p(void) { return names_dirty; }
+int rt_ppb_names_ver(void) { return names_ver; }
+const char *rt_ppb_names(void) { return names_buf ? names_buf : ""; }
+static const char *invoke_run(const char *xml) {
+  if (!npobj) return 0;
+  u32 sx = (u32)(unsigned long)aligned_alloc(16, 1 << 18), base = sx + (1 << 18) - 256, argv = base, exc = base + 16, sret = base + 32;
+  memset((void *)(unsigned long)base, 0, 64);
+  u32 nm = new_str("CallFunction", 12), ax = new_str(xml, strlen(xml));
+  ST32(argv, V_STRING); ST32(argv + 8, ax);
+  esp = base - 64;
+  u32 w[10] = { 0, sret, pobj[0].data, V_STRING, 0, nm, 0, 1, argv, exc };   /* retaddr, sret, object, method_name (PP_Var: type, pad, value lo/hi), argc, argv, exception */
+  for (int i = 9; i >= 0; i--) { if (i == 6) { esp -= 4; ST32(esp, 0); continue; } esp -= 4; ST32(esp, w[i]); }
+  call_ind(LD32(pobj[0].cls + 24));
+  free(inv_res); inv_res = 0;
+  if (LD32(sret) == V_STRING) inv_res = strdup(vars[LD32(sret + 8) % 256].s);
+  free((void *)(unsigned long)sx); return inv_res;
+}
+const char *rt_ppb_invoke_run(const char *xml) { return invoke_run(xml); }
+/* page -> AS3: element.CallFunction(xml) -> the plugin's scriptable object; returns the response string (malloc'd, valid until the next call) or 0 */
+u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3);
+const char *rt_ppb_invoke(const char *xml) { u32 sv[8] = { eax, ecx, edx, ebx, esp, ebp, esi, edi }; const char *r = (const char *)(unsigned long)rt_host_call(2, (u32)(unsigned long)xml, 0, 0, 0, 0, 0);
+  eax = sv[0]; ecx = sv[1]; edx = sv[2]; ebx = sv[3]; esp = sv[4]; ebp = sv[5]; esi = sv[6]; edi = sv[7]; return r; }
 H(gl_generic) { return 0; }   /* replaced per slot in ppb_get */
 
 /* ---- PPB_CharSet(Dev): UTF16ToCharSet / CharSetToUTF16 (the plugin converts mms.cfg text through it) ---- */
@@ -529,7 +587,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Graphics3D", "ResizeBuffers", g3d_resize}, {"PPB_Graphics3D", "SwapBuffers", g3d_swap},
   {"PPB_URLUtil(Dev)", "GetDocumentURL", url_doc}, {"PPB_URLUtil(Dev)", "GetPluginInstanceURL", url_plugin}, {"PPB_Crypto(Dev)", "GetRandomBytes", crypto_rand},
   {"PPB_FlashFullscreen", "GetScreenSize", fs_screen}, {"PPB_FlashFullscreen", "IsFullscreen", h_ret0},
-  {"PPB_Var(Deprecated)", "GetProperty", vd_getprop}, {"PPB_Instance_Private", "GetWindowObject", win_get},
+  {"PPB_Var(Deprecated)", "GetProperty", vd_getprop}, {"PPB_Var(Deprecated)", "CreateObject", vd_createobject}, {"PPB_Var(Deprecated)", "IsInstanceOf", vd_isinst}, {"PPB_Instance_Private", "ExecuteScript", ei_exec}, {"PPB_Instance_Private", "GetOwnerElementObject", ei_owner}, {"PPB_Instance_Private", "GetWindowObject", win_get},
   {"PPB_InputEvent", "RequestInputEvents", in_req}, {"PPB_InputEvent", "RequestFilteringInputEvents", in_req}, {"PPB_InputEvent", "ClearInputEventRequest", h_nop},
   {"PPB_InputEvent", "IsInputEvent", in_is}, {"PPB_InputEvent", "GetType", in_type}, {"PPB_InputEvent", "GetTimeStamp", in_ts}, {"PPB_InputEvent", "GetModifiers", in_mods},
   {"PPB_MouseInputEvent", "IsMouseInputEvent", in_is}, {"PPB_MouseInputEvent", "GetButton", in_button}, {"PPB_MouseInputEvent", "GetPosition", in_pos},

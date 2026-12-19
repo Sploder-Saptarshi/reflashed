@@ -62,7 +62,7 @@
       constructor() {
         super(); this.state = 'idle'; this._lastView = null; this.instance = null; this.swfUrl = null; this.params = {}; this.onLog = null;
         // Hooks for the ExternalInterface / LocalConnection / JS-API work (not implemented yet): callbacks registered by the guest or the page hang off this object; `instance` is the running backend object.
-        this.callbacks = {}; this.externalInterface = null; this.localConnection = null;
+        this._vol = 1; this._paused = false;
         const sr = this.attachShadow({ mode: 'open' }); sr.innerHTML = '<style>' + CSS + '</style><div class="stage"><canvas width="' + VW + '" height="' + VH + '" tabindex="0"></canvas></div><div class="ov" hidden></div>';
         this.canvas = sr.querySelector('canvas'); this.ov = sr.querySelector('.ov'); this._ro = new ResizeObserver(() => this._fit()); this._ro.observe(this);
       }
@@ -74,13 +74,23 @@
         this._fit(); }
       disconnectedCallback() { if (this._onWin) removeEventListener('resize', this._onWin); /* element may be moved; destroy() is explicit */ }
       // SWF size known (header): auto-sized axes follow the SWF; a lone auto height keeps the SWF aspect under the given width
-      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; if (this._autoW) { this.style.width = sz.w + 'px'; this._autoW = false; this._swfW = true; } if (this._autoH) { this.style.height = this._swfW ? sz.h + 'px' : ''; if (!this._swfW) this._ratioH = true; this._autoH = false; } this._fit(); }
+      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: sz })); if (this._autoW) { this.style.width = sz.w + 'px'; this._autoW = false; this._swfW = true; } if (this._autoH) { this.style.height = this._swfW ? sz.h + 'px' : ''; if (!this._swfW) this._ratioH = true; this._autoH = false; } this._fit(); }
       // current view in CSS px + device scale: the canvas fills the element; Flash does the scaling (scale/salign params) inside the view
       _view() { const w = this.clientWidth; let h = this.clientHeight; if (!w) return null; const r = this.swfSize ? this.swfSize.h / this.swfSize.w : VH / VW;
         if (h < 8 || this._ratioH) { h = Math.max(1, Math.round(w * r)); if (this.style.height !== h + 'px') this.style.height = h + 'px'; }   // height:% inside an auto-height parent, or no height given with a width
         return { w, h, dpr: window.devicePixelRatio || 1 }; }
       _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.pp) i.pp.setView(v.w, v.h, v.dpr); else if (i && i.handle) i.handle.setView(v.w, v.h, v.dpr); this.dispatchEvent(new CustomEvent('flashwasm-resize', { detail: v })); }
-      _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('flashwasm-state', { detail: Object.assign({ state, message }, extra) })); }
+      // ---- JavaScript API (Session 49). Events: flashwasm-state (detail.state), 'loadedmetadata' (SWF header read: .metadata), 'ready' (player running), 'flashwasm-callback' (AS3 addCallback seen, detail.name), 'flashwasm-resize'.
+      // ExternalInterface callbacks registered by the SWF appear as methods of this element (el.myCallback(args) -> return value); callExternal(name, ...args) calls any of them by name.
+      get readyState() { return { idle: 0, loading: 1, ready: 2, starting: 3, running: 4, error: -1 }[this.state] ?? 0; }   // 0 idle, 1 loading, 2 loaded (waiting for click), 3 starting, 4 running, -1 error
+      get metadata() { return this.swfSize || null; }
+      get isPlaying() { return this.state === 'running' && !this._paused; }
+      get volume() { return this._vol; } set volume(v) { v = Math.max(0, Math.min(1, +v)); if (v !== v) return; this._vol = v; const i = this.instance; if (i && i.pp) i.pp.volume = v; else if (i && i.handle && i.handle.setVolume) i.handle.setVolume(v); this.dispatchEvent(new CustomEvent('volumechange')); }
+      pause() { this._paused = true; const i = this.instance; if (i && i.pp) i.pp.pause(); this.dispatchEvent(new CustomEvent('pause')); }
+      resume() { this._paused = false; const i = this.instance; if (i && i.pp) i.pp.resume(); this.dispatchEvent(new CustomEvent('playing')); }
+      callExternal(name, ...args) { const i = this.instance; if (!i || !i.pp) throw new Error('player not running (or backend without ExternalInterface)'); return i.pp.callExternal(name, args); }
+      get callbacks() { const i = this.instance; return i && i.pp && i.pp.eiCbs ? [...i.pp.eiCbs] : []; }
+      _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('flashwasm-state', { detail: Object.assign({ state, message }, extra) })); if (state === 'running') { this.dispatchEvent(new CustomEvent('ready')); this.dispatchEvent(new CustomEvent('playing')); if (this._paused) this.pause(); } }
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
       _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[flashwasm]', e); }
@@ -122,7 +132,7 @@
           let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, view, fitCss: true, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
           this.instance = { backend: 'threads', handle: h, canvas: c }; this._fit(); return; }
         const pp = new PepperPlayer(c, { base: AS(''), elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct', log: (s) => this._log(s) });
-        pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.onTrace = (t) => this._trace(t); pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
+        pp.eiElement = this; pp.volume = this._vol; pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.onTrace = (t) => this._trace(t); pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
         this.instance = { backend: 'jspi', pp, canvas: c }; this._fit();
       }
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)

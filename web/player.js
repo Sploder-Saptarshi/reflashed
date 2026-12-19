@@ -135,15 +135,18 @@ class FlashPlayer {
       d().setUint32(g.off, v >>> 0, true);
     }
   }
+  get volume() { return this._vol === undefined ? 1 : this._vol; }
+  set volume(v) { v = Math.max(0, Math.min(1, +v || 0)); this._vol = v; const A = this.audio; if (A && A.gain) A.gain.gain.value = v; }
   audioWrite(p, frames, rate, ch, bytes) {
     const A = this.audio = this.audio || { ctx: null, next: 0, frames: 0 };
     A.frames += frames; if (this.canvas) this.canvas.dataset.audio = A.frames;
     if (!A.ctx) { try { A.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: rate }); } catch (e) { A.ctx = null; return; }
+      A.gain = A.ctx.createGain(); A.gain.gain.value = this._vol === undefined ? 1 : this._vol; A.gain.connect(A.ctx.destination);   // master volume (JS API: set volume)
       const rs = () => { if (A.ctx.state === 'suspended') A.ctx.resume(); }; ['pointerdown', 'keydown', 'click'].forEach((e) => window.addEventListener(e, rs)); rs(); }
     const ctx = A.ctx; if (bytes !== 2) return;
     const i16 = new Int16Array(this.memory.buffer.slice(p, p + frames * ch * 2)), buf = ctx.createBuffer(ch, frames, rate);
     for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < frames; i++) d[i] = i16[i * ch + c] / 32768; }
-    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(A.gain || ctx.destination);
     const t = Math.max(ctx.currentTime + 0.02, A.next); src.start(t); A.next = t + frames / rate;
   }
   present(p, w, h) {
