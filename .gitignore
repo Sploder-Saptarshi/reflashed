@@ -2,3 +2,5 @@ build/
 *.o
 *.err
 __pycache__/
+site/assets/
+*.zip

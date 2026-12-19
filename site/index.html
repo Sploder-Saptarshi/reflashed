@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8"><title>Flash Player 32 on WebAssembly</title>
+<body style="font-family:sans-serif;margin:8px">
+<p><input type="file" id="pick" accept=".swf"> or drop a .swf anywhere on this page. <span id="status"></span></p>
+<canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas>
+<pre id="log" style="max-height:8em;overflow:auto"></pre>
+<script src="js/gles2.js"></script><script src="js/player.js"></script><script src="js/jit.js"></script><script src="js/pp.js"></script>
+<script>
+const logEl = document.getElementById('log'), st = document.getElementById('status');
+const log = (s) => { if (/mmap addr|PPB_GetInterface/.test(s)) return; logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
+let started = false;
+async function run(bytes, name) {
+  if (started) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
+  started = true; st.textContent = 'Loading player (10 MB download + compile, can take several seconds)...';
+  try {
+    const p = window.player = new PepperPlayer(document.getElementById('stage'), { log, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });
+    await p.load(); p.attach && p.attach(); await p.startPP(bytes, name); st.textContent = 'Running ' + name; log('started\n');
+  } catch (e) { st.textContent = 'Error: ' + e.message; log('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
+}
+async function runFile(f) { if (f) run(new Uint8Array(await f.arrayBuffer()), f.name); }
+document.getElementById('pick').addEventListener('change', (e) => runFile(e.target.files[0]));
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); runFile(e.dataTransfer.files[0]); });
+const q = new URLSearchParams(location.search).get('swf');   // optional ?swf=URL (same-origin or CORS-enabled); add &jit=1 for the JIT
+if (q) fetch(q).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then((b) => run(new Uint8Array(b), q.split('/').pop().split('?')[0])).catch((e) => { st.textContent = 'Cannot fetch ' + q + ': ' + e.message; });
+</script>

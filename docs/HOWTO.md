@@ -126,3 +126,6 @@ Needs a venv with unicorn+capstone+numpy (`/home/user/work/venv`).
 `WOPT=1 PACK=1 nohup tools/pp_release.sh > log &` (~15 min with wasm-opt + brotli q11).
 Test: `QS="&jit=1" UNTIL=1 GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 TESTDIR=tools/tests/corpus node web/pptest.js longloop.swf o.png`.
 If the page hangs, check that the link has `--export=__wasm_call_ctors` (see NOTES Session 24b).
+
+## Standalone site (site/)
+`tools/make_site.sh [gen_dir] [out.zip]` copies the release `flash.opt.wasm.br`, pp.elf/pp.json, got.json, gles2_sigs.json and web/*.js into the gitignored `site/assets/` + `site/js/` and zips `site/` (default out: scratchpad `flash-wasm-site.zip`, ~16 MB). Unzip, `python3 serve.py [port]` (serves flash.wasm from the .br with `Content-Encoding: br`), open the URL, pick/drop a .swf (`?jit=1` for the JIT, `?swf=URL` also works). See site/README.txt. Re-run the script after changing web/*.js (it overwrites site/js).
