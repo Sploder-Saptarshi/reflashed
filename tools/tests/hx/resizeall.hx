@@ -1,4 +1,4 @@
-// fps=30 size=480:300
+// fps=30 size=480:300 defs=dontWaitStage
 // default StageScaleMode.SHOW_ALL: fixed 480x300 art (green top-left, magenta bottom-right, red border); Flash must scale it into the view; traces stageWidth on RESIZE (stays 480x300)
 import flash.display.*;
 import flash.events.*;

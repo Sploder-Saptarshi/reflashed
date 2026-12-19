@@ -4,4 +4,5 @@ D=$(cd "$(dirname "$0")" && pwd)
 for f in $D/tests/hx/*.hx; do n=$(basename $f .hx); t=$(mktemp -d); cp $f $t/Main.hx; cp -r $D/tests/hx/assets $t/ 2>/dev/null
   fps=$(sed -n '1s|^// fps=\([0-9]*\).*|\1|p' $f); fps=${fps:-12}
   sz=$(sed -n '1s|.* size=\([0-9]*:[0-9]*\).*|\1|p' $f); sz=${sz:-320:240}   # optional "// fps=30 size=480:300" (stage size in the SWF header)
-  (cd $t && haxe -swf out.swf -main Main -swf-version $(grep -q RIGHT_MOUSE_DOWN $f && echo 11.2 || echo 11) -D swf-header=$sz:$fps:ffffff) && cp $t/out.swf $D/tests/$n.swf; rm -rf $t; done
+  dd=$(sed -n '1s|.* defs=\([A-Za-z_,]*\).*|\1|p' $f | sed 's/\([^,]*\),*/-D \1 /g')   # optional "defs=dontWaitStage": extra -D defines (align*.hx: flash.Boot would otherwise set stage.align="TOP_LEFT" when empty)
+  (cd $t && haxe $dd -swf out.swf -main Main -swf-version $(grep -q RIGHT_MOUSE_DOWN $f && echo 11.2 || echo 11) -D swf-header=$sz:$fps:ffffff) && cp $t/out.swf $D/tests/$n.swf; rm -rf $t; done

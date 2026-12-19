@@ -78,12 +78,9 @@
       // current view in CSS px + device scale: the canvas fills the element; Flash does the scaling (scale/salign params) inside the view
       _view() { const w = this.clientWidth; let h = this.clientHeight; if (!w) return null; const r = this.swfSize ? this.swfSize.h / this.swfSize.w : VH / VW;
         if (h < 8 || this._ratioH) { h = Math.max(1, Math.round(w * r)); if (this.style.height !== h + 'px') this.style.height = h + 'px'; }   // height:% inside an auto-height parent, or no height given with a width
-        // Session 53: the PPAPI Flash build starts with stage.align "TL" and ignores an empty/absent salign, so SHOW_ALL content would sit top-left. Native Flash centres it:
-        // with scale showall (default) and no salign, the view is the SWF-aspect box fitted inside the element and centred (.stage is a flex centre); Flash scales into it as before.
-        let fw = w, fh = h; const sc = low(this.params && this.params.scale), sa = low(this.params && this.params.salign), sz = this.swfSize;
-        if (sz && sz.w > 0 && sz.h > 0 && !(this.params && this.params.__letterbox === '0') && (!sc || sc === 'showall') && !sa) { const k = Math.min(w / sz.w, h / sz.h); fw = Math.max(1, Math.round(sz.w * k)); fh = Math.max(1, Math.round(sz.h * k)); if (Math.abs(fw - w) <= 1) fw = w; if (Math.abs(fh - h) <= 1) fh = h; }
-        if (this.canvas) { const cs = this.canvas.style; if (fw !== w || fh !== h) { cs.width = fw + 'px'; cs.height = fh + 'px'; } else { cs.width = ''; cs.height = ''; } }
-        return { w: fw, h: fh, dpr: window.devicePixelRatio || 1, box: { w, h } }; }
+        // Session 54: no letterbox workaround. Flash itself starts with stage.align "" (centred, like native); the "TL" seen in Haxe test SWFs came from flash.Boot (it sets align = "TOP_LEFT" when empty).
+        if (this.canvas) { this.canvas.style.width = ''; this.canvas.style.height = ''; }
+        return { w, h, dpr: window.devicePixelRatio || 1 }; }
       _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.pp) i.pp.setView(v.w, v.h, v.dpr); else if (i && i.handle) i.handle.setView(v.w, v.h, v.dpr); this.dispatchEvent(new CustomEvent('flashwasm-resize', { detail: v })); }
       // ---- JavaScript API (Session 49). Events: flashwasm-state (detail.state), 'loadedmetadata' (SWF header read: .metadata), 'ready' (player running), 'flashwasm-callback' (AS3 addCallback seen, detail.name), 'flashwasm-resize'.
       // ExternalInterface callbacks registered by the SWF appear as methods of this element (el.myCallback(args) -> return value); callExternal(name, ...args) calls any of them by name.

@@ -9,7 +9,7 @@ window.eiReport = (m) => console.log('EIREPORT ' + m); window.eiTest = (x) => x;
 <flash-wasm-player id="p" name="p" style="display:block;width:480px;height:300px"></flash-wasm-player>
 <script>
 const q = new URLSearchParams(location.search), w = q.get('w'), h = q.get('h'), p = document.getElementById('p');
-const prm = {}; for (const k of ['salign', 'scale', '__letterbox']) if (q.has(k)) prm[k] = q.get(k);   // ?salign=&scale= forwarded to Flash as <embed> params
+const prm = {}; for (const k of ['salign', 'scale']) if (q.has(k)) prm[k] = q.get(k);   // ?salign=&scale= forwarded to Flash as <embed> params
 if (w) p.style.width = w + 'px'; if (h) p.style.height = h + 'px';
 p.addEventListener('flashwasm-trace', (e) => console.log('TRACE ' + e.detail));
 p.load('/tests/' + (q.get('swf') || 'resize.swf'), { params: prm }).then(() => setTimeout(() => { window.READY = true; }, +(q.get('settle') || 3000)));
