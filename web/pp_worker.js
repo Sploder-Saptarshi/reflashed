@@ -25,6 +25,13 @@ const _dec = TextDecoder.prototype.decode; TextDecoder.prototype.decode = functi
 const _grv = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = (a) => { if (a.buffer instanceof SharedArrayBuffer) { const t = new Uint8Array(a.byteLength); _grv(t); new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(t); return a; } return _grv(a); };
 self.window = self;   // player.js/pp.js assign window.FlashPlayer
 importScripts('gles2.js', 'player.js', 'pp.js');
+// VFS persistence: localStorage does not exist in workers. host_vfs (pp.js) uses globalThis.localStorage synchronously, so a shim forwards each call to the page (postMessage {type:'ls'}),
+// which owns the real localStorage, and blocks on a per-worker shared reply buffer (Atomics.wait) until the page answers. Keys are listed once per host_vfs op 0 (cached for key(i)).
+if (typeof localStorage === 'undefined') {
+  const rb = new SharedArrayBuffer(1 << 23), R = new Int32Array(rb, 0, 2), RB = new Uint8Array(rb, 8); let keys = [];
+  const call = (op, k, v) => { Atomics.store(R, 0, 0); postMessage({ type: 'ls', op, k, v, rb }); if (Atomics.wait(R, 0, 0, 10000) === 'timed-out') return null; const n = R[1]; return n < 0 ? null : new TextDecoder().decode(RB.slice(0, n)); };
+  globalThis.localStorage = { get length() { keys = JSON.parse(call('keys') || '[]'); return keys.length; }, key: (i) => keys[i] ?? null, getItem: (k) => call('get', k), setItem: (k, v) => { if (call('set', k, v) === null) throw new Error('localStorage proxy failed'); }, removeItem: (k) => { call('del', k); } };
+}
 let lbuf = '', ltimer = 0;   // batched + capped: unthrottled per-call log postMessages (CallOnMainThread spam) flooded the page's main thread
 const say = (s) => { if (/CallOnMainThread/.test(s) && !/[?&]verbose/.test(location.search)) return; lbuf = (lbuf + s).slice(-8000); if (!ltimer) ltimer = setTimeout(() => { ltimer = 0; postMessage({ type: 'log', s: lbuf, role: ROLE }); lbuf = ''; }, 1000); };
 class ThreadPlayer extends PepperPlayer {
