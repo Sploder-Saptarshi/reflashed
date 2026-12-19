@@ -304,14 +304,17 @@ static void do_stat(const char *path, u32 buf, int follow) { struct stat st; int
 void imp___xstat64(void) { do_stat(STR(1), ARG(2), 1); }
 void imp___xstat(void) { do_stat(STR(1), ARG(2), 1); }
 void imp___lxstat64(void) { do_stat(STR(1), ARG(2), 0); }
-void imp___fxstat64(void) { struct stat st; int r = fstat(ARG(1), &st); if (r == 0) fill_stat64(ARG(2), &st); RV(r); }
+/* in-memory VFS file handles (ppb_shim.c, PPB_Flash_File_ModuleLocal) */
+extern int vfs_isfd(int) __attribute__((weak)); extern long vfs_rw(int, void *, unsigned long, int) __attribute__((weak)); extern long vfs_seek(int, long long, int) __attribute__((weak)); extern long vfs_size(int) __attribute__((weak)); extern int vfs_close(int) __attribute__((weak)); extern FILE *vfs_fdopen(int, const char *) __attribute__((weak));
+#define ISV(fd) (vfs_isfd && vfs_isfd(fd))
+void imp___fxstat64(void) { struct stat st; int r; if (ISV(ARG(1))) { memset(&st, 0, sizeof st); st.st_mode = S_IFREG | 0644; st.st_size = vfs_size(ARG(1)); r = 0; } else r = fstat(ARG(1), &st); if (r == 0) fill_stat64(ARG(2), &st); RV(r); }
 void imp_access(void) { struct stat st; RV(stat(STR(0), &st)); }
 void imp_euidaccess(void) { struct stat st; RV(stat(STR(0), &st)); }
 void imp_open(void) { int fl = ARG(1), wf = 0; if ((fl & 3) == 1) wf = O_WRONLY; else if ((fl & 3) == 2) wf = O_RDWR; else wf = O_RDONLY; if (fl & 0100) wf |= O_CREAT; if (fl & 01000) wf |= O_TRUNC; if (fl & 0200) wf |= O_EXCL; RV(open(STR(0), wf, 0644)); }
-void imp_close(void) { RV(close(ARG(0))); }
-void imp_read(void) { RV(read(ARG(0), PTR(1), ARG(2))); }
-void imp_write(void) { RV(write(ARG(0), PTR(1), ARG(2))); }
-void imp_lseek(void) { RV(lseek(ARG(0), (s32)ARG(1), ARG(2))); }
+void imp_close(void) { RV(ISV(ARG(0)) ? vfs_close(ARG(0)) : close(ARG(0))); }
+void imp_read(void) { RV(ISV(ARG(0)) ? vfs_rw(ARG(0), PTR(1), ARG(2), 0) : read(ARG(0), PTR(1), ARG(2))); }
+void imp_write(void) { RV(ISV(ARG(0)) ? vfs_rw(ARG(0), PTR(1), ARG(2), 1) : write(ARG(0), PTR(1), ARG(2))); }
+void imp_lseek(void) { RV(ISV(ARG(0)) ? vfs_seek(ARG(0), (s32)ARG(1), ARG(2)) : lseek(ARG(0), (s32)ARG(1), ARG(2))); }
 void imp_unlink(void) { RV(unlink(STR(0))); }
 void imp_mkdir(void) { RV(mkdir(STR(0), 0755)); }
 void imp_fopen(void) { RV(fopen(STR(0), STR(1))); }
@@ -430,7 +433,7 @@ FAIL(inet_ntop) FAIL(ioctl) FAIL(select)
 void imp_freeaddrinfo(void) {}
 void imp_poll(void) { RV(0); }
 void imp_fcntl(void) { RV(0); }
-void imp_fdopen(void) { RV(fdopen(ARG(0), STR(1))); }
+void imp_fdopen(void) { RV(ISV(ARG(0)) ? vfs_fdopen(ARG(0), STR(1)) : fdopen(ARG(0), STR(1))); }
 void imp_opendir(void) { RV(0); } void imp_readdir(void) { RV(0); } void imp_closedir(void) { RV(0); }
 void imp_setmntent(void) { RV(0); } void imp_getmntent(void) { RV(0); } void imp_endmntent(void) { RV(0); }
 void imp_getpwuid(void) { RV(0); }

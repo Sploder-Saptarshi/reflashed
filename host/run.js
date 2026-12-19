@@ -78,7 +78,7 @@ const imports = { wasi_snapshot_preview1: wasi, env: {
   memory,
   host_exit: (c) => { if (process.env.RT_RING && ex.rt_ring) { const n=dv().getUint32(ex.rt_ring_n.value,true); const r=[]; for (let i=Math.max(0,n-60000); i<n; i++) {const v=dv().getUint32(ex.rt_ring.value+4*(i&65535),true).toString(16); if(v!=='8059a93'&&v!=='8059a8f') r.push(v);} require('fs').writeFileSync('/tmp/ring.txt', r.join('\n')); } console.error('exit', c); process.exit(c); },
   host_npn: () => 0,
-  host_font: () => -1, host_fetch: () => -2,
+  host_font: () => -1, host_fetch: () => -2, host_vfs: () => -1,
   host_gl: (np, argp) => { const n = cstr(np); if (!globalThis.glc) globalThis.glc = {}; globalThis.glc[n] = (globalThis.glc[n] || 0) + 1; if (process.env.GL_TRACE) console.error('[gl]', n, Array.from({length: 6}, (_, i) => dv().getUint32(argp + 4 * i, true).toString(16)).join(' '));
     if (n[0] === '#') return 0; if (!globalThis.gles) { const sigs = JSON.parse(fs.readFileSync(path.join(__dirname, 'gles2_sigs.json'))); let id = 0x1000; const mock = new Proxy({}, { get: (t, k) => k === 'getError' ? () => 0 : k === 'getParameter' ? (e) => ({0x1f00: 'WebKit', 0x1f01: 'WebKit WebGL', 0x1f02: 'OpenGL ES 2.0 (WebGL 1.0)', 0x1f03: 'GL_OES_texture_float GL_OES_standard_derivatives GL_OES_element_index_uint GL_EXT_texture_filter_anisotropic', 0x8b8c: 'OpenGL ES GLSL ES 1.00'}[e] ?? (e === 0x84e8 || e === 0xd33 ? 8192 : e === 0x8869 || e === 0x8dfb ? 16 : e === 0x8dfd ? 221 : 0)) : k === 'getShaderParameter' || k === 'getProgramParameter' ? () => 1 : (...a) => (/^(create|getUniformLocation)/.test(k) ? { id: id++ } : 0) });
       globalThis.gles = require('../web/gles2.js')(mock, () => memory.buffer, sigs, (n) => EX.malloc(n)); }

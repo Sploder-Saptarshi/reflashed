@@ -2,6 +2,7 @@
    Slot names come from the real Pepper headers (tools/gen_ppb.py -> ppb_names.h). Each (interface, slot) gets a fake address
    (PPB_BASE + (iface*NSLOT+slot)*16); calls reach rt_ppb_call(), which runs a handler from the registry below, or logs and returns 0.
    Resources/vars live in small tables here; completion callbacks are queued and run by rt_ppb_pump() from the host event loop. */
+#define _GNU_SOURCE
 #include <strings.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,12 +101,77 @@ H(flash_getsetting) { u32 s = ARG(2), sr = ARG(0); switch (s) {
     case 7: ret_var(sr, V_BOOL, 1); break;                    /* STAGE3DBASELINEENABLED */
     default: ret_var(sr, V_UNDEF, 0); }
   lg("PPB_Flash GetSetting %u", s); return 1; }
+/* ---- in-memory VFS behind PPB_Flash_File_ModuleLocal (WritableRoot / #SharedObjects / Pepper Data) ----
+ * Paths are '/'-separated and relative to the module-local root. File data lives in malloc'd buffers. OpenFile returns a virtual fd
+ * (>= VFD_BASE) which libc_shim.c routes (read/write/lseek/close/fstat, and fdopen -> fopencookie FILE*) back here.
+ * "System/mms.cfg" keeps the old read-only behaviour (real fd on the host VFILES / web vfs file).
+ * Persistence: host_vfs() lets the host (web/pp.js: localStorage) restore entries at first use and store/delete on close/delete. */
+__attribute__((import_module("env"), import_name("host_vfs"))) int host_vfs(int op, int a, int b, int c);   /* 0 count; 1 (i,buf,sz) path -> data length; 2 (i,dst) data; 3 (path,data,len) save (path ending in '/' = dir); 4 (path) delete */
+#define VFD_BASE 0x4000
+#define VN_MAX 1024
+#define VH_MAX 64
+struct vnode { char *path; int dir; u8 *data; u32 len, cap; double mtime, ctime; int nopen; };
+static struct vnode vn[VN_MAX]; static int vfs_ready;
+static struct vhandle { int node, used, w; u32 pos; } vh[VH_MAX];
+static double vnow(void) { return (double)time(NULL); }
+static int vnorm(char *out, const char *in) { /* strip leading/trailing '/', drop empty and "." parts; -1 on ".." */
+  int n = 0; while (*in) { while (*in == '/') in++; const char *e = in; while (*e && *e != '/') e++; int l = (int)(e - in);
+    if (l == 2 && in[0] == '.' && in[1] == '.') return -1; if (l && !(l == 1 && in[0] == '.')) { if (n) out[n++] = '/'; if (n + l > 500) return -1; memcpy(out + n, in, l); n += l; } in = e; }
+  out[n] = 0; return n; }
+static int vfind(const char *p) { for (int i = 0; i < VN_MAX; i++) if (vn[i].path && !strcmp(vn[i].path, p)) return i; return -1; }
+static int vslot(void) { for (int i = 0; i < VN_MAX; i++) if (!vn[i].path && !vn[i].nopen) { free(vn[i].data); memset(&vn[i], 0, sizeof vn[i]); return i; } return -1; }
+static int vmk(const char *p, int dir, const u8 *data, u32 len) { int i = vslot(); if (i < 0) return -1; vn[i].path = strdup(p); vn[i].dir = dir; vn[i].ctime = vn[i].mtime = vnow();
+  if (len) { vn[i].data = malloc(len); memcpy(vn[i].data, data, len); vn[i].len = vn[i].cap = len; } return i; }
+static void vinit(void) { if (vfs_ready) return; vfs_ready = 1; vmk("", 1, 0, 0);
+  int n = host_vfs(0, 0, 0, 0); for (int k = 0; k < n; k++) { char b[512]; int dl = host_vfs(1, k, (int)(long)b, sizeof b); if (dl < 0) continue; int l = (int)strlen(b), dir = l && b[l - 1] == '/'; char q[512]; if (vnorm(q, b) < 0 || !q[0]) continue;
+    u8 *d = dl ? malloc(dl) : 0; if (dl) host_vfs(2, k, (int)(long)d, 0); if (vfind(q) < 0) vmk(q, dir, d, dl); free(d); }
+  if (n > 0) lg("VFS restored %d entries from host", n); }
+static void vsave(int i) { if (!vn[i].path || !vn[i].path[0]) return; char b[520]; snprintf(b, sizeof b, vn[i].dir ? "%s/" : "%s", vn[i].path); host_vfs(3, (int)(long)b, (int)(long)vn[i].data, vn[i].dir ? 0 : (int)vn[i].len); }
+static void vdel1(int i) { char b[520]; snprintf(b, sizeof b, vn[i].dir ? "%s/" : "%s", vn[i].path); host_vfs(4, (int)(long)b, 0, 0); free(vn[i].path); vn[i].path = 0; if (!vn[i].nopen) { free(vn[i].data); vn[i].data = 0; } }
+static int vparents(const char *p) { char b[512]; for (const char *s = p; (s = strchr(s, '/')); s++) { int l = (int)(s - p); memcpy(b, p, l); b[l] = 0; int i = vfind(b); if (i < 0) { if (vmk(b, 1, 0, 0) < 0) return -2; vsave(vfind(b)); } else if (!vn[i].dir) return -21; } return 0; }
+static int vchild(const char *dir, const char *p) { size_t l = strlen(dir); if (!l) return p[0] != 0 && !strchr(p, '/'); return !strncmp(p, dir, l) && p[l] == '/' && !strchr(p + l + 1, '/'); }
+H(flfile_open) { const char *p = (const char *)(unsigned long)ARG(1); u32 fl = ARG(2), out = ARG(3); char q[512];
+  if (p && !strcmp(p, "System/mms.cfg") && out) { int fd = open("/etc/adobe/mms.cfg", O_RDONLY); lg("OpenFile %s -> fd %d", p, fd); if (fd >= 0) { ST32(out, (u32)fd); eax = 0; return 0; } }
+  vinit(); if (!p || !out || vnorm(q, p) <= 0) { eax = (u32)-4; return 0; }
+  int i = vfind(q), r = 0;
+  if (i >= 0 && vn[i].dir) r = -7; else if (i >= 0 && (fl & 4) && (fl & 16)) r = -21; else if (i < 0 && !(fl & 4)) r = -20;
+  else if (i < 0) { if ((r = vparents(q)) == 0) { i = vmk(q, 0, 0, 0); if (i < 0) r = -8; } }
+  int h = 0; if (!r) { for (h = 0; h < VH_MAX && vh[h].used; h++); if (h == VH_MAX) r = -2; }
+  if (!r) { if ((fl & 8) && (fl & 2)) { vn[i].len = 0; vn[i].mtime = vnow(); } vh[h].used = 1; vh[h].node = i; vh[h].w = (fl & 2) != 0; vh[h].pos = 0; vn[i].nopen++; ST32(out, VFD_BASE + h); if (fl & 4) vsave(i); }
+  lg("OpenFile %s flags=%x -> %d%s", q, fl, r, r ? "" : " (vfs)"); eax = (u32)r; return 0; }
+H(flfile_query) { const char *p = (const char *)(unsigned long)ARG(1); u32 o = ARG(2); char q[512]; vinit(); if (!p || !o || vnorm(q, p) < 0) { eax = (u32)-4; return 0; }
+  int i = vfind(q); if (i < 0) { eax = (u32)-20; return 0; } memset((void *)(unsigned long)o, 0, 40); u64 sz = vn[i].dir ? 0 : vn[i].len; memcpy((void *)(unsigned long)o, &sz, 8);
+  ST32(o + 8, vn[i].dir ? 1 : 0); memcpy((void *)(unsigned long)(o + 16), &vn[i].ctime, 8); memcpy((void *)(unsigned long)(o + 24), &vn[i].mtime, 8); memcpy((void *)(unsigned long)(o + 32), &vn[i].mtime, 8); eax = 0; return 0; }
+H(flfile_mkdir) { const char *p = (const char *)(unsigned long)ARG(1); char q[512]; vinit(); if (!p || vnorm(q, p) <= 0) { eax = (u32)-4; return 0; }
+  int i = vfind(q), r = 0; if (i >= 0) r = vn[i].dir ? -21 : -21; else if ((r = vparents(q)) == 0) { i = vmk(q, 1, 0, 0); if (i < 0) r = -8; else vsave(i); } lg("CreateDir %s -> %d", q, r); eax = (u32)r; return 0; }
+H(flfile_dir) { const char *p = (const char *)(unsigned long)ARG(1); u32 o = ARG(2); char q[512]; vinit(); if (!p || !o || vnorm(q, p) < 0) { eax = (u32)-4; return 0; }
+  int d = vfind(q); if (d < 0) { eax = (u32)-20; return 0; } if (!vn[d].dir) { eax = (u32)-7; return 0; }
+  int n = 0; for (int i = 0; i < VN_MAX; i++) if (vn[i].path && i != d && vchild(q, vn[i].path)) n++;
+  u32 *c = malloc(8); u32 *e = calloc(n ? n : 1, 8); c[0] = n; c[1] = (u32)(unsigned long)e; n = 0;
+  for (int i = 0; i < VN_MAX; i++) if (vn[i].path && i != d && vchild(q, vn[i].path)) { const char *b = strrchr(vn[i].path, '/'); b = b ? b + 1 : vn[i].path; e[2 * n] = (u32)(unsigned long)strdup(b); e[2 * n + 1] = vn[i].dir; n++; }
+  ST32(o, (u32)(unsigned long)c); lg("GetDirContents %s -> %d entries", q, n); eax = 0; return 0; }
+H(flfile_freedir) { u32 c = ARG(1); if (c) { u32 *cc = (u32 *)(unsigned long)c; u32 *e = (u32 *)(unsigned long)cc[1]; for (u32 k = 0; k < cc[0]; k++) free((void *)(unsigned long)e[2 * k]); free(e); free(cc); } return 0; }
+static void vmv(int i, const char *to) { char b[520]; snprintf(b, sizeof b, vn[i].dir ? "%s/" : "%s", vn[i].path); host_vfs(4, (int)(long)b, 0, 0); free(vn[i].path); vn[i].path = strdup(to); vsave(i); }
+H(flfile_rename) { const char *a = (const char *)(unsigned long)ARG(1), *b = (const char *)(unsigned long)ARG(2); char qa[512], qb[512]; vinit(); if (!a || !b || vnorm(qa, a) <= 0 || vnorm(qb, b) <= 0) { eax = (u32)-4; return 0; }
+  int i = vfind(qa), r = 0; if (i < 0) r = -20; else { int j = vfind(qb); if (j >= 0 && j != i) { if (vn[j].dir) r = -21; else vdel1(j); } if (!r && (r = vparents(qb)) == 0) {
+    size_t la = strlen(qa); for (int k = 0; k < VN_MAX; k++) if (vn[k].path && k != i && vn[k].path[la] == '/' && !strncmp(vn[k].path, qa, la)) { char t[520]; snprintf(t, sizeof t, "%s%s", qb, vn[k].path + la); vmv(k, t); }
+    vmv(i, qb); } } lg("RenameFile %s -> %s : %d", qa, qb, r); eax = (u32)r; return 0; }
+H(flfile_delete) { const char *p = (const char *)(unsigned long)ARG(1); int rec = ARG(2) & 255; char q[512]; vinit(); if (!p || vnorm(q, p) <= 0) { eax = (u32)-4; return 0; }
+  int i = vfind(q), r = 0; if (i < 0) r = -20; else { size_t l = strlen(q); int kids = 0; for (int k = 0; k < VN_MAX; k++) if (vn[k].path && k != i && !strncmp(vn[k].path, q, l) && vn[k].path[l] == '/') kids++;
+    if (kids && !rec) r = -2; else { for (int k = 0; k < VN_MAX; k++) if (vn[k].path && k != i && !strncmp(vn[k].path, q, l) && vn[k].path[l] == '/') vdel1(k); vdel1(i); } } lg("DeleteFileOrDir %s rec=%d -> %d", q, rec, r); eax = (u32)r; return 0; }
 H(flfile_fail) { char *p = (char *)(unsigned long)ARG(1); lg("Flash_File_ModuleLocal call a1=%x path=%.100s a2=%x a3=%x", ARG(1), (ARG(1) > 0x10000 && ARG(1) < 0x20000000) ? p : "", ARG(2), ARG(3)); eax = (u32)-2; return 0; }
-/* PPB_Flash_File_ModuleLocal.OpenFile(instance, path, mode, PP_FileHandle*): the sandboxed plugin reads its settings through
- * this call ("System/mms.cfg"); serve the virtual /etc/adobe/mms.cfg (AS3JIT=0, host VFILES / web VFS). */
-H(flfile_open) { const char *p = (const char *)(unsigned long)ARG(1);
-  if (p && !strcmp(p, "System/mms.cfg") && ARG(3)) { int fd = open("/etc/adobe/mms.cfg", O_RDONLY); lg("OpenFile %s -> fd %d", p, fd); if (fd >= 0) { ST32(ARG(3), (u32)fd); eax = 0; return 0; } }
-  lg("OpenFile %s mode=%x -> notfound", p ? p : "?", ARG(2)); eax = (u32)-7; return 0; }
+/* virtual-fd back end used by libc_shim.c */
+int vfs_isfd(int fd) { return fd >= VFD_BASE && fd < VFD_BASE + VH_MAX && vh[fd - VFD_BASE].used; }
+long vfs_rw(int fd, void *buf, unsigned long n, int wr) { struct vhandle *h = &vh[fd - VFD_BASE]; struct vnode *v = &vn[h->node];
+  if (wr) { if (!h->w) return -1; if ((u64)h->pos + n > 0x7fffffff) return -1; if (h->pos + n > v->cap) { u32 nc = (u32)((h->pos + n) * 2 + 64); v->data = realloc(v->data, nc); v->cap = nc; }
+    if (h->pos > v->len) memset(v->data + v->len, 0, h->pos - v->len); memcpy(v->data + h->pos, buf, n); h->pos += n; if (h->pos > v->len) v->len = h->pos; v->mtime = vnow(); return (long)n; }
+  if (h->pos >= v->len) return 0; if (n > v->len - h->pos) n = v->len - h->pos; memcpy(buf, v->data + h->pos, n); h->pos += n; return (long)n; }
+long vfs_seek(int fd, long long off, int wh) { struct vhandle *h = &vh[fd - VFD_BASE]; long long np = wh == 0 ? off : wh == 1 ? (long long)h->pos + off : (long long)vn[h->node].len + off; if (np < 0 || np > 0x7fffffff) return -1; h->pos = (u32)np; return (long)np; }
+long vfs_size(int fd) { return vn[vh[fd - VFD_BASE].node].len; }
+int vfs_close(int fd) { struct vhandle *h = &vh[fd - VFD_BASE]; if (!h->used) return -1; struct vnode *v = &vn[h->node]; if (h->w && v->path) vsave(h->node); h->used = 0; if (--v->nopen == 0 && !v->path) { free(v->data); memset(v, 0, sizeof *v); } return 0; }
+static ssize_t ck_read(void *c, char *b, size_t n) { return vfs_rw((int)(long)c, b, n, 0); } static ssize_t ck_write(void *c, const char *b, size_t n) { return vfs_rw((int)(long)c, (void *)b, n, 1); }
+static int ck_seek(void *c, off_t *o, int wh) { long r = vfs_seek((int)(long)c, *o, wh); if (r < 0) return -1; *o = r; return 0; } static int ck_close(void *c) { return vfs_close((int)(long)c); }
+FILE *vfs_fdopen(int fd, const char *mode) { cookie_io_functions_t f = { ck_read, ck_write, ck_seek, ck_close }; return fopencookie((void *)(long)fd, mode, f); }
 H(console_log) { if (ARG(2) == V_STRING) lg("PPB_Console: %s", vars[ARG(4) % 256].s); return 0; }
 /* URL loading: file paths only (file:// or plain); "marker" URLs are just logged and fail */
 H(req_create) { eax = res_new(R_REQ, ARG(0)); return 0; }
@@ -338,9 +404,9 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_MessageLoop", "Run", loop_run}, {"PPB_MessageLoop", "PostWork", loop_post},
   {"PPB_Flash", "GetLocalTimeZoneOffset", flash_tz}, {"PPB_Flash", "GetCommandLineArgs", flash_args}, {"PPB_Flash", "GetProxyForURL", flash_noproxy},
   {"PPB_Flash", "GetSetting", flash_getsetting}, {"PPB_Flash", "IsRectTopmost", h_ret1}, {"PPB_Flash", "SetCrashData", h_ret1},
-  {"PPB_Flash_File_ModuleLocal", "CreateThreadAdapterForInstance", h_ret1}, {"PPB_Flash_File_ModuleLocal", "OpenFile", flfile_open}, {"PPB_Flash_File_ModuleLocal", "QueryFile", flfile_fail},
-  {"PPB_Flash_File_ModuleLocal", "RenameFile", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "DeleteFileOrDir", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "CreateDir", flfile_fail},
-  {"PPB_Flash_File_ModuleLocal", "GetDirContents", flfile_fail}, {"PPB_Flash_File_ModuleLocal", "CreateTemporaryFile", flfile_fail},
+  {"PPB_Flash_File_ModuleLocal", "CreateThreadAdapterForInstance", h_ret1}, {"PPB_Flash_File_ModuleLocal", "OpenFile", flfile_open}, {"PPB_Flash_File_ModuleLocal", "QueryFile", flfile_query},
+  {"PPB_Flash_File_ModuleLocal", "RenameFile", flfile_rename}, {"PPB_Flash_File_ModuleLocal", "DeleteFileOrDir", flfile_delete}, {"PPB_Flash_File_ModuleLocal", "CreateDir", flfile_mkdir},
+  {"PPB_Flash_File_ModuleLocal", "GetDirContents", flfile_dir}, {"PPB_Flash_File_ModuleLocal", "FreeDirContents", flfile_freedir}, {"PPB_Flash_File_ModuleLocal", "CreateTemporaryFile", flfile_fail},
   {"PPB_Console", "Log", console_log},
   {"PPB_URLRequestInfo", "Create", req_create}, {"PPB_URLRequestInfo", "SetProperty", req_setprop}, {"PPB_URLRequestInfo", "IsURLRequestInfo", h_ret1},
   {"PPB_URLLoader", "Create", ldr_create}, {"PPB_URLLoader", "Open", ldr_open}, {"PPB_URLLoader", "GetResponseInfo", ldr_resp}, {"PPB_URLLoaderTrusted", "GrantUniversalAccess", h_ret0}, {"PPB_URLLoader", "ReadResponseBody", ldr_read},
