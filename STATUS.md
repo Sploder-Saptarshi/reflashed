@@ -105,3 +105,5 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 - Session 41: Windows 7 (vendored 7.css) right-click menu, drag capture outside the canvas, SetCursor hover cursors (Chrome+Firefox verified); Flash's own menu items and custom cursor images need C shim work. See NOTES.
 - Session 42: web/flashwasm.js polyfill (one script tag: auto-replaces <object>/<embed> Flash, MutationObserver, deactivates when real Flash exists, click-to-play, several players per page), threads host now has the Win7 menu/drag capture/cursors; site/demo.html. See NOTES Session 42.
 - Session 43: Flash's real right-click menu (Create/Show/MessageLoop) displays in the 7.css UI; picking an item still crashes (NOTES).
+
+- Session 44: Flash context-menu picks work (Chromium+Firefox); the crash was a 4-byte esp leak per callback in pump_loop/fm_complete. See NOTES.
