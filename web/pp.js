@@ -13,7 +13,7 @@ class PepperPlayer extends FlashPlayer {
       host_fetch: new WebAssembly.Suspending(async (urlp, outp) => { try { let u = self.cstr(urlp); const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
         const r = await fetch(u); if (!r.ok) return -r.status; const b = new Uint8Array(await r.arrayBuffer()); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (e) { return -1; } }),
       // in-memory VFS persistence (ppb_shim.c PPB_Flash_File_ModuleLocal): localStorage 'ppvfs:<path>' = base64 data ('dir/' keys = directories)
-      host_vfs: (op, a, b, c) => { try { const LS = globalThis.localStorage, P = 'ppvfs:';
+      host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } const LS = globalThis.localStorage, P = 'ppvfs:';
         if (op === 0) { self.vfsKeys = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith(P)) self.vfsKeys.push(k); } return self.vfsKeys.length; }
         if (op === 1) { const k = self.vfsKeys[a], v = atob(LS.getItem(k) || ''); const d = new Uint8Array(v.length); for (let i = 0; i < v.length; i++) d[i] = v.charCodeAt(i); self.vfsData = d;
           const p = new TextEncoder().encode(k.slice(P.length)); if (p.length + 1 > c) return -1; self.u8().set(p, b); self.u8()[b + p.length] = 0; return d.length; }
@@ -41,7 +41,7 @@ class PepperPlayer extends FlashPlayer {
   async startPP(swfBytes, swfName = 'movie.swf') {
     this.sigs = await (await fetch(this.base + 'gles2_sigs.json')).json(); this.sigsP = true;
     const ex = this.EX, dv = () => this.dv(), J = this.J, TLS = 0x0e000000, ex_ = J.exports;
-    this.W = 320; this.H = 240; this.heap = 0x0c000000; this.vfs['/' + swfName] = swfBytes;
+    this.W = 320; this.H = 240; this.heap = 0x0c000000; this.vfs['/' + swfName] = swfBytes; this.dbgOpen = /[?&]dbgopen/.test(location.search); this.vfs['/etc/adobe/mms.cfg'] = new TextEncoder().encode('AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n'); this.vfs['/etc/adobe/mm.cfg'] = new TextEncoder().encode('ErrorReportingEnable=1\n');   // trace() capture: NOTES Session 15
     let sp = 0x0f000000 - 64; this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true); this.w('esp', sp - 0x1000);
     if (ex.rt_libc_init) ex.rt_libc_init();
     const EXs = this.EX; EXs.rt_set_jspi(1);

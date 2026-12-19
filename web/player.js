@@ -39,10 +39,10 @@ class FlashPlayer {
     this.nextFd = 10; this.fds = new Map(); this.vfs = { '/etc/adobe/mms.cfg': new TextEncoder().encode('AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n') };
     const wasi = new Proxy({
       fd_write: (fd, iovs, n, nw) => { let t = 0; const m = self.u8(), d = self.dv(); let s = '';
-        for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8 * i, true), l = d.getUint32(iovs + 8 * i + 4, true); if (fd <= 2) s += new TextDecoder().decode(m.subarray(p, p + l)); t += l; }
+        for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8 * i, true), l = d.getUint32(iovs + 8 * i + 4, true); if (fd <= 2) s += new TextDecoder().decode(m.subarray(p, p + l)); t += l; const sk = self.fds.get(fd); if (sk && sk.sink) { const tx = new TextDecoder().decode(m.subarray(p, p + l)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); } }
         if (s) self.log(s); d.setUint32(nw, t, true); return 0; },
       fd_fdstat_get: (fd, p) => { const d = self.dv(); d.setUint8(p, fd < 3 ? 2 : 4); d.setUint16(p + 2, 0, true); d.setBigUint64(p + 8, 0x1fffffffn, true); d.setBigUint64(p + 16, 0x1fffffffn, true); return 0; },
-      path_open: (dfd, dfl, pp, pl, ofl, rb, ri, ff, outp) => { const t = new TextDecoder().decode(self.u8().subarray(pp, pp + pl)); const f = self.vfs['/' + t.replace(/^\//, '')]; if (!f) return 44;
+      path_open: (dfd, dfl, pp, pl, ofl, rb, ri, ff, outp) => { const t = new TextDecoder().decode(self.u8().subarray(pp, pp + pl)); let f = self.vfs['/' + t.replace(/^\//, '')]; if (!f && /flashlog\.txt$/.test(t)) { const fd = self.nextFd++; self.fds.set(fd, { d: new Uint8Array(0), pos: 0, sink: 1 }); self.dv().setUint32(outp, fd, true); return 0; } if (!f) { if (self.dbgOpen) self.log('[open?] ' + t + '\n'); return 44; }
         const fd = self.nextFd++; self.fds.set(fd, { d: f, pos: 0 }); self.dv().setUint32(outp, fd, true); return 0; },
       fd_read: (fd, iovs, n, nr) => { const f = self.fds.get(fd); if (!f) return 8; let t = 0; const d = self.dv();
         for (let i = 0; i < n; i++) { const p = d.getUint32(iovs + 8 * i, true), l = d.getUint32(iovs + 8 * i + 4, true); const c = Math.min(l, f.d.length - f.pos); self.u8().set(f.d.subarray(f.pos, f.pos + c), p); f.pos += c; t += c; if (c < l) break; }
