@@ -17,6 +17,7 @@ Known limits
 - Keyboard input is only wired (not verified with a test). wmode=window path is less tested than opaque. Sound, video, networking and
   NPAPI scripting are not exercised. No performance or size work done (97 MB wasm, registers as globals).
 
+- Session 28: Firefox 155 verified (st3d 26,153,51; longloop jit=1 green; perf 60 fps) with no wasm/host change; needs Firefox 153+ (or the JSPI pref on 121-152). See NOTES.
 - Session 17: startup 14 s -> ~8.2 s (MMgc scanned fake 235 MB stacks; shim now reports real stack bounds), see NOTES.
 
 ## Session 3 (release, speed, input, audio)

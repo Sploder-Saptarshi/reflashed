@@ -11,6 +11,7 @@ const log = (s) => { if (/mmap addr|PPB_GetInterface/.test(s)) return; logEl.tex
 let started = false;
 async function run(bytes, name) {
   if (started) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
+  if (typeof WebAssembly === 'undefined' || !WebAssembly.Suspending || !WebAssembly.promising) { st.textContent = 'This browser lacks WebAssembly JSPI (JavaScript Promise Integration). Use Chrome/Edge 137+ or Firefox 153+ (Firefox 152 and older: set javascript.options.wasm_js_promise_integration = true in about:config).'; return; }
   started = true; st.textContent = 'Loading player (10 MB download + compile, can take several seconds)...';
   try {
     const p = window.player = new PepperPlayer(document.getElementById('stage'), { log, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });

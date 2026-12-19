@@ -15,10 +15,14 @@ to a minute, and ~1+ GB RAM. It must be served over http://localhost (not file:/
 
 Browser requirements
 --------------------
-Desktop Chromium-based browser, Chrome/Edge 137+ recommended (JSPI = WebAssembly
-JS Promise Integration, shipped in Chrome 137; wasm tail calls Chrome 112+; WebGL2).
-Firefox/Safari are not supported (no JSPI). The wasm uses JSPI (WebAssembly.Suspending),
-and the page needs WebGL2. Hardware GL is fine; headless/no-GPU needs software GL.
+Desktop Chrome/Edge 137+ or Firefox 153+ (verified: Firefox 155.0 on Linux). The wasm needs
+JSPI (WebAssembly JS Promise Integration: Chrome 137, Firefox 153), wasm tail calls (Chrome 112,
+Firefox 121) and WebGL2. Safari is not supported (no JSPI).
+Firefox 152 and older: open about:config and set javascript.options.wasm_js_promise_integration = true
+(JSPI is behind that pref there); Firefox older than 121 lacks tail calls and cannot run it.
+The page shows a message instead of loading when WebAssembly.Suspending is missing.
+Hardware GL is fine; headless/no-GPU needs software GL (headless Firefox on Linux needs a display,
+e.g. xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" so that Mesa llvmpipe provides WebGL2).
 If an older Chrome fails with "WebAssembly.Suspending is not a constructor", update it or enable
 chrome://flags/#enable-experimental-webassembly-jspi.
 The author's tests ran Chromium headless with:
