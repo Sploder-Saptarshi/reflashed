@@ -61,7 +61,7 @@ static int pump_loop(u32 loop) {
   int ran = 0; double t = now_ms(); audio_pump(t);
   for (int i = 0; i < nq; i++) if (q[i].loop == loop && q[i].due <= t) {
     struct pcb c = q[i]; memmove(&q[i], &q[i + 1], (nq - i - 1) * sizeof q[0]); nq--; i = -1;   /* a callback may yield and let other coroutines edit the queue: rescan */
-    esp -= 4; ST32(esp, (u32)c.result); esp -= 4; ST32(esp, c.user); esp -= 4; ST32(esp, 0); call_ind(c.func); esp += 12; ran++;
+    esp -= 4; ST32(esp, (u32)c.result); esp -= 4; ST32(esp, c.user); esp -= 4; ST32(esp, 0); call_ind(c.func); esp += 8; ran++;   /* RET popped the return slot; 2 args remain (+12 leaked 4 bytes per callback, fatal inside a nested Run) */
   }
   return ran;
 }
@@ -372,7 +372,7 @@ H(fm_show) { struct res *r = R(ARG(0)); if (r->type != R_FMENU || !ARG(3)) { eax
   fmpend.sel = ARG(2); fmpend.func = ARG(3); fmpend.user = ARG(4); fmpend.busy = 1; int x = ARG(1) ? (int)LD32(ARG(1)) : 0, y = ARG(1) ? (int)LD32(ARG(1) + 4) : 0;
   lg("Flash_Menu Show at %d,%d", x, y); host_vfs(6, (int)(long)r->data, (int)r->size, ((x & 0xffff) | (y << 16))); eax = (u32)-1; return 0; }
 void rt_ppb_menu_done(int ok, int id) { if (!fmpend.busy) return; if (ok && fmpend.sel) ST32(fmpend.sel, (u32)id); fmpend.res = ok ? 0 : -40; fmpend.done = 1; }   /* the callback is run by fml_run (nested loop) or rt_ppb_pump */
-static int fm_complete(void) { if (!fmpend.done) return 0; fmpend.done = 0; fmpend.busy = 0; esp -= 4; ST32(esp, (u32)fmpend.res); esp -= 4; ST32(esp, fmpend.user); esp -= 4; ST32(esp, 0); call_ind(fmpend.func); esp += 12; return 1; }
+static int fm_complete(void) { if (!fmpend.done) return 0; fmpend.done = 0; fmpend.busy = 0; esp -= 4; ST32(esp, (u32)fmpend.res); esp -= 4; ST32(esp, fmpend.user); esp -= 4; ST32(esp, 0); call_ind(fmpend.func); esp += 8; return 1; }
 H(fl_navigate) { struct res *r = R(ARG(0)); const char *t = (const char *)(unsigned long)ARG(1); lg("Flash Navigate url=%s target=%s", r->url, t ? t : ""); host_vfs(7, (int)(long)r->url, t && strcmp(t, "_self") ? 1 : 0, 0); eax = 0; return 0; }
 
 /* PPB_Flash_MessageLoop;0.1: Flash runs a nested loop on the main thread while its menu is up (Create, Show(cb), Run, cb -> Quit). Run keeps running the main queue and yields to the host until Quit. */
