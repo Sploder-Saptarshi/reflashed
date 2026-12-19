@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Static server for the Flash-on-WASM site.  Usage: python3 serve.py [port]   (default 8080)
-Serves assets/flash.wasm from assets/flash.wasm.br with Content-Encoding: br (10 MB instead of 168 MB)."""
+Any file X missing on disk but present as X.br is served with Content-Encoding: br (wasm 10 MB instead of 168 MB)."""
 import http.server, os, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -11,12 +11,12 @@ class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=ROOT, **k)
     def send_head(self):
         path = self.translate_path(self.path.split('?', 1)[0])
-        if path.endswith('flash.wasm') and not os.path.exists(path) and os.path.exists(path + '.br'):
+        if not os.path.exists(path) and os.path.exists(path + '.br'):
             if 'br' not in self.headers.get('Accept-Encoding', ''):
                 self.send_error(406, 'browser must accept Content-Encoding: br'); return None
             f = open(path + '.br', 'rb'); n = os.fstat(f.fileno()).st_size
             self.send_response(200)
-            for k, v in (('Content-Type', 'application/wasm'), ('Content-Encoding', 'br'), ('Content-Length', str(n)), ('Vary', 'Accept-Encoding')):
+            for k, v in (('Content-Type', self.guess_type(path)), ('Content-Encoding', 'br'), ('Content-Length', str(n)), ('Vary', 'Accept-Encoding')):
                 self.send_header(k, v)
             self.end_headers(); return f
         return super().send_head()
