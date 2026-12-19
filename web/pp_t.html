@@ -1,13 +1,17 @@
 <!doctype html>
-<meta charset="utf-8"><title>Flash Player 32 (PPAPI), shared-memory worker, no JSPI</title>
+<meta charset="utf-8"><title>Flash Player 32 (PPAPI), shared-memory workers, no JSPI</title>
 <body style="font-family:sans-serif;margin:8px">
-<!-- needs COOP same-origin + COEP require-corp (SharedArrayBuffer); web/pptest_t.js serves them. Flash runs entirely in pp_worker.js. -->
+<!-- ?swf=URL&threads=N (N=0: single worker; N=8 default: worker pool for Flash pthreads). Needs COOP same-origin + COEP require-corp (SharedArrayBuffer); web/pptest_t.js serves them. -->
 <canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas><pre id="log"></pre>
 <script>
-const q = new URLSearchParams(location.search).get('swf'), w = new Worker('pp_worker.js' + location.search), probes = [];
-window.ppt = { info: null, started: false, last: null, probe() { return new Promise((r) => { probes.push(r); w.postMessage({ type: 'probe' }); }); } };
-w.onmessage = (e) => { const m = e.data; if (m.type === 'info') window.ppt.info = m; else if (m.type === 'started') window.ppt.started = true; else if (m.type === 'probe') { window.ppt.last = m; probes.shift()(m); } };
-w.onerror = (e) => { document.getElementById('log').textContent += 'worker error: ' + e.message + '\n'; };
-(async () => { const b = await (await fetch(q)).arrayBuffer(); const off = document.getElementById('stage').transferControlToOffscreen();
-  w.postMessage({ type: 'start', canvas: off, swf: b, name: q.split('/').pop() }, [off, b]); })();
+const P = new URLSearchParams(location.search), q = P.get('swf'), N = +(P.get('threads') || 0), logs = [], probes = [];
+window.ppt = { info: null, started: false, last: null, logs, ready: 0, probe() { return new Promise((r) => { probes.push(r); host.postMessage({ type: 'probe' }); }); } };
+const onmsg = (e) => { const m = e.data; if (m.type === 'info') window.ppt.info = m; else if (m.type === 'started') window.ppt.started = true; else if (m.type === 'log') logs.push(m.s); else if (m.type === 'pool-ready') window.ppt.ready++; else if (m.type === 'probe') { window.ppt.last = m; probes.shift()(m); } };
+const mk = () => { const w = new Worker('pp_worker.js' + location.search); w.onmessage = onmsg; w.onerror = (e) => logs.push('worker error: ' + e.message + '\n'); return w; };
+const host = mk();
+(async () => { const memory = new WebAssembly.Memory({ initial: 4096, maximum: 16384, shared: true }), sync = new SharedArrayBuffer(4096);   // maximum = the link's --max-memory
+  const module = await WebAssembly.compileStreaming(fetch('assets/flash.wasm')), b = await (await fetch(q)).arrayBuffer(), off = document.getElementById('stage').transferControlToOffscreen();
+  host.postMessage({ type: 'init', role: 0, memory, module, sync });
+  for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, memory, module, sync });
+  host.postMessage({ type: 'start', canvas: off, swf: b, name: q.split('/').pop() }, [off, b]); })();
 </script>

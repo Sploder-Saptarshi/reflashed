@@ -1,46 +1,74 @@
-// "Real threads" (no-JSPI) variant of the PPAPI player, stage 1 (docs/NOTES.md Session 29): the whole Flash main thread runs in this dedicated Worker
-// on a SHARED WebAssembly.Memory, drawing to an OffscreenCanvas (WebGL2). No WebAssembly.Suspending/promising: blocking = Atomics.wait, host_fetch = sync XHR,
-// host_jit = unsupported. libc_shim runs in its non-JSPI mode (rt_set_jspi never called). Opt-in: web/pp_t.html + web/pptest_t.js; the JSPI build is untouched.
+// "Real threads" (no-JSPI) variant of the PPAPI player (docs/NOTES.md Session 29). Flash runs on a SHARED WebAssembly.Memory in Web Workers, drawing to an OffscreenCanvas.
+// No WebAssembly.Suspending/promising: blocking = Atomics.wait. Opt-in: web/pp_t.html + web/pptest_t.js; the JSPI build is untouched.
+//  threads=0 (stage 1): one worker runs everything, libc_shim in its old cooperative non-JSPI mode (threads abort when they block).
+//  threads=N (stage 2): worker 0 = host/main Flash thread, N pooled workers run the spawned Flash pthreads. The lifted code keeps the x86 registers in shared linear memory,
+//   so only ONE worker runs guest code at a time (a ticket-lock "baton"); host_block releases the baton, Atomics.waits and re-takes it; libc_shim's JSPI-mode code
+//   (jblock/ctx_save/ctx_load, which already saves registers/SP/setjmp state across a suspension) is reused unchanged (rt_set_jspi(1)).
 'use strict';
 const HAD0 = { suspending: typeof WebAssembly.Suspending, promising: typeof WebAssembly.promising };   // what the browser offered (Chromium 158 ignores --js-flags=--no-experimental-wasm-jspi)
-if (!/[?&]keepjspi/.test(location.search)) { delete WebAssembly.Suspending; delete WebAssembly.promising; }   // emulate a browser without JSPI (Safari): the worker code below must not need them
-const HAD = { suspending: typeof WebAssembly.Suspending, promising: typeof WebAssembly.promising };   // evidence: both must be 'undefined' when run with --no-experimental-wasm-jspi
+if (!/[?&]keepjspi/.test(location.search)) { delete WebAssembly.Suspending; delete WebAssembly.promising; }   // emulate a browser without JSPI (Safari): nothing below may need them
+const HAD = { suspending: typeof WebAssembly.Suspending, promising: typeof WebAssembly.promising };
+const NTHREADS = +(new URLSearchParams(location.search).get('threads') || 0);
+const KEY = 16, WOKEN = 48, SEQ = 80, JOB = 112;   // Int32 slots of the shared sync array S, indexed by worker role (0 = host worker, 1..N = pool)
+let S = null, ROLE = 0, held = false;
+// ticket lock: S[0] next ticket, S[1] now serving, S[2] wait-sequence counter
+const acq = () => { const t = Atomics.add(S, 0, 1); for (;;) { const s = Atomics.load(S, 1); if (s === t) break; Atomics.wait(S, 1, s); } held = true; };
+const rel = () => { held = false; Atomics.add(S, 1, 1); Atomics.notify(S, 1); };
+const withBaton = (f) => (...a) => { if (!S || held) return f(...a); acq(); try { return f(...a); } finally { rel(); } };
 if (!WebAssembly.Suspending) WebAssembly.Suspending = class { constructor(f) { return f; } };   // lets PepperPlayer.envOverrides() be reused; the blocking imports are replaced below
-if (!WebAssembly.promising) WebAssembly.promising = (f) => async (...a) => f(...a);
+if (!WebAssembly.promising) WebAssembly.promising = (f) => async (...a) => withBaton(f)(...a);   // host -> guest entry points take the baton
 // TextDecoder.decode / crypto.getRandomValues reject views on a SharedArrayBuffer: copy first
 const _dec = TextDecoder.prototype.decode; TextDecoder.prototype.decode = function (v, o) { if (v && v.buffer instanceof SharedArrayBuffer) v = new Uint8Array(v).slice(); return _dec.call(this, v, o); };
 const _grv = crypto.getRandomValues.bind(crypto); crypto.getRandomValues = (a) => { if (a.buffer instanceof SharedArrayBuffer) { const t = new Uint8Array(a.byteLength); _grv(t); new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(t); return a; } return _grv(a); };
 self.window = self;   // player.js/pp.js assign window.FlashPlayer
 importScripts('gles2.js', 'player.js', 'pp.js');
+const say = (s) => postMessage({ type: 'log', s, role: ROLE });
 class ThreadPlayer extends PepperPlayer {
-  constructor(canvas, opts) { super(canvas, opts); this.memory = new WebAssembly.Memory({ initial: 4096, maximum: 16384, shared: true }); }   // 256 MB, max 1 GB (must match the link's --max-memory)
+  constructor(canvas, opts) { super(canvas, opts); this.memory = opts.memory; }
+  hostGL(name, argp) { if (!this.canvas) { if (!this.offGL) { this.offGL = 1; say('[warn] host_gl(' + name + ') from a worker without the GL context (not forwarded yet)\n'); } return 0; } return super.hostGL(name, argp); }
   envOverrides() {
     const e = super.envOverrides(), cell = new Int32Array(new SharedArrayBuffer(4)), self = this;
-    e.host_block = (key, ms) => { Atomics.wait(cell, 0, 0, ms < 0 ? Infinity : ms); return 110; };   // Atomics.wait instead of a JSPI suspend (a real thread would wait on a shared futex word; stage 1 has one thread, so this is a plain sleep)
-    e.host_wake = () => {};
+    if (!S) e.host_block = (key, ms) => { Atomics.wait(cell, 0, 0, ms < 0 ? Infinity : ms); return 110; };
+    else {
+      // block: publish (key, seq), release the baton, Atomics.wait on our WOKEN slot (timeout = ms), re-take the baton. Return 0 if woken, 110 on timeout (same contract as the JSPI host_block).
+      e.host_block = (key, ms) => { S[KEY + ROLE] = key; Atomics.store(S, WOKEN + ROLE, 0); S[SEQ + ROLE] = Atomics.add(S, 2, 1); rel();
+        Atomics.wait(S, WOKEN + ROLE, 0, ms < 0 ? Infinity : ms); acq(); S[KEY + ROLE] = 0; return Atomics.load(S, WOKEN + ROLE) ? 0 : 110; };
+      e.host_wake = (key, n) => { if (!key) return; const w = []; for (let r = 0; r <= NTHREADS; r++) if (S[KEY + r] === key && !Atomics.load(S, WOKEN + r)) w.push(r);
+        w.sort((a, b) => S[SEQ + a] - S[SEQ + b]); for (const r of (n < 0 ? w : w.slice(0, n))) { S[KEY + r] = 0; Atomics.store(S, WOKEN + r, 1); Atomics.notify(S, WOKEN + r); } };
+      e.host_spawn = (idx) => { for (let r = 1; r <= NTHREADS; r++) if (!S[JOB + r] && !S[160 + r]) { S[160 + r] = 1; Atomics.store(S, JOB + r, idx + 1); Atomics.notify(S, JOB + r); return; } say('[error] no free pool worker for thread ' + idx + '\n'); };
+    }
     e.host_jit = () => 0; e.host_jit_prot = () => 0;
-    e.host_spawn = (idx) => { throw new Error('host_spawn(' + idx + '): worker threads not implemented (stage 2)'); };
-    e.host_fetch = (urlp, outp) => { try { let u = self.cstr(urlp); const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
+    e.host_fetch = (urlp, outp) => { const was = held; if (was) rel(); try { let u = self.cstr(urlp); const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
       const x = new XMLHttpRequest(); x.open('GET', u, false); x.responseType = 'arraybuffer'; x.send(); if (x.status !== 200) return -(x.status || 1);   // synchronous XHR is allowed in workers
-      const b = new Uint8Array(x.response), p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (er) { return -1; } };
+      const b = new Uint8Array(x.response); if (was) acq(); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (er) { if (was && !held) acq(); return -1; } };
     return e;
   }
-  async load() { await super.load(); const ex = this.EX; this.EX = Object.assign({}, ex, { rt_set_jspi: () => {} }); }   // stay in libc_shim's non-JSPI mode
+  async load() { await super.load(); const ex = this.EX, W = {};
+    for (const n of ['malloc', 'free', 'rt_libc_init', 'rt_ppb_doc_loader', 'rt_ppb_view', 'rt_ppb_input_new', 'rt_ppb_trace', 'rt_ppb_get_fn']) if (ex[n]) W[n] = withBaton(ex[n]);
+    W.rt_set_jspi = S ? ex.rt_set_jspi : () => {};   // threads=0: stay in libc_shim's non-JSPI mode
+    this.EX = new Proxy({}, { get: (_, k) => (k in W ? W[k] : ex[k]) }); }
 }
-const logs = []; let player = null;
+const common = { log: (s) => { if (!/mmap addr|PPB_GetInterface/.test(s)) say(s); }, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' };
+let player = null, init = null;
+async function poolMain() {   // pooled worker: instantiate the shared module, then run Flash threads on request
+  const pl = new ThreadPlayer(null, { ...common, memory: init.memory }); pl.wasmModule = init.module; pl.noInit = true; pl.base = '/assets/'; await pl.load();
+  const rtm = withBaton((i) => pl.EX.rt_thread_main(i)); postMessage({ type: 'pool-ready', role: ROLE });
+  for (;;) { Atomics.wait(S, JOB + ROLE, 0); const idx = S[JOB + ROLE] - 1; S[JOB + ROLE] = 0;
+    try { rtm(idx); } catch (e) { say('[thread ' + idx + '] trapped: ' + e.message + '\n'); } S[160 + ROLE] = 0; }
+}
 onmessage = async (ev) => {
   const m = ev.data;
-  if (m.type === 'start') {
+  if (m.type === 'init') { init = m; ROLE = m.role; if (NTHREADS > 0) S = new Int32Array(m.sync); if (ROLE > 0) poolMain().catch((e) => say('pool ' + ROLE + ' failed: ' + e.message + '\n')); }
+  else if (m.type === 'start') {
     const canvas = m.canvas; canvas.dataset = {};   // PepperPlayer writes canvas.dataset.*
     try {
-      player = new ThreadPlayer(canvas, { log: (s) => { if (!/mmap addr|PPB_GetInterface/.test(s)) logs.push(s); }, elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct' });
-      player.onTrace = (t) => logs.push('[trace] ' + t + '\n');
-      postMessage({ type: 'info', had: HAD, offered: HAD0, shared: player.memory.buffer instanceof SharedArrayBuffer, isolated: self.crossOriginIsolated });
-      await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); logs.push('started\n');
-    } catch (e) { logs.push('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
+      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.wasmModule = init.module; player.onTrace = (t) => say('[trace] ' + t + '\n');
+      postMessage({ type: 'info', had: HAD, offered: HAD0, shared: player.memory.buffer instanceof SharedArrayBuffer, isolated: self.crossOriginIsolated, threads: NTHREADS });
+      await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); say('started\n');
+    } catch (e) { say('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
     postMessage({ type: 'started' });
   } else if (m.type === 'probe') {
     let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(160, 120, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
-    postMessage({ type: 'probe', px, frames: player && player.frames, marks: player && player.marks, log: logs.join('').slice(-3000), glCalls: player && player.glCalls });
+    postMessage({ type: 'probe', px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls });
   }
 };

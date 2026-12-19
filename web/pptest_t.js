@@ -14,8 +14,8 @@ const srv = http.createServer((q, r) => { const f = map(q.url.split('?')[0]); if
   const br = await chromium.launch({ args: ['--js-flags=' + jf, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pg = await (await br.newContext()).newPage(); pg.on('console', (m) => console.log('[page]', m.text().slice(0, 300))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
   const t0 = Date.now(); await pg.goto(`${base}/pp_t.html?swf=/tests/${swf}${process.env.QS || ''}`);
-  let last = null; while (Date.now() - t0 < (+process.env.WAIT || 60000)) { await pg.waitForTimeout(1000); last = await Promise.race([pg.evaluate(() => window.ppt.probe()), new Promise((r) => setTimeout(() => r(null), 3000))]); if (last && last.px && last.px[1] > 100 && last.px[0] < 80) break; }
+  let last = null; while (Date.now() - t0 < (+process.env.WAIT || 60000)) { await pg.waitForTimeout(1000); last = await Promise.race([pg.evaluate(() => window.ppt.probe()), new Promise((r) => setTimeout(() => r(null), 3000))]); if (last && last.px && last.px[1] > 100 && last.px[0] < 80 && !process.env.FULL) break; }
   console.log('info:', JSON.stringify(await pg.evaluate(() => window.ppt.info))); console.log('elapsed ms:', Date.now() - t0);
-  if (last) { console.log('log:', last.log.slice(-(+process.env.LOGN || 1500))); console.log('marks:', JSON.stringify(last.marks)); console.log('frames:', last.frames, 'glCalls:', last.glCalls); console.log('px:', JSON.stringify(last.px)); } else console.log('worker unresponsive (blocked?)');
+  if (last) { console.log('log:', (await pg.evaluate(() => window.ppt.logs.join(''))).slice(-(+process.env.LOGN || 1500))); console.log('marks:', JSON.stringify(last.marks)); console.log('frames:', last.frames, 'glCalls:', last.glCalls); console.log('px:', JSON.stringify(last.px)); } else console.log('worker unresponsive (blocked?)');
   await pg.locator('#stage').screenshot({ path: out }); await br.close(); srv.close(); process.exit(0);
 })();
