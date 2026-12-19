@@ -215,6 +215,10 @@ typedef struct { u32 r[8], sp, sj, id; int slot; } Ctx;
 static void ctx_save(Ctx *c) { c->r[0] = eax; c->r[1] = ecx; c->r[2] = edx; c->r[3] = ebx; c->r[4] = esp; c->r[5] = ebp; c->r[6] = esi; c->r[7] = edi; c->sp = GET_SP(); c->sj = rt_sj_get(); c->id = cur_id; c->slot = cur_slot; }
 static void ctx_load(Ctx *c) { SET_SP(c->sp); eax = c->r[0]; ecx = c->r[1]; edx = c->r[2]; ebx = c->r[3]; esp = c->r[4]; ebp = c->r[5]; esi = c->r[6]; edi = c->r[7]; rt_sj_set(c->sj); cur_id = c->id; cur_slot = c->slot; }
 static int jblock(u32 key, int unused, int ms) { Ctx c; ctx_save(&c); int r = host_block(key, ms); ctx_load(&c); return r; }
+/* PPB_URLLoader fetch (ppb_shim.c): a Suspending import like host_block, so the CPU registers / shadow stack / setjmp state must survive the suspension
+   (other coroutines and the pump run meanwhile; without this the page crashed right after the fetch resolved). */
+__attribute__((import_module("env"), import_name("host_fetch"))) int host_fetch(const char *url, u32 *out);
+int rt_host_fetch(const char *url, u32 *out) { Ctx c; ctx_save(&c); int r = host_fetch(url, out); ctx_load(&c); return r; }
 typedef struct { u32 addr, owner, count; } Mx;
 static Mx mx[16384]; static int mxwait;
 static Mx *mxf(u32 a) { u32 h = ((a >> 2) * 2654435761u) >> 18; for (int i = 0; i < 16384; i++) { Mx *m = &mx[(h + i) & 16383]; if (m->addr == a || !m->addr) { m->addr = a; return m; } } return 0; }

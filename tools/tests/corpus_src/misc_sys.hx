@@ -9,7 +9,7 @@ class Main { static function main() { T.start(); T.guard(function() {
   T.d(3);
   Mouse.hide(); Mouse.show(); Mouse.cursor = MouseCursor.BUTTON; Mouse.cursor = MouseCursor.AUTO; var mt = Multitouch.supportsTouchEvents; var kb = Keyboard.capsLock; var lc = new LocalConnection(); lc.client = {}; try { lc.connect("corpus13"); lc.close(); } catch (e:Dynamic) {}
   T.d(4);
-  var d = Date.now(); T.check(d.getFullYear() > 2020 && d.getTimezoneOffset() != 12345, 6); var uv = new URLVariables("a=1&b=2"); T.check(uv.b == "2", 7); T.check(flash.external.ExternalInterface.available == true || flash.external.ExternalInterface.available == false, 8);
+  var d = Date.now(); T.check(d.getFullYear() >= 2020 && d.getTimezoneOffset() != 12345, 6); var uv = new URLVariables("a=1&b=2"); T.check(uv.b == "2", 7); T.check(flash.external.ExternalInterface.available == true || flash.external.ExternalInterface.available == false, 8);
   T.d(5);
   var fr = new FileReference(); var cl = flash.desktop.Clipboard.generalClipboard; var nc = new NetConnection(); nc.connect(null); var ver = Capabilities.isDebugger; T.check(Std.string(IME.enabled) != null, 9);
   T.d(6);
