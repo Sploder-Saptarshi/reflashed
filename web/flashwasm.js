@@ -141,6 +141,7 @@
     }
     customElements.define(TAG, FlashWasmPlayer);
   }
+  define();   // <flash-wasm-player> in markup works without any object/embed on the page
   FW.createPlayer = () => { define(); return document.createElement(TAG); };
 
   // ---- finding Flash content

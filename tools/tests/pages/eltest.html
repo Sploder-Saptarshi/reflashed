@@ -1,0 +1,45 @@
+<!doctype html><meta charset=utf-8><title>eltest</title>
+<script>window.FlashWasm = { config: { autoplay: 'on' } };
+window.eiTest = (x) => x; window.eiSum = (a, b, c) => a + b + c; window.eiNoReturn = () => {}; window.eiThrow = () => { throw new Error('x'); };
+window.eiNs = { deep: (x) => x * 10 }; window.eiReport = (m) => console.log('EIREPORT ' + m); window.eiReady = () => { window.eiReadyFlag = true; };</script>
+<script src="/flashwasm.js"></script>
+<flash-wasm-player id="p1" name="p1"></flash-wasm-player>
+<script>
+const R = window.RESULTS = {}; const ev = []; const p = document.getElementById('p1');
+const chk = (n, ok, d) => { R[n] = ok ? 'ok' : 'FAIL ' + JSON.stringify(d); console.log('CHK ' + n + ' ' + R[n]); };
+const sl = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  try {
+    for (const e of ['loadedmetadata', 'ready', 'playing', 'pause', 'volumechange', 'flashwasm-callback']) p.addEventListener(e, () => ev.push(e));
+    chk('defined', !!customElements.get('flash-wasm-player') && p.readyState === 0, p.readyState);
+    chk('initial volume', p.volume === 1, p.volume);
+    const lp = p.load('/tests/eitest.swf'); chk('load returns promise', lp && typeof lp.then === 'function');
+    await lp;
+    chk('readyState running', p.readyState === 4, p.readyState); chk('isPlaying', p.isPlaying === true);
+    chk('metadata', p.metadata && p.metadata.w === 320 && p.metadata.h === 240, p.metadata);
+    chk('events loadedmetadata/ready', ev.includes('loadedmetadata') && ev.includes('ready'), ev);
+    for (let i = 0; i < 100 && !window.eiReadyFlag; i++) await sl(200);
+    chk('swf ei ready', !!window.eiReadyFlag);
+    await sl(1500);
+    chk('callbacks list', p.callbacks.includes('echo') && p.callbacks.includes('add'), p.callbacks);
+    chk('callExternal add', p.callExternal('add', 2, 3) === 5, p.callExternal('add', 2, 3));
+    const o = { a: [1, 'x', true, null], n: 2.5 }; chk('callExternal echo', JSON.stringify(p.callExternal('echo', o)) === JSON.stringify(o), p.callExternal('echo', o));
+    chk('element.hello()', p.hello() === 'hello from AS3', p.hello && p.hello());
+    chk('element.add()', p.add(10, 20) === 30);
+    chk('element.ready()', p.ready() === true);
+    chk('flashwasm-callback event', ev.includes('flashwasm-callback'), ev);
+    p.setColor(0x2222cc); await sl(1000);
+    const px = await p.probe(); chk('setColor repaint', px && px[2] > 150 && px[0] < 80, px);
+    p.pause(); chk('pause state', p.isPlaying === false && ev.includes('pause'), ev);
+    p.setColor(0xcc2222); await sl(1500);
+    const pxp = await p.probe(); chk('paused: no repaint', pxp && pxp[2] > 150, pxp);
+    p.resume(); await sl(1500);
+    const pxr = await p.probe(); chk('resume: repaint', pxr && pxr[0] > 150 && pxr[2] < 80, pxr); chk('playing event', ev.includes('playing'), ev);
+    p.volume = 0.25; chk('volume set', p.volume === 0.25 && ev.includes('volumechange'), [p.volume, ev]);
+    const g = p.instance && p.instance.pp && p.instance.pp.audio && p.instance.pp.audio.gain; chk('volume reaches gain (or lazy)', !g || Math.abs(g.gain.value - 0.25) < 1e-6, g && g.gain.value);
+    p.volume = 5; chk('volume clamp', p.volume === 1, p.volume);
+    p.destroy(); chk('destroy -> idle', p.readyState === 0, p.readyState);
+  } catch (e) { R.exception = String(e && e.stack || e); console.log('EXC ' + R.exception); }
+  window.TESTDONE = true;
+})();
+</script>
