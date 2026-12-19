@@ -50,6 +50,7 @@ class PepperPlayer extends FlashPlayer {
     if (!this.fitCss && c.style) { c.style.width = this.view.w + 'px'; c.style.height = this.view.h + 'px'; } }
   setView(w, h, dpr) { const o = this.view; if (o && o.w === Math.round(w) && o.h === Math.round(h) && o.dpr === dpr) return; this.view = { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)), dpr: dpr || o.dpr }; if (this.evq) this.evq.push({ view: this.view }); }
   async startPP(swfBytes, swfName = 'movie.swf') {
+    if (this.fontsReady) await this.fontsReady;   // bundled Liberation fonts must be loaded before the first measureText
     this.sigs = await (await fetch(this.base + 'gles2_sigs.json')).json(); this.sigsP = true;
     const ex = this.EX, dv = () => this.dv(), J = this.J, TLS = 0x0e000000, ex_ = J.exports;
     // view size (Session 46): CSS px (= PPAPI DIP) from the host (this.view = {w,h,dpr}) or the SWF header; Flash renders w*dpr x h*dpr (PPB_View GetDeviceScale = dpr)

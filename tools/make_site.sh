@@ -13,6 +13,7 @@ cp "$R"/web/{gles2,player,jit,pp,pp_worker,pp_t_host,ctxmenu,swfsize}.js "$R/sit
 cp "$R/web/ctxmenu.css" "$R/site/js/"
 cp "$R/web/flashwasm.js" "$R/site/flashwasm.js"; cp "$R/tools/tests/st3d.swf" "$R/tools/tests/hover.swf" "$R/site/assets/"   # polyfill entry (site root: publicPath = its directory) + the demo.html test SWFs (our own)
 mkdir -p "$R/site/js/vendor/7css" && cp "$R"/web/vendor/7css/* "$R/site/js/vendor/7css/"
+mkdir -p "$R/site/js/vendor/fonts" && cp "$R"/web/vendor/fonts/* "$R/site/js/vendor/fonts/"   # Liberation fonts for device-font text (Session 48)
 # threads build = the DEFAULT of site/index.html when crossOriginIsolated (JSPI build is the fallback / ?jspi=1); links with MAXMEM=2147483648: needs GEN_T/flash_t.opt.wasm.br (tools/link_threads.sh with EXPORTS=min WOPT=1, then brotli q11); skipped when missing
 GEN_T="${GEN_T:-/home/user/work/gen_ppt}"
 if [ -f "$GEN_T/flash_t.opt.wasm.br" ]; then cp "$GEN_T/flash_t.opt.wasm.br" "$R/site/assets/flash_t.wasm.br"; else rm -f "$R/site/assets/flash_t.wasm.br"; echo "note: no $GEN_T/flash_t.opt.wasm.br, site has no threads fallback"; fi

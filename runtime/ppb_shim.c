@@ -341,18 +341,31 @@ H(cs_default) { ret_str(ARG(0), "UTF-8"); return 1; }
 /* ---- PPB_BrowserFont_Trusted;1.0: device fonts rendered by the host (canvas 2D measureText/fillText via host_font) ----
    res: url = face, ev[0]=family ev[1]=size(px) ev[2]=weight(0..8) ev[3]=italic ev[4]=small_caps. */
 static const char *var_cstr(u32 type, u32 val) { return type == V_STRING ? vars[val % 256].s : ""; }
+static int ci_eq(const char *a, const char *b) { for (; *a && *b; a++, b++) { char x = *a, y = *b; if (x >= 'A' && x <= 'Z') x += 32; if (y >= 'A' && y <= 'Z') y += 32; if (x != y) return 0; } return *a == *b; }
+/* CSS font for the host. Arial/Helvetica/_sans, Times/_serif and Courier/_typewriter (and the Liberation names) map first to the bundled metric-compatible
+   Liberation families registered by web/player.js loadFonts (FWSans/FWSerif/FWMono), so layout is the same on every OS (Session 48); other names are
+   tried first and fall back to the bundled family of the requested generic family. letter_spacing/word_spacing (description +36/+40, px) go in a
+   "\x01letter,word\x01" prefix that hostFont applies (BrowserFont has no other letter-spacing channel; Flash's TextFormat.letterSpacing arrives here). */
 static const char *font_css(struct res *f) {
-  static char css[700]; static const char *gen[] = {"sans-serif", "serif", "sans-serif", "monospace"};
-  snprintf(css, sizeof css, "%s%s%d %dpx \"%s\", %s", f->ev[3] ? "italic " : "", "", (f->ev[2] + 1) * 100, f->ev[1] ? f->ev[1] : 12, f->url, gen[f->ev[0] & 3]); return css; }
+  static char css[760]; static const char *gen[] = {"sans-serif", "serif", "sans-serif", "monospace"}, *fwg[] = {"FWSans", "FWSerif", "FWSans", "FWMono"};
+  static const char *sans[] = {"arial", "helvetica", "_sans", "liberation sans", "arimo", 0}, *serif[] = {"times new roman", "times", "_serif", "liberation serif", "tinos", 0}, *mono[] = {"courier new", "courier", "_typewriter", "liberation mono", "cousine", 0};
+  const char *fw = 0; int k;
+  for (k = 0; sans[k]; k++) if (ci_eq(f->url, sans[k])) fw = "FWSans";
+  for (k = 0; serif[k]; k++) if (ci_eq(f->url, serif[k])) fw = "FWSerif";
+  for (k = 0; mono[k]; k++) if (ci_eq(f->url, mono[k])) fw = "FWMono";
+  char pre[40] = ""; if (f->ev[5] || f->ev[6]) snprintf(pre, sizeof pre, "\x01%d,%d\x01", f->ev[5], f->ev[6]);
+  if (fw) snprintf(css, sizeof css, "%s%s%d %dpx %s, \"%s\", %s", pre, f->ev[3] ? "italic " : "", (f->ev[2] + 1) * 100, f->ev[1] ? f->ev[1] : 12, fw, f->url, gen[f->ev[0] & 3]);
+  else snprintf(css, sizeof css, "%s%s%d %dpx \"%s\", %s, %s", pre, f->ev[3] ? "italic " : "", (f->ev[2] + 1) * 100, f->ev[1] ? f->ev[1] : 12, f->url, fwg[f->ev[0] & 3], gen[f->ev[0] & 3]);
+  return css; }
 H(bf_families) { static const char fam[] = "Arial\0Courier New\0Times New Roman\0Verdana\0Georgia\0Helvetica\0Tahoma\0Trebuchet MS\0Comic Sans MS\0Impact\0Lucida Console\0Times\0Courier\0DejaVu Sans\0Liberation Sans";
   ret_var(ARG(0), V_STRING, new_str(fam, sizeof fam - 1)); return 1; }
 H(bf_create) { u32 d = ARG(1); u32 r = res_new(R_FONT, ARG(0)); struct res *f = R(r);
-  snprintf(f->url, sizeof f->url, "%s", var_cstr(LD32(d), LD32(d + 8))); f->ev[0] = LD32(d + 16); f->ev[1] = LD32(d + 20); f->ev[2] = LD32(d + 24); f->ev[3] = LD32(d + 28); f->ev[4] = LD32(d + 32);
+  snprintf(f->url, sizeof f->url, "%s", var_cstr(LD32(d), LD32(d + 8))); f->ev[0] = LD32(d + 16); f->ev[1] = LD32(d + 20); f->ev[2] = LD32(d + 24); f->ev[3] = LD32(d + 28); f->ev[4] = LD32(d + 32); f->ev[5] = LD32(d + 36); f->ev[6] = LD32(d + 40);
   eax = r; return 0; }
 H(bf_is) { eax = R(ARG(0))->type == R_FONT; return 0; }
 static void bf_metrics(struct res *f, int *m) { m[0] = m[1] = m[2] = m[3] = m[4] = 0; if (host_font(1, font_css(f), "", (u32)(unsigned long)m, 0) < 0) { int s = f->ev[1] ? f->ev[1] : 12; m[1] = s * 9 / 10; m[2] = s - m[1] + 1; m[0] = m[3] = m[1] + m[2]; m[4] = s / 2; } }
 H(bf_describe) { struct res *f = R(ARG(0)); if (f->type != R_FONT) { eax = 0; return 0; } u32 d = ARG(1), m = ARG(2);
-  if (d) { ret_var(d, V_STRING, new_str(f->url, strlen(f->url))); ST32(d + 16, f->ev[0]); ST32(d + 20, f->ev[1]); ST32(d + 24, f->ev[2]); ST32(d + 28, f->ev[3]); ST32(d + 32, f->ev[4]); ST32(d + 36, 0); ST32(d + 40, 0); ST32(d + 44, 0); }
+  if (d) { ret_var(d, V_STRING, new_str(f->url, strlen(f->url))); ST32(d + 16, f->ev[0]); ST32(d + 20, f->ev[1]); ST32(d + 24, f->ev[2]); ST32(d + 28, f->ev[3]); ST32(d + 32, f->ev[4]); ST32(d + 36, f->ev[5]); ST32(d + 40, f->ev[6]); ST32(d + 44, 0); }
   if (m) { int mm[5]; bf_metrics(f, mm); for (int i = 0; i < 5; i++) ST32(m + 4 * i, mm[i]); }
   eax = 1; return 0; }
 static int bf_width(struct res *f, const char *t, int n) { char b[2048]; if (n > 2047) n = 2047; memcpy(b, t, n); b[n] = 0;
