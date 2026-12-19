@@ -1,5 +1,6 @@
 // Browser host for the PPAPI (Pepper) Flash Player: PPP_* sequence + Stage3D via PPB_Graphics3D/PPB_OpenGLES2 -> WebGL (web/gles2.js).
 // usage: const p = new PepperPlayer(canvas, {base:'assets/', elfName:'pp.elf', jsonName:'pp.json'}); await p.load(); await p.startPP(bytes, 'movie.swf');
+const NET_FORBIDDEN = /^(accept-charset|accept-encoding|access-control-.*|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|user-agent|proxy-.*|sec-.*)$/i;   // forbidden request header names (fetch spec)
 class PepperPlayer extends FlashPlayer {
   envOverrides() {
     const spin = (() => { const mc = new MessageChannel(), q = []; mc.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return (f) => { q.push(f); mc.port2.postMessage(0); }; })(); // JSPI coroutine threads (same as host/run.js): host_block suspends the calling wasm stack
@@ -15,7 +16,10 @@ class PepperPlayer extends FlashPlayer {
       host_fetch: new WebAssembly.Suspending(async (urlp, outp) => { try { let u = self.cstr(urlp); const sw = self.swfBase ? new URL(self.swfBase, location.href) : new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
         const r = await fetch(u); if (!r.ok) return -r.status; const b = new Uint8Array(await r.arrayBuffer()); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (e) { return -1; } }),
       // in-memory VFS persistence (ppb_shim.c PPB_Flash_File_ModuleLocal): localStorage 'ppvfs:<path>' = base64 data ('dir/' keys = directories)
-      host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } const LS = globalThis.localStorage, P = 'ppvfs:';
+      host_vfs: (op, a, b, c) => { try { if (op === 5) { const tx = new TextDecoder().decode(self.u8().slice(a, a + b)); if (self.onTrace) self.onTrace(tx); else self.log('[trace] ' + tx); return 0; } if (op === 6) { const j = new TextDecoder().decode(self.u8().slice(a, a + b)); self.flashMenuShow(JSON.parse(j), (c << 16) >> 16, c >> 16); return 0; }   // PPB_Flash_Menu Show (ppb_shim.c): json tree, location
+        if (op === 7) { self.openUrl(self.cstr(a), b); return 0; }   // PPB_Flash Navigate (Global Settings, About ...)
+        if (op >= 10 && op <= 18) return self.netOp(op, a, b, c);   // URLRequest networking (ppb_shim.c, Session 45)
+        const LS = globalThis.localStorage, P = 'ppvfs:';
         if (op === 0) { self.vfsKeys = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k.startsWith(P)) self.vfsKeys.push(k); } return self.vfsKeys.length; }
         if (op === 1) { const k = self.vfsKeys[a], v = atob(LS.getItem(k) || ''); const d = new Uint8Array(v.length); for (let i = 0; i < v.length; i++) d[i] = v.charCodeAt(i); self.vfsData = d;
           const p = new TextEncoder().encode(k.slice(P.length)); if (p.length + 1 > c) return -1; self.u8().set(p, b); self.u8()[b + p.length] = 0; return d.length; }
@@ -80,7 +84,7 @@ class PepperPlayer extends FlashPlayer {
     window.addEventListener('mouseup', (e) => { if (e.composedPath()[0] !== c && this.heldBtn & (1 << e.button)) { this.heldBtn &= ~(1 << e.button); mouse(1)(e); } }, true);   // fallback when capture was refused
     c.addEventListener('mousedown', (e) => { c.focus(); mouse(0)(e); }); c.addEventListener('mouseup', (e) => { this.heldBtn &= ~(1 << e.button); mouse(1)(e); }); c.addEventListener('mousemove', mouse(2));
     c.addEventListener('mouseenter', mouse(3)); c.addEventListener('mouseleave', mouse(4));
-    c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.contextMenu(e.clientX, e.clientY); });
+    c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const [x, y] = pos(e); { const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? +q.get(k) : d; setTimeout(() => this.evq.push([g('ctxtype', 10), g('ctxmods', mods(e)), g('ctxbtn', 2), x, y, g('ctxclk', 1), 0, null]), g('ctxdelay', 0)); } this.menuAsked(e.clientX, e.clientY); });   // PP_INPUTEVENT_TYPE_CONTEXTMENU (10): Flash answers with PPB_Flash_Menu Create+Show
     this.hookCursor((css) => { if (c.style.cursor !== css) c.style.cursor = css; });
     c.addEventListener('wheel', (e) => { const [x, y] = pos(e), k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1, sc = (v) => Math.round(-v * k * 1.2);   // PPAPI wheel delta: up positive, 120 per tick
       this.evq.push([5, mods(e), 0, sc(e.deltaX), sc(e.deltaY), e.deltaMode === 2 ? 1 : 0, 0, null]); e.preventDefault(); }, { passive: false });
@@ -103,6 +107,50 @@ class PepperPlayer extends FlashPlayer {
   }
   // Right-click menu (Windows 7 look, web/ctxmenu.js). Flash's own menu (PPB_Flash_Menu) is shown instead when the C shim forwards it (this.flashMenu), else the default host menu.
   async contextMenu(x, y) { return window.FlashContextMenu && window.FlashContextMenu.showDefault(this, x, y, this.canvas); }
+  // Flash's own menu: PPB_Flash_Menu Show -> flashMenuShow(tree, x, y) (plugin coordinates); the pick/cancel goes back through rt_ppb_menu_done. Real Flash shows no menu when the SWF handles the right mouse button (hover.swf): nothing is shown then. player.defaultMenu=true restores the old host menu after 1.5 s without a Flash Show.
+  menuAsked(cx, cy) { this.menuPos = [cx, cy]; clearTimeout(this.menuT); this.flashShown = false; if (this.defaultMenu) this.menuT = setTimeout(() => { if (!this.flashShown) this.contextMenu(cx, cy); }, 1500); }
+  flashMenuShow(tree, x, y) {
+    this.flashShown = true; clearTimeout(this.menuT); const c = this.canvas, r = c.getBoundingClientRect(); const cx = this.menuPos ? this.menuPos[0] : r.left + x * r.width / c.width, cy = this.menuPos ? this.menuPos[1] : r.top + y * r.height / c.height;
+    const FM = window.FlashContextMenu, done = (ok, id) => { this.menuPos = null; this.EX.rt_ppb_menu_done(ok, id); };
+    if (!FM) return done(0, 0); FM.showFlash(tree, cx, cy, c).then((it) => done(it ? 1 : 0, it ? it.id : 0));
+  }
+  // ---- URLRequest networking (Session 45): ppb_shim.c asks through host_vfs ops 10..18; all synchronous (no JSPI), completion is polled by net_poll() from the PPAPI pump.
+  // 10 start(id, req*) 11 poll-headers(id) 12/13 string len/copy(id, which 0 url 1 redirect url 2 redirect method 3 status line 4 headers) 14 read(id, buf, n) 15 progress(id, int32[4]) 16 close(id) 17 navigate(req*) 18 status(id)
+  mapUrl(u) { if (u.startsWith('http://localhost/')) { const sw = this.swfBase ? new URL(this.swfBase, location.href) : new URL(new URLSearchParams(location.search).get('swf') || '', location.href); return new URL(u.slice(17), sw).href; } return u; }
+  netReq(sp) { const d = this.dv(), g = (i) => d.getUint32(sp + 4 * i, true), s = (i) => (g(i) ? this.cstr(g(i)) : ''), headers = [];
+    for (const l of s(2).split(/\r?\n/)) { const k = l.indexOf(':'); if (k <= 0) continue; const n = l.slice(0, k).trim(), v = l.slice(k + 1).trim(); if (n && !NET_FORBIDDEN.test(n)) headers.push([n, v]); }   // browser-controlled headers are dropped (fetch would ignore them or fail)
+    const bl = g(4); return { url: s(0), method: (s(1) || 'GET').toUpperCase(), headers, body: bl ? this.u8().slice(g(3), g(3) + bl) : null, cred: g(5), follow: g(6), recup: g(7), recdn: g(8), target: g(9) ? s(9) : '' }; }
+  netStart(id, sp) {
+    const q = this.netReq(sp), n = { id, head: null, err: false, q: [], qb: 0, done: false, recv: 0, total: -1, sent: q.body ? q.body.length : 0, tot: q.body ? q.body.length : 0, ac: new AbortController() };
+    this.nets.get(id)?.ac.abort(); this.nets.set(id, n);
+    const url = this.mapUrl(q.url), init = { method: q.method, headers: q.headers, credentials: q.cred ? 'include' : 'same-origin', redirect: 'follow', signal: n.ac.signal };
+    if (q.body && q.method !== 'GET' && q.method !== 'HEAD') init.body = q.body;
+    (async () => { try { const r = await fetch(url, init), h = []; r.headers.forEach((v, k) => h.push(k + ': ' + v)); const cl = r.headers.get('content-length');
+        n.total = cl && !r.headers.get('content-encoding') ? +cl : -1; n.head = { status: r.status, text: r.statusText, url: r.url === url ? q.url : r.url, headers: h.length ? h.join('\n') + '\n' : '' };
+        if (!r.body) { const b = new Uint8Array(await r.arrayBuffer()); n.q.push(b); n.qb += b.length; n.recv += b.length; }
+        else { const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; n.q.push(value); n.qb += value.length; n.recv += value.length; if (n.qb > 8e6) await new Promise((res) => { n.drain = res; }); } }   // pause the download while Flash has not read 8 MB
+        n.done = true; } catch (e) { n.err = true; n.done = true; if (!n.head) this.log('[net] ' + q.method + ' ' + url + ' failed: ' + e.message + '\n'); } })();
+    return 0; }
+  netOp(op, a, b, c) { this.nets = this.nets || new Map(); const n = this.nets.get(a), d = this.dv();
+    switch (op) {
+      case 10: return this.netStart(a, b);
+      case 11: return !n ? -1 : n.head ? 1 : n.err ? -1 : 0;
+      case 12: case 13: { if (!n || !n.head) return 0; if (op === 12) { const h = n.head; const t = [h.url, '', '', 'HTTP/1.1 ' + h.status + (h.text ? ' ' + h.text : ''), h.headers][b] || ''; n.sb = new TextEncoder().encode(t); return n.sb.length; } this.u8().set(n.sb, c); return n.sb.length; }
+      case 14: { if (!n) return -1; if (n.qb > 0) { let w = 0; const m = this.u8(); while (w < c && n.q.length) { const ch = n.q[0], k = Math.min(ch.length, c - w); m.set(ch.subarray(0, k), b + w); w += k; if (k === ch.length) n.q.shift(); else n.q[0] = ch.subarray(k); } n.qb -= w; if (n.drain && n.qb < 4e6) { n.drain(); n.drain = null; } return w; } return n.err ? -1 : n.done ? -3 : 0; }
+      case 15: { if (!n) return 0; d.setInt32(b, n.recv, true); d.setInt32(b + 4, n.total, true); d.setInt32(b + 8, n.head ? n.sent : 0, true); d.setInt32(b + 12, n.tot, true); return 1; }
+      case 16: if (n) { n.ac.abort(); if (n.drain) n.drain(); this.nets.delete(a); } return 0;
+      case 18: return n && n.head ? n.head.status : 0;
+      case 17: this.netNavigate(this.netReq(a)); return 0; }
+    return -1; }
+  netNavigate(q) {   // navigateToURL / PPB_Flash::Navigate: GET -> window.open, POST -> a hidden form submitted to the target window
+    const url = this.mapUrl(q.url), t = q.target, tgt = ['_self', '_top', '_parent'].includes(t) ? '_self' : t || '_blank'; this.log('[navigate] ' + q.method + ' ' + url + ' -> ' + tgt + '\n');
+    try { if (q.method !== 'POST' && !q.body) { window.open(url, tgt); return; }
+      const f = document.createElement('form'); f.method = 'POST'; f.action = url; f.target = tgt; f.style.display = 'none'; const ct = (q.headers.find((h) => /^content-type$/i.test(h[0])) || ['', ''])[1];
+      if (q.body && (!ct || /x-www-form-urlencoded/i.test(ct))) for (const [k, v] of new URLSearchParams(new TextDecoder().decode(q.body))) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
+      else if (q.body) { this.log('[navigate] POST body of type ' + ct + ' cannot be sent through a form; sent without body\n'); }
+      document.body.appendChild(f); f.submit(); f.remove(); } catch (e) { this.log('[navigate] failed: ' + e.message + '\n'); } }
+  openUrl(url, newTab) { try { window.open(url, newTab ? '_blank' : '_self'); } catch (e) { } this.log('[navigate] ' + url + '\n'); }
+
   async deliver(ev) { // runs on the main plugin context, only from tick() while no other host call is active
     const d = this.dv(), EX = this.EX;
     if (typeof ev === 'string') { if (this.pppInst) await this.rhc(0, d.getUint32(this.pppInst + 12, true), 2, 1, ev === 'focus1' ? 1 : 0, 0, 0); return; }
