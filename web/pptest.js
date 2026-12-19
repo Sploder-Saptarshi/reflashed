@@ -14,6 +14,7 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
   pg.on('console', (m) => console.log('[page]', m.text().slice(0, 300))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
   if (process.env.GLSRC) await pg.addInitScript(() => { for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) { const o = C.prototype.shaderSource; C.prototype.shaderSource = function (sh, src) { console.log('SHADER:\n' + src); return o.call(this, sh, src); }; const d = C.prototype.drawElements; C.prototype.drawElements = function (...a) { console.log('DRAWEL ' + a.join(',') + ' err=' + this.getError()); return d.apply(this, a); }; const e = C.prototype.getProgramParameter; } });
   if (process.env.AUDIO) await pg.addInitScript(() => { window.__aud = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { try { window.__aud.push(new Float32Array(this.buffer.getChannelData(0))); } catch (e) {} return o.apply(this, a); }; });
+  const scdp = process.env.PROFSTART ? await pg.context().newCDPSession(pg) : null; if (scdp) { await scdp.send('Profiler.enable'); await scdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await scdp.send('Profiler.start'); } // PROFSTART=file.json: CPU profile of startup until DidCreate
   await pg.goto(`${base}/pp.html?swf=/tests/${swf}${process.env.PPB_TRACE ? '&trace=1' : ''}${process.env.GLLOG ? '&gllog=1' : ''}${process.env.QS || ''}`);
   await pg.waitForTimeout(+process.env.WAIT || 20000);
   if (process.env.PERF) { // PERF=ms: fps + frame-time stats over the window; PROF=file.json: CPU profile (CDP) of the same window
@@ -31,6 +32,7 @@ const srv = http.createServer((q, r) => { let f = map(q.url.split('?')[0]); let 
   if (process.env.KEYS) { for (const k of process.env.KEYS.split(',')) { await pg.keyboard.press(k); await pg.waitForTimeout(300); } await pg.waitForTimeout(+process.env.CLICKWAIT || 8000); }
   if (process.env.WHEEL) { const [wx, wy, dy] = process.env.WHEEL.split(',').map(Number); await pg.mouse.move(wx, wy); await pg.mouse.wheel(0, dy); await pg.waitForTimeout(+process.env.CLICKWAIT || 3000); }  // WHEEL=x,y,deltaY (page coords; canvas is at 0,0)
   console.log('log:', (await pg.locator('#log').textContent()).split(/(?=import call:|\[pp\]|TRAP)/).filter((l) => !/mmap addr|PPB_GetInterface/.test(l)).join('').slice(-(+process.env.LOGN || 2500)));
+  if (scdp) { await pg.waitForFunction(() => window.player && window.player.marks && window.player.marks.didcreate_done, null, { timeout: 120000 }).catch(() => {}); const { profile } = await scdp.send('Profiler.stop'); fs.writeFileSync(process.env.PROFSTART, JSON.stringify(profile)); }
   console.log('marks:', JSON.stringify(await pg.evaluate(() => window.player.marks)));
   console.log('canvas:', JSON.stringify(await pg.evaluate(() => ({ ...document.getElementById('stage').dataset, glCalls: window.player && window.player.glCalls }))));
   if (process.env.GLLOG) console.log('gllog:', await pg.evaluate(() => (window.player.glLog || []).join(' ')));
