@@ -86,3 +86,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 - Session 23: JIT crash root cause = NanoJIT try/catch code calls _setjmp; jit.js now wraps such functions in sj_run + resume switch (NOTES Session 23). jit=1 corpus 39/41 (bd_draw_copy, worker fail; both also fail at jit=0, which is 38/41).
 - Session 24: JIT runs SM64 at 13.4 fps (0.7 fps interpreter): flag state across blocks/chunks, 100k-insn cap, 4096 exec regions (NOTES Session 24).
 - Session 25: JIT call overhead: lifted->JIT calls cached in dispatch ci cache (no JSPI import per call), direct call_indirect to lifted targets; jitbench 3.5 s -> 2.8 s, corpus jit=1 39/41 (NOTES Session 25).
+- Session 26: Run 3 (third-party game) loads and plays at ~56-60 fps in all configs (interp, JIT, release); see NOTES.

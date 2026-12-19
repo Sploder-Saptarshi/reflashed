@@ -619,3 +619,17 @@ Not done: direct calls to already-translated JIT callees (8.5 M calls; needs inv
 - If gen_ppr goes stale: delete leftover `chunk_xtra_*.c/.o` that gen_pp no longer has (duplicate symbols),
   and copy gen_pp/dispatch.c over it when ci_install/ci_remove are reported as redefined.
 - Verified: release flash.opt.wasm st3d px (26,153,51); jit=1 longloop green in 1451 ms (dev: ~1400).
+
+## Session 26: Run 3 test
+
+Third-party game "Run 3" (12.6 MB SWF), loaded only via web/pptest.js. Loads without TRAP/pageerror; first_swap ~1.0-1.2 s, didcreate ~2.3-3.1 s. Menu at start (`Play` button at ~160,150 in 320x240 canvas; `CLICK=160,150 CLICKWAIT=6000` reaches 3D tunnel gameplay).
+fps in gameplay (PERF=30000, SwapBuffers cadence, vsync-capped at 60):
+
+| config | fps | meanMs | p95 |
+|---|---|---|---|
+| interp Liftoff (measured while brotli job ran) | 56.5 | 17.7 | 21.6 |
+| interp TurboFan | 59.3 | 16.9 | 20.0 |
+| JIT+TurboFan (ok=1492 fail=0, sj=11; re-measured after job: 59.9) | 59.9 | 16.7 | 20.3 |
+| release flash.opt.wasm + JIT | 60.0 | 16.7 | 20.3 |
+
+Release build logged one `JITX unsupported ... why=incdec` (x86 `ff 8b` = dec/inc dword [reg+disp32]) at entry 2732e85; harmless (falls back to interpreter), not seen in dev build. The canvas centre pixel is 0,0,0 (canvas is transparent-black at centre readback; the screenshot shows the game). Game is not CPU-bound at this scene, so fps cannot separate configs; a heavier scene would be needed.
