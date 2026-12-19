@@ -1,6 +1,8 @@
 // Browser host for the recompiled Flash Player 32 (wasm). Mirrors host/run.js pluginMode: loads flash.wasm + the rebased ELF image,
 // drives the NPAPI sequence, draws frames onto a <canvas> and forwards mouse/keyboard as GDK/X events.
 'use strict';
+// Base URL of this script (page) or of the worker script: the bundled Liberation fonts live in <base>vendor/fonts/ (Session 48).
+const FW_BASE = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? new URL('.', document.currentScript.src).href : (typeof self !== 'undefined' && self.location ? new URL('.', self.location.href).href : '');
 class FlashPlayer {
   constructor(canvas, opts = {}) {
     this.canvas = canvas; this.elfName = opts.elfName || 'fp32.elf'; this.jsonName = opts.jsonName || 'fp32.json';
@@ -12,19 +14,32 @@ class FlashPlayer {
   get ctx() { return this._ctx || (this._ctx = this.canvas.getContext('2d')); }
   u8() { return new Uint8Array(this.memory.buffer); }
   dv() { let b = this._dvb; if (b === undefined || b.byteLength === 0 || this._dvsh) { b = this.memory.buffer; if (b !== this._dvb) { this._dvb = b; this._dv = new DataView(b); this._dvsh = typeof SharedArrayBuffer !== 'undefined' && b instanceof SharedArrayBuffer; } } return this._dv; }   // perf: one DataView per buffer; a detached (grown) ArrayBuffer has byteLength 0 so the slow memory.buffer getter is only read then (SAB: always)
+  // Bundled metric-compatible fonts (Liberation Sans/Serif/Mono = Arial/Times New Roman/Courier New metrics, SIL OFL) registered as the
+  // families FWSans/FWSerif/FWMono, so device-font layout is identical on every OS (ppb_shim.c font_css maps Arial/_sans/... to them).
+  async loadFonts() {
+    const set = typeof document !== 'undefined' ? document.fonts : (typeof self !== 'undefined' ? self.fonts : null);
+    if (!set || typeof FontFace === 'undefined') return;
+    const base = this.fontBase || FW_BASE + 'vendor/fonts/', jobs = [];
+    for (const [fam, file] of [['FWSans', 'LiberationSans'], ['FWSerif', 'LiberationSerif'], ['FWMono', 'LiberationMono']])
+      for (const [suf, w, st] of [['Regular', '400', 'normal'], ['Bold', '700', 'normal'], ['Italic', '400', 'italic'], ['BoldItalic', '700', 'italic']])
+        jobs.push((async () => { try { const f = new FontFace(fam, `url(${base}${file}-${suf}.woff2)`, { weight: w, style: st }); await f.load(); set.add(f); } catch (e) { this.log('[font] ' + file + '-' + suf + ' failed: ' + e.message + '\n'); } })());
+    await Promise.all(jobs);
+  }
   hostFont(op, css, txt, a, b) {   // device fonts for PPB_BrowserFont_Trusted: canvas 2D measure/draw. op 0 width, 1 metrics(out int32[5] at a), 2 draw white text as RGBA into a (w=b&65535,h=b>>16)
     if (typeof OffscreenCanvas === 'undefined') return -1;
+    let ls = 0, ws = 0; if (css.charCodeAt(0) === 1) { const e = css.indexOf('\u0001', 1), q = css.slice(1, e).split(','); ls = +q[0]; ws = +q[1]; css = css.slice(e + 1); }   // "\x01letter,word\x01" prefix: PP_BrowserFont description letter_spacing/word_spacing (px)
     const c = this._fc || (this._fc = new OffscreenCanvas(8, 8).getContext('2d')); c.font = css;
+    const wid = (cc, t) => { if (!ls && !ws) return cc.measureText(t).width; let x = 0; for (const ch of t) x += cc.measureText(ch).width + ls + (ch === ' ' ? ws : 0); return x; };
     const asc = () => { const m = c.measureText('Hxg|'); return [Math.round(m.fontBoundingBoxAscent || m.actualBoundingBoxAscent), Math.round(m.fontBoundingBoxDescent || m.actualBoundingBoxDescent)]; };
-    if (op === 0) return Math.round(c.measureText(txt).width);
+    if (op === 0) return Math.round(wid(c, txt));
     if (op === 1) { const [as, de] = asc(), d = new Int32Array(this.memory.buffer, a, 5); d[0] = as + de; d[1] = as; d[2] = de; d[3] = as + de; d[4] = Math.round(c.measureText('x').actualBoundingBoxAscent); return 0; }
-    const w = b & 65535, h = b >>> 16, cv = new OffscreenCanvas(w, h), g = cv.getContext('2d'); g.font = css; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(txt, 0, asc()[0]);
+    const w = b & 65535, h = b >>> 16, cv = new OffscreenCanvas(w, h), g = cv.getContext('2d'); g.font = css; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; if (!ls && !ws) g.fillText(txt, 0, asc()[0]); else { let x = 0; const y = asc()[0]; for (const ch of txt) { g.fillText(ch, x, y); x += g.measureText(ch).width + ls + (ch === ' ' ? ws : 0); } }
     this.u8().set(new Uint8Array(g.getImageData(0, 0, w, h).data.buffer), a); return 0;
   }
   cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
   mark(n) { (this.marks = this.marks || {})[n] = Math.round(performance.now()); }
   async load() {
-    this.mark('load_start');
+    this.mark('load_start'); this.fontsReady = this.loadFonts();   // overlaps the wasm download; awaited in startPP
     const get = async (n) => (await fetch(this.base + n)).arrayBuffer();
     // flash.wasm.gz is inflated with DecompressionStream; otherwise flash.wasm (a server may add Content-Encoding: br/gzip itself)
     const getWasm = async () => {
