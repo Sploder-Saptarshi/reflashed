@@ -163,3 +163,15 @@ Every `<object>`/`<embed>` Flash element (also inserted later, SWFObject nesting
 
 ## Flash's own context menu (Session 43)
 `RCLICK=100,100 DSF=2 SHOT=out.png node web/pptest.js anim.swf o.png` shows Flash's menu (PPB_Flash_Menu via the 7.css UI); `MENUCLICK='Quality>High'` picks (currently crashes, see NOTES Session 43). Needs a build with runtime/ppb_shim.c from Session 43 (incremental `./build.sh /home/user/work/gen_pp`).
+
+## Networking from Flash (URLRequest) - notes for site owners
+
+Flash content loaded through the player uses the browser's `fetch` for URLLoader/URLStream/Loader/sendToURL (no sockets: Socket, XMLSocket and RTMP do not work).
+- Same-origin requests (the page's own host, or `http://localhost/x` which maps to the SWF's folder) just work, cookies included.
+- Cross-origin requests need CORS on the server: `Access-Control-Allow-Origin: <page origin>` (not `*` when cookies are sent) and, for POST with custom headers or non-simple content types, an answer to the `OPTIONS` preflight with `Access-Control-Allow-Headers`/`-Methods`. A CORS failure surfaces in Flash as an IOErrorEvent (network failure), not a SecurityErrorEvent. crossdomain.xml is not consulted.
+- Cookies/credentials: fetch is sent with `credentials: 'include'` only when Flash sets the request's ALLOWCREDENTIALS property, otherwise `same-origin`. Cross-origin credentialed requests need `Access-Control-Allow-Credentials: true` and an explicit (non-`*`) allowed origin; the cookie must also be allowed by the browser (SameSite / third-party cookie rules).
+- `HTTPStatusEvent.responseHeaders` / `URLRequest` response headers only contain the headers the browser exposes: for cross-origin responses add `Access-Control-Expose-Headers: X-Foo, ...`.
+- Browser-controlled headers (Cookie, Host, Origin, Referer, User-Agent, Content-Length, ...) set by the SWF through URLRequestHeader are dropped.
+- navigateToURL opens a new window (GET) or submits a form (POST, urlencoded data); browsers may block it unless it follows a user gesture.
+- Threads build: requests are synchronous XHR and fully buffered (no incremental ProgressEvent).
+

@@ -107,3 +107,4 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 - Session 43: Flash's real right-click menu (Create/Show/MessageLoop) displays in the 7.css UI; picking an item still crashes (NOTES).
 
 - Session 44: Flash context-menu picks work (Chromium+Firefox); the crash was a 4-byte esp leak per callback in pump_loop/fm_complete. See NOTES.
+- Session 45: URLRequest networking (methods, headers, POST/binary body, credentials, status + response headers, streaming download + progress, navigateToURL POST); no sockets. See NOTES.
