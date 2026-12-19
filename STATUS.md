@@ -80,4 +80,4 @@ trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnab
 - Startup profiled (release, headless Chromium): about 14 s = compile 2.9 s, ELF/GOT 0.8, static ctors 4.0, Flash init to first swap 2.9, DidCreate 3.7. compileStreaming, HTTP caching (ETag), dropping --liftoff-only: no measurable gain; wasm code cache / IDB Module do not work for the 168 MB module. Next: post-init snapshot (plan in NOTES Session 16). st3d and tone verified after the change.
 - Session 20: NanoJIT output survey (docs/NOTES.md): AS3JIT on via `?jit=1`, dumps + opcode/ABI analysis, translator estimated small (~45 mnemonics, cdecl `Atom f(env,argc,argv)`); tools/jitsurvey/.
 
-- Session 21: runtime NanoJIT x86->wasm bridge (`?jit=1`, web/jit.js, docs/NOTES.md Session 21): longloop 2.8 s -> 1.5 s wall, corpus 34/39 PASS with jit=1; unsupported sbb/fcompp, no direct wasm->wasm calls yet.
+- Session 21: runtime NanoJIT x86->wasm bridge (`?jit=1`, web/jit.js, docs/NOTES.md Session 21): longloop 2.8 s -> 1.5 s wall, corpus 35/41 PASS with jit=1 (40/41 at jit=0); unsupported fcompp, no direct wasm->wasm calls yet.

@@ -562,7 +562,7 @@ Design
 Results (headless Chromium)
 - longloop.swf: green px both. until-green (`UNTIL=1 node web/pptest.js`): jit=0 2829 ms, jit=1 1488 ms, of which ~1.3 s is startup, so the loop itself went about 1500 ms to ~190 ms. 34 functions translated, 83 ms translate total, wasm is ~6.7× the x86 bytes.
 - perf.swf: 60 fps both (frame-paced; shows nothing about CPU).
-- Corpus (`QS='&jit=1' PAR=3 TMO=40000 node tools/corpus.js`): 34/39 PASS; ~1570 functions translated; remaining unsupported `sbb` ×3, `fcompp` ×1. Non-passing: bd_draw_copy FAIL, vec_dict_proxy FAIL, bytearray_comp / m3d / misc_sys / net_sock / worker HANG (several also hang at jit=0, see /tmp-free baseline in STATUS.md). First corpus run (before fcom) was 18 PASS because every fcom-mem function fell back to the fake-return dump.
+- Corpus (`QS='&jit=1' PAR=3 TMO=40000 node tools/corpus.js`): 35/41 PASS (jit=0 baseline 40/41, only bd_draw_copy fails); ~1586 functions translated, only `fcompp` ×1 unsupported (adc/sbb done, carry taken from the compile-time flag state). Non-passing at jit=1: bd_draw_copy FAIL (same at jit=0), vec_dict_proxy FAIL(2), bytearray_comp / net_sock / worker / misc_sys HANG (misc_sys crashes the page within 2.5 s, cause not found; no JITX log precedes it) (several also hang at jit=0, see /tmp-free baseline in STATUS.md). First corpus run (before fcom) was 18 PASS because every fcom-mem function fell back to the fake-return dump.
 
 Blockers / next
 1. sbb/adc (carry from compile-time flag state), fcompp, 8/16-bit shifts.
