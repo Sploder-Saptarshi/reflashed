@@ -1,0 +1,21 @@
+/* Windows 7 (Aero, 96 DPI) context-menu metrics on top of the vendored, unmodified 7.css (vendor/7css/7.scoped.css).
+   Loaded by ctxmenu.js after 7.css; every rule is scoped to #flash-ctxmenu (the menu root, class win7), so it beats 7.css on specificity.
+   Measured native values: Segoe UI 9pt = 12px, item 22px high, 2px border+padding (1px #979797 border, 1px light inner edge, 2px padding), icon gutter 28px with a 2px
+   (grey + white) vertical line, text starts 6px after the line, separator 9px (line centred), shadow 2px 2px 3px. Browser-zoom counter scaling: ctxmenu.js (transform). */
+#flash-ctxmenu.win7 { --w7-mn-left: 27px; font: 12px/20px "Segoe UI", SegoeUI, "Noto Sans", "DejaVu Sans", sans-serif; }
+#flash-ctxmenu.win7 ul[role=menu] { box-sizing: border-box; min-width: 100px; padding: 2px; margin: 0; list-style: none; font: inherit; line-height: 20px;
+  background: #f0f0f0; border: 1px solid #979797; border-radius: 0;
+  box-shadow: inset 0 0 0 1px #f5f5f5, 2px 2px 3px rgba(0, 0, 0, .4); }
+#flash-ctxmenu.win7 ul[role=menu]:before { left: var(--w7-mn-left); top: 2px; height: calc(100% - 4px); width: 2px; box-shadow: inset 1px 0 #e2e3e3, inset -1px 0 #fff; }
+#flash-ctxmenu.win7 ul[role=menu] [role=menuitem] { margin: 0; padding: 0; }
+#flash-ctxmenu.win7 ul[role=menu]>[role=menuitem]>a, #flash-ctxmenu.win7 ul[role=menu]>[role=menuitem]>button,
+#flash-ctxmenu.win7 ul[role=menu]>[role=menuitem]>label, #flash-ctxmenu.win7 ul[role=menu]>[role=menuitem][aria-haspopup=true] {
+  box-sizing: border-box; height: 22px; padding: 0 22px 0 32px; border-radius: 3px; font: inherit; line-height: 20px; align-items: center; }
+#flash-ctxmenu.win7 ul[role=menu]>[role=menuitem][aria-haspopup=true] { display: block; }   /* li with text + submenu: the arrow is absolutely placed */
+#flash-ctxmenu.win7 ul[role=menu]>[role=menuitem][aria-haspopup=true]:after { right: 4px; border-width: 4px 0 4px 4px; border-color: transparent transparent transparent currentcolor; }
+#flash-ctxmenu.win7 ul[role=menu] [role=menuitem]>input[type]+label:before { height: 22px; width: 26px; left: 0; }   /* checked-item highlight box = the icon gutter cell */
+#flash-ctxmenu.win7 ul[role=menu] [role=menuitem].has-divider:after { height: 2px; margin: 3px 0 4px 30px; box-shadow: inset 0 1px #e2e3e3, inset 0 -1px #fff; }   /* 3 + 2 + 4 = 9px */
+#flash-ctxmenu.win7 ul[role=menu] [role=menuitem]>[role=menu] { left: 100%; top: -3px; }   /* sub-menu overlaps the parent's border+padding (3px) like native */
+/* 7.css draws the separator and the sub-menu arrow with the same :after, so an item with a sub-menu loses its separator: draw it with :before instead */
+#flash-ctxmenu.win7 ul[role=menu]>[role=menuitem][aria-haspopup=true].has-divider { margin-bottom: 9px; }
+#flash-ctxmenu.win7 ul[role=menu]>[role=menuitem][aria-haspopup=true].has-divider:before { content: ""; position: absolute; left: 30px; right: 0; bottom: -5px; height: 2px; box-shadow: inset 0 1px #e2e3e3, inset 0 -1px #fff; pointer-events: none; }

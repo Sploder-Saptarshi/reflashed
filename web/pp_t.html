@@ -5,7 +5,7 @@
 <canvas id="stage" width="320" height="240" style="border:1px solid #888"></canvas><pre id="log"></pre>
 <script>
 </script>
-<script src="pp_t_host.js"></script>
+<script src="swfsize.js"></script><script src="pp_t_host.js"></script>
 <script>
 const P = new URLSearchParams(location.search), q = P.get('swf');
 (async () => { const b = await (await fetch(q)).arrayBuffer(); await startThreaded({ canvas: document.getElementById('stage'), swf: b, name: q.split('/').pop(), worker: 'pp_worker.js', wasm: 'assets/' + (P.get('wasm') || 'flash.wasm'), search: location.search }); })();

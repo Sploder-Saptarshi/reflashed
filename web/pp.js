@@ -44,10 +44,17 @@ class PepperPlayer extends FlashPlayer {
     if (this.glErr === undefined) { this.glErr = /[?&]glerr/.test(location.search); this.glLogOn = this.glErr || /[?&]gllog/.test(location.search); }   // perf: the query was re-parsed and every call name kept (unbounded array) on each call
     this.glCalls++; if (this.glLogOn) (this.glLog = this.glLog || []).push(name); try { const r = this.gles.call(name, argp); if (this.glErr && name !== 'GetError') { const e = this.gl.getError(); if (e) { (this.glLog = this.glLog || []).push('!' + name + '=0x' + e.toString(16)); } } return r; } catch (e) { this.log('[gl] ' + name + ' failed: ' + e.message + '\n'); return 0; }
   }
+  // PPAPI view: rect in CSS px, device scale = dpr. applyView() stores it and tells the C shim; setView() (live resize / zoom / DPR change) queues a DidChangeView that tick() delivers.
+  applyView(v) { const dpr = v.dpr || (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1); this.view = { w: Math.max(1, Math.round(v.w)), h: Math.max(1, Math.round(v.h)), dpr }; this.EX.rt_ppb_set_size(this.view.w, this.view.h, Math.round(dpr * 1000));
+    const c = this.canvas; if (!this.gl) { c.width = Math.round(this.view.w * dpr); c.height = Math.round(this.view.h * dpr); }   // Flash resizes the buffer itself once it handles DidChangeView
+    if (!this.fitCss && c.style) { c.style.width = this.view.w + 'px'; c.style.height = this.view.h + 'px'; } }
+  setView(w, h, dpr) { const o = this.view; if (o && o.w === Math.round(w) && o.h === Math.round(h) && o.dpr === dpr) return; this.view = { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)), dpr: dpr || o.dpr }; if (this.evq) this.evq.push({ view: this.view }); }
   async startPP(swfBytes, swfName = 'movie.swf') {
     this.sigs = await (await fetch(this.base + 'gles2_sigs.json')).json(); this.sigsP = true;
     const ex = this.EX, dv = () => this.dv(), J = this.J, TLS = 0x0e000000, ex_ = J.exports;
-    this.W = 320; this.H = 240; this.heap = 0x0c000000; this.vfs['/' + swfName] = swfBytes; this.dbgOpen = /[?&]dbgopen/.test(location.search); this.vfs['/etc/adobe/mms.cfg'] = new TextEncoder().encode(/[?&]jit=1/.test(location.search) ? 'AS3OSR=0\nAS3Inline=0\n' : 'AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n'); this.vfs['/etc/adobe/mm.cfg'] = new TextEncoder().encode('ErrorReportingEnable=1\n');   // trace() capture: NOTES Session 15
+    // view size (Session 46): CSS px (= PPAPI DIP) from the host (this.view = {w,h,dpr}) or the SWF header; Flash renders w*dpr x h*dpr (PPB_View GetDeviceScale = dpr)
+    if (!this.view) { const sz = typeof SwfSize !== 'undefined' ? await SwfSize.parse(swfBytes) : null; this.view = { w: sz ? sz.w : 320, h: sz ? sz.h : 240 }; }
+    this.applyView(this.view); this.W = this.view.w; this.H = this.view.h; this.heap = 0x0c000000; this.vfs['/' + swfName] = swfBytes; this.dbgOpen = /[?&]dbgopen/.test(location.search); this.vfs['/etc/adobe/mms.cfg'] = new TextEncoder().encode(/[?&]jit=1/.test(location.search) ? 'AS3OSR=0\nAS3Inline=0\n' : 'AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n'); this.vfs['/etc/adobe/mm.cfg'] = new TextEncoder().encode('ErrorReportingEnable=1\n');   // trace() capture: NOTES Session 15
     let sp = 0x0f000000 - 64; this.w('esp', sp); this.w('gs_base', TLS); this.w('fs_base', TLS); dv().setUint32(TLS, TLS, true); this.w('esp', sp - 0x1000);
     if (/[?&]jit=1/.test(location.search) && window.NJit && !/[?&]nojitx/.test(location.search)) { this.jit = new NJit(this); this.jit.reserve(); }
     if (ex.rt_libc_init) ex.rt_libc_init();
@@ -59,7 +66,7 @@ class PepperPlayer extends FlashPlayer {
     if (/[?&]trace/.test(location.search) && ex.rt_ppb_trace) ex.rt_ppb_trace(1);
     this.mark('libc_init_done'); await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()); this.mark('initmodule_done');
     const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1'));
-    const PA = [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]]; for (const [k, v] of Object.entries(this.params || {})) if (!PA.some((q) => q[0].toLowerCase() === k.toLowerCase())) PA.push([k, String(v)]);   // polyfill: flashvars, bgcolor, allowScriptAccess, base ... (this.params, web/flashwasm.js)
+    const PA = [['src', '/' + swfName], ['width', String(this.view.w)], ['height', String(this.view.h)], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]]; for (const [k, v] of Object.entries(this.params || {})) if (!PA.some((q) => q[0].toLowerCase() === k.toLowerCase())) PA.push([k, String(v)]);   // polyfill: flashvars, bgcolor, allowScriptAccess, base ... (this.params, web/flashwasm.js)
     const an = alloc(4 * PA.length), av = alloc(4 * PA.length); PA.forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
     this.pppInst = ppp; this.pppInput = await callx(ex_.PPP_GetInterface, str('PPP_InputEvent;0.1'));
     const ld = ex.rt_ppb_doc_loader(str('/' + swfName));
@@ -72,7 +79,7 @@ class PepperPlayer extends FlashPlayer {
   attach() {
     const c = this.canvas; this.evq = []; c.tabIndex = 0;
     const mods = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) | (e.buttons & 1 ? 64 : 0) | (e.buttons & 4 ? 128 : 0) | (e.buttons & 2 ? 256 : 0);
-    const pos = (e) => { const r = c.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * c.width / r.width), Math.floor((e.clientY - r.top) * c.height / r.height)]; };
+    const pos = (e) => { const r = c.getBoundingClientRect(); const v = this.view; return [Math.floor((e.clientX - r.left) * v.w / r.width), Math.floor((e.clientY - r.top) * v.h / r.height)]; };   // plugin coordinates = view DIP (CSS px), not backbuffer pixels (DPR)
     const btn = (e) => [0, 1, 2][e.button] ?? 0;
     const mouse = (type) => (e) => { const [x, y] = pos(e); this.evq.push([type, mods(e), btn(e), x, y, type <= 1 ? (e.detail || 1) : 0, 0, null]); e.preventDefault(); };
     // Drag capture: pointer capture on pointerdown routes the following mousemove/mouseup to the canvas even outside it (Chrome and Firefox);
@@ -110,7 +117,7 @@ class PepperPlayer extends FlashPlayer {
   // Flash's own menu: PPB_Flash_Menu Show -> flashMenuShow(tree, x, y) (plugin coordinates); the pick/cancel goes back through rt_ppb_menu_done. Real Flash shows no menu when the SWF handles the right mouse button (hover.swf): nothing is shown then. player.defaultMenu=true restores the old host menu after 1.5 s without a Flash Show.
   menuAsked(cx, cy) { this.menuPos = [cx, cy]; clearTimeout(this.menuT); this.flashShown = false; if (this.defaultMenu) this.menuT = setTimeout(() => { if (!this.flashShown) this.contextMenu(cx, cy); }, 1500); }
   flashMenuShow(tree, x, y) {
-    this.flashShown = true; clearTimeout(this.menuT); const c = this.canvas, r = c.getBoundingClientRect(); const cx = this.menuPos ? this.menuPos[0] : r.left + x * r.width / c.width, cy = this.menuPos ? this.menuPos[1] : r.top + y * r.height / c.height;
+    this.flashShown = true; clearTimeout(this.menuT); const c = this.canvas, r = c.getBoundingClientRect(); const cx = this.menuPos ? this.menuPos[0] : r.left + x * r.width / this.view.w, cy = this.menuPos ? this.menuPos[1] : r.top + y * r.height / this.view.h;
     const FM = window.FlashContextMenu, done = (ok, id) => { this.menuPos = null; this.EX.rt_ppb_menu_done(ok, id); };
     if (!FM) return done(0, 0); FM.showFlash(tree, cx, cy, c).then((it) => done(it ? 1 : 0, it ? it.id : 0));
   }
@@ -154,6 +161,7 @@ class PepperPlayer extends FlashPlayer {
 
   async deliver(ev) { // runs on the main plugin context, only from tick() while no other host call is active
     const d = this.dv(), EX = this.EX;
+    if (ev && ev.view) { this.applyView(ev.view); if (this.pppInst) await this.rhc(0, d.getUint32(this.pppInst + 8, true), 2, 1, EX.rt_ppb_view(), 0, 0); return; }
     if (typeof ev === 'string') { if (this.pppInst) await this.rhc(0, d.getUint32(this.pppInst + 12, true), 2, 1, ev === 'focus1' ? 1 : 0, 0, 0); return; }
     if (!this.pppInput) return;
     const r = EX.rt_ppb_input_new(ev[0], ev[1], ev[2], ev[3], ev[4], ev[5], ev[6], ev[7] === null ? 0 : this.str(ev[7]));

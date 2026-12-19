@@ -13,7 +13,8 @@ const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 2000
 let pl = null;
 async function run(bytes, name) {
   if (pl) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
-  pl = FlashWasm.createPlayer(); pl.style.cssText = 'width:320px;height:240px;border:0;outline:1px solid #888'; pl.onLog = log;
+  pl = FlashWasm.createPlayer(); pl.style.cssText = 'border:0;outline:1px solid #888';   // no size: the player takes the SWF's stage size (header), like the projector
+   pl.onLog = log;
   pl.addEventListener('flashwasm-state', (e) => { const d = e.detail; st.textContent = d.state === 'running' ? 'Running ' + name + (pl.backend === 'threads' ? ' (threads build + JIT)' : '') : d.state === 'error' ? 'Error: ' + d.message : 'Loading player (10 MB download + compile, can take several seconds)...';
     if (d.state === 'running') { if (pl.instance.pp) window.player = pl.instance.pp; log('started\n'); } if (d.state === 'error') log('ERR ' + d.message + '\n'); });
   window.flashPlayer = pl; document.getElementById('host').appendChild(pl);

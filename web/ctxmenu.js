@@ -3,6 +3,22 @@
 // items: [{ id, label, enabled:false, checked:true (radio, with group), group, divider:true (separator after), children:[...] }]
 (function () {
   let host = null, closer = null;
+  // Windows 7 metrics sheet (ctxmenu.css next to this script), added after 7.css so it wins; every host page / the polyfill gets it from here.
+  try { const cs = document.currentScript; if (cs && cs.src && !document.getElementById('flash-ctxmenu-css')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'flash-ctxmenu-css'; l.href = cs.src.replace(/ctxmenu\.js([?#].*)?$/, 'ctxmenu.css'); document.head.appendChild(l); } } catch (_) {}
+  // Browser zoom counter-scale: a native menu keeps its physical size at any page zoom. Page zoom changes devicePixelRatio exactly like a HiDPI screen does, so dpr alone cannot tell them apart. Two detectors, first match wins:
+  //  1. Chromium family: outerWidth is in unzoomed window px and innerWidth in CSS px, so outerWidth / innerWidth = page zoom. Trusted only when the ratio is a browser zoom preset (+-3%) AND dpr / zoom is a plausible OS scale
+  //     (1, 1.25, 1.5 ... 5): docked devtools, side panels, popups give off-preset or implausible values and are ignored. Works when the page is loaded already zoomed.
+  //  2. Otherwise / when 1 reports no zoom (Firefox: outerWidth/screen.width are zoomed too, so the ratio is always ~1): zoom = dpr / the dpr seen when this script loaded (FlashContextMenu.baseDpr), i.e. zoom changes made while the page is open. A page loaded at 200% is taken as 100%;
+  //     moving the window to a screen with another scale looks like a zoom change (menu stays the same device size).
+  // Overrides: FlashContextMenu.zoom (number or function), URL ?menuzoom=N (N=1 turns it off). Not handled: CSS `zoom` on html/body, pinch zoom (visualViewport.scale), zoom of a parent frame.
+  const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5], OS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4, 5], near = (v, list, tol) => { let best = null, bd = 1e9; for (const z of list) { const d = Math.abs(v / z - 1); if (d < bd) { bd = d; best = z; } } return bd <= tol ? best : null; };
+  const base0 = window.devicePixelRatio || 1;
+  function zoomFactor() {
+    const cm = window.FlashContextMenu, o = cm && cm.zoom; if (typeof o === 'function') return o() || 1; if (typeof o === 'number' && o > 0) return o;
+    const q = /[?&]menuzoom=([\d.]+)/.exec(location.search); if (q && +q[1] > 0) return +q[1];
+    const dpr = window.devicePixelRatio || 1;
+    if (window.outerWidth && window.innerWidth) { const z = near(window.outerWidth / window.innerWidth, ZOOMS, 0.03); if (z && z !== 1 && near(dpr / z, OS, 0.03)) return z; }   // ratio 1 = no zoom, or a browser (Firefox) whose outerWidth is zoomed too: fall through to the baseline
+    const z = dpr / ((cm && cm.baseDpr) || base0); return Math.abs(z - 1) < 0.03 ? 1 : z; }
   function close() { if (host) { host.remove(); host = null; } if (closer) { closer(); closer = null; } }
   function build(items, pick, top) {
     const ul = document.createElement('ul'); ul.setAttribute('role', 'menu'); if (top) ul.className = 'can-hover';
@@ -22,6 +38,7 @@
     return new Promise((res) => {
       const w = document.createElement('div'); w.className = 'win7'; w.id = 'flash-ctxmenu'; w.style.cssText = 'position:fixed;z-index:2147483647;left:0;top:0;visibility:hidden';
       let done = false; const fin = (v) => { if (done) return; done = true; close(); res(v); };
+      const z = zoomFactor(); if (z !== 1) { w.style.transformOrigin = '0 0'; w.style.transform = 'scale(' + (1 / z) + ')'; } w.dataset.zoom = z;   // counter-scale: same physical size at any browser zoom
       w.appendChild(build(items, (it) => fin(it), true)); document.body.appendChild(w); host = w;
       const r = w.getBoundingClientRect(); w.style.left = Math.max(0, Math.min(x, innerWidth - r.width - 2)) + 'px'; w.style.top = Math.max(0, Math.min(y, innerHeight - r.height - 2)) + 'px'; w.style.visibility = '';
       const out = (e) => { if (!w.contains(e.target)) { fin(null); } }, key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(null); } };
@@ -50,5 +67,5 @@
       out.push(it); }
     return out; }
   async function showFlash(tree, x, y, canvas) { const it = await show(x, y, flashItems(tree)); if (canvas && canvas.dataset) canvas.dataset.menu = it ? 'flash:' + it.id + ':' + it.label : 'cancel'; return it; }
-  window.FlashContextMenu = { showFlash, flashItems, show, showDefault, close, get open() { return !!host; } };
+  window.FlashContextMenu = { zoomFactor, zoom: null, baseDpr: null, showFlash, flashItems, show, showDefault, close, get open() { return !!host; } };
 })();

@@ -72,8 +72,9 @@ static int pump_loop(u32 loop) {
 static int fm_complete(void);
 int rt_ppb_pump(void) { return pump_loop(0) + fm_complete(); }
 int rt_ppb_pending(void) { return nq; }
-static int g_w = 320, g_h = 240;
-void rt_ppb_set_size(int w, int h) { g_w = w; g_h = h; }
+static int g_w = 320, g_h = 240; static double g_dsf = 1.0;
+/* View rect in DIP (CSS px) and PPB_View::GetDeviceScale (milli, 0/absent = 1000): the plugin renders w*scale x h*scale device pixels. Hosts call it before DidChangeView. */
+void rt_ppb_set_size(int w, int h, int dsf_milli) { g_w = w; g_h = h; g_dsf = dsf_milli > 0 ? dsf_milli / 1000.0 : 1.0; }
 u32 rt_ppb_view(void) { static u32 v; if (!v) { v = res_new(R_VIEW, 1); R(v)->rc = 1 << 20; } return v; }
 
 /* ---- handlers ---- */
@@ -93,7 +94,8 @@ H(var_fromutf8) { ret_var(ARG(0), V_STRING, new_str((const char *)(unsigned long
 H(var_toutf8) { if (ARG(0) != V_STRING) { if (ARG(4)) ST32(ARG(4), 0); eax = 0; return 0; } u32 i = ARG(2) % 256; if (ARG(4)) ST32(ARG(4), vars[i].len); eax = (u32)(unsigned long)vars[i].s; return 0; }
 H(inst_bind) { eax = 1; return 0; }
 H(view_getrect) { u32 r = ARG(1); ST32(r, 0); ST32(r + 4, 0); ST32(r + 8, g_w); ST32(r + 12, g_h); eax = 1; return 0; }
-H(view_scale) { FPUSH(1.0); return 0; }
+H(view_scale) { FPUSH(g_dsf); return 0; }
+H(view_cssscale) { FPUSH(1.0); return 0; }
 H(view_point) { ST32(ARG(1), 0); ST32(ARG(1) + 4, 0); eax = 1; return 0; }
 H(loop_create) { eax = res_new(R_LOOP, 0); return 0; }
 static u32 main_loop, quit_loop[16]; static int nquit;
@@ -491,7 +493,7 @@ static const struct { const char *iface, *fn; ppb_h h; } reg[] = {
   {"PPB_Var", "AddRef", var_addref}, {"PPB_Var", "Release", var_release}, {"PPB_Var", "VarFromUtf8", var_fromutf8}, {"PPB_Var", "VarToUtf8", var_toutf8},
   {"PPB_Instance", "BindGraphics", inst_bind}, {"PPB_Instance", "IsFullFrame", h_ret1},
   {"PPB_View", "IsView", h_ret1}, {"PPB_View", "GetRect", view_getrect}, {"PPB_View", "IsVisible", h_ret1}, {"PPB_View", "IsPageVisible", h_ret1}, {"PPB_View", "GetClipRect", view_getrect},
-  {"PPB_View", "GetDeviceScale", view_scale}, {"PPB_View", "GetCSSScale", view_scale}, {"PPB_View", "GetScrollOffset", view_point},
+  {"PPB_View", "GetDeviceScale", view_scale}, {"PPB_View", "GetCSSScale", view_cssscale}, {"PPB_View", "GetScrollOffset", view_point},
   {"PPB_MessageLoop", "Create", loop_create}, {"PPB_MessageLoop", "GetForMainThread", loop_main}, {"PPB_MessageLoop", "GetCurrent", loop_main},
   {"PPB_MessageLoop", "Run", loop_run}, {"PPB_MessageLoop", "PostWork", loop_post}, {"PPB_MessageLoop", "PostQuit", loop_quit},
   {"PPB_Flash", "GetLocalTimeZoneOffset", flash_tz}, {"PPB_Flash", "GetCommandLineArgs", flash_args}, {"PPB_Flash", "GetProxyForURL", flash_noproxy},

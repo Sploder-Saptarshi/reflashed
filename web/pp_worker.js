@@ -124,14 +124,15 @@ onmessage = async (ev) => {
   else if (m.type === 'start') {
     const canvas = m.canvas; canvas.dataset = {};   // PepperPlayer writes canvas.dataset.*
     try {
-      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n'); player.params = m.params || {}; player.swfBase = m.swfBase || ''; if (player.attach) player.attach();
+      player = new ThreadPlayer(canvas, { ...common, memory: init.memory }); player.clkOff = CLKOFF; player.wasmModule = init.module; if (init.base) player.base = init.base; player.onTrace = (t) => say('[trace] ' + t + '\n'); player.params = m.params || {}; player.swfBase = m.swfBase || ''; player.view = m.view || null; player.fitCss = true; if (player.attach) player.attach();
       postMessage({ type: 'info', had: HAD, offered: HAD0, shared: player.memory.buffer instanceof SharedArrayBuffer, isolated: self.crossOriginIsolated, threads: NTHREADS });
       await player.load(); await player.startPP(new Uint8Array(m.swf), m.name); say('started\n');
     } catch (e) { say('ERR ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 8).join(' | ') + '\n'); }
     postMessage({ type: 'started' });
+  } else if (m.type === 'view') { if (player && player.view) player.setView(m.w, m.h, m.dpr);
   } else if (m.type === 'ev') { if (player && player.evq) player.evq.push(m.ev);
   } else if (m.type === 'probe') {
-    let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(m.x ?? 160, 240 - 1 - (m.y ?? 119), 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
+    let px = null; try { const g = player.gl, a = new Uint8Array(4); g.readPixels(m.x ?? (player.canvas.width >> 1), player.canvas.height - 1 - (m.y ?? (player.canvas.height >> 1)), 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); px = Array.from(a); } catch (e) { }
     postMessage({ type: 'probe', nev: player && player.nev, ring: PB && Array.from(PB.subarray(8, 8 + Atomics.load(PB, 0))), prof: PROF, swapT: player && player.swapT && player.swapT.map(Math.round), px, frames: player && player.frames, marks: player && player.marks, glCalls: player && player.glCalls, stats: self.__st, gl: self.__gl, jit: player && player.jit && { stats: player.jit.stats, syncMs: player.jit.syncMs, syncN: player.jit.syncN, fn: player.jit.fn.size, log: JL && JL[0] }, holdMs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => Math.round(S[170 + r] / 1000)), acqs: S && Array.from({ length: NTHREADS + 1 }, (_, r) => S[190 + r]) });
   }
 };
