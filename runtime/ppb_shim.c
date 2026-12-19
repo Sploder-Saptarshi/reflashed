@@ -41,7 +41,11 @@ static void ret_str(u32 sret, const char *s) { ret_var(sret, V_STRING, new_str(s
 enum { R_NONE, R_LOOP, R_REQ, R_LOADER, R_RESP, R_G2D, R_IMG, R_G3D, R_VIEW, R_INPUT, R_ACFG, R_AUDIO, R_FONT };
 struct res { int type, rc; u32 inst; char url[512]; unsigned char *data; u32 size, pos, w, h; u32 *px; int ev[8]; char evtext[16]; u32 cb, user; int playing, legacy; double t0, produced; };
 static struct res res_[256]; static int nres = 1;
-static u32 res_new(int t, u32 inst) { int i = nres++; if (i >= 256) i = nres = 2; memset(&res_[i], 0, sizeof res_[i]); res_[i].type = t; res_[i].rc = 1; res_[i].inst = inst; return 100 + i; }
+/* A resource slot owns its pixel/data buffers: freed when the last reference is released (a slot is reused only after that). */
+static void res_free_bufs(struct res *r) { free(r->px); free(r->data); r->px = 0; r->data = 0; }
+static u32 res_new(int t, u32 inst) { int i = -1; for (int k = 0; k < 255 && i < 0; k++) { int j = 1 + ((nres - 1 + k) % 255 + 255) % 255; if (res_[j].rc <= 0) i = j; }   /* next free slot after the last one handed out */
+  if (i < 0) { i = nres; if (i >= 256 || i < 1) i = 1; res_free_bufs(&res_[i]); }   /* all 255 live (a leak in the plugin): recycle round-robin */
+  nres = i + 1; memset(&res_[i], 0, sizeof res_[i]); res_[i].type = t; res_[i].rc = 1; res_[i].inst = inst; return 100 + i; }
 static struct res *R(u32 id) { static struct res nil; return id >= 100 && id < 356 ? &res_[id - 100] : &nil; }
 
 /* ---- completion callbacks ---- */
@@ -65,7 +69,7 @@ int rt_ppb_pump(void) { return pump_loop(0); }
 int rt_ppb_pending(void) { return nq; }
 static int g_w = 320, g_h = 240;
 void rt_ppb_set_size(int w, int h) { g_w = w; g_h = h; }
-u32 rt_ppb_view(void) { static u32 v; if (!v) v = res_new(R_VIEW, 1); return v; }
+u32 rt_ppb_view(void) { static u32 v; if (!v) { v = res_new(R_VIEW, 1); R(v)->rc = 1 << 20; } return v; }
 
 /* ---- handlers ---- */
 #define H(n) static int n(u32 esp)
@@ -77,7 +81,7 @@ int rt_is_main(void);
 H(core_ismain) { eax = rt_is_main(); return 0; }
 H(core_callmain) { if (logall < 40) { logall++; { u32 f = ebp; char b[160]; int n = 0; for (int i = 0; i < 8 && f > 0x1000; i++) { n += snprintf(b + n, 160 - n, " %x", LD32(f + 4)); f = LD32(f); } lg("CallOnMainThread ret=%x func=%x user=%x delay=%d bt:%s", LD32(esp), ARG(1), ARG(2), (int)ARG(0), b); } } queue_cb(ARG(1), ARG(2), (int)ARG(4), (double)(int)ARG(0)); return 0; }
 H(core_addref) { R(ARG(0))->rc++; return 0; }
-H(core_release) { R(ARG(0))->rc--; return 0; }
+H(core_release) { struct res *r = R(ARG(0)); if (r->type && --r->rc <= 0) res_free_bufs(r); return 0; }
 H(var_addref) { if (ARG(0) == V_STRING) vars[ARG(2) % 256].rc++; return 0; }
 H(var_release) { return 0; }
 H(var_fromutf8) { ret_var(ARG(0), V_STRING, new_str((const char *)(unsigned long)ARG(1), ARG(2))); return 1; }
