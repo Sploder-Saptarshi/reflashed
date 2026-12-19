@@ -15,6 +15,7 @@ function glExtensions(gl) {
     const objs = [null], locs = [null]; let strCache = {};
     const dvf = () => new DataView(getBuf());
     const u8 = (p, n) => new Uint8Array(getBuf(), p, n), f32 = (p, n) => new Float32Array(getBuf(), p, n), i32 = (p, n) => new Int32Array(getBuf(), p, n);
+    const u8s = (p, n) => { const v = u8(p, n); return typeof SharedArrayBuffer !== "undefined" && v.buffer instanceof SharedArrayBuffer ? v.slice() : v; };   // threads build: some browsers mishandle SharedArrayBuffer-backed views in texImage2D/bufferData (renderer crash, Session 35)
     const objOf = (id) => (id ? objs[id] : null);
     const cs = (p) => { const m = new Uint8Array(getBuf()); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); };
     const OBJARG = new Set(['program', 'shader', 'buffer', 'texture', 'framebuffer', 'renderbuffer']);
@@ -37,9 +38,9 @@ function glExtensions(gl) {
       GetUniformLocation: (a) => { const l = gl.getUniformLocation(objOf(a[1]), cs(a[2])); if (!l) return -1; locs.push(l); return locs.length - 1; },
       GetActiveAttrib: (a) => { const r = gl.getActiveAttrib(objOf(a[1]), a[2]); if (!r) return; putStr(r.name, a[6], a[3], a[4]); dvf().setInt32(a[5], r.size, true); dvf().setUint32(a[5] + 0, r.size, true); },
       GetActiveUniform: (a) => { const r = gl.getActiveUniform(objOf(a[1]), a[2]); if (!r) return; putStr(r.name, a[7], a[3], a[4]); dvf().setInt32(a[5], r.size, true); dvf().setUint32(a[6], r.type, true); },
-      BufferData: (a) => gl.bufferData(a[1], a[3] ? u8(a[3], a[2]) : a[2], a[4]), BufferSubData: (a) => gl.bufferSubData(a[1], a[2], u8(a[4], a[3])),
-      TexImage2D: (a) => gl.texImage2D(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9] ? u8(a[9], pixSize(a[7], a[8], a[4], a[5])) : null),
-      TexSubImage2D: (a) => gl.texSubImage2D(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], u8(a[9], pixSize(a[7], a[8], a[5], a[6]))),
+      BufferData: (a) => gl.bufferData(a[1], a[3] ? u8s(a[3], a[2]) : a[2], a[4]), BufferSubData: (a) => gl.bufferSubData(a[1], a[2], u8s(a[4], a[3])),
+      TexImage2D: (a) => gl.texImage2D(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9] ? u8s(a[9], pixSize(a[7], a[8], a[4], a[5])) : null),
+      TexSubImage2D: (a) => gl.texSubImage2D(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], u8s(a[9], pixSize(a[7], a[8], a[5], a[6]))),
       CompressedTexImage2D: (a) => gl.compressedTexImage2D(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[8], a[7])),
       VertexAttribPointer: (a) => gl.vertexAttribPointer(a[1], a[2], a[3], !!(a[4] & 255), a[5], a[6]), DrawElements: (a) => gl.drawElements(a[1], a[2], a[3], a[4]),
       ReadPixels: (a) => gl.readPixels(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[7], pixSize(a[5], a[6], a[3], a[4]))),

@@ -28,6 +28,7 @@ class FlashPlayer {
     const get = async (n) => (await fetch(this.base + n)).arrayBuffer();
     // flash.wasm.gz is inflated with DecompressionStream; otherwise flash.wasm (a server may add Content-Encoding: br/gzip itself)
     const getWasm = async () => {
+      if (this.wasmModule) { this.wasmSource = 'given'; return this.wasmModule; }   // pp_worker.js (threads variant): the page compiled it once and shares it with every worker
       if (!/[?&]nostream/.test(location.search) && typeof WebAssembly.compileStreaming === 'function' && !this.gz) { // streaming compile overlaps download/decode/compile
         const r = await fetch(this.base + 'flash.wasm'); if (r.ok) { this.wasmSource = 'stream'; this.mark('fetch_resp'); const m = await WebAssembly.compileStreaming(r); this.mark('compile_done'); this.module = m; return m; } }
       if (typeof DecompressionStream !== 'undefined' && this.gz !== false) {
@@ -81,7 +82,7 @@ class FlashPlayer {
     } };
     if (self.envOverrides) Object.assign(imports.env, self.envOverrides());
     this.module = wasm instanceof WebAssembly.Module ? wasm : null; const inst = await WebAssembly.instantiate(wasm, imports); const instance = inst.instance || inst; this.mark('instantiate_done');
-    this.EX = instance.exports; if (this.jit && this.jit.reserve) this.jit.reserve(); this.loadElf(); this.setupGot(); this.mark('mem_setup_done');
+    this.EX = instance.exports; if (this.jit && this.jit.reserve) this.jit.reserve(); if (!this.noInit) { this.loadElf(); this.setupGot(); } this.mark('mem_setup_done');
   }
   loadElf() {
     const elf = this.elf, dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);

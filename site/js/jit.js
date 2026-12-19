@@ -416,7 +416,7 @@
     const rb = !!cfg.robust; put(1, [3, 0x60, 0, 0, 0x60, 1, 0x7f, 0, 0x60, 0, 1, 0x7f]);
     const str = (s) => [s.length, ...[...s].map((c) => c.charCodeAt(0))];
     const impF = [...str('env'), ...str('jit_call'), 0, 1, ...(rb ? [...str('env'), ...str('xs'), 0, 1, ...str('env'), ...str('gf'), 0, 2] : [])], nimp = 2 + (rb ? 2 : 0) + (usesTbl ? 1 : 0);
-    put(2, [nimp, ...str('env'), ...str('memory'), 2, 0, 1, ...impF, ...(usesTbl ? [...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [])]);
+    put(2, [nimp, ...str('env'), ...str('memory'), 2, ...(cfg.shared ? [3, 1, 0x80, 0x80, 4] : [0, 1]), ...impF, ...(usesTbl ? [...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [])]);
     put(3, [1, 0]); put(7, [1, ...str('f'), 0, rb ? 3 : 1]);
     const loc = [4, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
@@ -512,7 +512,7 @@
   class NJit {
     // &jitforce: every translation in forced-stepper mode (stress test of the robust path); &norobust: old behaviour
     constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; this.nrlog = 0; this.force = /[?&]jitforce/.test(typeof location !== 'undefined' ? location.search : ''); this.norobust = /[?&]norobust/.test(typeof location !== 'undefined' ? location.search : ''); const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
-    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
+    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { shared: typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer, reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     stepper() { return this._st || (this._st = new Stepper(() => this.p.memory, this.cfg())); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
@@ -524,6 +524,11 @@
       return dropped;
     }
     reserve(n = 32768) { const tbl = this.p.EX.__indirect_function_table; this.slot = tbl.grow(n); this.slotEnd = this.slot + n; } // grow the table once, before any wasm runs: growing it under suspended frames crashed V8
+    alloc(tbl) { return this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); }
+    install(bytes, idx, wbU, idx2) { // instantiate the translated body (and the sj_run wrapper) and put it in the table
+      const EX = this.p.EX, tbl = EX.__indirect_function_table, inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: this.p.memory, jit_call: EX.jit_call, xs: (a) => this.stepper().step(a), gf: () => this.stepper().ef, tbl } });
+      if (tbl.length <= idx) tbl.grow(idx + 1 - tbl.length); tbl.set(idx, inst.exports.f);
+      if (wbU) { const wi = new WebAssembly.Instance(new WebAssembly.Module(wbU), { env: { sj_run: EX.sj_run } }); if (tbl.length <= idx2) tbl.grow(idx2 + 1 - tbl.length); tbl.set(idx2, wi.exports.w); } }
     translate(t) { t >>>= 0; const f = this.fn.get(t); if (f) return f.idx; if (this.bad.has(t)) return 0; return this._tr(t); } // synchronous: no JSPI suspension per new function
     _tr(t) {
       const t0 = performance.now(), m = new Uint8Array(this.p.memory.buffer);
@@ -536,16 +541,15 @@
           this.stats.robust = (this.stats.robust || 0) + 1; this.stats.rwhy = this.stats.rwhy || {}; this.stats.rwhy[e0.why] = (this.stats.rwhy[e0.why] || 0) + 1; if (this.nrlog++ < 20) this.log(`JITR robust entry=${t.toString(16)} fast-failed at=${(e0.a >>> 0).toString(16)} why=${e0.why}`);
           r = translate(m, t, inr, 0, Object.assign({}, this.cfg(), { robust: 1, force: this.force ? 1 : 0 })); }
         if (!WebAssembly.validate(r.bytes)) { this.stats.unsup['invalid-wasm'] = (this.stats.unsup['invalid-wasm'] || 0) + 1; this.stats.fail++; this.bad.set(t, 'invalid'); this.log('JITX invalid wasm ' + t.toString(16) + ' ' + r.bytes.length + 'B'); return 0; }
-        const inst = { instance: new WebAssembly.Instance(new WebAssembly.Module(r.bytes), { env: { memory: this.p.memory, jit_call: this.p.EX.jit_call, xs: (a) => this.stepper().step(a), gf: () => this.stepper().ef, tbl: this.p.EX.__indirect_function_table } }) };
-        const tbl = this.p.EX.__indirect_function_table; let idx = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); tbl.set(idx, inst.instance.exports.f); let fidx = idx;
+        const tbl = this.p.EX.__indirect_function_table; let idx = this.alloc(tbl); let fidx = idx, wbU = null, idx2 = 0;
         if (r.sj) { // calls _setjmp: run the body under sj_run (sjlj.cpp) so a longjmp lands back in the body (see Session 23)
-          const idx2 = this.slot < this.slotEnd ? this.slot++ : tbl.grow(1), wb = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 8, 2, 0x60, 1, 0x7f, 0, 0x60, 0, 0, 2, 14, 1, 3, 101, 110, 118, 6, 115, 106, 95, 114, 117, 110, 0, 0, 3, 2, 1, 1, 7, 5, 1, 1, 119, 0, 1, 10];
+          idx2 = this.alloc(tbl); const wb = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 8, 2, 0x60, 1, 0x7f, 0, 0x60, 0, 0, 2, 14, 1, 3, 101, 110, 118, 6, 115, 106, 95, 114, 117, 110, 0, 0, 3, 2, 1, 1, 7, 5, 1, 1, 119, 0, 1, 10];
           const cb = [0, 0x41]; let v = idx; for (;;) { const bt = v & 127; v >>= 7; if ((v === 0 && !(bt & 64)) || (v === -1 && (bt & 64))) { cb.push(bt); break; } cb.push(bt | 128); } cb.push(0x10, 0, 0x0b);
-          wb.push(cb.length + 2, 1, cb.length, ...cb);
-          const wi = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(wb)), { env: { sj_run: this.p.EX.sj_run } }); tbl.set(idx2, wi.exports.w); fidx = idx2; this.stats.sj = (this.stats.sj || 0) + 1; }
-        idx = fidx;
+          wb.push(cb.length + 2, 1, cb.length, ...cb); wbU = new Uint8Array(wb); fidx = idx2; this.stats.sj = (this.stats.sj || 0) + 1; }
+        this.install(r.bytes, idx, wbU, idx2);
+        const idx0 = idx; idx = fidx;
         if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); if (this.dump2) for (let o = 0; o < h.length; o += 200) console.log(`JITD ${t.toString(16)} ${lo.toString(16)} ${(o / 2).toString(16)} ${h.slice(o, o + 200)}`); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
-        this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) });
+        this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) }); if (this.publish) this.publish(t, r.bytes, idx0, wbU, idx2);   // threads build (web/pp_worker.js): broadcast to the other workers
         const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
         if (this.nlog++ < 12) this.log(`JIT ok ${t.toString(16)} x86=${r.segs.length}seg insns=${r.n} blocks=${r.blocks} wasm=${r.bytes.length}B idx=${idx}`);
         return idx;

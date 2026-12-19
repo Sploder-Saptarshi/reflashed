@@ -92,7 +92,7 @@ class PepperPlayer extends FlashPlayer {
   tick() {
     if (!this.running) return;
     if (!this.busy && this.evq && this.evq.length) { this.busy = true; const ev = this.evq.shift(); this.deliver(ev).then(() => { this.busy = false; }, (e) => { this.log('input failed: ' + e.message + '\n'); this.busy = false; }); }
-    else if (!this.busy) { this.busy = true; this.rhc(1, 0, 0, 0, 0, 0, 0).then(() => { this.busy = false; }, (e) => { this.log('pump failed: ' + e.message + '\n'); this.busy = false; }); }
+    else if (!this.busy) { this.busy = true; this.rhc(1, 0, 0, 0, 0, 0, 0).then(() => { this.busy = false; }, (e) => { { this.log('pump failed: ' + e.message + '\n'); if (!this.stk) { this.stk = 1; for (const l of (e.stack || '').split('\n').slice(0, 14)) this.log('  ' + l.replace(/http:\/\/[^\/]+\/assets\//, '') + '\n'); } }; this.busy = false; }); }
     // next pump: whichever comes first of the display refresh (rAF, vsync-aligned frame pacing) and a 4 ms timer (rAF is throttled in background tabs)
     let fired = false; const go = () => { if (fired) return; fired = true; clearTimeout(this.timer); this.tick(); };
     this.timer = setTimeout(go, 4); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go);
