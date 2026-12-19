@@ -101,3 +101,4 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 - Session 38: GL sync (getError drains, texture binding query, uniform location) removed in web/gles2.js; Run 3 ~41 -> ~48 fps; clock_time_get (70k calls/frame) needs a runtime-side fix.
 - Session 37: SIMD fast paths: tools built (simdpromo/simdrelift/difftest), gen_simd built but fps/gates unmeasured; see NOTES.
 - Session 39: coarse guest clock, Run 3 51 -> 55 fps (dev).
+- Session 40: SIMD (MMX/SSE/SSE2) is now the default CPUID; rainbow ~20.2 -> ~21.6 fps (+7 %), Run 3 unchanged; hot SIMD list tools/simdhot_list.txt exhausted, st3d/corpus 40/41 pass.
