@@ -72,3 +72,6 @@ Corpus (Session 14): 37/40 on wasm, 35/40 native (NPAPI dropped). ModuleLocal in
 
 ## Session 15
 trace() output is captured to the host (rt_trace_hook, mm.cfg ErrorReportingEnable=1). Ruffle avm2 sample: 86/105 pass (incl. 11 loose). See docs/NOTES.md Session 15.
+
+## PPAPI update (session 16)
+- Startup profiled (release, headless Chromium): about 14 s = compile 2.9 s, ELF/GOT 0.8, static ctors 4.0, Flash init to first swap 2.9, DidCreate 3.7. compileStreaming, HTTP caching (ETag), dropping --liftoff-only: no measurable gain; wasm code cache / IDB Module do not work for the 168 MB module. Next: post-init snapshot (plan in NOTES Session 16). st3d and tone verified after the change.

@@ -22,17 +22,21 @@ class FlashPlayer {
     this.u8().set(new Uint8Array(g.getImageData(0, 0, w, h).data.buffer), a); return 0;
   }
   cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
+  mark(n) { (this.marks = this.marks || {})[n] = Math.round(performance.now()); }
   async load() {
+    this.mark('load_start');
     const get = async (n) => (await fetch(this.base + n)).arrayBuffer();
     // flash.wasm.gz is inflated with DecompressionStream; otherwise flash.wasm (a server may add Content-Encoding: br/gzip itself)
     const getWasm = async () => {
+      if (!/[?&]nostream/.test(location.search) && typeof WebAssembly.compileStreaming === 'function' && !this.gz) { // streaming compile overlaps download/decode/compile
+        const r = await fetch(this.base + 'flash.wasm'); if (r.ok) { this.wasmSource = 'stream'; this.mark('fetch_resp'); const m = await WebAssembly.compileStreaming(r); this.mark('compile_done'); this.module = m; return m; } }
       if (typeof DecompressionStream !== 'undefined' && this.gz !== false) {
         const r = await fetch(this.base + 'flash.wasm.gz').catch(() => null);
         if (r && r.ok && r.body) { this.wasmSource = 'gz'; return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
       }
       this.wasmSource = 'plain'; return get('flash.wasm');
     };
-    const [wasm, elf, side, got] = await Promise.all([getWasm(), get(this.elfName), get(this.jsonName), get('got.json')]);
+    const [wasm, elf, side, got] = await Promise.all([getWasm(), get(this.elfName), get(this.jsonName), get('got.json')]); this.mark('fetch_all_done');
     this.J = JSON.parse(new TextDecoder().decode(side)); this.got = JSON.parse(new TextDecoder().decode(got));
     this.elf = new Uint8Array(elf);
     const self = this, memory = this.memory;
@@ -76,8 +80,8 @@ class FlashPlayer {
         self.dv().setInt32(p, e, true); return f; },
     } };
     if (self.envOverrides) Object.assign(imports.env, self.envOverrides());
-    const { instance } = await WebAssembly.instantiate(wasm, imports);
-    this.EX = instance.exports; this.loadElf(); this.setupGot();
+    this.module = wasm instanceof WebAssembly.Module ? wasm : null; const inst = await WebAssembly.instantiate(wasm, imports); const instance = inst.instance || inst; this.mark('instantiate_done');
+    this.EX = instance.exports; this.loadElf(); this.setupGot(); this.mark('mem_setup_done');
   }
   loadElf() {
     const elf = this.elf, dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);
@@ -125,6 +129,7 @@ class FlashPlayer {
     const t = Math.max(ctx.currentTime + 0.02, A.next); src.start(t); A.next = t + frames / rate;
   }
   present(p, w, h) {
+    if (!this.marks || !this.marks.first_present) this.mark('first_present');
     const px = new Uint32Array(this.memory.buffer, p, 1024 * 768);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     const img = this.ctx.createImageData(w, h), o = img.data;

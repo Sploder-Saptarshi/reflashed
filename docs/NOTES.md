@@ -489,3 +489,27 @@ Next: find the non-tail indirect call (item 4), the alpha-lane bug (item 5), the
 - Results (avm2, every 5th test, stopped at 105 of 266): PASS 75, PASS_LOOSE 11, MISMATCH 16, CRASH 2, TIMEOUT 1. avm1 not run. No fixes to the player were made.
 - Failure causes seen: (1) error message text absent in release (not fixable); (2) tests needing keyboard/mouse input or focus (no trace); (3) real differences: BitmapData.generateFilterRect gives 134217725 instead of -2 (filter bounds arithmetic), escape() of non-BMP chars, device font name (Times vs Times New Roman), collator locale list, AMF/LocalConnection (NetConnection call fails), globalToLocal tiny scales, one call_ind_miss (error_1034_debug_string).
 - Not done: avm1 run, root-cause fixes, release rebuild/regression re-check (st3d/st3dtex/click/tone/local corpus not re-run after the shim change).
+
+## Session 16: startup time (measured, small call budget)
+
+Release build (gen_ppr, flash.opt.wasm via br), headless Chromium, `node web/pptest.js st3d.swf o.png`, marks from `player.marks` (ms since navigation; printed as `marks:`; `REPEAT=n` prints them per load).
+| mark | ms (first load) | delta |
+|---|---|---|
+| fetch response headers | 35 | |
+| fetch + decompress + compile done (compileStreaming) | 2900 | 2.9 s |
+| instantiate | 2905 | 0 |
+| ELF data segments + GOT setup | 3730 | 0.8 s |
+| J.init + init_array (static ctors, lazy Liftoff of first-run code) | 7713 | 4.0 s |
+| PPP_InitializeModule | 7719 | 0 |
+| first Graphics3D swap (Flash init, SWF load, first frame) | 10627 | 2.9 s |
+| DidCreate/DidChangeView/HandleDocumentLoad done | 14312 | 3.7 s |
+Total page load to settled about 14 s (earlier figure 16-17 s included the 20 s WAIT/screenshot overhead differences; run-to-run 13.7-14.5 s).
+Result of the cheap wins (all measured): none of them changed the total.
+- compileStreaming was already effectively what we want only now: loader switched from `arrayBuffer()+instantiate` to `WebAssembly.compileStreaming(fetch)` then `instantiate(module)` (web/player.js, `?nostream` reverts). Compile is overlapped with download/brotli, but the 168 MB module still costs 2.7-2.9 s (validation + Liftoff of eager parts); no measurable difference vs. before in total.
+- `--liftoff-only` dropped (`JSFLAGS=""` in pptest): st3d still correct (26,153,51) and times are the same (13.3-13.7 s vs 13.7-14.5 s, within noise); so it is not needed for correctness of st3d (tone not re-run without it). Kept as default since no gain. `--wasm-lazy-validation` makes the page hang (no result in 60-110 s). `--no-wasm-lazy-compilation` does not finish in 110 s (eager compile of 30k functions).
+- HTTP cache: web/serve_pp.js now sends ETag + Cache-Control (max-age 3600 for assets) and answers 304; pptest has `CACHE=1` (same headers) and `REPEAT=n` (n loads in ONE browser context). Repeat load: compile_done 2.7 s again, total 15.5-16 s (not faster; slightly slower, noise). So Chromium headless does not give us a wasm code-cache hit for this module (V8 caches only modules small enough/after tier-up; 168 MB is far above its limits or the headless context has no disk cache).
+- IndexedDB store of the WebAssembly.Module: tried, `put` neither completed nor failed in 8 s (Chromium does not support persisting a Module in IDB); code removed.
+- Conclusion: the 14 s is mostly Flash itself running through Liftoff-compiled lifted code: 4.0 s of static constructors before PPP_InitializeModule plus 6.6 s of instance/SWF init. Cache work cannot help; the remaining option is the post-init snapshot (below).
+
+Plan (not implemented): Wizer-style snapshot. After DidCreate and a few frames (all heap in the single memory plus the register globals / `__stack_pointer` / TLS / JSPI context), dump (a) memory pages that differ from the data segments (sparse, brotli) and (b) all mutable globals. Restore = instantiate, memcpy pages, set globals, skip J.init/init_array/InitializeModule. Obstacles: host-side state referenced by the heap (PPB resource tables in ppb_shim.c, VFS, GL object ids, audio, host timers) must be re-created or snapshotted before Graphics3D/instance creation; so snapshot after InitializeModule + before DidCreate (saves the 4 s init_array part, about 29 %), then separately consider a later snapshot. Liftoff compile cost of the first run remains (not included in a snapshot), so expected gain is at most 4 s of 14 s.
+Regression (release, BR=1 WASM=flash.opt.wasm): st3d (26,153,51) ok; tone AUDIO=1 rms 0.2123 peak 0.30 438 Hz ok.

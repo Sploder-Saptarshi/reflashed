@@ -8,5 +8,6 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 http.createServer((q, r) => { let f = map(q.url.split('?')[0]), enc = null; const ae = q.headers['accept-encoding'] || '';
   if (f.endsWith('.wasm')) { if (/\bbr\b/.test(ae) && fs.existsSync(f + '.br')) { f += '.br'; enc = 'br'; } else if (/\bgzip\b/.test(ae) && fs.existsSync(f + '.gz')) { f += '.gz'; enc = 'gzip'; } }
   if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-  r.writeHead(200, { 'content-type': types[path.extname(f.replace(/\.(br|gz)$/, ''))] || 'application/octet-stream', 'content-length': fs.statSync(f).size, ...(enc ? { 'content-encoding': enc, vary: 'Accept-Encoding' } : {}) }); fs.createReadStream(f).pipe(r);
+  const st = fs.statSync(f), etag = '"' + st.size + '-' + Math.floor(st.mtimeMs) + '"'; if (q.headers['if-none-match'] === etag) { r.writeHead(304); return r.end(); }
+  r.writeHead(200, { etag, 'cache-control': /\.(wasm|br|gz|elf)$|pp\.elf|got\.json|pp\.json/.test(f) || f.includes('/assets/') ? 'public, max-age=3600' : 'no-cache', 'content-type': types[path.extname(f.replace(/\.(br|gz)$/, ''))] || 'application/octet-stream', 'content-length': fs.statSync(f).size, ...(enc ? { 'content-encoding': enc, vary: 'Accept-Encoding' } : {}) }); fs.createReadStream(f).pipe(r);
 }).listen(+process.argv[2] || 8080, () => console.log('serving PPAPI player on port', +process.argv[2] || 8080));

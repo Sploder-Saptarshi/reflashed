@@ -103,3 +103,6 @@ Note: tool-runner shells in this environment background any command after about 
 
 ## Ruffle corpus (session 15)
 `python3 -I tools/trace_patch.py /home/user/work/gen_pp` then incremental `ELF=... ./build.sh /home/user/work/gen_pp`; run `STRIDE=5 PAR=3 node tools/ruffle_run.js avm2` (results in /home/user/work/ruffle_runs/<kind>.jsonl; summarise with ruffle_runs/agg.py). Corpus data is untrusted: never copy into the repo.
+
+## Startup timing (session 16)
+`REPEAT=2 CACHE=1 GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 node web/pptest.js st3d.swf o.png` prints `loadN: wall .. marks {...}` (several loads in one context); a normal run prints `marks:`. `JSFLAGS=""` drops `--liftoff-only`. Page flags `?nostream` (arrayBuffer loader).

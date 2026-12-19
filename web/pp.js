@@ -33,7 +33,7 @@ class PepperPlayer extends FlashPlayer {
       this.gles = makeGLES2(gl, () => this.memory.buffer, this.sigs, (n) => this.EX.malloc(n)); this.glCalls = 0; return 0;
     }
     if (name === '#resize') { const d = this.dv(); const w = d.getUint32(argp + 4, true), h = d.getUint32(argp + 8, true); this.canvas.width = w; this.canvas.height = h; this.gl && this.gl.viewport(0, 0, w, h); return 0; }
-    if (name === '#swap') { this.frames++; (this.swapT = this.swapT || []).push(performance.now()); this.canvas.dataset.frames = this.frames; return 0; }
+    if (name === '#swap') { if (!this.frames) this.mark('first_swap'); this.frames++; (this.swapT = this.swapT || []).push(performance.now()); this.canvas.dataset.frames = this.frames; return 0; }
     if (!this.gles) return 0;
     if (this.glErr === undefined) { this.glErr = /[?&]glerr/.test(location.search); this.glLogOn = this.glErr || /[?&]gllog/.test(location.search); }   // perf: the query was re-parsed and every call name kept (unbounded array) on each call
     this.glCalls++; if (this.glLogOn) (this.glLog = this.glLog || []).push(name); try { const r = this.gles.call(name, argp); if (this.glErr && name !== 'GetError') { const e = this.gl.getError(); if (e) { (this.glLog = this.glLog || []).push('!' + name + '=0x' + e.toString(16)); } } return r; } catch (e) { this.log('[gl] ' + name + ' failed: ' + e.message + '\n'); return 0; }
@@ -48,9 +48,9 @@ class PepperPlayer extends FlashPlayer {
     const rhc = WebAssembly.promising(EXs.rt_host_call); this.promisingThread = WebAssembly.promising(EXs.rt_thread_main); this.rhc = rhc;
     const callx = async (addr, ...a) => (await rhc(0, addr, a.length, a[0] >>> 0, a[1] >>> 0, a[2] >>> 0, a[3] >>> 0)) >>> 0;
     const str = this.str.bind(this), alloc = this.alloc.bind(this);
-    await callx(J.init); for (const f of J.init_array) if (f && f !== 0xffffffff) await callx(f);
+    this.mark('startPP_begin'); await callx(J.init); for (const f of J.init_array) if (f && f !== 0xffffffff) await callx(f);
     if (/[?&]trace/.test(location.search) && ex.rt_ppb_trace) ex.rt_ppb_trace(1);
-    await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn());
+    this.mark('libc_init_done'); await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()); this.mark('initmodule_done');
     const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1'));
     const an = alloc(16), av = alloc(16); [['src', '/' + swfName], ['width', '320'], ['height', '240'], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]].forEach(([k, v], i) => { dv().setUint32(an + 4 * i, str(k), true); dv().setUint32(av + 4 * i, str(v), true); });
     this.pppInst = ppp; this.pppInput = await callx(ex_.PPP_GetInterface, str('PPP_InputEvent;0.1'));
@@ -58,7 +58,7 @@ class PepperPlayer extends FlashPlayer {
     await callx(dv().getUint32(ppp, true), 1, 4, an, av);
     await callx(dv().getUint32(ppp + 8, true), 1, ex.rt_ppb_view()); await callx(dv().getUint32(ppp + 12, true), 1, 1);
     await callx(dv().getUint32(ppp + 16, true), 1, ld);
-    this.running = true; this.tick();
+    this.mark('didcreate_done'); this.running = true; this.tick();
   }
   // PPP_InputEvent: DOM events -> PP_InputEvent resources (rt_ppb_input_new) -> HandleInputEvent, serialised with the pump in tick()
   attach() {
