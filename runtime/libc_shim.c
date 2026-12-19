@@ -189,7 +189,8 @@ static u32 tsd[65][64]; static u32 tsd_n = 1; static int cur_slot;
 void imp_pthread_key_create(void) { ST32(ARG(0), tsd_n++); RV(0); }
 void imp_pthread_key_delete(void) { RV(0); }
 void imp_pthread_getspecific(void) { RV(tsd[cur_slot][ARG(0) & 63]); }
-void imp_pthread_setspecific(void) { tsd[cur_slot][ARG(0) & 63] = ARG(1); RV(0); }
+static u32 stk_key, stk_pend; /* TSD key MMgc caches its stack bounds under (the setspecific right after pthread_attr_getstack) */
+void imp_pthread_setspecific(void) { if (stk_pend) { stk_key = (ARG(0) & 63) + 1; stk_pend = 0; } tsd[cur_slot][ARG(0) & 63] = ARG(1); RV(0); }
 
 void rt_log_import(const char *); /* ---- restartable cooperative threads ----
    A thread runs on its own x86 stack. When it would block (cond wait / sleep) it is aborted by a wasm trap that
@@ -250,12 +251,15 @@ static void jcreate(void) {
 }
 /* host -> guest call entry: runs fn on a fresh x86 + shadow stack as its own coroutine. kind 0: guest function with nargs stack args; 1: rt_ppb_pump */
 int rt_ppb_pump(void);
+static u32 hcs[64]; /* live host-call x86 stacks (base, 1 MB each) so pthread_attr_getstack reports the real bounds */
+static void hcs_set(u32 o, u32 n) { for (int i = 0; i < 64; i++) if (hcs[i] == o) { hcs[i] = n; return; } }
 u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3) {
   u32 sp0 = GET_SP(), sx = (u32)(unsigned long)aligned_alloc(16, 1 << 20), sh = (u32)(unsigned long)aligned_alloc(16, 1 << 20), r = 0, a[4] = { a0, a1, a2, a3 };
+  hcs_set(0, sx); u32 old_stk = stk_key ? tsd[0][stk_key - 1] : 0; if (stk_key) tsd[0][stk_key - 1] = 0; /* host-call stacks are not slot 0's stack: recompute the cached bounds */
   cur_slot = 0; cur_id = ++co_ctr; rt_sj_set(0); SET_SP(sh + (1 << 20) - 64); esp = sx + (1 << 20) - 64;
   if (kind == 0) { for (int i = nargs - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); r = eax; }
   else if (kind == 1) r = rt_ppb_pump();
-  SET_SP(sp0); free((void *)(unsigned long)sx); free((void *)(unsigned long)sh); return r;
+  SET_SP(sp0); if (stk_key) tsd[0][stk_key - 1] = old_stk; hcs_set(sx, 0); free((void *)(unsigned long)sx); free((void *)(unsigned long)sh); return r;
 }
 void rt_thread_body(void) { Thr *t = &thr[cur_thr]; call3(t->fn, t->arg, 0, 0); t->done = 1; }
 void rt_thread_abort(void);
@@ -451,7 +455,14 @@ void imp_sched_getaffinity(void) { memset(PTR(2), 0, ARG(1)); ST32(ARG(2), 1); R
 /* ---- more pthread (single-threaded) ---- */
 void imp_pthread_attr_getstacksize(void) { ST32(ARG(1), 8u << 20); RV(0); }
 void imp_pthread_attr_getguardsize(void) { ST32(ARG(1), 4096); RV(0); }
-void imp_pthread_attr_getstack(void) { ST32(ARG(1), 0x0e800000); ST32(ARG(2), 8u << 20); RV(0); }
+/* Real bounds of the stack containing esp: MMgc scans [sp, stack top) as a root, so a fake 8 MB top at 0x0f000000 made every
+   thread scan ~235 MB per GC (Session 17). */
+void imp_pthread_attr_getstack(void) {
+  u32 lo = 0x0e800000, sz = 8u << 20;
+  for (int i = 0; i < nthr; i++) { u32 hi = thr[i].sp + 64; if (esp <= hi && esp > hi - (1u << 20)) { lo = hi - (1u << 20); sz = 1u << 20; goto done; } }
+  for (int i = 0; i < 64; i++) if (hcs[i] && esp >= hcs[i] && esp <= hcs[i] + (1u << 20)) { lo = hcs[i]; sz = 1u << 20; goto done; }
+done: stk_pend = 1; ST32(ARG(1), lo); ST32(ARG(2), sz); RV(0);
+}
 void imp_pthread_getattr_np(void) { RV(0); }
 void imp_pthread_detach(void) { RV(0); } void imp_pthread_kill(void) { RV(0); }
 void imp_pthread_getschedparam(void) { ST32(ARG(1), 0); ST32(ARG(2), 0); RV(0); } void imp_pthread_setschedparam(void) { RV(0); }
