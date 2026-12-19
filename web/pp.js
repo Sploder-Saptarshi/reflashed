@@ -10,6 +10,8 @@ class PepperPlayer extends FlashPlayer {
         if (ms >= 0) { const due = performance.now() + ms, expire = () => { if (key) { const l = self.waiters.get(key); const i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); } fin(110); };
           // precise timeout: setTimeout has 1-2 ms (and 4 ms when nested) jitter, which made the 60 fps frame timer run at 57 fps; sleep until 2.5 ms before the deadline, then poll through MessageChannel (no clamping)
           const arm = () => { if (w === null) return; const r = due - performance.now(); if (r <= 0) expire(); else if (r > 3.5) t = setTimeout(arm, r - 2.5); else spin(arm); }; arm(); } })),
+      host_fetch: new WebAssembly.Suspending(async (urlp, outp) => { try { let u = self.cstr(urlp); const sw = new URL(new URLSearchParams(location.search).get('swf') || '', location.href); if (u.startsWith('http://localhost/')) u = new URL(u.slice(17), sw).href;
+        const r = await fetch(u); if (!r.ok) return -r.status; const b = new Uint8Array(await r.arrayBuffer()); const p = self.EX.malloc(b.length + 1); self.u8().set(b, p); const d = self.dv(); d.setUint32(outp, p, true); d.setUint32(outp + 4, b.length, true); return b.length; } catch (e) { return -1; } }),
       host_wake: (key, n) => { const l = self.waiters.get(key); if (!l) return; const k = n < 0 ? l.length : Math.min(n, l.length); for (const r of l.splice(0, k)) r.fin(0); },
       host_spawn: (idx) => { self.promisingThread(idx).catch((e) => self.log('[thread ' + idx + '] failed: ' + e.message + '\n')); },
     };

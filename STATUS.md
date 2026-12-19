@@ -65,3 +65,5 @@ triangle (docs/pp-st3dtri.png). Fixes were host-side: GL probe values, GL_EXTENS
 - Pacing: precise block timers + rAF-driven pump: perf.swf 59.1 fps, st3dtri60 59.3-59.5 fps (was 57.x). 600+ more functions lifted (GOT-register lea targets, vtables).
 - Release (gen_ppr, WOPT+PACK): brotli q11 10.43 MB, gzip 20.04 MB; st3d/st3dtri/st3dtex/click/tone/video264/textin/perf pass. gen32p difftest pass=10.
 - Not done: IME composition events, PPB_Flash_FontFile (not requested), embedded-font/complex text shaping checks, camera/mic, networking beyond URLLoader, wmode=window, lazy cold module.
+
+Corpus (Session 13): 23/38 PASS on wasm, no lift misses or traps. Open: SharedObject (ModuleLocal VFS), Worker busy-loop, bytearray_comp hang, bd_draw_copy alpha, urlloader_bin crash. Release and gen32p not rebuilt after host_fetch.

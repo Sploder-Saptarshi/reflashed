@@ -93,3 +93,9 @@ Note: tool-runner shells in this environment background any command after about 
   the scan described in NOTES Session 12 instead of one by one (each round trip is about 4 min). `gen.py --add @file` takes one comma-separated line.
 - Debug a trap in a lifted function: dump the object with `rt_dbg` from gen_pp/chunk_XXXXX.c (see Session 6 notes), restore the chunk, rebuild (incremental `ELF=/home/user/work/pp403/pp.elf ./build.sh /home/user/work/gen_pp`, ~1.5 min).
 - Release: `WOPT=1 PACK=1 tools/pp_release.sh` takes ~12 min now (the brotli q11 pack alone is ~5 min); pptest BR=1 serves the .br, so wait for `wrote .br` before testing with BR=1 (a stale .br from a previous run is served silently).
+
+## Corpus tests
+- `tools/mkcorpus.sh [names]` builds tools/tests/corpus/*.swf from tools/tests/corpus_src (haxe). `python3 -I tools/as2gen.py` writes the AS2 SWFs.
+- `PAR=3 TMO=40000 node tools/corpus.js` runs them in Chromium (env GEN, ELF_DIR, WASM, BR, OUT, MD, CDIR). Don't rebuild gen_pp during a run.
+- `tools/native_corpus.sh [names]` gives native verdicts (needs Xvfb :9 and /tmp/nat/host2).
+- Verdict: centre pixel green = pass, red (G=step, B=errorID) = fail.

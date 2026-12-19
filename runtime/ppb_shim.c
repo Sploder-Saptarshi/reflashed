@@ -15,6 +15,7 @@
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 __attribute__((import_module("env"), import_name("host_present"))) void host_present(const unsigned *fb, int w, int h);
 __attribute__((import_module("env"), import_name("host_audio_write"))) void host_audio_write(const void *buf, int frames, int rate, int channels, int bytes);
+__attribute__((import_module("env"), import_name("host_fetch"))) int host_fetch(const char *url, u32 *out);   /* browser: fetch(url) -> malloc'd body in out[0], length out[1]; returns length, -status on HTTP error, -1 failure, -2 = no host support (use files) */
 __attribute__((import_module("env"), import_name("host_font"))) int host_font(int op, const char *css, const char *text, u32 a, u32 b);
 __attribute__((import_module("env"), import_name("host_gl"))) u32 host_gl(const char *name, u32 argp);
 #define PPB_BASE 0xf4000000u
@@ -112,6 +113,7 @@ H(req_setprop) { struct res *r = R(ARG(0)); if (ARG(1) == 0 && ARG(2) == V_STRIN
 H(ldr_create) { eax = res_new(R_LOADER, ARG(0)); return 0; }
 static char swf_dir[512];
 H(ldr_open) { struct res *l = R(ARG(0)), *rq = R(ARG(1)); strcpy(l->url, rq->url); lg("URLLoader open %s", l->url);
+  { u32 out[2] = {0, 0}; int hr = host_fetch(l->url, out); if (hr >= 0) { l->data = (char *)(unsigned long)out[0]; l->size = out[1]; l->pos = 0; eax = finish(2, 0); return 0; } if (hr != -2) { eax = finish(2, -2); return 0; } }
   char pb[1100]; const char *p = l->url; if (!strncmp(p, "file://", 7)) p += 7; else if (!strncmp(p, "http://localhost/", 17)) { snprintf(pb, sizeof pb, "%s/%s", swf_dir, p + 17); p = pb; }
   FILE *f = fopen(p, "rb"); if (!f) { eax = finish(2, -2); return 0; }
   fseek(f, 0, SEEK_END); l->size = ftell(f); fseek(f, 0, SEEK_SET); l->data = malloc(l->size + 1); fread(l->data, 1, l->size, f); fclose(f); l->pos = 0;

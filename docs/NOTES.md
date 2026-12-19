@@ -449,3 +449,13 @@ Run: `AUDIO=1 DIFF=80,20,160,120 node web/pptest.js video.swf o.png` (new pptest
  click (100,100)=(34,170,34), (10,10)=(204,34,34); tone rms 0.213 peak 0.30; video264 diff [16750,2662,2698,3760] audio rms 0.073; perf.swf 59.1 fps, st3dtri60 59.3 fps. gen32p rebuilt incrementally (ppb_shim.c, player.js, run.js changed): tools/difftest.sh pass=10 fail=0, web/test.js all ok (perf 60.2 fps).
  Pitfall: pptest BR=1 serves the stale `.br` while the q11 pack is still running.
 Blocked/next: IME composition (PPB_TextInput is only logged), PPB_Flash_FontFile if a SWF with embedded device-font fallback needs it, wmode=window, mouse lock, the lazy cold module for load size, real-world SWFs (network content through URLLoader/NetConnection, filters, sockets) will reveal further misses: use tools/iterpp.sh and the bulk scans above.
+
+## Session 13: API-coverage corpus
+
+- 31 AS3 tests (tools/tests/corpus_src, built by tools/mkcorpus.sh) plus 4 AS2 tests (tools/as2gen.py). Runner: tools/corpus.js. Native reference: tools/native_corpus.sh.
+- Result: first run about 12/34 PASS (5 "hangs" were a test bug); latest full run 23/38 PASS. Zero lift misses (call_ind_miss), zero TRAPs and zero unimplemented-PPB lines across all runs, so no new lift entries were needed and no prologue scan was done.
+- New: PPB_URLLoader host_fetch (JSPI-suspending fetch in web/pp.js, stubs `-2` in player.js/run.js). Relative URLs now work in the browser; `T.log` uses it.
+- Haxe pitfall: comparing UInt (getPixel32, readUnsignedInt) with an Int literal emits bad ABC. Native Flash segfaults, wasm hangs. Wrap with T.i().
+- Open wasm-only problems: sharedobj Error #2134 (PPB_Flash_File_ModuleLocal calls for WritableRoot/#SharedObjects all fail; needs an in-memory VFS in ppb_shim.c); worker test busy-loops the main thread; bytearray_comp hangs with no log; bd_draw_copy step 7 (draw with ColorTransform alpha 0.5 returns alpha FF; native passes); urlloader_bin page crashes right after "URLLoader open http://localhost/data.txt" (unconfirmed whether host_fetch or test).
+- Test bugs (fail natively too): filt_conv, filt_shadow_glow, describe_type, dobj_misc, loader_swf, regex, scale9, timers_enter, txt_html, misc_sys, net_sock, bytearray_comp step 10.
+- Not done: release rebuild and re-check, gen32p rebuild/difftest/test.js after the shared-file edits.

@@ -39,7 +39,7 @@ def func(params, body, name=''):
     return b'\x9b' + struct.pack('<H', len(d)) + d + body
 def stmt(x): return x + POP
 FIN = lambda col: callf('fin', col)
-def chk(cond, code): return ifnot(Not(cond), FIN(0xcc0000 | (code << 8))) if False else ifnot(Not(cond), stmt(FIN(0xcc0000 | (code << 8))))
+def chk(cond, code): return ifnot(cond, stmt(FIN(0xcc0000 | (code << 8))))
 def pre():   # fin(c): once-only cover fill
     body = ifnot(v('_root.done') if False else mem(v('_root'), 'done'), b'') if False else b''
     body = ifz(Not(mem(v('_root'), 'done')), setm(v('_root'), 'done', 1) +
