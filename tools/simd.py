@@ -21,7 +21,7 @@ BIN = {
  'pcmpgtb':('s8','a_>b_'),'pcmpgtw':('s16','a_>b_'),'pcmpgtd':('s32','a_>b_'),
  'pminub':('u8','__builtin_elementwise_min(a_,b_)'),'pmaxub':('u8','__builtin_elementwise_max(a_,b_)'),
  'pminsw':('s16','__builtin_elementwise_min(a_,b_)'),'pmaxsw':('s16','__builtin_elementwise_max(a_,b_)'),
- 'pavgb':('u8','(a_|b_)-((a_^b_)>>1)'),'pavgw':('u16','(a_|b_)-((a_^b_)>>1)'),
+ 'pavgb':('u8','__builtin_wasm_avgr_u_i8x16(a_,b_)'),'pavgw':('u16','__builtin_wasm_avgr_u_i16x8(a_,b_)'),
  'addps':('f32','a_+b_'),'subps':('f32','a_-b_'),'mulps':('f32','a_*b_'),'divps':('f32','a_/b_'),
  'addpd':('f64','a_+b_'),'subpd':('f64','a_-b_'),'mulpd':('f64','a_*b_'),'divpd':('f64','a_/b_'),
  'minps':('f32','__builtin_elementwise_min(a_,b_)'),'maxps':('f32','__builtin_elementwise_max(a_,b_)'),
@@ -41,22 +41,30 @@ def regnum(i, op): return int(i.reg_name(op.reg)[-1])
 
 class SimdMixin:
     # ---------- vector operand access ----------
-    def vsz(self, i, ops):
+    # Session 37: MMX ops are computed in the 128-bit domain on the low half (wasm simd128 has no 64-bit vectors; the old u16x4/u8x8 forms were
+    # widened + scalarised by clang). mm[n] is read by duplicating the 64-bit lane and written back from lane 0.
+    _wide = True
+    def vsz(self, i, ops, mm_ok=True):
         for o in ops:
-            if is_xmm(i, o): return 16
-            if is_mm(i, o): return 8
-        return 16
-    def V(self, i, op, T, vs=None):
+            if is_xmm(i, o): self._wide = True; return 16
+            if is_mm(i, o): self._wide = mm_ok; return 16 if mm_ok else 8
+        self._wide = True; return 16
+    def V(self, i, op, T):
+        w64 = ELT_BYTES[T.split('x')[0]] * int(T.split('x')[1]) == 8
         if op.type == X.X86_OP_REG:
             n = regnum(i, op)
-            return f'(({T})xmm[{n}])' if is_xmm(i, op) else f'(({T})mm[{n}])'
+            if is_xmm(i, op): return f'(({T})xmm[{n}])'
+            return f'(({T})mm[{n}])' if w64 else f'(({T})__builtin_shufflevector(mm[{n}],mm[{n}],0,0))'
         if op.type == X.X86_OP_MEM:
-            return f'VLD({T},{self.addr(i, op)})'
+            if w64 or not any(is_mm(i, o) for o in i.operands): return f'VLD({T},{self.addr(i, op)})'
+            return f'({{ u64 m_=LD64({self.addr(i, op)}); ({T})(u64x2){{m_,m_}}; }})'
         raise ValueError
-    def W(self, i, op, expr):
+    def W(self, i, op, expr, wide=None):
+        wide = self._wide if wide is None else wide
         if op.type == X.X86_OP_REG:
             n = regnum(i, op)
-            return f'xmm[{n}]=(u64x2)({expr});' if is_xmm(i, op) else f'mm[{n}]=(u64x1)({expr});'
+            if is_xmm(i, op): return f'xmm[{n}]=(u64x2)({expr});'
+            return f'mm[{n}]=(u64x1){{((u64x2)({expr}))[0]}};' if wide else f'mm[{n}]=(u64x1)({expr});'
         return f'VST({self.addr(i, op)},{expr});'
 
     def _bin(self, i, ops, elt, expr):
@@ -103,34 +111,34 @@ class SimdMixin:
         hi = m[6] == 'h'; kind = m[7:]
         elt = {'bw':'u8','wd':'u16','dq':'u32','qdq':'u64'}[kind]
         vs = self.vsz(i, ops); T = vt(elt, vs); n = vs // ELT_BYTES[elt]
-        base = n // 2 if hi else 0
+        mmop = any(is_mm(i, o) for o in ops); nm = n // 2 if mmop else n   # valid lanes (mm: low 64 bits only)
+        base = nm // 2 if hi else 0
         idx = []
-        for k in range(n // 2): idx += [base + k, n + base + k]
+        for k in range(nm // 2): idx += [base + k, n + base + k]
+        idx += [0] * (n - len(idx))
         return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], f"__builtin_shufflevector(a_,b_,{",".join(map(str,idx))})")} }}']
     def _pack(self, i, ops, m):
         vs = self.vsz(i, ops)
-        if m == 'packsswb': src, dst, lo, hi = 's16', 's8', -128, 127
-        elif m == 'packuswb': src, dst, lo, hi = 's16', 'u8', 0, 255
-        elif m == 'packssdw': src, dst, lo, hi = 's32', 's16', -32768, 32767
-        else: raise AttributeError(m)
-        T = vt(src, vs); n = vs // ELT_BYTES[src]
-        TT = f'{src}x{2*n}'; TD = f'{dst}x{2*n}'
-        idx = ','.join(map(str, range(2 * n)))
-        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {TT} c_=__builtin_shufflevector(a_,b_,{idx}); '
-                f'c_=__builtin_elementwise_min(__builtin_elementwise_max(c_,({TT}){{}}+({lo})),({TT}){{}}+({hi})); '
-                f'{self.W(i, ops[0], f"__builtin_convertvector(c_,{TD})")} }}']
+        src, nb = {'packsswb': ('s16', '__builtin_wasm_narrow_s_i8x16_i16x8'), 'packuswb': ('s16', '__builtin_wasm_narrow_u_i8x16_i16x8'),
+                   'packssdw': ('s32', '__builtin_wasm_narrow_s_i16x8_i32x4')}[m]
+        T = vt(src, 16); n = 16 // ELT_BYTES[src]
+        mmop = any(is_mm(i, o) for o in ops)
+        if mmop:   # mm: pack(a.lo64, b.lo64) -> gather the two low halves, narrow once
+            h = n // 2; idx = ','.join(map(str, list(range(h)) + [n + k for k in range(h)] + [0] * (n - 2 * h)))
+            return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {T} c_=__builtin_shufflevector(a_,b_,{idx}); {self.W(i, ops[0], f"{nb}(c_,c_)")} }}']
+        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], f"{nb}(a_,b_)")} }}']
 
     def i_pmulhw(self, i, ops, *_): return self._mulh(i, ops, 's16', 's32', 16)
     def i_pmulhuw(self, i, ops, *_): return self._mulh(i, ops, 'u16', 'u32', 16)
     def _mulh(self, i, ops, e, w, sh):
-        vs = self.vsz(i, ops); T = vt(e, vs); n = vs // 2; TW = f'{w}x{n}'
-        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; '
-                f'{self.W(i, ops[0], f"__builtin_convertvector((__builtin_convertvector(a_,{TW})*__builtin_convertvector(b_,{TW}))>>{sh},{T})")} }}']
+        vs = self.vsz(i, ops); T = vt(e, vs); lo, hi = ('lo_', 'hi_')
+        W4 = f'{w}x4'; sx = f'{e}x4'
+        ext = lambda part, v: f'__builtin_convertvector(__builtin_shufflevector({v},{v},{"0,1,2,3" if part == "lo_" else "4,5,6,7"}),{W4})'
+        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {W4} lo_={ext("lo_", "a_")}*{ext("lo_", "b_")}, hi_={ext("hi_", "a_")}*{ext("hi_", "b_")}; '
+                f'{self.W(i, ops[0], f"__builtin_shufflevector(({T})lo_,({T})hi_,1,3,5,7,9,11,13,15)")} }}']
     def i_pmaddwd(self, i, ops, *_):
-        vs = self.vsz(i, ops); T = vt('s16', vs); n = vs // 2; TW = f's32x{n}'
-        ev = ','.join(str(k) for k in range(0, n, 2)); od = ','.join(str(k) for k in range(1, n, 2))
-        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {TW} w_=__builtin_convertvector(a_,{TW})*__builtin_convertvector(b_,{TW}); '
-                f'{self.W(i, ops[0], f"__builtin_shufflevector(w_,w_,{ev})+__builtin_shufflevector(w_,w_,{od})")} }}']
+        vs = self.vsz(i, ops); T = vt('s16', vs)
+        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], "__builtin_wasm_dot_s_i32x4_i16x8(a_,b_)")} }}']
     def i_pmuludq(self, i, ops, *_):
         vs = self.vsz(i, ops); T = vt('u32', vs); n = vs // 4
         ev = ','.join(str(k) for k in range(0, n, 2)); TQ = f'u64x{n//2}'
@@ -138,18 +146,21 @@ class SimdMixin:
                 f'{self.W(i, ops[0], f"__builtin_convertvector(__builtin_shufflevector(a_,a_,{ev}),{TQ})*__builtin_convertvector(__builtin_shufflevector(b_,b_,{ev}),{TQ})")} }}']
     def i_psadbw(self, i, ops, *_):
         vs = self.vsz(i, ops); T = vt('u8', vs)
-        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], f"psadbw{vs}(a_,b_)")} }}']
+        return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; u8x16 d_=__builtin_elementwise_max(a_,b_)-__builtin_elementwise_min(a_,b_); '
+                f'u32x4 s_=__builtin_wasm_extadd_pairwise_i16x8_u_i32x4(__builtin_wasm_extadd_pairwise_i8x16_u_i16x8(d_)); '
+                f'{self.W(i, ops[0], "(u64x2)(__builtin_shufflevector(s_,s_-s_,0,4,4,4)+__builtin_shufflevector(s_,s_-s_,1,4,4,4))" if any(is_mm(i, o) for o in ops) else "(u64x2)(__builtin_shufflevector(s_,s_-s_,0,4,2,4)+__builtin_shufflevector(s_,s_-s_,1,4,3,4))")} }}']
     def i_pabsw(self, i, ops, *_):
         vs = self.vsz(i, ops); T = vt('s16', vs)
         return [f'{{ {T} a_={self.V(i, ops[1], T)}; {self.W(i, ops[0], "__builtin_elementwise_abs(a_)")} }}']
     def _hadd(self, i, ops, e):
-        vs = self.vsz(i, ops); T = vt(e, vs); n = vs // ELT_BYTES[e]
+        vs = self.vsz(i, ops, False); T = vt(e, vs); n = vs // ELT_BYTES[e]
         ev = ','.join(str(k) for k in range(0, 2 * n, 2)); od = ','.join(str(k) for k in range(1, 2 * n, 2))
         return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], f"__builtin_shufflevector(a_,b_,{ev})+__builtin_shufflevector(a_,b_,{od})")} }}']
     def i_phaddw(self, i, ops, *_): return self._hadd(i, ops, 'u16')
     def i_phaddd(self, i, ops, *_): return self._hadd(i, ops, 'u32')
     def i_pshufb(self, i, ops, *_):
         vs = self.vsz(i, ops); T = vt('u8', vs)
+        if vs == 16: return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], "__builtin_wasm_swizzle_i8x16(a_,b_&(u8x16){0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f,0x8f})")} }}']
         return [f'{{ {T} a_={self.V(i, ops[0], T)}, b_={self.V(i, ops[1], T)}; {self.W(i, ops[0], f"pshufb{vs}(a_,b_)")} }}']
     def i_pshufd(self, i, ops, *_):
         im = ops[2].imm; s = ','.join(str((im >> (2 * k)) & 3) for k in range(4))
@@ -162,7 +173,7 @@ class SimdMixin:
         return [f'{{ u16x8 a_={self.V(i, ops[1], "u16x8")}; {self.W(i, ops[0], f"__builtin_shufflevector(a_,a_,{s})")} }}']
     def i_pshufw(self, i, ops, *_):
         im = ops[2].imm; s = ','.join(str((im >> (2 * k)) & 3) for k in range(4))
-        return [f'{{ u16x4 a_={self.V(i, ops[1], "u16x4")}; {self.W(i, ops[0], f"__builtin_shufflevector(a_,a_,{s})")} }}']
+        return [f'{{ u16x4 a_={self.V(i, ops[1], "u16x4")}; {self.W(i, ops[0], f"__builtin_shufflevector(a_,a_,{s})", wide=False)} }}']
     def i_shufps(self, i, ops, *_):
         im = ops[2].imm
         s = f'{im&3},{(im>>2)&3},{4+((im>>4)&3)},{4+((im>>6)&3)}'
@@ -192,7 +203,7 @@ class SimdMixin:
     i_movdqa = i_movdqu = i_movaps = i_movups = i_movapd = i_movupd = i_lddqu = i_movntdq = i_movntps = lambda self, i, ops, *_: self._mov(i, ops)
     def i_movq(self, i, ops, *_):
         d, s = ops
-        if is_mm(i, d): return [self.W(i, d, self.V(i, s, 'u64x1'))] if (s.type == X.X86_OP_MEM or is_mm(i, s)) else [self.W(i, d, f'(u64x1){{ xmm[{regnum(i, s)}][0] }}')]
+        if is_mm(i, d): return [self.W(i, d, self.V(i, s, 'u64x1'), wide=False)] if (s.type == X.X86_OP_MEM or is_mm(i, s)) else [self.W(i, d, f'(u64x1){{ xmm[{regnum(i, s)}][0] }}', wide=False)]
         if is_xmm(i, d):
             if s.type == X.X86_OP_MEM: return [f'xmm[{regnum(i, d)}]=(u64x2){{LD64({self.addr(i, s)}),0}};']
             return [f'xmm[{regnum(i, d)}]=(u64x2){{xmm[{regnum(i, s)}][0],0}};']
