@@ -339,7 +339,7 @@
       addFile(BUNDLE + '/' + swfName, swf);
       addFile(BUNDLE + '/META-INF/AIR/application.xml', enc.encode(`<?xml version="1.0" encoding="utf-8"?>
 <application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
-<initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><depthAndStencil>true</depthAndStencil><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow></application>`));
+<initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><depthAndStencil>true</depthAndStencil><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow><iPhone><requestedDisplayResolution>${(o.screen && o.screen[2] > 1) ? 'high' : 'standard'}</requestedDisplayResolution></iPhone></application>`));
       addFile(BUNDLE + '/Info.plist', enc.encode(`<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.example.airwasm</string><key>CFBundleExecutable</key><string>AIRApp</string><key>CFBundleName</key><string>AIRApp</string>
@@ -347,7 +347,7 @@
 <key>CTInitialWindowContent</key><string>${swfName}</string><key>CTInitialWindowTitle</key><string>AIRApp</string>
 <key>CTNamespaceURI</key><string>http://ns.adobe.com/air/application/32.0</string><key>CTMaxSWFMajorVersion</key><integer>${ver}</integer>
 <key>CTAutoOrients</key><false/><key>CTAspectRatio</key><string>landscape</string><key>renderMode</key><string>${mode}</string>
-<key>UIStatusBarHidden</key><true/><key>UILaunchStoryboardName</key><string>LaunchScreen</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
+<key>CTRequestedDisplayResolution</key><string>${(o.screen && o.screen[2] > 1) ? 'high' : 'standard'}</string><key>UIStatusBarHidden</key><true/><key>UILaunchStoryboardName</key><string>LaunchScreen</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
 </dict></plist>`));
       addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
     }
@@ -373,14 +373,28 @@
     const key = (down, k) => {   // k: a KeyboardEvent's key; returns false when the key has no Flash mapping
       let code = KEYS[k], special = 1;
       if (code === undefined) { if (k.length !== 1 || k.charCodeAt(0) < 33 || k.charCodeAt(0) > 126) return false; code = k.charCodeAt(0); special = 0; }
-      keyQueue.push([code, special, down ? 1 : 2]); return true;
+      keyQueue.push(['k', code, special, down ? 1 : 2]); return true;
     };
+    // mouse: type 0 move, 1/2 left down/up, 3/4 right, 5/6 middle; x, y in drawing-buffer pixels (plat/extif.c air_mouse).
+    // Moves in a row collapse to the last one; everything goes in order with the keys at the start of the next frame.
+    const mouse = (type, mx, my, buttons) => {
+      const l = keyQueue[keyQueue.length - 1];
+      if (type === 0 && l && l[0] === 'm' && l[1] === 0) { l[2] = mx; l[3] = my; l[4] = buttons; return; }
+      keyQueue.push(['m', type, mx, my, buttons]);
+    };
+    // the player's element changed size: [CSS width, CSS height, devicePixelRatio] (objc/fw/UIKit.m fw_resize)
+    const resize = (w, h, scale) => { keyQueue.push(['r', [w, h, scale || 1]]); };
     const frame = () => {
-      while (keyQueue.length && x.air_key) { const [c, sp, m] = keyQueue.shift(); x.air_key(c, sp, m); }
+      while (keyQueue.length) {
+        const e = keyQueue.shift();
+        if (e[0] === 'k') { if (x.air_key) x.air_key(e[1], e[2], e[3]); }
+        else if (e[0] === 'r') { o.screen = e[1]; if (x.fw_resize) x.fw_resize(); if (x.air_invalidate) x.air_invalidate(); }
+        else if (x.air_mouse) x.air_mouse(e[1], e[2] | 0, e[3] | 0, e[4]);
+      }
       x.fw_tick(); return x.fw_display_tick((performance.now() - t0) / 1000);
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, lastMessages, missing, stats: () => airgl.stats, jitStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, mouse, resize, lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

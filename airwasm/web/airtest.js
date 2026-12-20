@@ -11,12 +11,14 @@ const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm';
 const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(process.env.TESTDIR || path.join(R, 'tools/tests'), u.slice(7));
-  if (u === '/gles2.js' || u === '/gles2_sigs.json') return path.join(R, 'web', u.slice(1));
+  if (u === '/gles2.js' || u === '/gles2_sigs.json' || u === '/swfsize.js') return path.join(R, 'web', u.slice(1));
   if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.swf': 'application/x-shockwave-flash' };
 const srv = http.createServer((q, r) => {
+  // report?m=<text> (relative to the SWF): test SWFs that report results by loading a URL (tools/tests/hx/align.hx)
+  if (/\/report\?/.test(q.url)) { console.log('REPORT: ' + new URLSearchParams(q.url.split('?')[1]).get('m')); r.writeHead(200); r.end('ok'); return; }
   const f = map(decodeURIComponent(q.url.split('?')[0]));
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); });
 });
@@ -36,6 +38,22 @@ const srv = http.createServer((q, r) => {
     p2.on('console', (m) => { if (process.env.LOG || /^EIREPORT|^LCREPORT/.test(m.text())) console.log('[page2] ' + m.text()); });
     if (process.env.INIT) await p2.addInitScript({ path: process.env.INIT });
     await p2.goto(`${base}/air.html?swf=/tests/${process.env.PAGE2}&test=1&log=0`);
+  }
+  // CLICK=x,y[,right|middle] / DRAG=x1,y1,x2,y2 / MOVE=x,y: mouse input on the canvas (CSS pixels from its top left),
+  // once the player has drawn a few frames; the pixel check then starts over (MOUSEWAIT ms later, default 1500)
+  // RESIZE=w,h: once running, the player's element takes that CSS size (air.js player.resize)
+  if (process.env.RESIZE) {
+    await pg.waitForFunction(() => window.player && window.player.frames > 10, null, { timeout: 30000 });
+    const [rw, rh] = process.env.RESIZE.split(',').map(Number); await pg.evaluate(([w, h]) => window.player.resize(w, h), [rw, rh]); await pg.waitForTimeout(1000);
+  }
+  if (process.env.CLICK || process.env.DRAG || process.env.MOVE) {
+    await pg.waitForFunction(() => window.player && window.player.frames > 10, null, { timeout: 30000 });
+    await pg.waitForTimeout(+process.env.MOUSEAT || 500);
+    const bb = await pg.locator('#stage').boundingBox();
+    if (process.env.MOVE) { const [mx, my] = process.env.MOVE.split(',').map(Number); await pg.mouse.move(bb.x + mx, bb.y + my, { steps: 4 }); }
+    if (process.env.CLICK) { const [cx, cy, b] = process.env.CLICK.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); }
+    if (process.env.DRAG) { const [x1, y1, x2, y2] = process.env.DRAG.split(',').map(Number); await pg.mouse.move(bb.x + x1, bb.y + y1); await pg.mouse.down(); await pg.mouse.move(bb.x + x2, bb.y + y2, { steps: 8 }); await pg.mouse.up(); }
+    await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
   }
   let px = null, st = null;
   while (Date.now() - t0 < (+process.env.WAIT || 20000)) {

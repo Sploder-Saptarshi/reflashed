@@ -13,7 +13,7 @@ int host_open_url(const char *url);
   @public CALayer *_layer; id _subviews; UIView *_superview; id _bg; NSInteger _tag; NSUInteger _autoresize;
   BOOL _hidden, _userInteraction, _multiTouch, _opaqueV, _clips; CGAffineTransform _transform; id _gestures; CGFloat _alpha;
 }
-- (id)initWithFrame:(CGRect)f; - (CGRect)frame; - (CGRect)bounds; - (void)setFrame:(CGRect)f; - (id)window; - (void)layoutSubviews;
+- (id)initWithFrame:(CGRect)f; - (CGRect)frame; - (CGRect)bounds; - (void)setFrame:(CGRect)f; - (id)window; - (void)layoutSubviews; - (void)resizeSubviewsFrom:(CGSize)old;
 @end
 @interface UIWindow : UIView { @public id _root; } @end
 @interface UIViewController : UIResponder { @public UIView *_view; id _presented, _presenting, _nibName; } - (id)view; - (void)loadView; - (void)viewDidLoad; @end
@@ -159,9 +159,28 @@ id fw_first_responder;
 - (void)dealloc { for (UIView *v in _subviews) v->_superview = nil; [_subviews release]; _layer->_delegate = nil; [_layer release]; [_bg release]; [_gestures release]; [super dealloc]; }
 - (id)layer { return _layer; }
 - (CGRect)frame { return [_layer frame]; }
-- (void)setFrame:(CGRect)f { CGSize old = _layer->_bounds.size; [_layer setFrame:f]; _layer->_bounds.origin.x = _layer->_bounds.origin.y = 0; if (old.width != f.size.width || old.height != f.size.height) [self setNeedsLayout]; }
+- (void)setFrame:(CGRect)f { CGSize old = _layer->_bounds.size; [_layer setFrame:f]; _layer->_bounds.origin.x = _layer->_bounds.origin.y = 0; if (old.width != f.size.width || old.height != f.size.height) { [self resizeSubviewsFrom:old]; [self setNeedsLayout]; } }
+// UIKit's autoresizing: a subview's flexible margins and size (autoresizingMask) share the change in its superview's
+// size in proportion to their current lengths (equally when those are all 0)
+static void autoresize(CGFloat *o, CGFloat *l, CGFloat sup, CGFloat d, NSUInteger m, NSUInteger fo, NSUInteger fl, NSUInteger fe) {
+  CGFloat end = sup - *o - *l, w[3] = { (m & fo) ? *o : 0, (m & fl) ? *l : 0, (m & fe) ? end : 0 }; int n = !!(m & fo) + !!(m & fl) + !!(m & fe);
+  if (!n) return;
+  CGFloat t = w[0] + w[1] + w[2];
+  CGFloat a = (m & fo) ? d * (t > 0 ? w[0] / t : 1.0f / n) : 0, b = (m & fl) ? d * (t > 0 ? w[1] / t : 1.0f / n) : 0;
+  *o += a; *l += b; if (*l < 0) *l = 0;
+}
+- (void)resizeSubviewsFrom:(CGSize)old {
+  CGSize nw = _layer->_bounds.size; NSUInteger n = [_subviews count];
+  for (NSUInteger i = 0; i < n; i++) {
+    UIView *v = [_subviews objectAtIndex:i]; NSUInteger m = v->_autoresize; if (!m) continue;
+    CGRect f = [v frame];
+    autoresize(&f.origin.x, &f.size.width, old.width, nw.width - old.width, m, 1, 2, 4);
+    autoresize(&f.origin.y, &f.size.height, old.height, nw.height - old.height, m, 8, 16, 32);
+    [v setFrame:f];
+  }
+}
 - (CGRect)bounds { return _layer->_bounds; }
-- (void)setBounds:(CGRect)b { CGSize old = _layer->_bounds.size; [_layer setBounds:b]; if (old.width != b.size.width || old.height != b.size.height) [self setNeedsLayout]; }
+- (void)setBounds:(CGRect)b { CGSize old = _layer->_bounds.size; [_layer setBounds:b]; if (old.width != b.size.width || old.height != b.size.height) { [self resizeSubviewsFrom:old]; [self setNeedsLayout]; } }
 - (CGPoint)center { return _layer->_position; }
 - (void)setCenter:(CGPoint)c { _layer->_position = c; }
 - (id)subviews { return [[_subviews copy] autorelease]; }
@@ -420,4 +439,19 @@ int fw_set_ivar_obj(id o, const char *name, id v) {
   id *slot = (id *)((char *)o + *iv->offset);
   [v retain]; [*slot release]; *slot = v;
   return 1;
+}
+
+// ---- the player's element changed size (exported; the host updates what host_screen reports first): every window
+// takes the new screen bounds and its root view follows, which runs AIR's layout (CTStageView resizes its drawable
+// and the stage gets RESIZE), as a rotation or split-screen change does on iOS
+void fw_resize(void) {
+  extern id fw_app; UIApplication *a = fw_app; screen();
+  if (!a) return;
+  CGRect b = R(0, 0, scr[0], scr[1]);
+  NSArray *ws = a->_windows; NSUInteger n = [ws count];
+  for (NSUInteger i = 0; i < n; i++) {
+    UIWindow *w = [ws objectAtIndex:i]; [w setFrame:b];
+    UIViewController *vc = [w rootViewController];
+    if (vc && vc->_view) [vc->_view setFrame:b];
+  }
 }

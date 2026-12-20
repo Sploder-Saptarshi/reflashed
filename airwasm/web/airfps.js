@@ -8,7 +8,7 @@ const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm';
 const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(process.env.TESTDIR || path.join(R, 'tools/tests'), u.slice(7));
-  if (u === '/gles2.js' || u === '/gles2_sigs.json') return path.join(R, 'web', u.slice(1));
+  if (u === '/gles2.js' || u === '/gles2_sigs.json' || u === '/swfsize.js') return path.join(R, 'web', u.slice(1));
   if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };

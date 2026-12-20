@@ -13,9 +13,20 @@
     const [wasm, sigs, extra, swf] = await Promise.all([
       fetch(wasmUrl).then((r) => r.arrayBuffer()), fetch('gles2_sigs.json').then((r) => r.json()), fetch('gl_extra.json').then((r) => r.json()),
       fetch(swfUrl).then((r) => { if (!r.ok) throw new Error('SWF ' + swfUrl + ': HTTP ' + r.status); return r.arrayBuffer(); })]);
+    // the stage's size on the page: ?size=WxH, ?fit=1 (the window), or the SWF's own stage size, as an <embed> would be;
+    // the drawing buffer is that times devicePixelRatio and the player sees it as an iOS screen of that size and scale
+    const dpr = q.has('dpr') ? +q.get('dpr') : (window.devicePixelRatio || 1);
+    const head = await SwfSize.parse(new Uint8Array(swf)), sz = (q.get('size') || '').split('x').map(Number);
+    const cssSize = () => q.has('fit') ? [innerWidth, innerHeight] : sz[0] > 0 && sz[1] > 0 ? sz : head && head.w > 0 ? [head.w, head.h] : [1024, 768];
+    // (the drawing buffer is set only at the start: after that the player reallocates its drawable for the new size,
+    // and setting canvas.width here would clear what is on screen until the next frame is drawn)
+    let placed = false;
+    const place = () => { const [w, h] = cssSize(); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; if (!placed) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); placed = true; } return [w, h, dpr]; };
+    const screen0 = place();
+    player.dpr = dpr;
     const m2d = document.createElement('canvas').getContext('2d');
     const host = player.host = makeAIRHost({
-      gl, canvas, sigs: { ...sigs, ...extra }, makeGLES2, makeAIRGL, log, screen: [canvas.width, canvas.height, 1],
+      gl, canvas, sigs: { ...sigs, ...extra }, makeGLES2, makeAIRGL, log, screen: screen0,
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: player, flashVars: q.get('flashvars') || '', lcTrace: q.has('lctrace'), trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
       openURL: (u) => window.open(u, '_blank'),
@@ -35,6 +46,18 @@
     addEventListener('keydown', (e) => { if (e.metaKey) return; if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
     addEventListener('keyup', (e) => { if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
     addEventListener('blur', () => { for (const k of held) host.key(false, k); held.clear(); });
+    // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS
+    // (view coordinates are drawing-buffer pixels: with devicePixelRatio > 1 the app runs at AIR's "high" display
+    // resolution, as on a Retina iPad, so the stage gets the full pixel size and draws sharp)
+    const pos = (e) => { const r = canvas.getBoundingClientRect(), [w, h] = cssSize(); return [(e.clientX - r.left) * w * dpr / r.width, (e.clientY - r.top) * h * dpr / r.height]; };
+    const BTN = { 0: [1, 2], 1: [5, 6], 2: [3, 4] };
+    canvas.addEventListener('pointerdown', (e) => { const b = BTN[e.button]; if (!b) return; canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); host.mouse(b[0], px, py, e.buttons); canvas.focus(); e.preventDefault(); });
+    canvas.addEventListener('pointermove', (e) => { const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
+    canvas.addEventListener('pointerup', (e) => { const b = BTN[e.button]; if (!b) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
+    if (q.has('fit')) addEventListener('resize', () => host.resize(...place()));
+    player.resize = (w, h) => { sz[0] = w; sz[1] = h; host.resize(...place()); };   // tests: the element's new CSS size
     requestAnimationFrame(loop);
   } catch (e) { player.error = e.message; log('error: ' + e.message + '\n' + (e.stack || '')); }
 })();
