@@ -1044,3 +1044,12 @@ Options, expected gain on drawing-bound content (render.swf now ~17 fps, native 
 Recommendation: do 1 at the next approved full rebuild; then try 2 on f_0847ba0c (span fill, 2.0x, self-contained, 7.7 ms/frame) as a pilot with native pixel
 diffs before committing to more; leave 3 unless the goal becomes vector-heavy games at 60 fps.
 Tool: pphost `PROF=file` writes one rebased address per sample (`x <symbol>` outside the plugin); summarise against the gen dir's f_ list (NOTES Session 57).
+
+## Session 57 (cont.): option 1 done, displacements folded into wasm offsets
+tools/memofs.py rewrites LD/ST 8-64, VLD/VST and ldf/stf accesses whose address ends in a non-negative "+Nu" (top-level base of + - * terms only)
+to LDO32((base),Nu)-style macros (runtime/memofs.h, pointer arithmetic, so clang puts N in the memarg offset). Applied to all of gen_pp: 1,705,956 accesses
+in 1557 chunks (parser round-trip checked on every chunk, `--undo` restores). One full recompile (~9 min, JOBS=3). Run it LAST after every other post-lift
+patcher (they match LD32/VLD text). rt.h untouched; build.sh copies memofs.h.
+Results (TurboFan, g2d=1, old and new flash.wasm alternated): render.swf 16.43 -> 17.05 fps (+3.8%, 4 runs each); jitbench until green 1308 -> 1264 ms (-3.4%,
+3 each); perf.swf renderer CPU 43 -> 41%. flash.wasm 175.1 -> 161.8 MB (-7.6%). st3d pass, corpus 41/41 with jit=1 and with jit=0.
+Native gap after this: render.swf 34 vs ~17 fps. Release gendir (gen_ppr) not rebuilt yet.

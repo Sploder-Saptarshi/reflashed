@@ -235,3 +235,5 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
   WASM the same steps +8 px (page coords) with `TESTDIR=/home/user/work/user_swf PERFSEQ=1 PERF=20000`.
 - Native profile: `PROF=/tmp/np.txt WARM=3 pphost render.swf 13 640 480`, then map samples to lifted functions: `grep -ho "f_[0-9a-f]\{8\}(void)" $GEN/chunk_*.c | grep -o "f_[0-9a-f]*" | sort -u > funcs.txt`
   and `python3 -I tools/native/pp/natprof.py /tmp/np.txt funcs.txt 30` (nearest entry at or below each address; ITIMER_PROF ticks at the kernel HZ here, ~4 ms per sample). Compare with `PROF=x.cpuprofile` + tools/cpuprof.py on gen_pp.
+- Displacement folding (Session 57): after a re-lift and ALL other post-lift patchers, `python3 -I tools/memofs.py <gen> all` (idempotent; `--undo all|chunk_x.c,...`
+  restores the LD32((u32)(x+Nu)) form, needed before re-running regpromo/simdpromo/etc. on a chunk). Then build.sh (copies runtime/memofs.h).
