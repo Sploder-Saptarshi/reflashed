@@ -170,3 +170,15 @@ id const AVAudioSessionCategoryAmbient = @"AVAudioSessionCategoryAmbient", AVAud
 - (NSUInteger)recordPermission { return 0x64656E79; }   // AVAudioSessionRecordPermissionDenied 'deny'
 - (void)requestRecordPermission:(void (^)(BOOL))b { if (b) b(NO); }
 @end
+
+// ---- AVCaptureDevice: the page gives the player no camera or microphone (yet), so there are no capture devices;
+// the permission is reported as granted, so Camera.names and Microphone.names are empty lists and getCamera() null,
+// as Flash Player shows on a machine with none
+@interface AVCaptureDevice : NSObject @end
+@implementation AVCaptureDevice
++ (NSInteger)authorizationStatusForMediaType:(id)t { (void)t; return 3; }   // AVAuthorizationStatusAuthorized
++ (void)requestAccessForMediaType:(id)t completionHandler:(void (^)(BOOL))b { (void)t; if (b) b(YES); }
++ (id)devicesWithMediaType:(id)t { (void)t; return [NSArray array]; }
++ (id)devices { return [NSArray array]; }
++ (id)defaultDeviceWithMediaType:(id)t { (void)t; return nil; }
+@end

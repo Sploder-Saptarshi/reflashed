@@ -40,3 +40,6 @@ CTPlayer $a declare ptr @_ZNK8CTPlayer18GetFlashVarsStringEv(ptr)
 # sdoactions: AIR's HandleDoActions was a stub that ignored its argument, so CorePlayer::DoActions passes undef; the
 # lifted FP35 HandleDoActions needs DoActions' own flag (true from ForceActions, so the AS2 setup movie runs nested)
 sdoactions s/@_ZN10CorePlayer15HandleDoActionsEb\(ptr nonnull %0, i1 zeroext undef\)/@_ZN10CorePlayer15HandleDoActionsEb(ptr nonnull %0, i1 zeroext %1)/
+# OSXMiniThreads: TSafeThread::Start becomes air_orig_TSafeThreadStart; plat/threads.c runs a socket's connect thread
+OSXMiniThreads s/^define (.*)@_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList\(/define \1@air_orig_TSafeThreadStart(/
+OSXMiniThreads $a declare void @_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(ptr, ptr, ptr, i32, ptr, i32, ptr)

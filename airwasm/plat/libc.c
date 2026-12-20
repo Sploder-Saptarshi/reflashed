@@ -190,3 +190,34 @@ void air_trace(const char *name) { host_trace(name); }
 /* CorePlayer::IsValidDepthStencil(bool): any enableDepthAndStencil is accepted, as in the browser player (the
    drawable always has depth and stencil: <depthAndStencil>true</depthAndStencil> in the bundle's descriptor) */
 _Bool _ZNK10CorePlayer19IsValidDepthStencilEb(void *self, _Bool want) { (void)self; (void)want; return 1; }
+
+// ---- sockets: a page cannot open TCP or UDP connections, so name lookups and connections fail the way they do on a
+// machine with no network (Socket and XMLSocket get their ioError, NetConnection its Connect.Failed)
+// (Darwin values: EAI_NONAME 8, ECONNREFUSED 61, ENOTSOCK 38)
+struct addrinfo;
+int getaddrinfo(const char *host, const char *serv, const struct addrinfo *hints, struct addrinfo **res) { (void)host; (void)serv; (void)hints; if (res) *res = 0; return 8; }
+void freeaddrinfo(struct addrinfo *a) { (void)a; }
+int socket(int d, int t, int p) { (void)d; (void)t; (void)p; *__error() = 61; return -1; }
+int connect_(int s, const void *a, unsigned n) __asm__("_connect");
+int connect_(int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; *__error() = 61; return -1; }
+int setsockopt(int s, int l, int o, const void *v, unsigned n) { (void)s; (void)l; (void)o; (void)v; (void)n; *__error() = 38; return -1; }
+int getsockopt(int s, int l, int o, void *v, unsigned *n) { (void)s; (void)l; (void)o; (void)v; (void)n; *__error() = 38; return -1; }
+int getsockname_(int s, void *a, unsigned *n) __asm__("_getsockname");
+int getsockname_(int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; *__error() = 38; return -1; }
+long send_(int s, const void *b, unsigned long n, int f) __asm__("_send");
+long send_(int s, const void *b, unsigned long n, int f) { (void)s; (void)b; (void)n; (void)f; *__error() = 38; return -1; }
+long recv_(int s, void *b, unsigned long n, int f) __asm__("_recv");
+long recv_(int s, void *b, unsigned long n, int f) { (void)s; (void)b; (void)n; (void)f; *__error() = 38; return -1; }
+long sendto_(int s, const void *b, unsigned long n, int f, const void *a, unsigned l) __asm__("_sendto");
+long sendto_(int s, const void *b, unsigned long n, int f, const void *a, unsigned l) { (void)s; (void)b; (void)n; (void)f; (void)a; (void)l; *__error() = 38; return -1; }
+long recvfrom_(int s, void *b, unsigned long n, int f, void *a, unsigned *l) __asm__("_recvfrom");
+long recvfrom_(int s, void *b, unsigned long n, int f, void *a, unsigned *l) { (void)s; (void)b; (void)n; (void)f; (void)a; (void)l; *__error() = 38; return -1; }
+int select_(int n, void *r, void *w, void *e, void *t) __asm__("_select");
+int select_(int n, void *r, void *w, void *e, void *t) { (void)n; (void)r; (void)w; (void)e; (void)t; return 0; }
+const char *inet_ntop(int af, const void *src, char *dst, unsigned size) {
+  if (af != 2 || size < 16) return 0;
+  const unsigned char *a = src; char *p = dst;
+  for (int i = 0; i < 4; i++) { unsigned v = a[i]; if (v >= 100) *p++ = '0' + v / 100; if (v >= 10) *p++ = '0' + v / 10 % 10; *p++ = '0' + v % 10; if (i < 3) *p++ = '.'; }
+  *p = 0; return dst;
+}
+int ioctl(int fd, unsigned long req, ...) { (void)fd; (void)req; *__error() = 38; return -1; }
