@@ -23,6 +23,7 @@
     });
     const { instance } = await WebAssembly.instantiate(wasm, host.imports);
     host.attach(instance);
+    if (q.has('gllog')) host.stats().log = [];
     host.bundle(swfUrl.split('/').pop().split('?')[0], new Uint8Array(swf));
     log('main -> ' + host.boot());
     player.ready = true;

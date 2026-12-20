@@ -351,7 +351,7 @@ id fw_app;
 - (id)keyWindow { return _keyWindow; }
 - (id)windows { return _windows; }
 - (NSInteger)applicationState { return 0; }
-- (NSInteger)statusBarOrientation { return _sbOrient ? _sbOrient : 3; }
+- (NSInteger)statusBarOrientation { return _sbOrient ? _sbOrient : 4; }   // interface landscape right: the device held landscape left (3)
 - (void)setStatusBarOrientation:(NSInteger)o { _sbOrient = o; }
 - (void)setStatusBarOrientation:(NSInteger)o animated:(BOOL)a { (void)a; _sbOrient = o; }
 - (double)statusBarOrientationAnimationDuration { return 0.3; }

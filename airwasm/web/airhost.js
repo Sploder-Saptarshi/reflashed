@@ -187,14 +187,14 @@
 <key>CTInitialWindowContent</key><string>${swfName}</string><key>CTInitialWindowTitle</key><string>AIRApp</string>
 <key>CTNamespaceURI</key><string>http://ns.adobe.com/air/application/32.0</string><key>CTMaxSWFMajorVersion</key><integer>${ver}</integer>
 <key>CTAutoOrients</key><false/><key>CTAspectRatio</key><string>landscape</string><key>renderMode</key><string>${mode}</string>
-<key>UIStatusBarHidden</key><true/><key>UIDeviceFamily</key><array><integer>2</integer></array>
+<key>UIStatusBarHidden</key><true/><key>UILaunchStoryboardName</key><string>LaunchScreen</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
 </dict></plist>`));
       addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
     }
     function attach(inst) {
       x = inst.exports; mem = x.memory;
       airgl = o.makeAIRGL(o.gl, () => mem.buffer, o.sigs, (n) => x.malloc(n), o.makeGLES2, o.canvas);
-      if (o.trace) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = 1;
+      if (o.trace) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = +o.trace || 1;
       if (o.vfsTrace) new Int32Array(mem.buffer, x.fw_vfs_trace.value, 1)[0] = 1;
     }
     function boot() {

@@ -1,10 +1,11 @@
 // Headless Chromium test for the AIR player: node airwasm/web/airtest.js <swf> [out.png]
-// Prints the centre pixel of the stage once frames are running (st3d.swf: [26,153,51,255] when it renders).
+// Prints the stage pixel at PX (default 160,120 from the top left) once frames run (st3d.swf: [26,153,51,255]).
 // Env: WASM=<air_player.wasm> (default /home/user/dl/air/w/pl/air_player.wasm), TESTDIR=<dir with SWFs>,
 //      WAIT=ms (default 20000), QS=extra query (e.g. &trace=1), LOG=1 (print the page log).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const R = path.join(__dirname, '../..'), swf = process.argv[2] || 'st3d.swf', out = process.argv[3];
+const PXY = (process.env.PX || '160,120').split(',').map(Number);   // stage point to sample, from the top left (the Flash 32 test's point)
 const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm';
 const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
@@ -21,7 +22,7 @@ const srv = http.createServer((q, r) => {
 (async () => {
   await new Promise((r) => srv.listen(0, r));
   const base = `http://localhost:${srv.address().port}`;
-  const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--stack-size=60000'] });
+  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--stack-size=60000'] });
   const pg = await (await br.newContext()).newPage();
   pg.on('console', (m) => { if (process.env.LOG) console.log('[page] ' + m.text()); });
   pg.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
@@ -30,13 +31,15 @@ const srv = http.createServer((q, r) => {
   let px = null, st = null;
   while (Date.now() - t0 < (+process.env.WAIT || 20000)) {
     await pg.waitForTimeout(500);
-    st = await pg.evaluate(() => { const p = window.player; if (!p) return null; let c = null; if (p.gl && p.frames > 2) { const a = new Uint8Array(4); p.gl.readPixels(p.canvas.width >> 1, p.canvas.height >> 1, 1, 1, p.gl.RGBA, p.gl.UNSIGNED_BYTE, a); c = Array.from(a); } return { frames: p.frames, error: p.error, px: c, size: [p.canvas.width, p.canvas.height], gl: p.host && p.host.stats ? (() => { try { return p.host.stats(); } catch (e) { return null; } })() : null }; });
+    st = await pg.evaluate((PX) => { const p = window.player; if (!p) return null; let c = null; if (p.gl && p.frames > 2) { const g = p.gl, a = new Uint8Array(4), rf = g.getParameter(g.READ_FRAMEBUFFER_BINDING); g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(PX[0], p.canvas.height - 1 - PX[1], 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); g.bindFramebuffer(g.READ_FRAMEBUFFER, rf); c = Array.from(a); } return { frames: p.frames, error: p.error, px: c, size: [p.canvas.width, p.canvas.height], gl: p.host && p.host.stats ? (() => { try { return p.host.stats(); } catch (e) { return null; } })() : null }; }, PXY);
     if (st && st.error) break;
     if (st && st.px && st.px.some((v, i) => i < 3 && v)) { px = st.px; if (Date.now() - t0 > (+process.env.SETTLE || 3000)) break; }
   }
+  if (process.env.FBREAD) console.log('fb:', JSON.stringify(await pg.evaluate((PX) => { const p = window.player, g = p.gl, f = p.host.stats().fb && p.host.stats().fb(); if (!f) return 'no fb'; const a = new Uint8Array(4), rf = g.getParameter(g.READ_FRAMEBUFFER_BINDING); g.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.readPixels(PX[0], p.canvas.height - 1 - PX[1], 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); const st = g.checkFramebufferStatus(g.READ_FRAMEBUFFER); g.bindFramebuffer(g.READ_FRAMEBUFFER, rf); return [Array.from(a), st, g.getError()]; }, PXY)));
   console.log('state:', JSON.stringify(st), 'time', Date.now() - t0, 'ms');
   console.log('px:', JSON.stringify(px || (st && st.px)));
   if (out) await pg.locator('#stage').screenshot({ path: out });
   if (process.env.LOG) { const l = await pg.evaluate(() => window.player && window.player.log.join('\n')); console.log(l); }
+  if (process.env.GLLOG) console.log((await pg.evaluate(() => (window.player.host.stats().log || []).join('\n'))));
   await br.close(); srv.close();
 })();
