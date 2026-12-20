@@ -122,4 +122,5 @@ def untyped_fn(name,body,arg):
     idx=a.method(m.code(),max_stack=10,locals_=10,scope=(0,2)); a.scripts.append((idx,[(fn,1)]))
     a.write(os.path.join(out,name)); print(name)
 untyped_fn('t_gcchain.abc',gcchain,300000)   # 44999850000
+untyped_fn('t_gcsmall.abc',gcchain,3000)     # 4498500 (for AIR_GC_MODE=2)
 untyped_fn('b_gcchain.abc',gcchain,3000000)  # 4499998500000

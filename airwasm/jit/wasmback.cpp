@@ -72,6 +72,7 @@ struct Gen {
     int32_t* uses;                   // position -> use count
     int32_t* blockOf;                // position of a label (or setjmp resume) -> block number
     int32_t* allocOff;               // position of an allocp -> frame offset
+    int32_t* spillOff;               // position -> frame slot for GC visibility (-1: not spilled)
     int nblocks;
     uint32_t frameSize;
     Sig sigs[64]; int nsigs;
@@ -85,7 +86,7 @@ struct Gen {
     enum { L_BB = 3, L_FRAME, L_OLDSP, L_SJENV, L_SJRES, L_TMP, L_TMP64 /* i64 */, L_FIXED_END };
     uint32_t firstI32, firstF64;
 
-    Gen(Allocator& a) : alloc(a), ins(NULL), nins(0), idx(a, 4096), loc(NULL), uses(NULL), blockOf(NULL), allocOff(NULL),
+    Gen(Allocator& a) : alloc(a), ins(NULL), nins(0), idx(a, 4096), loc(NULL), uses(NULL), blockOf(NULL), allocOff(NULL), spillOff(NULL),
         nblocks(0), frameSize(0), nsigs(0), setjmpPos(-1), resumeBlock(-1), fnRet(I32), nI32(0), nF64(0), ok(true), why(NULL) {}
 
     void fail(const char* w) { if (ok) { ok = false; why = w; } }
@@ -118,7 +119,13 @@ struct Gen {
         if (loc[p] < 0) { fail("value without local"); code.b(0x41); code.b(0); return; }
         code.b(0x20); code.u(loc[p]);
     }
-    void set(LIns* i) { code.b(0x21); code.u(loc[pos(i)]); }
+    void set(LIns* i) {
+        int32_t p = pos(i);
+        code.b(0x21); code.u(loc[p]);
+        if (spillOff[p] >= 0) {   // keep a copy where MMgc's conservative stack scan can see it
+            lget(L_FRAME); lget(loc[p]); code.b(0x36); code.u(2); code.u((uint32_t)spillOff[p]);
+        }
+    }
     void lget(uint32_t l) { code.b(0x20); code.u(l); }
     void lset(uint32_t l) { code.b(0x21); code.u(l); }
     void i32c(int32_t v) { code.b(0x41); code.s(v); }
@@ -369,6 +376,46 @@ struct Gen {
         }
         airjit_wstats[2] += nblocks;
 
+        // 2b. GC visibility: an int/pointer value used in another block, or after a call that may collect,
+        // lives in a wasm local the collector cannot see; give it a frame slot written at its definition.
+        {
+            int32_t* blk = (int32_t*)malloc(nins * 4); int32_t* callsBefore = (int32_t*)malloc((nins + 1) * 4);
+            spillOff = (int32_t*)malloc(nins * 4);
+            int b = -1, nc = 0;
+            for (uint32_t k = 0; k < nins; k++) {
+                if (blockOf[k] >= 0) b = blockOf[k];
+                blk[k] = b; callsBefore[k] = nc; spillOff[k] = -1;
+                if (ins[k]->isCall() && !ins[k]->callInfo()->_isPure) nc++;
+            }
+            callsBefore[nins] = nc;
+            uint32_t base = frameSize;
+            for (uint32_t k = 0; k < nins; k++) {
+                LIns* i = ins[k];
+                int nops = 0; LIns* ops[8];
+                if (i->isCall()) { for (uint32_t a = 0; a < i->argc() && nops < 8; a++) ops[nops++] = i->arg(a); }
+                else switch (repKinds[i->opcode()]) {
+                    case LRK_Op1: case LRK_Op1b: case LRK_Ld: case LRK_Jtbl: ops[nops++] = i->oprnd1(); break;
+                    case LRK_Op2: case LRK_St: ops[nops++] = i->oprnd1(); ops[nops++] = i->oprnd2(); break;
+                    case LRK_Op3: ops[nops++] = i->oprnd1(); ops[nops++] = i->oprnd2(); ops[nops++] = i->oprnd3(); break;
+                    default: break;
+                }
+                if (i->isCall() && i->argc() > 8) for (uint32_t a = 8; a < i->argc(); a++) {
+                    LIns* x = i->arg(a); if (x->isImmAny() || !x->isI()) continue;
+                    int32_t d = pos(x); if (spillOff[d] < 0) { spillOff[d] = (int32_t)frameSize; frameSize += 4; }
+                }
+                for (int a = 0; a < nops; a++) {
+                    LIns* x = ops[a];
+                    if (!x || x->isImmAny() || !x->isI() || x->isop(LIR_allocp)) continue;
+                    int32_t d = pos(x);
+                    if (spillOff[d] >= 0) continue;
+                    if (blk[d] != blk[k] || callsBefore[k] > callsBefore[d + 1]) { spillOff[d] = (int32_t)frameSize; frameSize += 4; }
+                }
+            }
+            airjit_wstats[2] += 0;
+            (void)base;
+            free(blk); free(callsBefore);
+        }
+
         // 3. locals: one per used (or effectful) value
         firstI32 = L_FIXED_END;
         for (uint32_t k = 0; k < nins; k++) { LIns* i = ins[k]; if (i->isI() && !i->isImmI()) nI32++; else if (i->isD() && !i->isImmD()) nF64++; }
@@ -475,7 +522,7 @@ GprMethodProc airjit_assemble(Fragment* frag, MethodInfo* info, Allocator& alloc
         airjit_wstats[3]++;
         if (airjit_trace) printf("airjit: back end declined %p: %s\n", (void*)info, g.why ? g.why : "?");
     }
-    free(g.ins); free(g.loc); free(g.uses); free(g.blockOf); free(g.allocOff);
+    free(g.ins); free(g.loc); free(g.uses); free(g.blockOf); free(g.allocOff); free(g.spillOff);
     return result;
 }
 }

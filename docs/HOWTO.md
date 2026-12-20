@@ -296,3 +296,16 @@ airwasm/hcc.sh /tmp/force.cpp -fsyntax-only -Xclang -fno-access-control -Xclang 
 python3 -I tools/air/layoutcheck.py <ir-ll-dir> /tmp/force.dump
 python3 -I tools/air/vtcheck.py <ir-ll-dir> airwasm/hcc.sh avmplus::AvmCore avmplus::Toplevel
 ```
+
+## Session 62: JIT build and tests (airwasm/jit)
+
+```bash
+clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/GcSpill.cpp -o tools/air/GcSpill.so
+airwasm/rebuild_all.sh $W              # retarget AIR modules (with gc-spill), JIT modules, link air.wasm and airj.wasm
+airwasm/jit/build_jit.sh $W            # JIT modules only (incremental); then: JIT=1 OUT=$W/airj.wasm airwasm/build.sh $W
+python3 -I tools/air/abc_tests.py /tmp/abct
+node airwasm/run.mjs $W/airj.wasm /tmp/abct/b_fnloop.abc   # env: AIRJIT=0 (interpreter only), AIRJIT_ALL=1 (JIT all
+                                                           # builtins first), AIRJIT_TRACE=1, AIR_GC_MODE=2 (GC at every
+                                                           # allocation), AIRJIT_DUMP=x.wasm (save a rejected module)
+python3 -I tools/air/jitlayoutdiff.py /tmp/force_i.dump /tmp/force_jit.dump   # layouts: interpreter vs JIT headers
+```

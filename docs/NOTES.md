@@ -1342,3 +1342,50 @@ rebuilding it is a full lift (needs approval); comparison will be on SWFs once t
 
 **LLVM 14** (user tip): reads all 1133 modules, keeps typed pointers (useful to name AIR-only fields),
 crashes on sqlite3_all like 18, and cannot read the LLVM 18 frozen IR; the build stays on LLVM 18.
+
+## Session 62: JIT for AIR's engine (avmplus CodegenLIR + new LIR->wasm back end), GC safety
+
+**JIT front end against AIR's layouts.** CodegenLIR, its Verifier/FrameState/Coder, LirHelper and nanojit's
+LIR library compile with `airwasm/avmcfg/air-features-jit.h` (JIT on, OSR/IMT/Halfmoon off). Fields a JIT build
+adds are gated by `AIRWASM_JIT` in the avmplus patch so every class keeps AIR's layout
+(`tools/air/jitlayoutdiff.py` on clang record dumps: only FrameValue and Verifier differ): Config's
+njconfig/jitconfig, AvmCore's flush flag, BaseExecMgr's OSR/observer/noise and PoolObject::codeMgr became
+statics; VTable's IMT is gone. `tools/air/jitprep.py` renames the JIT's own Verifier/FrameState/FrameValue/
+CodeWriter/NullWriter/CodegenDriver/RestArgAnalyzer to same-length names (AIR's stay untouched), drops every
+definition AIR already has and internalizes inline copies. AIR secrets: AIR keys list cookies with
+`Secrets::avmSecrets.values[301]` and ByteArray buffers with `Secrets::byteArrayBufferKey` (not GCHeap::secret);
+headers patched (`AVM_LIST_SECRET`), and CodegenLIR's inline Vector cookie check uses it too.
+
+**Hooking in** (`airwasm/jit/airjit.cpp`): BaseExecMgr::verifyMethod is virtual (last primary vtable slot); the
+vtable is copied with our verifyMethod after initBuiltinPool. Ours: JIT unless native/static init/failed
+before, else AIR's verifyMethod plus a JIT->interpreter entry in `_implGPR` (AIR leaves it NULL). Interface
+calls (no IMT in AIR's interpreter library): `airjit_iface` finds the concrete MethodEnv through the receiver's
+traits bindings, cached per call site; caches and binding caches are flushed at every GC presweep. setjmp:
+CodegenLIR's call to `airjit_setjmp_marker` becomes the back end's own wasm try/catch.
+
+**Back end** (`airwasm/jit/wasmback.cpp`, ~500 lines): LIR in program order -> one wasm module per method
+(imports memory, table, `__stack_pointer`, the `__c_longjmp` tag), instantiated by `host_jit_compile` and put in
+the table. Blocks at labels; forward jumps are br/br_if out of nested blocks, backward jumps go through a
+br_table dispatcher in a loop; the setjmp catch resumes the block after the setjmp with the longjmp value.
+Every value is a wasm local, immediates are folded, unused pure values dropped. All 411 builtin AS3 methods
+that can be reached compile and validate (`AIRJIT_ALL=1`, 0.6 ms per method); results unchanged.
+
+**GC safety** (found with `AIR_GC_MODE=2`, a collection at every allocation: AvmCore's constructor crashed, and
+a 3M-array chain returned NaN in the interpreter). Values wasm code keeps in locals are invisible to MMgc's
+conservative stack scan. `tools/air/GcSpill.cpp` (LLVM pass, run by retarget.sh before llc): every 32-bit value
+live across a call that may collect (`tools/air/gcgraph.py`: whole-program, MMgc allocator/collector/ZCT roots,
+indirect calls) is stored once at its definition into a frame slot it owns (slots shared by non-interfering
+values; area zeroed on entry). Per-call spilling cost 3-4x in the interpreter; store-at-definition costs ~10-20%.
+JIT side: values used in another block or after a non-pure call get a frame slot written at definition.
+All smoke tests pass with greedy GC in both modes; native i386 build (no spills needed) agrees.
+
+Timings (node 22, ms, 3 runs; functions are JIT-compiled, script bodies stay in the interpreter):
+
+| test | interpreter | JIT |
+|---|---|---|
+| int loop in a function, 30M | 2860-3640 | 69-83 |
+| Number loop in a function, 10M | 1370-2230 | 31-32 |
+| recursive fib(27), late-bound calls | 154-157 | 50-75 |
+| 3M-array chain (GC) | 2240-2450 | 1660-1880 |
+
+Next: JIT fast paths for late-bound calls (fib), then the browser host (step 3).
