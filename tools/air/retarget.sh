@@ -4,6 +4,8 @@
 # LLVM's wasm SjLj lowering (wasm exception handling) handles avmplus's TRY/CATCH. gc-spill (GcSpill.so) then puts
 # 32-bit values live across calls into the stack frame so MMgc's conservative scan sees them (NOGCSPILL=1: off).
 in=$1; out=$2; b=$(basename "$in" .bc); T=${AIRTOOLS:-$(dirname "$0")}
+# arm64-slice bitcode next to bc7/ (a64/bc): functions whose ARM asm AsmFix has no port for are taken from it
+[ -n "$AIR_A64" ] || { a="$(dirname "$in")/../a64/bc"; [ -d "$a" ] && export AIR_A64=$(cd "$a" && pwd); }
 opt-18 -load-pass-plugin=$T/FreezeLayout.so -load-pass-plugin=$T/AsmFix.so -passes='arm-asm-fix,freeze-layout,lowerinvoke,simplifycfg' "$in" -S -o "$out/$b.f.ll" 2>"$out/$b.log" || { echo opt > "$out/$b.fail"; exit; }
 sed -i -E 's/^target triple = .*/target triple = "wasm32-unknown-unknown"/; /^target datalayout/d; s/"target-(cpu|features)"="[^"]*"//g; s/"frame-pointer"="[^"]*"//g; s/\bssp(strong|req)?\b//g; s/@_setjmp\b/@setjmp/g; s/@_longjmp\b/@longjmp/g; s/ personality ptr @__gxx_personality_sj0//g' "$out/$b.f.ll"
 grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do

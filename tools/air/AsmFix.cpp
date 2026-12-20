@@ -10,7 +10,10 @@
 #include "llvm/Passes/PassPlugin.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Analysis/ConstantFolding.h"
 #include <map>
+#include "A64Graft.h"
 #include <string>
 using namespace llvm;
 
@@ -82,6 +85,33 @@ struct AsmFix : PassInfoMixin<AsmFix> {
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
     // A few AIR modules were built at -O0: optnone would make later passes (lowerinvoke) skip them.
     for (Function &F : M) if (F.hasFnAttribute(Attribute::OptimizeNone)) F.removeFnAttr(Attribute::OptimizeNone);
+    // NEON paths are chosen at run time by the gUseNEON flag (raster.cpp sets it on ARM). Pin it to 0
+    // and fold the branches, so the NEON-only inline asm is dead and the plain C path is what runs.
+    if (GlobalVariable *G = M.getGlobalVariable("gUseNEON")) {
+      std::vector<Instruction *> dead;
+      for (User *U : G->users()) {
+        if (auto *L = dyn_cast<LoadInst>(U)) { L->replaceAllUsesWith(ConstantInt::get(L->getType(), 0)); dead.push_back(L); }
+        else if (auto *S = dyn_cast<StoreInst>(U)) dead.push_back(S);
+      }
+      for (Instruction *I : dead) I->eraseFromParent();
+      for (Function &F : M) {
+        if (F.isDeclaration()) continue;
+        bool ch = true;
+        while (ch) {
+          ch = false;
+          for (BasicBlock &BB : F) {
+            if (auto *Br = dyn_cast<BranchInst>(BB.getTerminator()))
+              if (Br->isConditional())
+                if (auto *Cmp = dyn_cast<ICmpInst>(Br->getCondition()))
+                  if (auto *A = dyn_cast<Constant>(Cmp->getOperand(0))) if (auto *Bc = dyn_cast<Constant>(Cmp->getOperand(1)))
+                  if (Constant *C = ConstantFoldCompareInstOperands(Cmp->getPredicate(), A, Bc, M.getDataLayout()))
+                    { Br->setCondition(C); ch = true; }
+            ch |= ConstantFoldTerminator(&BB);
+          }
+          ch |= removeUnreachableBlocks(F);
+        }
+      }
+    }
     std::vector<CallInst *> calls;
     for (Function &F : M) for (BasicBlock &BB : F) for (Instruction &I : BB)
       if (auto *C = dyn_cast<CallInst>(&I)) if (isa<InlineAsm>(C->getCalledOperand())) calls.push_back(C);
@@ -89,17 +119,40 @@ struct AsmFix : PassInfoMixin<AsmFix> {
     // Snippets without a port yet become a call to air_asm_trap(id) (host reports the id; see
     // tools/air/asm_snippets.txt for the text), so the module still links and the rest of it works.
     FunctionCallee Trap = M.getOrInsertFunction("air_asm_trap", Type::getVoidTy(M.getContext()), Type::getInt32Ty(M.getContext()));
+    std::vector<std::pair<CallInst *, Function *>> unfixed;
+    std::set<Function *> needGraft;
     for (CallInst *C : calls) {
+      if (fix(C)) { nf++; continue; }
+      unfixed.push_back({C, C->getFunction()}); needGraft.insert(C->getFunction());
+    }
+    // AIR_A64=<dir of arm64-slice .bc>: take those functions' plain C bodies from the arm64 build instead
+    unsigned ng = 0;
+    std::set<Function *> grafted, emptied;
+    if (const char *dir = getenv("AIR_A64"); dir && !needGraft.empty()) {
+      std::string id = M.getModuleIdentifier();
+      std::string base = id.substr(id.find_last_of('/') + 1);
+      a64::Graft G(M, std::string(dir) + "/" + base);
+      for (Function *F : needGraft) {
+        if (G.graft(*F)) { grafted.insert(F); ng++; }
+        else if (F->isDeclaration()) emptied.insert(F);
+      }
+    }
+    for (auto [C, F] : unfixed) {
+      if (grafted.count(F) || emptied.count(F)) continue;
       std::string full = squash(cast<InlineAsm>(C->getCalledOperand())->getAsmString());
       std::string s = full.substr(0, 24);
-      if (fix(C)) { nf++; continue; }
       nl++; left[s]++;
       uint32_t h = 2166136261u; for (char ch : full) { h ^= (uint8_t)ch; h *= 16777619u; }
       IRBuilder<> B(C);
       B.CreateCall(Trap, {B.getInt32(h & 0x7fffffff)});
       if (!C->getType()->isVoidTy()) C->replaceAllUsesWith(PoisonValue::get(C->getType()));
-      errs() << "arm-asm-fix: trap id=" << (h & 0x7fffffff) << " in " << C->getFunction()->getName() << "\n";
+      errs() << "arm-asm-fix: trap id=" << (h & 0x7fffffff) << " in " << F->getName() << "\n";
       C->eraseFromParent();
+    }
+    for (Function *F : emptied) {   // graft failed after the body was dropped
+      BasicBlock *BB = BasicBlock::Create(M.getContext(), "nograft", F);
+      IRBuilder<> B(BB); B.CreateCall(Trap, {B.getInt32(2)}); B.CreateUnreachable();
+      nl++;
     }
     // Functions using ARM NEON intrinsics (the *_NEON alternatives) become a trap as a whole.
     for (Function &F : M) {
@@ -116,8 +169,8 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       F.setLinkage(GlobalValue::ExternalLinkage);
       nfun++;
     }
-    if (nf || nl || nfun) {
-      errs() << "arm-asm-fix: fixed=" << nf << " trapped=" << nl << " neon-functions=" << nfun;
+    if (nf || nl || nfun || ng) {
+      errs() << "arm-asm-fix: fixed=" << nf << " grafted=" << ng << " trapped=" << nl << " neon-functions=" << nfun;
       for (auto &P : left) errs() << " [" << P.first << " x" << P.second << "]";
       errs() << "\n";
     }
