@@ -202,6 +202,17 @@
     const blocks = []; for (const a of order) { const prev = blocks.length ? blocks[blocks.length - 1] : null; const last = prev && prev.ins[prev.ins.length - 1];
       if (!prev || leaders.has(a) || last.a + last.len !== a) blocks.push({ a, ins: [] }); blocks[blocks.length - 1].ins.push(ins.get(a)); }
     const bidx = new Map(blocks.map((b, i) => [b.a, i])), N = blocks.length;
+    // Session 58: poor man's OSR. V8 has no on-stack replacement for wasm, so a translation that is entered once and loops for long (an AS3 method that runs
+    // a whole benchmark or level-generation loop) stays in Liftoff code for that whole call (jitbench: Liftoff was ~15 % of all samples, never tiered).
+    // Every 2^14 / 2^18 / 2^22 back edges the function spills its registers and calls ITSELF with a resume word (target block + 1, generation << 16) in
+    // cfg.res (the last jit_sites[] pair); the new call runs whatever code V8 has tiered up meanwhile and continues at the loop header; the old frame returns
+    // as soon as the inner call does (at most 3 extra frames). Only at back edges whose target block reads no incoming flags; off for setjmp users, robust
+    // mode, shared memory (one resume word) and &nores.
+    const CNT = 23, GEN = 24;
+    let hasBack = false; for (let kk = 0; kk < N; kk++) { const l = blocks[kk].ins[blocks[kk].ins.length - 1]; if ((l.mn === 'jcc' || (l.mn === 'jmp' && l.t !== undefined && !l.tail)) && bidx.get(l.t) <= kk) hasBack = true; }
+    const resOK = !!(cfg.res && !cfg.robust && !cfg.shared && !sjPts.length && N < 65535 && hasBack);
+    const selfCalls = [];
+    const needFl = (j) => { for (const i of blocks[j].ins) { if (isCons(i) || i.mn === 'inc' || i.mn === 'dec') return true; if (isSetter(i) || i.mn === 'call') return false; } return true; };
     // 3. code
     let e = new Emit(); const R4 = LR.esp;
     let st = null, k = 0, pass = 0, entrySt = new Map(), edgeSt = new Map(), soft = false;
@@ -277,7 +288,11 @@
       else throw new Unsup('flags-kind', 0);
       if (cc & 1) e.b(O.eqz);
     };
-    const jump = (t) => { const j = bidx.get(t); if (j === undefined) throw new Unsup('jump-target', t); edge(j); if (j > k) e.br(j - k - 1); else e.c(j).set(PC).br(N - 1 - k); };
+    const resume = (j) => { if (!resOK || (entrySt.get(j) && needFl(j))) return;   // back edge to block j: count down, and every so often re-enter (see above)
+      e.get(CNT).c(1).b(O.sub).tee(CNT).b(O.eqz, O.if, 0x40); spill();
+      e.c(cfg.res).get(GEN).c(1).b(O.add).c(16).b(O.shl).c(j + 1).b(O.or).mem(O.st32);
+      e.a.push(16); selfCalls.push(e.a.length); e.a.push(0x80, 0x80, 0x80, 0x80, 0); e.b(O.ret, O.end); };
+    const jump = (t) => { const j = bidx.get(t); if (j === undefined) throw new Unsup('jump-target', t); edge(j); if (j > k) e.br(j - k - 1); else { resume(j); e.c(j).set(PC).br(N - 1 - k); } };
     const sse = (i) => {
       const mn = i.mn, D = i.d, S = i.s;
       const mv128 = () => { for (const h of [0, 8]) { if (D.t === 'x') e.c(xaddr(D.n)); else addr(D); x64(S, h); e.mem(O.st64, h); } };
@@ -339,10 +354,14 @@
       throw new Unsup('emit:' + mn, i.a);
     };
     const entryIdx = bidx.get(entry);
-    for (;; pass++) { e = new Emit(); edgeSt = new Map(); soft = pass < 3; st = null;
+    for (;; pass++) { e = new Emit(); edgeSt = new Map(); soft = pass < 3; st = null; selfCalls.length = 0;
     edgeSt.set(entryIdx, null); for (const pt of sjPts) edgeSt.set(bidx.get(pt), null);
     for (let r = 0; r < 8; r++) e.c(reg(r)).mem(O.ld32).set(r);
     e.c(entryIdx).set(PC);
+    if (resOK) { e.c(0x4000).set(CNT); e.c(0).set(GEN);   // resumed call: PC from the resume word (cleared), next countdown 2^18, 2^22, then never
+      e.c(cfg.res).mem(O.ld32).tee(TA).b(O.if, 0x40); e.c(cfg.res).c(0).mem(O.st32);
+      e.get(TA).c(0xffff).b(O.and).c(1).b(O.sub).set(PC); e.get(TA).c(16).b(O.shr_u).set(GEN);
+      e.c(0x4000).get(GEN).c(2).b(O.shl).b(O.shl).c(0x7fffffff).get(GEN).c(3).b(O.lt_u).b(O.select).set(CNT); e.b(O.end); }
     if (sjPts.length) { // re-entered by sj_run after a longjmp: sj_resume = return address of the setjmp call; regs were restored into the globals
       e.c(cfg.sjr).mem(O.ld32).b(O.if, 0x40);
       for (const pt of sjPts) { e.c(cfg.sjr).mem(O.ld32).c(pt).b(O.eq, O.if, 0x40); e.c(bidx.get(pt)).set(PC); e.b(O.end); }
@@ -400,7 +419,7 @@
             e.get(L1).get(L2).b(sg ? O.i64div_s : O.i64div_u, O.wrap).set(TA); e.get(L1).get(L2).b(sg ? O.i64rem_s : O.i64rem_u, O.wrap).set(2); e.get(TA).set(0); st = null; break; }
           case 'setcc': cond(i.cc); e.set(TD); store(i.d, 8, () => e.get(TD)); break;
           case 'cmov': if (sz !== 32) throw new Unsup('cmov16', i.a); load(i.s, 32); e.get(i.d.n); cond(i.cc); e.b(O.select).set(i.d.n); break;
-          case 'jcc': { cond(i.cc); const j = bidx.get(i.t); edge(j); if (j > k) e.br_if(j - k - 1); else { e.b(O.if, 0x40); e.c(j).set(PC).br(N - 1 - k + 1); e.b(O.end); } break; }
+          case 'jcc': { cond(i.cc); const j = bidx.get(i.t); edge(j); if (j > k) e.br_if(j - k - 1); else { e.b(O.if, 0x40); resume(j); e.c(j).set(PC).br(N - 1 - k + 1); e.b(O.end); } break; }
           case 'jmp':
             if (i.t !== undefined && !i.tail) jump(i.t);
             else { const di = direct(i); if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill(); if (di) e.c(di).b(0x11, 0, 0); else callT(i.a); e.b(O.ret); }
@@ -429,9 +448,10 @@
     const impF = [...str('env'), ...str('jit_call'), 0, 1, ...(rb ? [...str('env'), ...str('xs'), 0, 1, ...str('env'), ...str('gf'), 0, 2] : []), ...(usesLk ? [...str('env'), ...str('jit_lookup'), 0, 3] : [])], nimp = 2 + (rb ? 2 : 0) + (usesLk ? 1 : 0) + (usesTbl ? 1 : 0);
     put(2, [nimp, ...str('env'), ...str('memory'), 2, ...(cfg.shared ? [3, 1, 0x80, 0x80, 4] : [0, 1]), ...impF, ...(usesTbl ? [...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [])]);
     put(3, [1, 0]); put(7, [1, ...str('f'), 0, (rb ? 3 : 1) + (usesLk ? 1 : 0)]);
-    const loc = [4, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
+    { const self = 1 + (rb ? 2 : 0) + (usesLk ? 1 : 0); for (const pos of selfCalls) { e.a[pos] = 0x80 | (self & 127); e.a[pos + 1] = 0x80 | ((self >> 7) & 127); e.a[pos + 2] = 0x80; e.a[pos + 3] = 0x80; e.a[pos + 4] = 0; } }   // own function index = number of imported functions
+    const loc = resOK ? [5, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f, 2, 0x7f] : [4, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
-    return { tbl: usesTbl, sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
+    return { res: selfCalls.length, tbl: usesTbl, sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
   }
 
 
@@ -523,7 +543,7 @@
   class NJit {
     // &jitforce: every translation in forced-stepper mode (stress test of the robust path); &norobust: old behaviour
     constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; this.nrlog = 0; this.force = /[?&]jitforce/.test(typeof location !== 'undefined' ? location.search : ''); this.norobust = /[?&]norobust/.test(typeof location !== 'undefined' ? location.search : ''); const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
-    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { shared: typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer, reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, site: (EX.rt_jit_sites && EX.jit_lookup && !(typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer) && !/[?&]nosite/.test(typeof location !== 'undefined' ? location.search : '')) ? (() => { const b = EX.rt_jit_sites() >>> 0, n = EX.rt_jit_nsites(); const m = this.sites = new Map(); return (a) => { let v = m.get(a); if (v === undefined) { v = m.size < n ? b + 8 * m.size : 0; m.set(a, v); } return v; }; })() : null, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
+    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { shared: typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer, reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, site: (EX.rt_jit_sites && EX.jit_lookup && !(typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer) && !/[?&]nosite/.test(typeof location !== 'undefined' ? location.search : '')) ? (() => { const b = EX.rt_jit_sites() >>> 0, n = EX.rt_jit_nsites(); const m = this.sites = new Map(); return (a) => { let v = m.get(a); if (v === undefined) { v = m.size < n - 1 ? b + 8 * m.size : 0; m.set(a, v); } return v; }; })() : null, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; const c = this._cfg; if (c.site && !/[?&]nores/.test(typeof location !== 'undefined' ? location.search : '')) c.res = (EX.rt_jit_sites() >>> 0) + 8 * (EX.rt_jit_nsites() - 1); } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     stepper() { return this._st || (this._st = new Stepper(() => this.p.memory, this.cfg())); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
@@ -561,7 +581,7 @@
         const idx0 = idx; idx = fidx;
         if (this.dump) for (const [lo, hi] of r.segs) { let h = ''; for (let i = lo; i < hi; i++) h += (m[i] < 16 ? '0' : '') + m[i].toString(16); this.dumps.push([t, lo, h]); if (this.dump2) for (let o = 0; o < h.length; o += 200) console.log(`JITD ${t.toString(16)} ${lo.toString(16)} ${(o / 2).toString(16)} ${h.slice(o, o + 200)}`); }   // &jitdump=1: x86 bytes of every translation for tools/jitsurvey/njit_diff.py dump
         this.fn.set(t, { idx, segs: r.segs.map(([lo, hi]) => [lo, hi, m.slice(lo, hi)]) }); if (this.publish) this.publish(t, r.bytes, idx0, wbU, idx2);   // threads build (web/pp_worker.js): broadcast to the other workers
-        const S = this.stats; S.ok++; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
+        const S = this.stats; S.ok++; if (r.res) S.res = (S.res || 0) + 1; S.insns += r.n; S.x86Bytes += r.segs.reduce((n, [lo, hi]) => n + hi - lo, 0); S.wasmBytes += r.bytes.length; S.ms += performance.now() - t0;
         if (this.nlog++ < 12) this.log(`JIT ok ${t.toString(16)} x86=${r.segs.length}seg insns=${r.n} blocks=${r.blocks} wasm=${r.bytes.length}B idx=${idx}`);
         return idx;
       } catch (err) {
