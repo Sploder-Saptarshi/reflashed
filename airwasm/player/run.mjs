@@ -21,7 +21,7 @@ const { makeAIRGL, mockWebGL2 } = require('../web/airgl.js');
 const glSigs = { ...JSON.parse(fs.readFileSync(new URL('../../web/gles2_sigs.json', import.meta.url))), ...JSON.parse(fs.readFileSync(new URL('../plat/gl_extra.json', import.meta.url))) };
 let airgl;
 let clip = '', imageId = 0, httpId = 0;
-const http = new Map();
+const http = new Map(), traceCount = new Map();
 const images = new Map();
 function decodePNG(b) {
   if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50) return null;
@@ -147,6 +147,8 @@ const env = {
   host_gl: (n, a) => airgl.call(n, a),
   host_gl_drawable: (w, h) => airgl.drawable(w, h),
   host_gl_present: () => airgl.present(),
+  host_thread_create: (f, arg) => { console.log('[thread] pthread_create refused\n' + new Error().stack.split('\n').slice(2, 12).join('\n')); return 35; },
+  host_trace: (p) => { const n = str(p); traceCount.set(n, (traceCount.get(n) || 0) + 1); if (traceCount.get(n) <= (+process.env.TRACEN || 3)) console.log('[fn] ' + n); },
   host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
   host_tz_dst: (ms) => { const d = new Date(ms), j = new Date(d.getFullYear(), 0, 1), u = new Date(d.getFullYear(), 6, 1); return d.getTimezoneOffset() < Math.max(j.getTimezoneOffset(), u.getTimezoneOffset()) ? 1 : 0; },
   air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },
@@ -179,16 +181,23 @@ addFile(BUNDLE + '/META-INF/AIR/application.xml', enc.encode(`<?xml version="1.0
   <id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
   <initialWindow><content>${swfName}</content><renderMode>direct</renderMode><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow>
 </application>`));
+// Info.plist as ADT writes it for iOS: the app descriptor's settings are read from these keys
+const swfVersion = (() => { const b = fs.readFileSync(swfFile); return b[3]; })();
 addFile(BUNDLE + '/Info.plist', enc.encode(`<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>com.example.airwasm</string><key>CFBundleExecutable</key><string>AIRApp</string>
   <key>CFBundleName</key><string>AIRApp</string><key>CFBundleShortVersionString</key><string>1.0.0</string><key>CFBundleVersion</key><string>1.0.0</string>
-  <key>UIDeviceFamily</key><array><integer>2</integer></array>
+  <key>CTInitialWindowContent</key><string>${swfName}</string><key>CTInitialWindowTitle</key><string>AIRApp</string>
+  <key>CTNamespaceURI</key><string>http://ns.adobe.com/air/application/32.0</string><key>CTMaxSWFMajorVersion</key><integer>${Math.max(swfVersion, 44)}</integer>
+  <key>CTAutoOrients</key><false/><key>CTAspectRatio</key><string>landscape</string><key>renderMode</key><string>direct</string>
+  <key>UIStatusBarHidden</key><true/><key>UIDeviceFamily</key><array><integer>2</integer></array>
 </dict></plist>`));
 addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
 
 let phase = 'ctors';
 try {
+  if (process.env.TRACE) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = 1;
+  if (process.env.VFSTRACE) new Int32Array(mem.buffer, x.fw_vfs_trace.value, 1)[0] = 1;
   x.__wasm_call_ctors();
   phase = 'loads'; x.objc_run_loads();
   phase = 'main';

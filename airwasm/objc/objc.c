@@ -141,6 +141,8 @@ static IMP slow(Class c, SEL sel, int bystr) {
 
 static void initialize(Class c);
 
+int objc_trace;   /* set by the host: log each class/selector pair the first time it is sent */
+int snprintf(char *, unsigned long, const char *, ...);
 static IMP lookup(Class c, SEL sel) {
   cinfo *ci = info(c);
   if (!ci->realized) realize(c);
@@ -171,6 +173,7 @@ static IMP lookup(Class c, SEL sel) {
     while (ci->cache[h].s) h = (h + 1) & ci->cmask;
   }
   ci->cache[h].s = sel; ci->cache[h].i = i; ci->cused++;
+  if (objc_trace) { char b[256]; int n = snprintf(b, sizeof b, "[trace] %c[%s %s]", is_meta(c) ? '+' : '-', c->ro->name, sel); host_log(b, n); }
   return i;
 }
 

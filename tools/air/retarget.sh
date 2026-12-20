@@ -8,7 +8,7 @@ rm -f "$out/$b.fail"
 # arm64-slice bitcode next to bc7/ (a64/bc): functions whose ARM asm AsmFix has no port for are taken from it
 export AIR_ASMONLY=${AIR_ASMONLY:-$T/asmonly.txt}
 [ -n "$AIR_A64" ] || { a="$(dirname "$in")/../a64/bc"; [ -d "$a" ] && export AIR_A64=$(cd "$a" && pwd); }
-opt-18 -load-pass-plugin=$T/FreezeLayout.so -load-pass-plugin=$T/AsmFix.so -load-pass-plugin=$T/ObjcLower.so -passes='arm-asm-fix,objc-lower,freeze-layout,lowerinvoke,simplifycfg' "$in" -S -o "$out/$b.f.ll" 2>"$out/$b.log" || { echo opt > "$out/$b.fail"; exit; }
+opt-18 -load-pass-plugin=$T/FreezeLayout.so -load-pass-plugin=$T/AsmFix.so -load-pass-plugin=$T/ObjcLower.so ${AIR_TRACE:+-load-pass-plugin=$T/TraceFn.so} -passes="${AIR_TRACE:+trace-fn,}arm-asm-fix,objc-lower,freeze-layout,lowerinvoke,simplifycfg" "$in" -S -o "$out/$b.f.ll" 2>"$out/$b.log" || { echo opt > "$out/$b.fail"; exit; }
 sed -i -E 's/^target triple = .*/target triple = "wasm32-unknown-unknown"/; /^target datalayout/d; s/"target-(cpu|features)"="[^"]*"//g; s/"frame-pointer"="[^"]*"//g; s/\bssp(strong|req)?\b//g; s/@_setjmp\b/@setjmp/g; s/@_longjmp\b/@longjmp/g; s/ personality ptr @__gxx_personality_sj0//g' "$out/$b.f.ll"
 grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do
   sed -i -E "s/^define (dso_local )?([^@]*)@($pre[^(]*)\(/define weak \2@\3(/; s/^@($pre[^ ]*) = (internal |private )?/@\1 = weak /" "$out/$b.f.ll"; done

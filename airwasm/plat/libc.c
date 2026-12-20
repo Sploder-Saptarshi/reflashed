@@ -175,3 +175,7 @@ logic_error_ *_ZNSt11logic_errorC2EPKc(logic_error_ *e, const char *m) { e->msg 
 logic_error_ *_ZNSt12length_errorD1Ev(logic_error_ *e) { return e; }
 void *__cxa_allocate_exception(size_t n) { return malloc(n + 16); }
 void __cxa_throw(void *obj, void *type, void (*dtor)(void *)) { (void)type; (void)dtor; logic_error_ *e = obj; die(e && e->msg ? e->msg : "C++ exception thrown"); }
+
+// trace-fn pass (tools/air/TraceFn.cpp): function entry log when a module is retargeted with AIR_TRACE set
+IMPORT("host_trace") void host_trace(const char *name);
+void air_trace(const char *name) { host_trace(name); }

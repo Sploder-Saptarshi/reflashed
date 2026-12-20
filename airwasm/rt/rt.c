@@ -327,7 +327,8 @@ int pthread_cond_broadcast(void *c) { (void)c; return 0; }
 int pthread_cond_wait(void *c, void *m) { (void)c; (void)m; host_abort(3); }
 int _pthread_cond_wait(void *c, void *m) __attribute__((alias("pthread_cond_wait")));
 int pthread_cond_timedwait_relative_np(void *c, void *m, const void *t) { (void)c; (void)m; (void)t; return 60; }
-int pthread_create(void *t, const void *a, void *(*f)(void*), void *arg) { (void)t; (void)a; (void)f; (void)arg; return 35; /* EAGAIN */ }
+IMPORT("host_thread_create") int host_thread_create(void *(*f)(void *), void *arg);
+int pthread_create(void *t, const void *a, void *(*f)(void*), void *arg) { (void)t; (void)a; return host_thread_create(f, arg); }
 int pthread_join(void *t, void **r) { (void)t; (void)r; return 3; }
 int _pthread_join(void *t, void **r) __attribute__((alias("pthread_join")));
 int pthread_detach(void *t) { (void)t; return 0; }

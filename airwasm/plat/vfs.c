@@ -36,9 +36,12 @@ static char *norm(const char *p) {   // collapse //, ., .. and a trailing slash
   o[k] = 0;
   return o;
 }
+int fw_vfs_trace;   // set by the host: log each lookup of a path that does not exist
+void host_log(const char *s, int n);
 static node *find(const char *path) {
   char *p = norm(path); node *r = 0;
   for (node *x = tab[h(p)]; x; x = x->next) if (!strcmp(x->path, p)) { r = x; break; }
+  if (!r && fw_vfs_trace) { char b[600]; int n = 0; const char *m = "[vfs] no such path: "; while (m[n]) { b[n] = m[n]; n++; } for (const char *q = path; *q && n < 590; q++) b[n++] = *q; host_log(b, n); }
   free(p); return r;
 }
 static node *make(const char *path, int dir) {
@@ -113,7 +116,13 @@ static int *err(void) { return &errno_val; }
 #define EEXIST 17
 #define EISDIR 21
 
+void host_random(void *p, int n);
+static node randomDev = {"/dev/random", 0, 0, 0, 0, 0, 0, 0};
 int open(const char *path, int flags, ...) {
+  if (!strcmp(path, "/dev/random") || !strcmp(path, "/dev/urandom")) {   // random devices: reads come from crypto.getRandomValues
+    for (int fd = 3; fd < 256; fd++) if (!fds[fd].used) { fds[fd] = (ofile){&randomDev, 0, flags, 1, 0}; return fd; }
+    return -1;
+  }
   init(); node *x = find(path);
   if (!x) { if (!(flags & O_CREAT)) { *err() = ENOENT; return -1; } x = make(path, 0); }
   else if ((flags & O_CREAT) && (flags & O_EXCL)) { *err() = EEXIST; return -1; }
@@ -129,6 +138,7 @@ int _open(const char *path, int flags, int mode) { (void)mode; return open(path,
 static ofile *F(int fd) { return fd >= 3 && fd < 256 && fds[fd].used ? &fds[fd] : 0; }
 long read(int fd, void *b, size_t n) {
   ofile *f = F(fd); if (!f) { *err() = EBADF; return -1; }
+  if (f->n == &randomDev) { for (size_t i = 0; i < n; i += 65536) host_random((char *)b + i, (int)(n - i < 65536 ? n - i : 65536)); return (long)n; }
   long left = f->n->size - f->pos; if (left <= 0) return 0;
   if ((long)n > left) n = left; memcpy(b, f->n->data + f->pos, n); f->pos += n; return (long)n;
 }
