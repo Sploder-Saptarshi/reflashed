@@ -31,7 +31,7 @@ class Func:
 
 class Prog:
     def __init__(s, dis, names):
-        s.funcs = {}; cur = None; want = set(names)
+        s.funcs = {}; cur = None; want = set(names); s.comment = {}
         for l in open(dis):
             if l.endswith(':\n') and not l.startswith(' ') and not l[0].isdigit():
                 n = l[:-2]; n = n[1:] if n.startswith('_') else n
@@ -41,8 +41,10 @@ class Prog:
             if cur is None: continue
             p = l.rstrip('\n').split('\t')
             if len(p) >= 2 and p[0].endswith(':'):
-                cur.append((int(p[0][:-1], 16), p[1].strip(), p[2].split(' ;')[0].strip() if len(p) > 2 else ''))
-        s.ret = {}; s.learned = {}; s.params_of = lambda t: {}
+                ad = int(p[0][:-1], 16)
+                cur.append((ad, p[1].strip(), p[2].split(' ;')[0].strip() if len(p) > 2 else ''))
+                if len(p) > 2 and ' ; ' in p[2]: s.comment[ad] = p[2].split(' ; ', 1)[1].strip()
+        s.ret = {}; s.learned = {}; s.params_of = lambda t: {}; s.objs = {}; s.vclasses = set()
 
     def blocks(s, f):
         addrs = [a for a, _, _ in f.insns]; starts = {addrs[0]} if addrs else set(); idx = {a: i for i, a in enumerate(addrs)}
@@ -135,6 +137,10 @@ class Prog:
                 if op.startswith('ld'):
                     for r in rl: put(r, ('GP', bt[1] + off) if r.startswith('x') else None)
                 return
+            if op.startswith('ld') and bt and bt[0] == 'C' and off == 0 and bt[1] in s.vclasses and len(rl) == 1 and rl[0].startswith('x'):
+                put(rl[0], ('V', bt[1])); return    # the vtable pointer of a polymorphic class
+            if op.startswith('ld') and bt and bt[0] == 'V' and len(rl) == 1 and rl[0].startswith('x'):
+                put(rl[0], ('F', bt[1], off)); return   # a virtual function slot
             if op.startswith('ld'):
                 ft = fieldtype(bt[1], off) if bt and bt[0] == 'C' else None
                 for r in rl: put(r, ('C', ft[1]) if ft and ft[0] == 'ptr' and len(rl) == 1 and r.startswith('x') else None)
@@ -166,8 +172,14 @@ class Prog:
         if op == 'add' and len(ps) == 3 and R(ps[2]) and (val(ps[2]) or ('',))[0] == 'K' and val(ps[1]):
             ps = ps[:2] + ['#%d' % val(ps[2])[1]]   # add xD, xB, xK with xK a constant: same as an immediate
         if op == 'blr' and args.strip() == 'x16': return   # ___chkstk_darwin probe: preserves registers
+        if op == 'blr':
+            acc[a] = (a, regs.get(R(args.strip())), 0, 'blr')
         if op in ('bl', 'blr'):
             t = args.split()[0]; t = t[1:] if t.startswith('_') else t
+            if op == 'bl':
+                for r, c in s.params_of(t).items():   # a stack address passed as a class pointer: an object there
+                    v = regs.get(r)
+                    if v and v[0] == 'S': s.objs.setdefault(f.name, {}).setdefault(v[1], c)
             if op == 'bl' and origin is not None and learned is not None:
                 for r, c in s.params_of(t).items():   # an argument of a known class: the slots it came from hold one
                     if r not in regs and origin.get(r):
@@ -232,122 +244,127 @@ def spilled_args(f):
             if r[1:].isdigit() and int(r[1:]) < 8: seen.add(int(r[1:]))
     return len(seen)
 
-def main():
-    dis, clof, layout, tdir, fmf = sys.argv[1:6]
-    clo = open(clof).read().split()
-    P = Prog(dis, clo)
-    ret, fields = F.load_types(tdir, layout)
-    fmap = json.load(open(fmf))
-    known = set()
-    for f in os.listdir(os.path.join(layout, 'v7')):
-        for l in open(os.path.join(layout, 'v7', f)):
-            if l.startswith('S '): known.add(re.sub(r'(\.\d+)+$', '', l[2:].rsplit(' ', 4)[0]))
-    lmap = json.load(open(os.path.join(layout, 'map.json')))
-    consistent = {}
-    def a64_ok(c):
+def mangle_class(c):
+    # 'class.A::B' -> 'N1A1BE' (no templates), the name inside _ZTV...
+    parts = c.split('.', 1)[1].split('::')
+    if any('<' in x for x in parts): return None
+    return ''.join('%d%s' % (len(x), x) for x in parts) if len(parts) == 1 else 'N' + ''.join('%d%s' % (len(x), x) for x in parts) + 'E'
+
+class Ctx:
+    """everything the lifter needs: the program, inferred types, FP35 -> AIR field and vtable maps"""
+    def __init__(s, dis, clo, layout, tdir, fmf, vtf=None):
+        s.P = P = Prog(dis, clo)
+        s.ret, s.fields = F.load_types(tdir, layout)
+        s.fmap = json.load(open(fmf))
+        s.vtmap = json.load(open(vtf)) if vtf else {}
+        s.known = set()
+        for f in os.listdir(os.path.join(layout, 'v7')):
+            for l in open(os.path.join(layout, 'v7', f)):
+                if l.startswith('S '): s.known.add(re.sub(r'(\.\d+)+$', '', l[2:].rsplit(' ', 4)[0]))
+        s.lmap = json.load(open(os.path.join(layout, 'map.json')))
+        s.consistent = {}
+        P.vclasses = set(c for c in s.known if mangle_class(c) and '_ZTV' + mangle_class(c) in s.vtmap)
+        names = list(P.funcs); s.dm = dict(zip(names, F.demangle_all(names)))
+        s.params = {}; s.is_method = {}
+        for n in names:
+            cls, args = F.parse_sig(s.dm[n]); p = {}; ai = 0
+            nint = sum(1 for x in args if not F.FLOATY.match(x.strip()))
+            if cls and spilled_args(P.funcs[n]) == nint:
+                cls = None   # unoptimized code spills every incoming argument: one fewer than (this + args) = static
+            s.is_method[n] = bool(cls)
+            if cls:
+                c = F.class_of(cls + '*', s.known)
+                if c: p['x0'] = ('C', F.canon(c))
+                ai = 1
+            for x in args:
+                if ai > 7: break
+                if F.FLOATY.match(x.strip()): continue
+                t = arg_type(x, s.known)
+                if t: p['x%d' % ai] = t
+                ai += 1
+            s.params[n] = p
+        allc = set()
+        for f in P.funcs.values():
+            for _, op, args in f.insns:
+                if op == 'bl': t = args.split()[0]; allc.add(t[1:] if t.startswith('_') else t)
+        allc = sorted(allc); s.convs = {}
+        for n, dm in zip(allc, F.demangle_all(allc)):
+            m = re.search(r'::operator ([\w:<>, ]+?)\s*\*\(\) const$', dm) or re.search(r'GC(?:Ref|Member)<([\w:]+)>::operator->\(\) const$', dm)
+            if m:
+                c = F.class_of(m.group(1).strip() + '*', s.known)
+                if c: s.convs[n] = F.canon(c)
+        s.ext = lambda t: s.ret.get(t) or s.convs.get(t)
+        s.aparams = load_params(tdir)
+        fparams = {n: {r: c for r, (k, c) in p.items() if k == 'C'} for n, p in s.params.items()}
+        P.params_of = lambda t: s.aparams.get(t) or fparams.get(t, {})
+        s.fieldtype = lambda c, off: (lambda e: s.fields.get(c, {}).get(e[0]) if e else None)(s.fmap.get(c, {}).get(str(off)))
+        s.acc = {}
+
+    def a64_ok(s, c):
         # AIR's arm64 build agrees with FP35 on every field matched so far: its arm64 -> armv7 map can fill gaps
-        if c not in consistent:
-            e = lmap.get(c); fm = fmap.get(c, {})
-            if not e: consistent[c] = None
+        if c not in s.consistent:
+            e = s.lmap.get(c); fm = s.fmap.get(c, {})
+            if not e: s.consistent[c] = None
             else:
                 lv = {l[0]: l[1] for l in e['leaves']}
                 ok = all(lv.get(int(k)) == v[0] for k, v in fm.items()) and len(fm) > 0
-                consistent[c] = (lv, e['s64'], e['s32']) if ok else None
-        return consistent[c]
-    def map_off(c, off):
+                s.consistent[c] = (lv, e['s64'], e['s32']) if ok else None
+        return s.consistent[c]
+
+    def map_off(s, c, off):
         # FP35 arm64 offset in class c -> AIR armv7 offset: matched field; arm64 map where it agrees; array element
-        e = fmap.get(c, {}).get(str(off))
+        e = s.fmap.get(c, {}).get(str(off))
         if e: return e[0]
-        ok = a64_ok(c)
+        ok = s.a64_ok(c)
         if ok:
             lv, s64, s32 = ok
             if off in lv: return lv[off]
             if s64 and off >= s64:
-                q, r = divmod(off, s64); x = map_off(c, r)
+                q, r = divmod(off, s64); x = s.map_off(c, r)
                 return None if x is None else q * s32 + x
         return None
-    def fieldtype(c, off):
-        e = fmap.get(c, {}).get(str(off))
-        return fields.get(c, {}).get(e[0]) if e else None
-    convs = {}
-    names = list(P.funcs)
-    dms = F.demangle_all(names)
-    params = {}
-    for n, dm in zip(names, dms):
-        cls, args = F.parse_sig(dm); p = {}; ai = 0
-        nint = sum(1 for x in args if not F.FLOATY.match(x.strip()))
-        if cls and spilled_args(P.funcs[n]) == nint:
-            cls = None   # unoptimized code spills every incoming argument: one fewer than (this + args) = static
-        if cls:
-            c = F.class_of(cls + '*', known)
-            if c: p['x0'] = ('C', F.canon(c))
-            ai = 1
-        for x in args:
-            if ai > 7: break
-            if F.FLOATY.match(x.strip()): continue
-            t = arg_type(x, known)
-            if t: p['x%d' % ai] = t
-            ai += 1
-        params[n] = p
-    # callee demangled names outside the closure: conversions to T*
-    allc = set()
-    for f in P.funcs.values():
-        for _, op, args in f.insns:
-            if op == 'bl': t = args.split()[0]; allc.add(t[1:] if t.startswith('_') else t)
-    allc = sorted(allc); dmc = F.demangle_all(allc)
-    for n, dm in zip(allc, dmc):
-        m = re.search(r'::operator ([\w:<>, ]+?)\s*\*\(\) const$', dm) or re.search(r'GC(?:Ref|Member)<([\w:]+)>::operator->\(\) const$', dm)
-        if m:
-            c = F.class_of(m.group(1).strip() + '*', known)
-            if c: convs[n] = F.canon(c)
-    ext = lambda t: ret.get(t) or convs.get(t)
-    aparams = load_params(tdir)
-    fparams = {n: {r: c for r, (k, c) in p.items() if k == 'C'} for n, p in params.items()}
-    P.params_of = lambda t: aparams.get(t) or fparams.get(t, {})
-    for it in range(4):
-        tot = typed = stack = prim = gref = glob = mapped = 0; unm = collections.Counter(); newret = {}; untyped_by = collections.Counter()
-        for n, f in P.funcs.items():
-            accs, rt = P.infer_func(f, params[n], ext, fieldtype)
-            if rt and rt[0] == 'C': newret[n] = rt[1]
-            for a, bt, off, op in accs:
-                tot += 1
-                if bt and bt[0] == 'C':
-                    typed += 1
-                    if map_off(bt[1], off) is not None: mapped += 1
-                    else: unm[(bt[1], off)] += 1
-                elif bt and bt[0] == 'S': stack += 1
-                elif bt and bt[0] == 'P': prim += 1
-                elif bt and bt[0] == 'R': gref += 1
-                elif bt and bt[0] in ('G', 'GP'): glob += 1
-                else: untyped_by[n] += 1
-        P.ret = newret
-        print('round %d: memory/field accesses %d, on AIR classes %d (%.0f%%), on own stack objects %d (%.0f%%), untyped %d; functions with a known return class %d'
-              % (it, tot, typed, 100 * typed / tot, stack, 100 * stack / tot, tot - typed - stack, len(newret)))
-        print('   plain-number pointers %d, GCRef wrappers %d, globals %d, untyped %d; class accesses with a matched 32-bit field %d of %d (%d distinct unmatched)' % (prim, gref, glob, tot - typed - stack - prim - gref - glob, mapped, typed, len(unm)))
+
+    def infer(s, rounds=4, report=False):
+        P = s.P
+        for it in range(rounds):
+            tot = typed = stack = prim = gref = glob = mapped = 0; unm = collections.Counter(); newret = {}; s.untyped_by = collections.Counter()
+            for n, f in P.funcs.items():
+                accs, rt = P.infer_func(f, s.params[n], s.ext, s.fieldtype)
+                s.acc[n] = {a: (bt, off, op) for a, bt, off, op in accs}
+                if rt and rt[0] == 'C': newret[n] = rt[1]
+                for a, bt, off, op in accs:
+                    if op == 'blr': continue
+                    tot += 1
+                    if bt and bt[0] == 'C':
+                        typed += 1
+                        if s.map_off(bt[1], off) is not None: mapped += 1
+                        else: unm[(bt[1], off)] += 1
+                    elif bt and bt[0] == 'S': stack += 1
+                    elif bt and bt[0] == 'P': prim += 1
+                    elif bt and bt[0] == 'R': gref += 1
+                    elif bt and bt[0] in ('G', 'GP', 'V'): glob += 1
+                    else: s.untyped_by[n] += 1
+            P.ret = newret
+            if report:
+                print('round %d: memory/field accesses %d, on AIR classes %d (%.0f%%), on own stack objects %d (%.0f%%), untyped %d; functions with a known return class %d'
+                      % (it, tot, typed, 100 * typed / tot, stack, 100 * stack / tot, tot - typed - stack, len(newret)))
+                print('   plain-number pointers %d, GCRef wrappers %d, globals/vtables %d, untyped %d; class accesses with a matched 32-bit field %d of %d (%d distinct unmatched)' % (prim, gref, glob, tot - typed - stack - prim - gref - glob, mapped, typed, len(unm)))
+        s.unmatched = unm
+
+def main():
+    dis, clof, layout, tdir, fmf = sys.argv[1:6]
+    C = Ctx(dis, open(clof).read().split(), layout, tdir, fmf, sys.argv[6] if len(sys.argv) > 6 else None)
+    C.infer(report=True)
     byc = collections.Counter()
-    for (c, o), k in unm.items(): byc[c] += k
+    for (c, o), k in C.unmatched.items(): byc[c] += k
     print('   unmatched by class:', byc.most_common(12))
-    for n, k in untyped_by.most_common(12): print('   untyped %4d in %s' % (k, F.demangle_all([n])[0][:110]))
+    for n, k in C.untyped_by.most_common(12): print('   untyped %4d in %s' % (k, C.dm[n][:110]))
     if os.environ.get('SHOW'):
-        n = os.environ['SHOW']; f = P.funcs[n]; accs, _ = P.infer_func(f, params[n], ext, fieldtype)
+        n = os.environ['SHOW']; f = C.P.funcs[n]
         addr = [x[0] for x in f.insns]
-        for a, bt, off, op in accs:
+        for a, (bt, off, op) in sorted(C.acc[n].items()):
             if bt is None:
                 i = addr.index(a)
                 print('--'); [print('   %x %s %s' % x) for x in f.insns[max(0, i - 4):i + 1]]
 
 if __name__ == '__main__': main()
-
-def sample_untyped(dis, clof, layout, tdir, fmf, k=12):
-    import random
-    clo = open(clof).read().split(); P = Prog(dis, clo)
-    random.seed(1); out = []
-    for n in random.sample(sorted(P.funcs), 60):
-        f = P.funcs[n]
-        accs, _ = P.infer_func(f, {}, lambda t: None, lambda c, o: None)
-        for a, bt, off, op in accs:
-            if bt is None:
-                i = [x[0] for x in f.insns].index(a)
-                out.append((n, [('%x' % x[0], x[1], x[2]) for x in f.insns[max(0, i - 5):i + 1]]))
-                break
-    return out[:k]
