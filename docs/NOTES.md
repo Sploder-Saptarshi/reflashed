@@ -1185,3 +1185,67 @@ backend. Not run (SDK binaries are not executed here).
   JIT (ABC -> wasm) on top of the interpreter.
 - AVM1: absent. Options: keep the x86 lift for AVM1 SWFs, or port the FP32 AVM1 dispatch loop
   (the helpers it calls are still in the bitcode; class layouts differ from the PPAPI build).
+
+## Session 60: merging AIR's bitcode engine with a JIT (study)
+
+Question from the user: get both a JIT for ActionScript and AIR's LLVM-built code; then, more specifically,
+"keep the ActionScript runner on Flash and the actual runtime on AIR". Nothing was built; this is the
+evidence for picking a design. SDK as in Session 59 (re-downloaded, same SHA-256). archive.org is blocked
+in this container, so the Flash 32 PPAPI binary was not available for direct comparison.
+
+**New material in the SDK.**
+- `runtimes/air/android/device/x86/Runtime.apk` -> `lib/x86/libCore.so`: AIR 32.0.0.116 for Android x86,
+  ELF i386 (same ABI as the Pepper plugin), 25.6 MB, **58,751 exported dynamic symbols with C++ names**, and
+  the JIT compiled in: 670 `nanojit::` + 128 `avmplus::CodegenLIR` functions, OSR, IMT dispatch,
+  `BaseExecMgr::verifyJit/setJit/jitInvokerNow`, 40 exported `ci_*` CallInfos.
+- `lib/aot/lib/air-fields.arm-air.txt`: sizes of 1,141 structs and offsets of the fields AOT code uses,
+  for the HMAOT (Halfmoon AOT) iOS library.
+- The two iOS libraries differ in layout: Interpreter lib `VTable::methods` at 32 (no IMT), HMAOT lib
+  at 64 (ImtHolder + one pointer); Android x86 at 0x3c (7 IMT slots). Three VTable layouts in one release.
+
+**Boundary if Flash keeps the VM and AIR supplies the rest** (`tools/air/boundary.py`, AIR armv7
+interpreter bitcode, static counts). Modules: 95 VM core (avmplus core + MMgc), 188 glue (AS3 player
+classes, `PlayerAvmCore` native tables), 850 player runtime.
+- Calls glue -> VM 27,019 sites (393 functions); runtime -> VM 10,351 (249); runtime -> glue 1,416;
+  glue -> runtime 5,481 (1,395 functions); VM -> glue/runtime 544.
+- Inlined VM layout use outside the VM (struct GEPs on VM classes, i.e. field reads/writes compiled
+  into the caller): glue 48,274 in 180 modules (AvmCore 9.7k, VTable 7.2k, PoolObject 7.1k, MethodInfo
+  6.8k, Traits 4.6k, MethodFrame 4.5k, MethodEnv 2.3k, GC 1.1k); runtime 4,785 in 142 modules (GC 1.4k,
+  FixedMalloc 0.8k, VTable 0.5k).
+- Plus C++ inheritance across the cut: every glue class derives from ScriptObject/ClassClosure,
+  `PlayerAvmCore` from AvmCore; one MMgc heap must own all objects; vtables would mix x86 addresses
+  (lifted) and wasm table indices.
+- So the cut is not thin: it needs identical object and GC layouts on both sides and a unified
+  function-pointer space. Flash 32.0.0.403 and AIR 32.0.0.116 are different products (playerglobal vs
+  airglobal native tables) and versions, and the next check shows layouts differ even inside one AIR release.
+
+**Layout check, AIR Android x86 (JIT) vs AIR iOS HMAOT (no JIT), same release** (`tools/air/layoutcmp.py`:
+per function, field offsets used in llc's ARM output vs the x86 disassembly, 1,722 VM functions with the
+same mangled name). Control: 81 C library functions (libjpeg, LZMA, PNG, PCRE; same layout by construction)
+mean Jaccard 0.80; VM functions 0.79, so most fields agree, but with consistent shifts:
+AvmCore +12 from about offset 248 (arm 248/488/588/596/612 = x86 260/500/600/608/624), Traits and
+PoolObject +4 (116/120, 176/180, 196/200), VTable +4 (methods 64 vs 60), MMgc::GC largely different
+(arm 852 vs x86 1956 etc.). Conclusion: two builds can't share objects without per-field fixes, even
+with the same version.
+
+**Size of the JIT in the Android build** (`tools/air/jitset.py`): functions absent from HMAOT and named
+nanojit/CodegenLIR/OSR/Invoker/CodeMgr/ci_: 851 functions, 253 KB of x86; other avmplus functions absent
+from HMAOT 1,429 (195 KB, mostly Android natives and templates). Called from outside the JIT core by 19
+entry points (verifyJit, setupJit, shouldJitFirst, OSR::execute, ...); the core calls 74 outside functions
+directly (344 sites) plus helpers through CallInfo tables.
+
+**Options weighed.**
+1. Flash VM + JIT (lifted) with AIR runtime (user's split): not workable as a cut (above). Effort would be
+   rewriting the glue layer against Flash's VM, i.e. most of the 188 glue modules.
+2. AIR bitcode engine + AIR Android's own JIT lifted from libCore.so (same release, names available):
+   the closest match found, but the JIT hardcodes field offsets of AvmCore, VTable, Traits, PoolObject,
+   GC that differ from the iOS build; every `offsetof` in CodegenLIR/nanojit's emitted code would need
+   finding and patching, and the JIT's own code would still run at lifted speed. High risk.
+3. AIR bitcode engine + a new ActionScript JIT that emits wasm directly, written against that build's own
+   layouts (known exactly from the bitcode types and air-fields). Plugs in through
+   `MethodEnv/MethodInfo` impl pointer (+4, `MethodEnvProcHolder`) via `BaseExecMgr::setNative`-style
+   install of a wasm table index; helpers are the engine's own functions (no marshalling); V8 optimises
+   the result. Cleanest; largest new code (a verifier-driven baseline compiler for ~170 ABC opcodes).
+4. compile-abc AOT: per SWF offline only; not for arbitrary SWFs at load time.
+- AVM1 has no dispatch loop in AIR in any option, so AVM1 SWFs stay on the current lifted Flash 32 player
+  (choose the binary by the SWF's ActionScript3 FileAttributes flag).

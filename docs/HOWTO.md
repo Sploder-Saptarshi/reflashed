@@ -256,3 +256,18 @@ mkdir interp7 && (cd interp7 && llvm-ar-18 x ../interp7.a)
 tools/air/extract.sh interp7 bc7            # __LLVM,__bitcode -> bc7/*.bc (+ .cmd)
 mkdir w7 && ls bc7/*.bc | xargs -P4 -I{} tools/air/retarget.sh {} w7   # -> w7/*.o or *.fail
 ```
+
+## Session 60: AIR merge study (boundary and layout checks)
+
+```bash
+# after Session 59's extract (bc7/ = armv7 interpreter bitcode)
+mkdir nm && for b in bc7/*.bc; do llvm-nm-18 $b > nm/$(basename $b .bc).txt; done
+python3 -I tools/air/modsyms.py nm syms.json
+mkdir ir && ls bc7/*.bc | xargs -P4 -I{} sh -c 'python3 -I tools/air/irscan.py {} ir/$(basename {} .bc).json'
+python3 -I tools/air/boundary.py .          # VM / glue / runtime call and layout counts
+# Android x86 build with symbols: runtimes/air/android/device/x86/Runtime.apk -> lib/x86/libCore.so
+tools/air/xdis.sh libCore.so 'avmplus::VTable::VTable\('     # disassemble by demangled name
+objdump -d --no-show-raw-insn -M intel libCore.so > /tmp/x86full.txt
+# HMAOT VM modules -> ARM asm (hmasm/*.s), then per-function offset comparison
+python3 -I tools/air/layoutcmp.py hmasm /tmp/x86full.txt
+```
