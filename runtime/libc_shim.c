@@ -60,10 +60,63 @@ void imp_memset(void) { RV(memset(PTR(0), ARG(1), ARG(2))); }
 void imp_memchr(void) { RV(memchr(PTR(0), ARG(1), ARG(2))); }
 __attribute__((import_module("env"), import_name("host_log"))) void host_log(const char *s);
 void jd_note(u32, u32, u32);
-void imp_mmap(void) { u32 len = ARG(1); { char b[96]; snprintf(b, sizeof b, "mmap addr=%x len=%x prot=%x flags=%x", ARG(0), len, ARG(2), ARG(3)); host_log(b); } if ((ARG(3) & 0x10) && ARG(0)) { if (ARG(3) & 0x20) memset(PTR(0), 0, len); RV(ARG(0)); } else if (ARG(3) & 0x20 /*MAP_ANON*/) { void *p = aligned_alloc(65536, (len + 65535) & ~65535u); if (p) memset(p, 0, len); RV(p ? p : (void *)-1); if (p) jd_note((u32)(unsigned long)p, len, ARG(2)); } else RV(-1); }
-void imp_munmap(void) { RV(0); }
+/* Anonymous mmap (Session 56). Regions come from aligned_alloc and are tracked here, one bit per 4 KB page for "mapped" and for "not zeroed yet":
+   - munmap clears the mapped bits and frees the block once no page is mapped (it used to be a no-op, so every released MMgc region leaked);
+   - a PROT_NONE reservation is not memset (MMgc reserves big regions and commits pieces with MAP_FIXED, which zeroes them; mprotect to a
+     non-zero prot zeroes pages that were never zeroed), so reserved-but-uncommitted memory is never touched;
+   - a hinted, non-MAP_FIXED PROT_NONE reservation that we cannot place at the hint fails (MMgc's reserveMemoryRegion releases a mapping
+     that is not at the hint and retries without one; before, that probe allocated, zeroed and leaked the whole size). RT_MMAP_OLD=1 at
+     compile time restores the old behaviour for A/B measurements. */
+typedef struct { u32 base, len, npg; u8 *map, *dirty; } MReg;
+static MReg *mreg; static int mreg_n, mreg_cap;
+static u32 mm_live, mm_peak, mm_freed, mm_hintfail, mm_calls, mm_unmaps;
+static int mreg_find(u32 a) { for (int i = 0; i < mreg_n; i++) if (a - mreg[i].base < mreg[i].len) return i; return -1; }
+static void bits(u8 *b, u32 p0, u32 p1, int v) { for (u32 p = p0; p < p1; p++) { if (v) b[p >> 3] |= (u8)(1u << (p & 7)); else b[p >> 3] &= (u8)~(1u << (p & 7)); } }
+static int bit(const u8 *b, u32 p) { return (b[p >> 3] >> (p & 7)) & 1; }
+static void mreg_range(int i, u32 a, u32 len, u32 *p0, u32 *p1) { MReg *r = &mreg[i]; u32 e = a + len; if (e > r->base + r->len || e < a) e = r->base + r->len; *p0 = (a - r->base) >> 12; *p1 = (e - r->base + 4095) >> 12; }
+static void mreg_zero_dirty(int i, u32 a, u32 len) { MReg *r = &mreg[i]; u32 p0, p1; mreg_range(i, a, len, &p0, &p1); for (u32 p = p0; p < p1; p++) if (bit(r->dirty, p)) { memset((void *)(unsigned long)(r->base + (p << 12)), 0, 4096); bits(r->dirty, p, p + 1, 0); } }
+static void mreg_free(int i) { MReg *r = &mreg[i]; free((void *)(unsigned long)r->base); free(r->map); free(r->dirty); mm_live -= r->len; mm_freed += r->len; mreg[i] = mreg[--mreg_n]; }
+u32 rt_mm_stat(int k) { switch (k) { case 0: return mm_live; case 1: return mm_peak; case 2: return mm_freed; case 3: return (u32)mreg_n; case 4: return mm_hintfail; case 5: return mm_calls; case 6: return mm_unmaps; default: return 0; } }
+void imp_mmap(void) {
+  u32 a = ARG(0), len = ARG(1), prot = ARG(2), fl = ARG(3); mm_calls++;
+  { char b[96]; snprintf(b, sizeof b, "mmap addr=%x len=%x prot=%x flags=%x", a, len, prot, fl); host_log(b); }
+  if ((fl & 0x10) && a) {   /* MAP_FIXED: (re)commit or decommit inside an earlier mapping */
+#ifndef RT_MMAP_OLD
+    int i = mreg_find(a); if (i >= 0) { u32 p0, p1; mreg_range(i, a, len, &p0, &p1); bits(mreg[i].map, p0, p1, 1);
+      if ((fl & 0x20) && prot == 0) { bits(mreg[i].dirty, p0, p1, 1); RV(a); return; }   /* decommit (PROT_NONE): no memset, the next commit zeroes */
+      if (fl & 0x20) bits(mreg[i].dirty, p0, p1, 0); }
+#endif
+    if (fl & 0x20) memset(PTR(0), 0, len); RV(a); return; }
+  if (!(fl & 0x20) /*MAP_ANON*/) { RV(-1); return; }
+#ifndef RT_MMAP_OLD
+  if (a && prot == 0) { mm_hintfail++; RV(-1); return; }   /* hinted reservation: we cannot honour the address, fail before allocating */
+#endif
+  u32 sz = (len + 65535) & ~65535u; void *p = aligned_alloc(65536, sz);
+  if (!p) { RV(-1); return; }
+#ifndef RT_MMAP_OLD
+  if (mreg_n == mreg_cap) { int nc = mreg_cap ? mreg_cap * 2 : 256; MReg *n = realloc(mreg, nc * sizeof *n); if (!n) { free(p); RV(-1); return; } mreg = n; mreg_cap = nc; }
+  { MReg *r = &mreg[mreg_n++]; r->base = (u32)(unsigned long)p; r->len = sz; r->npg = sz >> 12; r->map = calloc((r->npg + 7) >> 3, 1); r->dirty = calloc((r->npg + 7) >> 3, 1);
+    bits(r->map, 0, r->npg, 1); if (prot == 0) bits(r->dirty, 0, r->npg, 1); else memset(p, 0, len); }
+  mm_live += sz; if (mm_live > mm_peak) mm_peak = mm_live;
+#else
+  memset(p, 0, len); mm_live += sz; if (mm_live > mm_peak) mm_peak = mm_live;
+#endif
+  RV(p); jd_note((u32)(unsigned long)p, len, prot);
+}
+void imp_munmap(void) {
+#ifndef RT_MMAP_OLD
+  u32 a = ARG(0), len = ARG(1); mm_unmaps++;
+  int i = mreg_find(a);
+  if (i >= 0) { MReg *r = &mreg[i]; u32 p0, p1; mreg_range(i, a, len, &p0, &p1); bits(r->map, p0, p1, 0); bits(r->dirty, p0, p1, 1);   /* a later MAP_FIXED/mprotect re-zeroes */
+    u32 k = 0; while (k < r->npg && !bit(r->map, k)) k++; if (k == r->npg) mreg_free(i); }
+#endif
+  RV(0); }
 void jd_note(u32, u32, u32);
-void imp_mprotect(void) { jd_note(ARG(0), ARG(1), ARG(2)); RV(0); }
+void imp_mprotect(void) {
+#ifndef RT_MMAP_OLD
+  if (ARG(2)) { int i = mreg_find(ARG(0)); if (i >= 0) mreg_zero_dirty(i, ARG(0), ARG(1)); }   /* commit by mprotect of a reserved range: zero what the reservation skipped */
+#endif
+  jd_note(ARG(0), ARG(1), ARG(2)); RV(0); }
 
 /* strings */
 void imp_strlen(void) { RV(strlen(STR(0))); }
