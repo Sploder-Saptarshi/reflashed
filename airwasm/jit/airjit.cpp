@@ -10,6 +10,7 @@
 #include "CodegenLIR.h"
 #include "Verifier.h"
 #include "Interpreter.h"
+#include "InvokerCompiler.h"
 
 using namespace avmplus;
 using namespace nanojit;
@@ -158,7 +159,11 @@ static bool tryJit(BaseExecMgr* self, MethodInfo* m, Toplevel* toplevel, AbcEnv*
     m->_isJitImpl = 1;
     m->_apply_fastpath = 1;
     m->_implGPR = code;
-    m->_invoker = BaseExecMgr::invokeGeneric;
+    // a compiled invoker (unbox/coerce the args, call, box the result) for calls from the interpreter and
+    // late-bound calls; the generic one otherwise
+    AtomMethodProc inv = NULL;
+    if (InvokerCompiler::canCompileInvoker(m)) inv = InvokerCompiler::compile(m);
+    m->_invoker = inv ? inv : BaseExecMgr::invokeGeneric;
     airjit_stats[0]++;
     return true;
 }

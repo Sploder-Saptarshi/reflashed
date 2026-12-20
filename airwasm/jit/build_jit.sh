@@ -6,7 +6,7 @@ set -e
 W=$1; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air; A=${AVMPLUS:-/home/user/airsrc/avmplus}
 mkdir -p $W/wj/bc
 [ -f $W/wj/airdefs.txt ] || for f in $W/wi/*.o; do llvm-nm-18 --defined-only $f 2>/dev/null; done | awk '{print $2, $3}' | sort -u > $W/wj/airdefs.txt
-SRCS=${JIT_SRCS:-"$A/core/CodegenLIR.cpp $A/core/LirHelper.cpp $A/core/Verifier.cpp $A/core/FrameState.cpp $A/core/Coder.cpp
+SRCS=${JIT_SRCS:-"$A/core/CodegenLIR.cpp $A/core/LirHelper.cpp $A/core/InvokerCompiler.cpp $A/core/Verifier.cpp $A/core/FrameState.cpp $A/core/Coder.cpp
  $A/core/MethodEnv.cpp $A/nanojit/LIR.cpp $A/nanojit/Allocator.cpp $A/nanojit/Containers.cpp $A/nanojit/njconfig.cpp
  $A/nanojit/CodeAlloc.cpp $D/jit/airjit.cpp $D/jit/wasmback.cpp $D/jit/jitstubs.cpp $A/MMgc/GCGlobalNew.cpp $A/nanojit/Fragmento.cpp"}
 for s in $SRCS; do
