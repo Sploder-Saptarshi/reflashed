@@ -87,6 +87,7 @@ __attribute__((objc_root_class))
 @interface NSStringImpl : NSMutableString { @public unichar *_c; NSUInteger _n, _cap; char *_utf8; } @end
 @interface NSConstantString : NSString { @public int _flags; const void *_p; int _n; } @end
 
+id fw_perform(id self, SEL s, id a, id b);   // send a run-time selector with its compiled signature (performSelector:, target/action)
 id fw_str(const char *utf8);                 // autoreleased NSString from UTF-8
 id fw_strn(const unichar *c, NSUInteger n);  // autoreleased NSString from UTF-16
 NSUInteger fw_strlen(id s);
@@ -114,6 +115,9 @@ const char *fw_utf8(id s);                   // UTF-8 owned by s (or an autorele
 // Signatures for messages sent to `id` across the framework (an undeclared method would be assumed to return id,
 // which is the wrong ABI for structs, doubles and 64-bit integers).
 @interface NSObject (FWSignatures)
++ (id)numberWithUnsignedLongLong:(unsigned long long)v; + (id)valueWithCGRect:(CGRect)r; + (id)valueWithCGPoint:(CGPoint)p; + (id)valueWithCGSize:(CGSize)s;
++ (id)dateWithTimeIntervalSince1970:(double)t; + (id)dataWithLength:(NSUInteger)n; - (void *)mutableBytes; - (void)setLength:(NSUInteger)n;
+- (void)appendBytes:(const void *)b length:(NSUInteger)n; - (unsigned long long)unsignedLongLongValue;
 + (id)dictionaryWithObject:(id)o forKey:(id)k; - (NSInteger)code; - (id)initWithLongLong:(long long)v;
 - (id)initWithObjects:(id)o, ...; - (id)initWithObjectsAndKeys:(id)o, ...;
 - (void)connection:(id)c didFailWithError:(id)e; - (void)connection:(id)c didReceiveData:(id)d; - (void)connection:(id)c didReceiveResponse:(id)r; - (void)connectionDidFinishLoading:(id)c;

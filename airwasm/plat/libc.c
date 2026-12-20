@@ -167,10 +167,11 @@ int getfsstat(void *buf, int size, int flags) { return _getfsstat(buf, size, fla
 
 // ---- C++ runtime pieces libc++ headers expect (built without exceptions: a throw ends the program with its message)
 static void die(const char *what) { host_write(2, what, (int)strlen(what)); host_write(2, "\n", 1); __builtin_trap(); }
-void _ZNKSt3__120__vector_base_commonILb1EE20__throw_length_errorEv(void) { die("vector: length_error"); }
-void _ZNKSt3__120__vector_base_commonILb1EE20__throw_out_of_rangeEv(void) { die("vector: out_of_range"); }
+// const member functions: they take this; ARM C++ ABI constructors and destructors return this
+void _ZNKSt3__120__vector_base_commonILb1EE20__throw_length_errorEv(const void *self) { (void)self; die("vector: length_error"); }
+void _ZNKSt3__120__vector_base_commonILb1EE20__throw_out_of_rangeEv(const void *self) { (void)self; die("vector: out_of_range"); }
 typedef struct { void *vptr; const char *msg; } logic_error_;
-void _ZNSt11logic_errorC2EPKc(logic_error_ *e, const char *m) { e->msg = m; }
-void _ZNSt12length_errorD1Ev(logic_error_ *e) { (void)e; }
+logic_error_ *_ZNSt11logic_errorC2EPKc(logic_error_ *e, const char *m) { e->msg = m; return e; }
+logic_error_ *_ZNSt12length_errorD1Ev(logic_error_ *e) { return e; }
 void *__cxa_allocate_exception(size_t n) { return malloc(n + 16); }
 void __cxa_throw(void *obj, void *type, void (*dtor)(void *)) { (void)type; (void)dtor; logic_error_ *e = obj; die(e && e->msg ? e->msg : "C++ exception thrown"); }

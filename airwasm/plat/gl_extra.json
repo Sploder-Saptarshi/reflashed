@@ -1,0 +1,12 @@
+{
+  "BlitFramebuffer": {"ret": "void", "params": [["GLint", "srcX0"], ["GLint", "srcY0"], ["GLint", "srcX1"], ["GLint", "srcY1"], ["GLint", "dstX0"], ["GLint", "dstY0"], ["GLint", "dstX1"], ["GLint", "dstY1"], ["GLbitfield", "mask"], ["GLenum", "filter"]]},
+  "DrawBuffers": {"ret": "void", "params": [["GLsizei", "n"], ["const GLenum*", "bufs"]]},
+  "DrawElementsInstanced": {"ret": "void", "params": [["GLenum", "mode"], ["GLsizei", "count"], ["GLenum", "type"], ["const void*", "indices"], ["GLsizei", "instancecount"]]},
+  "DrawArraysInstanced": {"ret": "void", "params": [["GLenum", "mode"], ["GLint", "first"], ["GLsizei", "count"], ["GLsizei", "instancecount"]]},
+  "VertexAttribDivisor": {"ret": "void", "params": [["GLuint", "index"], ["GLuint", "divisor"]]},
+  "InvalidateFramebuffer": {"ret": "void", "params": [["GLenum", "target"], ["GLsizei", "n"], ["const GLenum*", "attachments"]]},
+  "DiscardFramebufferEXT": {"ret": "void", "params": [["GLenum", "target"], ["GLsizei", "n"], ["const GLenum*", "attachments"]]},
+  "RenderbufferStorageMultisample": {"ret": "void", "params": [["GLenum", "target"], ["GLsizei", "samples"], ["GLenum", "internalformat"], ["GLsizei", "width"], ["GLsizei", "height"]]},
+  "RenderbufferStorageMultisampleAPPLE": {"ret": "void", "params": [["GLenum", "target"], ["GLsizei", "samples"], ["GLenum", "internalformat"], ["GLsizei", "width"], ["GLsizei", "height"]]},
+  "ResolveMultisampleFramebufferAPPLE": {"ret": "void", "params": []}
+}

@@ -1,6 +1,50 @@
 // NSObject, NSAutoreleasePool, the run-loop timer queue the rest of the framework schedules on.
 #include "fw.h"
 
+
+// Send a selector chosen at run time (performSelector:, target/action, timers, observers) with the argument count and
+// return type its method was compiled with: wasm calls must match the callee's signature exactly, unlike ARM.
+const char *objc_method_types(Class c, SEL sel);
+static int encArgs(const char *t, char *ret) {   // number of arguments after self and _cmd; *ret = return type code
+  int n = -1; const char *p = t; char r = 0;
+  while (*p) {
+    while (*p == 'r' || *p == 'n' || *p == 'N' || *p == 'o' || *p == 'O' || *p == 'R' || *p == 'V') p++;
+    if (!*p) break;
+    char c = *p;
+    if (n < 0) r = c;
+    if (c == '{' || c == '(' || c == '[') { char o = c, e = o == '{' ? '}' : o == '(' ? ')' : ']'; int d = 0; do { if (*p == o) d++; else if (*p == e) d--; p++; } while (*p && d); }
+    else if (c == '^') { p++; if (*p == '{') { int d = 0; do { if (*p == '{') d++; else if (*p == '}') d--; p++; } while (*p && d); } else if (*p) p++; }
+    else p++;
+    while (*p >= '0' && *p <= '9') p++;
+    n++;
+  }
+  *ret = r; return n - 2;
+}
+id fw_perform(id self, SEL s, id a, id b) {
+  if (!self) return nil;
+  IMP f = objc_msg_lookup(self, s);
+  const char *t = objc_method_types(object_getClass(self), s);
+  char r = '@'; int n = 2;
+  if (t) n = encArgs(t, &r);
+  if (n < 0) n = 0; if (n > 2) n = 2;
+  switch (r) {
+    case 'v':
+      if (n == 0) ((void (*)(id, SEL))f)(self, s); else if (n == 1) ((void (*)(id, SEL, id))f)(self, s, a); else ((void (*)(id, SEL, id, id))f)(self, s, a, b);
+      return nil;
+    case 'q': case 'Q': {
+      long long x = n == 0 ? ((long long (*)(id, SEL))f)(self, s) : n == 1 ? ((long long (*)(id, SEL, id))f)(self, s, a) : ((long long (*)(id, SEL, id, id))f)(self, s, a, b);
+      return (id)(intptr_t)x; }
+    case 'f': { float x = n == 0 ? ((float (*)(id, SEL))f)(self, s) : n == 1 ? ((float (*)(id, SEL, id))f)(self, s, a) : ((float (*)(id, SEL, id, id))f)(self, s, a, b); return (id)(intptr_t)x; }
+    case 'd': { double x = n == 0 ? ((double (*)(id, SEL))f)(self, s) : n == 1 ? ((double (*)(id, SEL, id))f)(self, s, a) : ((double (*)(id, SEL, id, id))f)(self, s, a, b); return (id)(intptr_t)x; }
+    case '{': {   // struct results come back through a hidden first pointer
+      char buf[64];
+      if (n == 0) ((void (*)(void *, id, SEL))f)(buf, self, s); else if (n == 1) ((void (*)(void *, id, SEL, id))f)(buf, self, s, a); else ((void (*)(void *, id, SEL, id, id))f)(buf, self, s, a, b);
+      return nil; }
+    default:   // objects, classes, pointers and integers up to 32 bits all travel as i32
+      return n == 0 ? ((id (*)(id, SEL))f)(self, s) : n == 1 ? ((id (*)(id, SEL, id))f)(self, s, a) : ((id (*)(id, SEL, id, id))f)(self, s, a, b);
+  }
+}
+
 @implementation NSObject
 + (void)initialize {}
 + (void)load {}
@@ -40,9 +84,9 @@
 - (id)mutableCopyWithZone:(void *)z { (void)z; UNIMPL("mutableCopyWithZone:"); return [self retain]; }
 - (id)description { char b[96]; snprintf(b, sizeof b, "<%s: %p>", class_getName(object_getClass(self)), self); return fw_str(b); }
 - (id)debugDescription { return [self description]; }
-- (id)performSelector:(SEL)s { return ((id (*)(id, SEL))objc_msg_lookup(self, s))(self, s); }
-- (id)performSelector:(SEL)s withObject:(id)a { return ((id (*)(id, SEL, id))objc_msg_lookup(self, s))(self, s, a); }
-- (id)performSelector:(SEL)s withObject:(id)a withObject:(id)b { return ((id (*)(id, SEL, id, id))objc_msg_lookup(self, s))(self, s, a, b); }
+- (id)performSelector:(SEL)s { return fw_perform(self, s, nil, nil); }
+- (id)performSelector:(SEL)s withObject:(id)a { return fw_perform(self, s, a, nil); }
+- (id)performSelector:(SEL)s withObject:(id)a withObject:(id)b { return fw_perform(self, s, a, b); }
 - (void)performSelector:(SEL)s withObject:(id)a afterDelay:(NSTimeInterval)d
 {
   extern void fw_perform_later(id target, SEL s, id arg, double delayMs);
@@ -51,7 +95,7 @@
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)a waitUntilDone:(BOOL)w {
   // one thread: run now when waiting, else on the next turn of the run loop (as Apple does)
   extern void fw_perform_later(id target, SEL s, id arg, double delayMs);
-  if (w) ((void (*)(id, SEL, id))objc_msg_lookup(self, s))(self, s, a); else fw_perform_later(self, s, a, 0);
+  if (w) fw_perform(self, s, a, nil); else fw_perform_later(self, s, a, 0);
 }
 - (void)doesNotRecognizeSelector:(SEL)s { host_objc_unimpl(class_getName(object_getClass(self)), sel_getName(s)); }
 - (BOOL)isProxy { return NO; }
@@ -128,7 +172,7 @@ double fw_tick(void) {
 typedef struct { id target; SEL s; id arg; } later_t;
 static void later_fire(void *c) {
   later_t *l = c;
-  ((void (*)(id, SEL, id))objc_msg_lookup(l->target, l->s))(l->target, l->s, l->arg);
+  fw_perform(l->target, l->s, l->arg, nil);
   [l->target release]; [l->arg release]; free(l);
 }
 void fw_perform_later(id target, SEL s, id arg, double delayMs) {
@@ -142,3 +186,117 @@ void NSLogv(id fmt, va_list ap) {
   [s release];
 }
 void NSLog(id fmt, ...) { va_list ap; va_start(ap, fmt); NSLogv(fmt, ap); va_end(ap); }
+
+// ---- key-value coding: accessors first (scalars boxed and unboxed by the method's type encoding), then ivars
+const char *objc_method_types(Class c, SEL sel);
+typedef struct { int32_t *offset; const char *name, *type; uint32_t align_log2, size; } *FWIvar;
+FWIvar class_getInstanceVariable(Class c, const char *name);
+static const char *argType(const char *t, int k) {   // k-th type in an encoding ("v12@0:4@8"), skipping offsets and qualifiers
+  for (int i = 0; *t; i++) {
+    while (*t == 'r' || *t == 'n' || *t == 'N' || *t == 'o' || *t == 'O' || *t == 'R' || *t == 'V') t++;
+    if (i == k) return t;
+    if (*t == '{' || *t == '(' || *t == '[') { char o = *t, c = o == '{' ? '}' : o == '(' ? ')' : ']'; int d = 0; do { if (*t == o) d++; else if (*t == c) d--; t++; } while (*t && d); }
+    else if (*t == '^') { t++; continue; } else t++;
+    while (*t >= '0' && *t <= '9') t++;
+  }
+  return "@";
+}
+static id box(const char *t, const void *p) {
+  Class N = objc_lookUpClass("NSNumber"), V = objc_lookUpClass("NSValue");
+  switch (*t) {
+    case '@': case '#': return *(id *)p;
+    case 'c': case 'B': return [N numberWithBool:*(const signed char *)p != 0];
+    case 'C': return [N numberWithUnsignedInt:*(const unsigned char *)p];
+    case 's': return [N numberWithInt:*(const short *)p]; case 'S': return [N numberWithUnsignedInt:*(const unsigned short *)p];
+    case 'i': case 'l': return [N numberWithInt:*(const int *)p]; case 'I': case 'L': return [N numberWithUnsignedInt:*(const unsigned *)p];
+    case 'q': return [N numberWithLongLong:*(const long long *)p]; case 'Q': return [N numberWithUnsignedLongLong:*(const unsigned long long *)p];
+    case 'f': return [N numberWithFloat:*(const float *)p]; case 'd': return [N numberWithDouble:*(const double *)p];
+    case '{':
+      if (!strncmp(t, "{CGRect", 7)) return [V valueWithCGRect:*(const CGRect *)p];
+      if (!strncmp(t, "{CGPoint", 8)) return [V valueWithCGPoint:*(const CGPoint *)p];
+      if (!strncmp(t, "{CGSize", 7)) return [V valueWithCGSize:*(const CGSize *)p];
+  }
+  return nil;
+}
+static int unbox(const char *t, id v, void *p) {   // returns the size written, 0 if the type is not handled
+  switch (*t) {
+    case '@': case '#': *(id *)p = v; return 4;
+    case 'c': case 'B': case 'C': *(signed char *)p = (signed char)[v intValue]; return 1;
+    case 's': case 'S': *(short *)p = (short)[v intValue]; return 2;
+    case 'i': case 'l': case 'I': case 'L': *(int *)p = [v intValue]; return 4;
+    case 'q': case 'Q': *(long long *)p = [v longLongValue]; return 8;
+    case 'f': *(float *)p = [v floatValue]; return 4; case 'd': *(double *)p = [v doubleValue]; return 8;
+    case '{':
+      if (!strncmp(t, "{CGRect", 7)) { *(CGRect *)p = [v CGRectValue]; return 16; }
+      if (!strncmp(t, "{CGPoint", 8)) { *(CGPoint *)p = [v CGPointValue]; return 8; }
+      if (!strncmp(t, "{CGSize", 7)) { *(CGSize *)p = [v CGSizeValue]; return 8; }
+  }
+  return 0;
+}
+@implementation NSObject (KVC)
+- (id)valueForKey:(id)key {
+  const char *k = fw_utf8(key); Class c = object_getClass(self);
+  const char *names[3] = {k, 0, 0}; char isk[128]; snprintf(isk, sizeof isk, "is%c%s", k[0] >= 'a' && k[0] <= 'z' ? k[0] - 32 : k[0], k + 1); names[1] = isk;
+  for (int i = 0; names[i]; i++) {
+    SEL s = sel_registerName(names[i]); const char *ty = objc_method_types(c, s);
+    if (!ty) continue;
+    const char *r = argType(ty, 0);
+    switch (*r) {
+      case '@': case '#': return ((id (*)(id, SEL))objc_msg_lookup(self, s))(self, s);
+      case 'c': case 'B': case 'C': { signed char x = ((signed char (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+      case 's': case 'S': case 'i': case 'l': case 'I': case 'L': { int x = ((int (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+      case 'q': case 'Q': { long long x = ((long long (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+      case 'f': { float x = ((float (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+      case 'd': { double x = ((double (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+      case '{':
+        if (!strncmp(r, "{CGRect", 7)) { CGRect x = ((CGRect (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+        if (!strncmp(r, "{CGPoint", 8)) { CGPoint x = ((CGPoint (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+        if (!strncmp(r, "{CGSize", 7)) { CGSize x = ((CGSize (*)(id, SEL))objc_msg_lookup(self, s))(self, s); return box(r, &x); }
+    }
+  }
+  char u[128]; snprintf(u, sizeof u, "_%s", k);
+  FWIvar v = class_getInstanceVariable(c, u); if (!v) v = class_getInstanceVariable(c, k);
+  if (v) return box(v->type, (char *)self + *v->offset);
+  return [self valueForUndefinedKey:key];
+}
+- (void)setValue:(id)val forKey:(id)key {
+  const char *k = fw_utf8(key); Class c = object_getClass(self);
+  char sn[128]; snprintf(sn, sizeof sn, "set%c%s:", k[0] >= 'a' && k[0] <= 'z' ? k[0] - 32 : k[0], k + 1);
+  SEL s = sel_registerName(sn); const char *ty = objc_method_types(c, s);
+  if (ty) {
+    const char *a = argType(ty, 3);   // return, self, _cmd, value
+    IMP f = objc_msg_lookup(self, s);
+    switch (*a) {
+      case '@': case '#': ((void (*)(id, SEL, id))f)(self, s, val); return;
+      case 'c': case 'B': case 'C': ((void (*)(id, SEL, signed char))f)(self, s, (signed char)[val intValue]); return;
+      case 's': case 'S': case 'i': case 'l': case 'I': case 'L': ((void (*)(id, SEL, int))f)(self, s, [val intValue]); return;
+      case 'q': case 'Q': ((void (*)(id, SEL, long long))f)(self, s, [val longLongValue]); return;
+      case 'f': ((void (*)(id, SEL, float))f)(self, s, [val floatValue]); return;
+      case 'd': ((void (*)(id, SEL, double))f)(self, s, [val doubleValue]); return;
+      case '{':
+        if (!strncmp(a, "{CGRect", 7)) { ((void (*)(id, SEL, CGRect))f)(self, s, [val CGRectValue]); return; }
+        if (!strncmp(a, "{CGPoint", 8)) { ((void (*)(id, SEL, CGPoint))f)(self, s, [val CGPointValue]); return; }
+        if (!strncmp(a, "{CGSize", 7)) { ((void (*)(id, SEL, CGSize))f)(self, s, [val CGSizeValue]); return; }
+    }
+  }
+  char u[128]; snprintf(u, sizeof u, "_%s", k);
+  FWIvar v = class_getInstanceVariable(c, u); if (!v) v = class_getInstanceVariable(c, k);
+  if (v) {
+    char *p = (char *)self + *v->offset;
+    if (*v->type == '@') { [val retain]; [*(id *)p release]; *(id *)p = val; } else unbox(v->type, val, p);
+    return;
+  }
+  [self setValue:val forUndefinedKey:key];
+}
+- (id)valueForUndefinedKey:(id)key { NSLog(@"[%s valueForUndefinedKey:%@]: this class is not key value coding-compliant", class_getName(object_getClass(self)), key); return nil; }
+- (void)setValue:(id)v forUndefinedKey:(id)key { (void)v; NSLog(@"[%s setValue:forUndefinedKey:%@]: this class is not key value coding-compliant", class_getName(object_getClass(self)), key); }
+- (id)valueForKeyPath:(id)path {
+  id o = self; for (id k in [path componentsSeparatedByString:@"."]) o = [o valueForKey:k]; return o;
+}
+- (void)setValue:(id)v forKeyPath:(id)path {
+  id ks = [path componentsSeparatedByString:@"."]; id o = self;
+  for (NSUInteger i = 0; i + 1 < [ks count]; i++) o = [o valueForKey:[ks objectAtIndex:i]];
+  [o setValue:v forKey:[ks lastObject]];
+}
+- (void)setValuesForKeysWithDictionary:(id)d { for (id k in d) [self setValue:[d objectForKey:k] forKey:k]; }
+@end

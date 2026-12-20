@@ -4,6 +4,7 @@
 # LLVM's wasm SjLj lowering (wasm exception handling) handles avmplus's TRY/CATCH. gc-spill (GcSpill.so) then puts
 # 32-bit values live across calls into the stack frame so MMgc's conservative scan sees them (NOGCSPILL=1: off).
 in=$1; out=$2; b=$(basename "$in" .bc); T=${AIRTOOLS:-$(dirname "$0")}
+rm -f "$out/$b.fail"
 # arm64-slice bitcode next to bc7/ (a64/bc): functions whose ARM asm AsmFix has no port for are taken from it
 export AIR_ASMONLY=${AIR_ASMONLY:-$T/asmonly.txt}
 [ -n "$AIR_A64" ] || { a="$(dirname "$in")/../a64/bc"; [ -d "$a" ] && export AIR_A64=$(cd "$a" && pwd); }

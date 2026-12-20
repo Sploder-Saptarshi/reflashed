@@ -433,3 +433,18 @@ const char *ivar_getTypeEncoding(Ivar v) { return v ? v->type : 0; }
 id object_getIvar(id o, Ivar v) { return o && v ? *(id *)((char *)o + *v->offset) : 0; }
 void object_setIvar(id o, Ivar v, id val) { if (o && v) *(id *)((char *)o + *v->offset) = val; }
 Ivar object_setInstanceVariable(id o, const char *name, void *val) { Ivar v = class_getInstanceVariable(*(Class *)o, name); object_setIvar(o, v, val); return v; }
+
+// ---- method type encodings (key-value coding unboxes scalars by them)
+static method_t *findm(method_list *ml, SEL sel) {
+  if (!ml) return 0;
+  for (uint32_t i = 0; i < ml->count; i++) { method_t *m = (method_t *)((char *)ml->m + i * (ml->entsize & ~3u)); if (m->name == sel || !strcmp(m->name, sel)) return m; }
+  return 0;
+}
+const char *objc_method_types(Class c, SEL sel) {
+  for (Class k = c; k; k = k->superclass) {
+    realize(k); cinfo *ci = info(k); method_t *m;
+    for (int j = ci->ncat - 1; j >= 0; j--) if ((m = findm(ci->cats[j], sel))) return m->types;
+    if ((m = findm(k->ro->methods, sel))) return m->types;
+  }
+  return 0;
+}

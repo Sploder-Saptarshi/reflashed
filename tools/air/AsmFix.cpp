@@ -50,6 +50,10 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       Value *p = B.CreateMul(B.CreateSExt(C->getArgOperand(0), I64), B.CreateSExt(C->getArgOperand(1), I64));
       Value *r = B.CreateAdd(B.CreateAShr(p, 16), B.CreateAnd(B.CreateLShr(p, 15), 1));
       R = pack(B, C->getType(), {B.CreateTrunc(r, I32), B.CreateTrunc(B.CreateAShr(p, 32), I32)});
+    } else if (s == "mov$0,sp") {
+      // the stack pointer: on wasm, the shadow stack pointer (where avmplus's stack-overflow limit is measured)
+      Value *sp = B.CreateIntrinsic(Intrinsic::stacksave, {B.getPtrTy()}, {});
+      R = B.CreatePtrToInt(sp, C->getType());
     } else if (s == "vmov.f32s0,s0") {
       C->eraseFromParent(); return true;
     } else if (s == "pkhbtr2,$1,$1,lsl#8pkhtbr3,$1,$1,asr#8uxtb16r2,r2uxtb16r3,r3,ror#8stmia$0!,{r2,r3}" ||

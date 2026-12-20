@@ -14,6 +14,12 @@ const missing = new Map();
 const verbose = process.env.VERBOSE;
 
 import zlib from 'zlib';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const makeGLES2 = require('../../web/gles2.js');
+const { makeAIRGL, mockWebGL2 } = require('../web/airgl.js');
+const glSigs = { ...JSON.parse(fs.readFileSync(new URL('../../web/gles2_sigs.json', import.meta.url))), ...JSON.parse(fs.readFileSync(new URL('../plat/gl_extra.json', import.meta.url))) };
+let airgl;
 let clip = '', imageId = 0, httpId = 0;
 const http = new Map();
 const images = new Map();
@@ -137,6 +143,10 @@ const env = {
   host_online: () => 1,
   host_random: (p, n) => crypto.getRandomValues(u8().subarray(p, p + n)),
   host_save_image: (p, n) => { const f = `saved-${Date.now()}.png`; fs.writeFileSync('/tmp/' + f, u8().slice(p, p + n)); console.log('[photo] saved /tmp/' + f); },
+  // ---- OpenGL ES: a mock WebGL2 under node (headless boot); the browser host passes its canvas's context
+  host_gl: (n, a) => airgl.call(n, a),
+  host_gl_drawable: (w, h) => airgl.drawable(w, h),
+  host_gl_present: () => airgl.present(),
   host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
   host_tz_dst: (ms) => { const d = new Date(ms), j = new Date(d.getFullYear(), 0, 1), u = new Date(d.getFullYear(), 6, 1); return d.getTimezoneOffset() < Math.max(j.getTimezoneOffset(), u.getTimezoneOffset()) ? 1 : 0; },
   air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },
@@ -153,6 +163,7 @@ const proxy = new Proxy(env, { get: (o, k) => o[k] || (o[k] = (...a) => {
 }) });
 const inst = new WebAssembly.Instance(mod, { env: proxy });
 x = inst.exports; mem = x.memory;
+airgl = makeAIRGL(mockWebGL2(), () => mem.buffer, glSigs, (n) => x.malloc(n), makeGLES2, null);
 
 // ---- the app bundle: the SWF, an application descriptor and Info.plist, as ADT would package them
 const BUNDLE = '/var/mobile/Containers/Data/Application/AIR'.replace('Data', 'Bundle') + '/AIRApp.app';
@@ -191,7 +202,7 @@ try {
     if (x.fw_display_tick((performance.now() - t0) / 1000) >= 0) frames++;
     await new Promise((r) => setTimeout(r, 16));
   }
-  console.log(`ran ${runMs} ms, ${frames} frame callbacks`);
+  console.log(`ran ${runMs} ms, ${frames} frame callbacks; GL: ${airgl.stats.calls} calls, ${airgl.stats.draws} draws, ${airgl.stats.presents} presents`);
 } catch (e) {
   console.log(`stopped in ${phase}: ${e.message}`);
   if (e instanceof WebAssembly.RuntimeError) { console.log('last messages:'); try { x.objc_debug_last(); } catch {} }

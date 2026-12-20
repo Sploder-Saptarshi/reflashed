@@ -8,6 +8,7 @@ void *malloc(size_t); void *calloc(size_t, size_t); void free(void *); void *rea
 void *memcpy(void *, const void *, size_t); void *memmove(void *, const void *, size_t); void *memset(void *, int, size_t);
 size_t strlen(const char *); int strcmp(const char *, const char *); int strncmp(const char *, const char *, size_t);
 char *strcpy(char *, const char *);
+double host_date(void);
 void host_write(int fd, const void *p, int n);
 void host_vfs_changed(const char *path, int what);   // persistence hook: 1 written, 2 removed
 int vsnprintf(char *, size_t, const char *, va_list);
@@ -17,7 +18,7 @@ int vsnprintf(char *, size_t, const char *, va_list);
 const char *fw_bundle_path(void) { return BUNDLE; }
 const char *fw_documents_path(void) { return HOME "/Documents"; }
 
-typedef struct node { char *path; int dir; unsigned char *data; long size, cap; double mtime; struct node *next; } node;
+typedef struct node { char *path; int dir; unsigned char *data; long size, cap; double mtime, ctime; struct node *next; } node;   // times: ms since 1970
 static node *tab[1024];
 static unsigned h(const char *s) { unsigned x = 2166136261u; while (*s) { x ^= (unsigned char)*s++; x *= 16777619u; } return x & 1023; }
 
@@ -43,7 +44,7 @@ static node *find(const char *path) {
 static node *make(const char *path, int dir) {
   char *p = norm(path);
   for (node *x = tab[h(p)]; x; x = x->next) if (!strcmp(x->path, p)) { free(p); return x; }
-  node *x = calloc(1, sizeof *x); x->path = p; x->dir = dir; x->next = tab[h(p)]; tab[h(p)] = x;
+  node *x = calloc(1, sizeof *x); x->path = p; x->dir = dir; x->next = tab[h(p)]; tab[h(p)] = x; x->mtime = x->ctime = host_date();
   // parents
   size_t n = strlen(p); while (n > 1 && p[n - 1] != '/') n--;
   if (n > 1) { char *par = malloc(n); memcpy(par, p, n - 1); par[n - 1] = 0; make(par, 1); free(par); }
@@ -63,6 +64,7 @@ static int inited;
 static void init(void) { if (inited) return; inited = 1; make(HOME "/Documents", 1); make(HOME "/Library/Caches", 1); make(HOME "/Library/Application Support", 1); make(HOME "/tmp", 1); make(BUNDLE, 1); }
 
 int fw_vfs_stat(const char *path, int *isdir, long *size) { init(); node *x = find(path); if (!x) return -1; *isdir = x->dir; *size = x->size; return 0; }
+int fw_vfs_times(const char *path, double *mtime, double *ctime) { init(); node *x = find(path); if (!x) return -1; *mtime = x->mtime; *ctime = x->ctime; return 0; }
 int fw_vfs_mkdir(const char *path) { init(); node *x = find(path); if (x) return x->dir ? 0 : -1; make(path, 1); return 0; }
 int fw_vfs_unlink(const char *path) { init(); node *x = find(path); if (!x) return -1; host_vfs_changed(x->path, 2); drop(x); return 0; }
 int fw_vfs_rename(const char *a, const char *b) {
@@ -93,7 +95,7 @@ long fw_file_read(const char *path, unsigned char **out) {
 }
 int fw_file_write(const char *path, const void *b, long n) {
   init(); node *x = make(path, 0); if (x->dir) return -1;
-  free(x->data); x->data = malloc(n + 1); memcpy(x->data, b, n); x->size = x->cap = n;
+  free(x->data); x->data = malloc(n + 1); memcpy(x->data, b, n); x->size = x->cap = n; x->mtime = host_date();
   host_vfs_changed(x->path, 1); return 0;
 }
 // host: read a file back (persistence)
@@ -116,7 +118,7 @@ int open(const char *path, int flags, ...) {
   if (!x) { if (!(flags & O_CREAT)) { *err() = ENOENT; return -1; } x = make(path, 0); }
   else if ((flags & O_CREAT) && (flags & O_EXCL)) { *err() = EEXIST; return -1; }
   if (x->dir && (flags & 3)) { *err() = EISDIR; return -1; }
-  if (flags & O_TRUNC) { x->size = 0; }
+  if (flags & O_TRUNC) { x->size = 0; x->mtime = host_date(); }
   for (int fd = 3; fd < 256; fd++) if (!fds[fd].used) {
     fds[fd] = (ofile){x, (flags & O_APPEND) ? x->size : 0, flags, 1, 0};
     return fd;
@@ -138,7 +140,7 @@ long write(int fd, const void *b, size_t n) {
   long end = f->pos + (long)n;
   if (end > x->cap) { long c = x->cap ? x->cap * 2 : 256; while (c < end) c *= 2; x->data = realloc(x->data, c); x->cap = c; }
   if (f->pos > x->size) memset(x->data + x->size, 0, f->pos - x->size);
-  memcpy(x->data + f->pos, b, n); f->pos = end; if (end > x->size) x->size = end; f->dirty = 1;
+  memcpy(x->data + f->pos, b, n); f->pos = end; if (end > x->size) x->size = end; f->dirty = 1; x->mtime = host_date();
   return (long)n;
 }
 long _write(int fd, const void *b, size_t n) { return write(fd, b, n); }
@@ -166,6 +168,8 @@ static int fill(node *x, struct dstat *s) {
   memset(s, 0, sizeof *s);
   s->st_mode = x->dir ? 040755 : 0100644; s->st_nlink = 1; s->st_size = x->size; s->st_blksize = 4096; s->st_blocks = (x->size + 511) / 512;
   s->st_ino = (uint64_t)(uintptr_t)x;
+  s->st_mtime = s->st_atime = (long)(x->mtime / 1000); s->st_mtimensec = s->st_atimensec = (long)((x->mtime - s->st_mtime * 1000.0) * 1e6);
+  s->st_ctime = s->st_btime = (long)(x->ctime / 1000); s->st_ctimensec = s->st_btimensec = (long)((x->ctime - s->st_ctime * 1000.0) * 1e6);
   return 0;
 }
 int stat(const char *p, struct dstat *s) { init(); node *x = find(p); if (!x) { *err() = ENOENT; return -1; } return fill(x, s); }

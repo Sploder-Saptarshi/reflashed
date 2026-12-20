@@ -386,12 +386,14 @@ void __wasm_longjmp(void *env, int val) { lj_args.env = env; lj_args.val = val ?
 void longjmp(void *env, int val) { __wasm_longjmp(env, val); }
 #endif
 
+#ifndef AIR_PLAYER   /* the engine-only harness leaves these player modules out; the player links the real ones */
 /* ---------------- symbols from player modules we leave out ---------------- */
 __attribute__((weak)) char _ZTVN7avmplus11SampleClassE[256], _ZTVN7avmplus12SampleObjectE[256];
 __attribute__((weak)) int _ZN7avmplus11SampleClass7gcTraceEPN4MMgc2GCEm(void *t, void *g, unsigned long c) { (void)t; (void)g; (void)c; return 0; }
 __attribute__((weak)) int _ZN7avmplus12SampleObject7gcTraceEPN4MMgc2GCEm(void *t, void *g, unsigned long c) { (void)t; (void)g; (void)c; return 0; }
 __attribute__((weak)) int _ZN7avmplus10MutexClass17getMutexSupportedEN4MMgc5GCAPI5GCRefINS_8ToplevelEEE(void *t) { (void)t; return 0; }
 __attribute__((weak)) void *_ZN7avmplus7Isolate10newIsolateEiiPNS_9AggregateE(int a, int b, void *c) { (void)a; (void)b; (void)c; return 0; }
+#endif
 
 #ifdef __wasm__
 /* Defining _initialize makes wasm-ld build a reactor: static constructors run once, from the host, and are

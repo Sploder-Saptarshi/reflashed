@@ -68,10 +68,20 @@ static void screen(void) { host_screen(scr); if (scr[0] <= 0) { scr[0] = 1024; s
 @end
 
 @interface CATransaction : NSObject @end
+// layers here change at once (nothing is animated), so a transaction only keeps its values, nested per begin/commit
+static id txStack;
 @implementation CATransaction
-+ (void)begin {} + (void)commit {} + (void)flush {}
-+ (void)setDisableActions:(BOOL)d { (void)d; }
-+ (void)setAnimationDuration:(double)d { (void)d; }
++ (id)top { if (!txStack) txStack = [[NSMutableArray alloc] initWithObjects:[NSMutableDictionary dictionary], nil]; return [txStack lastObject]; }
++ (void)begin { [self top]; [txStack addObject:[[[self top] mutableCopy] autorelease]]; }
++ (void)commit { if ([txStack count] > 1) [txStack removeLastObject]; }
++ (void)flush {}
++ (void)setValue:(id)v forKey:(id)k { if (v) [[self top] setObject:v forKey:k]; else [[self top] removeObjectForKey:k]; }
++ (id)valueForKey:(id)k { return [[self top] objectForKey:k]; }
++ (void)setDisableActions:(BOOL)d { [self setValue:[NSNumber numberWithBool:d] forKey:@"disableActions"]; }
++ (BOOL)disableActions { return [[self valueForKey:@"disableActions"] boolValue]; }
++ (void)setAnimationDuration:(double)d { [self setValue:[NSNumber numberWithDouble:d] forKey:@"animationDuration"]; }
++ (double)animationDuration { id v = [self valueForKey:@"animationDuration"]; return v ? [v doubleValue] : 0.25; }
++ (void)setCompletionBlock:(void (^)(void))b { if (b) b(); }
 @end
 
 // ---- CADisplayLink: fired from the host's requestAnimationFrame through fw_display_tick()
@@ -95,7 +105,7 @@ static id links;
 - (void)fire:(double)now {
   if (_paused || (++_count % _interval)) return;
   _dur = _ts ? now - _ts : 1.0 / 60; _ts = now;
-  ((void (*)(id, SEL, id))objc_msg_lookup(_target, _sel))(_target, _sel, self);
+  fw_perform(_target, _sel, self, nil);
 }
 @end
 // host calls this once per animation frame (seconds); returns how many display links are waiting

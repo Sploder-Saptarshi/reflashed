@@ -53,7 +53,7 @@ typedef struct { id observer; SEL sel; id name, obj; void *block; } obs_t;
     BOOL still = NO; for (NSUInteger j = 0; j < _n; j++) if (_o[j].observer == ob->observer && _o[j].sel == ob->sel && _o[j].block == ob->block) still = YES;
     if (!still) continue;
     if (ob->block) ((void (^)(id))ob->block)(note);
-    else ((void (*)(id, SEL, id))objc_msg_lookup(ob->observer, ob->sel))(ob->observer, ob->sel, note);
+    else fw_perform(ob->observer, ob->sel, note, nil);
   }
   free(copy);
 }
@@ -169,7 +169,7 @@ static void timer_fire(void *c);
 - (void)fire {
   if (!_valid) return;
   if (_block) ((void (^)(id))_block)(self);
-  else ((void (*)(id, SEL, id))objc_msg_lookup(_target, _sel))(_target, _sel, self);
+  else fw_perform(_target, _sel, self, nil);
 }
 - (void)invalidate { if (!_valid) return; _valid = NO; if (_id) { fw_timer_cancel(_id); _id = 0; [self release]; } }
 - (BOOL)isValid { return _valid; }
@@ -342,9 +342,15 @@ static void timer_fire(void *c) {
 }
 - (id)enumeratorAtPath:(id)p { FWDirEnum *en = [[FWDirEnum alloc] init]; en->_base = [p copy]; en->_stack = [[NSMutableArray alloc] init]; for (id c in [self contentsOfDirectoryAtPath:p error:0]) [en->_stack addObject:c]; return [en autorelease]; }
 - (id)attributesOfItemAtPath:(id)p error:(id *)e {
-  if (e) *e = nil; int d; long s; if (fw_vfs_stat(fw_utf8(p), &d, &s)) return nil;
+  extern int fw_vfs_times(const char *, double *, double *);
+  int d; long s; double mt, ct;
+  if (fw_vfs_stat(fw_utf8(p), &d, &s) || fw_vfs_times(fw_utf8(p), &mt, &ct)) { if (e) *e = [objc_lookUpClass("NSError") errorWithDomain:@"NSCocoaErrorDomain" code:260 userInfo:nil]; return nil; }
+  if (e) *e = nil;
+  Class D = objc_lookUpClass("NSDate");
   return [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithLongLong:s], @"NSFileSize", d ? @"NSFileTypeDirectory" : @"NSFileTypeRegular", @"NSFileType",
-          [objc_lookUpClass("NSDate") date], @"NSFileModificationDate", [objc_lookUpClass("NSDate") date], @"NSFileCreationDate", nil];
+          [D dateWithTimeIntervalSince1970:mt / 1000], @"NSFileModificationDate", [D dateWithTimeIntervalSince1970:ct / 1000], @"NSFileCreationDate",
+          [NSNumber numberWithInt:d ? 0755 : 0644], @"NSFilePosixPermissions", [NSNumber numberWithInt:501], @"NSFileOwnerAccountID",
+          @"mobile", @"NSFileOwnerAccountName", [NSNumber numberWithInt:501], @"NSFileGroupOwnerAccountID", @"mobile", @"NSFileGroupOwnerAccountName", nil];
 }
 - (id)attributesOfFileSystemForPath:(id)p error:(id *)e { (void)p; if (e) *e = nil; return [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithLongLong:1ll << 32], @"NSFileSystemSize", [NSNumber numberWithLongLong:1ll << 31], @"NSFileSystemFreeSize", nil]; }
 - (BOOL)setAttributes:(id)a ofItemAtPath:(id)p error:(id *)e { (void)a; (void)p; if (e) *e = nil; return YES; }
@@ -391,3 +397,47 @@ SEL NSSelectorFromString(id s) { return s ? sel_registerName(fw_utf8(s)) : 0; }
 id NSStringFromCGRect(CGRect r) { return [NSString stringWithFormat:@"{{%g, %g}, {%g, %g}}", r.origin.x, r.origin.y, r.size.width, r.size.height]; }
 id NSStringFromCGPoint(CGPoint p) { return [NSString stringWithFormat:@"{%g, %g}", p.x, p.y]; }
 id NSStringFromCGSize(CGSize s) { return [NSString stringWithFormat:@"{%g, %g}", s.width, s.height]; }
+
+// file attribute dictionaries
+@implementation NSDictionary (NSFileAttributes)
+- (id)fileType { return [self objectForKey:@"NSFileType"]; }
+- (unsigned long long)fileSize { return [[self objectForKey:@"NSFileSize"] unsignedLongLongValue]; }
+- (id)fileModificationDate { return [self objectForKey:@"NSFileModificationDate"]; }
+- (id)fileCreationDate { return [self objectForKey:@"NSFileCreationDate"]; }
+- (NSUInteger)filePosixPermissions { return [[self objectForKey:@"NSFilePosixPermissions"] unsignedIntValue]; }
+- (id)fileOwnerAccountName { return [self objectForKey:@"NSFileOwnerAccountName"]; }
+@end
+
+// NSFileHandle over the VFS's POSIX descriptors
+int open(const char *, int, ...); long read(int, void *, size_t); long write(int, const void *, size_t); int close(int);
+long long lseek(int, long long, int); int ftruncate(int, long long); int fsync(int);
+@interface NSFileHandle : NSObject { @public int _fd; BOOL _close; } @end
+@implementation NSFileHandle
++ (id)openAt:(id)p flags:(int)f { int fd = open(fw_utf8(p), f); return fd < 0 ? nil : [[[self alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease]; }
++ (id)fileHandleForReadingAtPath:(id)p { return [self openAt:p flags:0]; }
++ (id)fileHandleForWritingAtPath:(id)p { return [self openAt:p flags:1]; }
++ (id)fileHandleForUpdatingAtPath:(id)p { return [self openAt:p flags:2]; }
++ (id)fileHandleWithStandardOutput { return [[[self alloc] initWithFileDescriptor:1 closeOnDealloc:NO] autorelease]; }
++ (id)fileHandleWithStandardError { return [[[self alloc] initWithFileDescriptor:2 closeOnDealloc:NO] autorelease]; }
++ (id)fileHandleWithNullDevice { return [[[self alloc] initWithFileDescriptor:-1 closeOnDealloc:NO] autorelease]; }
+- (id)initWithFileDescriptor:(int)fd closeOnDealloc:(BOOL)c { if ((self = [super init])) { _fd = fd; _close = c; } return self; }
+- (id)initWithFileDescriptor:(int)fd { return [self initWithFileDescriptor:fd closeOnDealloc:NO]; }
+- (void)dealloc { if (_close && _fd >= 0) close(_fd); [super dealloc]; }
+- (int)fileDescriptor { return _fd; }
+- (void)closeFile { if (_fd >= 0) close(_fd); _fd = -1; }
+- (id)readDataOfLength:(NSUInteger)n {
+  id d = [NSMutableData dataWithLength:n]; long k = _fd < 0 ? 0 : read(_fd, [d mutableBytes], n); [d setLength:k > 0 ? k : 0]; return d;
+}
+- (id)readDataToEndOfFile {
+  id d = [NSMutableData data]; char b[16384]; long k;
+  while (_fd >= 0 && (k = read(_fd, b, sizeof b)) > 0) [d appendBytes:b length:k];
+  return d;
+}
+- (id)availableData { return [self readDataToEndOfFile]; }
+- (void)writeData:(id)d { if (_fd >= 0 || _fd == 1 || _fd == 2) write(_fd, [d bytes], [d length]); }
+- (unsigned long long)offsetInFile { return _fd < 0 ? 0 : (unsigned long long)lseek(_fd, 0, 1); }
+- (unsigned long long)seekToEndOfFile { return _fd < 0 ? 0 : (unsigned long long)lseek(_fd, 0, 2); }
+- (void)seekToFileOffset:(unsigned long long)o { if (_fd >= 0) lseek(_fd, (long long)o, 0); }
+- (void)truncateFileAtOffset:(unsigned long long)o { if (_fd >= 0) { ftruncate(_fd, (long long)o); lseek(_fd, (long long)o, 0); } }
+- (void)synchronizeFile { if (_fd >= 0) fsync(_fd); }
+@end

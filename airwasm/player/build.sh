@@ -8,9 +8,10 @@ set -e
 W=$1; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air; P=$W/pl; mkdir -p $P/fw $P/plat $P/gen
 CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -mnontrapping-fptoint -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
 bash $D/objc/build_fw.sh $P/fw > /dev/null
+python3 -I $T/gen_gl.py $D/../web/gles2_sigs.json $D/plat/gl_extra.json $P/plat/gl.c && clang $CF -c $P/plat/gl.c -o $P/plat/gl.o || exit 1
 for c in $D/plat/*.c; do clang $CF -c $c -o $P/plat/$(basename $c .c).o; done
 for c in $D/plat/*.cpp; do b=$(basename $c .cpp); $D/pcc.sh $c $P/plat/$b.bc && NOGCSPILL=1 AIRTOOLS=$T bash $T/retarget.sh $P/plat/$b.bc $P/plat; [ -f $P/plat/$b.fail ] && { cat $P/plat/$b.log; exit 1; }; done
-clang $CF -c $D/rt/rt.c -o $P/rt.o
+clang $CF -DAIR_PLAYER -c $D/rt/rt.c -o $P/rt.o
 clang++ $CF -fno-exceptions -fno-rtti -c $D/rt/port.cpp -o $P/port.o
 [ -f $P/libair.a ] && [ -z "$REARCHIVE" ] || { rm -f $P/libair.a; llvm-ar-18 rcs $P/libair.a $(ls $W/wa/*.o | grep -v "sqlite3_all\|/MMgcPortMac.o\|/MacPortUtils.o"); }
 OBJC_MODS=$(for o in $W/wa/*.o; do llvm-nm-18 $o 2>/dev/null | grep -qE " (U|D|d) _?(objc_msg_lookup|OBJC_CLASS_)" && echo $o; done | grep -v "sqlite3_all")
