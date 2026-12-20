@@ -1,7 +1,11 @@
 #!/bin/bash
 # retarget.sh <in.bc> <outdir> : armv7 iOS bitcode -> wasm32 object; writes <b>.o or <b>.fail
+# Layout frozen to armv7 offsets first (FreezeLayout), then triple swap, Darwin _setjmp/_longjmp renamed so
+# LLVM's wasm SjLj lowering (wasm exception handling) handles avmplus's TRY/CATCH.
 in=$1; out=$2; b=$(basename "$in" .bc); T=${AIRTOOLS:-$(dirname "$0")}
 opt-18 -load-pass-plugin=$T/FreezeLayout.so -passes='freeze-layout,lowerinvoke,simplifycfg' "$in" -S -o "$out/$b.f.ll" 2>"$out/$b.log" || { echo opt > "$out/$b.fail"; exit; }
-sed -i -E 's/^target triple = .*/target triple = "wasm32-unknown-unknown"/; /^target datalayout/d; s/"target-(cpu|features)"="[^"]*"//g; s/"frame-pointer"="[^"]*"//g; s/\bssp(strong|req)?\b//g' "$out/$b.f.ll"
-llc-18 -O2 -mattr=+simd128,+bulk-memory,+tail-call -enable-emscripten-sjlj -filetype=obj "$out/$b.f.ll" -o "$out/$b.o" 2>>"$out/$b.log" || { echo llc > "$out/$b.fail"; }
-grep -v 'not a recognized feature' "$out/$b.log" > "$out/$b.log2"; mv "$out/$b.log2" "$out/$b.log"; rm -f "$out/$b.f.ll"
+sed -i -E 's/^target triple = .*/target triple = "wasm32-unknown-unknown"/; /^target datalayout/d; s/"target-(cpu|features)"="[^"]*"//g; s/"frame-pointer"="[^"]*"//g; s/\bssp(strong|req)?\b//g; s/@_setjmp\b/@setjmp/g; s/@_longjmp\b/@longjmp/g; s/ personality ptr @__gxx_personality_sj0//g' "$out/$b.f.ll"
+grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do
+  sed -i -E "s/^define (dso_local )?([^@]*)@($pre[^(]*)\(/define weak \2@\3(/; s/^@($pre[^ ]*) = (internal |private )?/@\1 = weak /" "$out/$b.f.ll"; done
+llc-18 -O2 -mattr=+simd128,+bulk-memory,+tail-call,+exception-handling,+nontrapping-fptoint,+sign-ext -exception-model=wasm -wasm-enable-sjlj -filetype=obj "$out/$b.f.ll" -o "$out/$b.o" 2>>"$out/$b.log" || { echo llc > "$out/$b.fail"; }
+grep -v 'not a recognized feature' "$out/$b.log" > "$out/$b.log2"; mv "$out/$b.log2" "$out/$b.log"; [ -n "$KEEPLL" ] || rm -f "$out/$b.f.ll"

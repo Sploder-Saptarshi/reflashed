@@ -1,0 +1,3 @@
+# <module> <symbol prefix>: definitions that AIR's archive carries twice; made weak in the named module
+Isolate _ZN7avmplus17FixedHeapRCObject
+Isolate _ZTVN7avmplus17FixedHeapRCObjectE

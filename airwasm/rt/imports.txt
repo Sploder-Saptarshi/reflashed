@@ -1,0 +1,15 @@
+host_write
+host_now
+host_date
+host_abort
+m_sin
+m_cos
+m_tan
+m_asin
+m_acos
+m_atan
+m_atan2
+m_exp
+m_log
+m_pow
+m_fmod
