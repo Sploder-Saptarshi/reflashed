@@ -240,3 +240,14 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
 - Pixel checks: `QS='&jit=1&g2d=1' DUMP=w.ppm node web/pptest.js renderstill.swf o.png` vs `SHOT=n.ppm pphost tools/tests/renderstill.swf 5 640 480`; compare the two
   PPMs pixel by pixel (rasterpaths*.swf: masks, blend modes, stage quality low/med/best; renderstill.swf: render.hx scene frozen).
 - JIT call-site caches (Session 57): on by default with `?jit=1` in the JSPI build; `&nosite` turns them off (A/B). Sites live in runtime.c jit_sites[].
+
+## Session 58: AIR 32 bitcode retarget (study)
+
+```bash
+# needs llvm-18-dev; SDK zip from airdownload.adobe.com unpacked outside the repo
+clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/FreezeLayout.cpp -o tools/air/FreezeLayout.so
+llvm-lipo-18 lib/aot/lib/libRuntimeInterpreter.arm-air.a -thin armv7 -output interp7.a
+mkdir interp7 && (cd interp7 && llvm-ar-18 x ../interp7.a)
+tools/air/extract.sh interp7 bc7            # __LLVM,__bitcode -> bc7/*.bc (+ .cmd)
+mkdir w7 && ls bc7/*.bc | xargs -P4 -I{} tools/air/retarget.sh {} w7   # -> w7/*.o or *.fail
+```

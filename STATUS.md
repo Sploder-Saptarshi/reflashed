@@ -124,3 +124,4 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 - Session 57 (cont.): displacements folded into wasm load offsets (tools/memofs.py, full rebuild): render.swf +3.8%, jitbench -3.4%, flash.wasm 175 -> 162 MB, corpus 41/41 (jit=1 and jit=0).
 - Session 57 (cont.): hand-written per-pixel compositor (f_0847ba0c) is pixel-exact but no faster (16.6 vs 16.5 fps); left off. Hand rewrites not recommended; new still-frame pixel tests (renderstill, rasterpaths*). The pilot code was then removed (tests kept).
 - Session 57 (cont.): per-call-site caches for calls from JIT code (web/jit.js, runtime.c jit_lookup/jit_sites): jitbench 1279 -> 1177 ms (-8%); corpus 41/41.
+- Session 58: AIR SDK 32.0.0.116 iOS runtime bitcode studied (tools/air): 1133 armv7 modules, 1102 retarget to wasm32 after a layout-freeze pass; AIR zlib and ETC1 code run at native speed. No AVM1 dispatch and no JIT in the AIR runtime.

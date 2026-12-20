@@ -1089,3 +1089,89 @@ jc_flush() (code invalidation) zeroes jit_sites[], so no stale index of an inval
 build (shared memory: the two words are not updated atomically) and with `&nosite`. Only runtime.c and jit.js changed (incremental build).
 jitbench until green (TurboFan, g2d=1, alternating): 1279 ms (&nosite, 3 runs) -> 1177 ms (-8%). st3d pass, corpus jit=1 41/41. njit_test not run (the
 native dump set /home/user/work/jitdump is not on this machine; the offline translator path has no cfg.site, so it emits the old code).
+
+## Session 58: AIR 32 iOS bitcode as a second base (study only)
+
+Question: Adobe's last AIR SDK ships its iOS runtime as static libraries with embedded LLVM
+bitcode. Can that bitcode be retargeted to wasm32 and beat the x86 lift?
+
+**SDK.** `https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip`, AIR SDK
+32.0.0 build 116, 465,844,003 bytes,
+SHA-256 `0a1fc18ea9930e0d2e5931727012f64110b5630faa5d78f8572400cef5b8d28c`. Nothing from it is
+in the repo; nothing from it was run. Unpacked under `/home/user/air/` (outside the repo).
+
+**What is in `lib/aot/lib`.**
+- `libRuntimeInterpreter.arm-air.a` (212 MB) and `libRuntimeHMAOT.arm-air.a`: fat armv7 + arm64.
+  1149 objects each; 1133 carry `__LLVM,__bitcode` + `__cmdline` (79 MB of bitcode per arch).
+  The 16 without bitcode are hand-written ARM assembly: NEON blitters/rasterloops, dither,
+  VP6 IDCT/recon/motion pieces, `tDecodeBool` (29 symbols used from them).
+- `libRuntimeInterpreter.x86-simulator-air.a`: x86-64 Mach-O, also with bitcode (64-bit, not
+  for wasm32, but usable for a native reference build later).
+- Bitcode producer `APPLE_1_1000.11.45.5` (Xcode 10). `llvm-dis-18` reads all 1133 modules.
+  Triples `armv7-apple-ios8.0.0` (908) / `thumbv7` (225); datalayout
+  `e-m:o-p:32:32-f64:32:64-v64:32:64-v128:32:128-a:0:32-n32-S32`; cmdline
+  `-target-abi apcs-gnu -mfloat-abi soft -Os -disable-llvm-passes` (bitcode is post-opt).
+- Coverage: AVM2 (avmplus, MMgc, AbcParser, Verifier, switch Interpreter, Toplevel, all glue),
+  player core (splay/splayer/sobject/sdisplay, raster, bitmap filters, edittext, morph),
+  GPU renderer (opengles2*, gpu*, Context3DOpenGL/GLSL shaders), SwiftShader software Stage3D
+  (Context3DSwift, QuadRasterizer, ShaderGenerator...), FTE/CTS text engine, Saffron/ADF fonts,
+  codecs (Sorenson, VP6, H.264 through `HWVideoCodec` = VideoToolbox, mp3/mad, AAC, Speex,
+  G.711), JPEG/PNG/GIF/JPEG-XR/ATF/ETC/PVRTC/DXT, zlib, LZMA, PCRE2, sqlite,
+  RTMFP, NetStream.
+- Missing: **AVM1 dispatch.** `sdoactions` keeps many AVM1 helpers (ActionGetVariable,
+  ActionSetMember, ActionEnumerate, ScriptThread, ActionList) but nothing calls them; the
+  opcode loop is gone. **No JIT:** NanoJIT (CodegenLIR, LIR, Assembler, NativeARM) and wordcode
+  modules are empty, Halfmoon modules too except `hm-stubs` (HMAOT lib). Arbitrary SWF AS3 would
+  run in the plain AVM2 switch interpreter.
+
+**Externals (armv7 interpreter lib).** 45,881 defined, 1,021 external symbols:
+CoreFoundation 160, Obj-C runtime 115 (65 Obj-C modules, 4,553 `objc_msgSend` sites, mostly
+`CT*` platform layer), UIKit/Foundation/AV constants 88, OpenGL ES 104, CoreGraphics 55,
+AudioToolbox 30, CoreVideo/CoreMedia 18, dispatch/pthread/mach/OSAtomic 69, SecureTransport 14,
+libc/libm/posix 185, libc++ 60, misc. No CoreText. Exceptions: SjLj personality in 430 modules
+(28k landingpads, all `catch (...)`), but only **one** `__cxa_throw` in the whole library, so
+`lowerinvoke` is safe. `_setjmp` 500 sites (avmplus TRY). Intrinsics: 308 `llvm.arm.neon.*` in 4
+modules (bmpfiltersNeon, geomNeon, mcbmpcacheNeon, raster). Inline asm: 523 sites in 30 modules,
+about 15 distinct snippets (237 `ftosis` float->int, 145 `smull` fixed-point mul, `pkhbt` pixel
+packs, a few multi-line NEON/ARM loops in raster/bitmap code).
+
+**Retargeting.** Naive retarget is wrong: llc uses wasm32's datalayout (i64/f64 align 8) while
+armv7 iOS aligns them to 4, so struct-typed GEPs move but already-lowered byte GEPs do not;
+8-byte varargs also land on different slots. `tools/air/FreezeLayout.cpp` (opt plugin) runs
+before the triple change: every GEP becomes an i8 GEP with the armv7 offset, aggregate allocas
+become byte arrays, aggregate globals become packed structs with armv7 offsets, and 64-bit
+varargs are split into two i32. Then `lowerinvoke,simplifycfg`, strip cpu/features/ssp attrs,
+set triple wasm32, `llc -mattr=+simd128,+bulk-memory -enable-emscripten-sjlj`.
+Result: **1102 of 1133 modules compile** to wasm32 objects. Failures: 26 ARM inline asm, 4 NEON
+intrinsics, and sqlite3_all (llc 18 crashes in `AsmPrinter::emitGlobalVariable` even without
+the pass; not chased).
+Shims must see the armv7 layout too: compile them as `armv7-apple-ios` bitcode and push them
+through the same pass, rather than writing them for the wasm32 C ABI.
+
+**Speed (same IR, llc for each target, node 22).**
+- AIR zlib (compress2 then 10x uncompress+adler32 of 8 MB): wasm 215-228 ms, native i686
+  214-247 ms. Hashes equal.
+- AIR ETC1 texture decode (40x 1024x1024): wasm 227-232 ms, native x86-64 272-290 ms,
+  native i686 425-432 ms. Hashes equal.
+- Synthetic armv7 test (struct/varargs/blend loop): exact after freeze; wasm+simd128 94-101 ms
+  vs native -msse4.2 87-107 ms.
+So retargeted AIR code runs at roughly native speed, versus ~2x native for the lifted
+rasterizer today.
+
+**ActionScript AOT.** `lib/aot/bin/compile-abc{,-64}.exe` (Windows) embed a full LLVM with
+Halfmoon; strings show `-triple`, `-raw.bc`/`-raw.ll`, `<abc and bitcode files>` and
+`<llvm target triple>`. It looks able to dump LLVM IR for ABC, which could go through the same
+retarget path offline (per SWF, on a dev machine; not at page load). It has no WebAssembly
+backend. Not run (SDK binaries are not executed here).
+
+**Assessment.**
+- Viable for the engine: compile works at scale, layout issue solved, speed about native.
+- Work: replace the iOS platform layer (CT*/Obj-C: write a new platform adapter in C against
+  the existing PPB-style host, or a small Obj-C runtime), port ~15 asm snippets and 4 NEON
+  modules to C/wasm SIMD, re-implement the 29 asm-only symbols (C fallbacks exist in the source
+  tree but not here), GLES -> WebGL (gles2.js is reusable), audio, sockets/URL, fonts. Months.
+- Script speed: without a JIT, AS3 runs in the switch interpreter; likely slower than today's
+  NanoJIT->wasm bridge for heavy scripts. Options: offline AOT via compile-abc IR, or a new
+  JIT (ABC -> wasm) on top of the interpreter.
+- AVM1: absent. Options: keep the x86 lift for AVM1 SWFs, or port the FP32 AVM1 dispatch loop
+  (the helpers it calls are still in the bitcode; class layouts differ from the PPAPI build).
