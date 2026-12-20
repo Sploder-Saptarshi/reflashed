@@ -117,7 +117,8 @@ def llvm_param(c):
     if c in ('long', 'unsigned long'): return 'i64', 'i32'
     if c in ('long long', 'unsigned long long'): return 'i64', None
     if c in ('float', 'double'): return c, None
-    if c.startswith('MMgc::GCAPI::GCRef<') or c.startswith('MMgc::GCMember<'): return 'ptr', None
+    if c.startswith('MMgc::GCAPI::GCRef<'): return '[1 x i32]', None   # one pointer by value, as armv7 passes it
+    if c.startswith('MMgc::GCMember<'): return 'ptr', None
     return 'i32', None   # an enum, or a one-word class by value (the tool checks)
 
 def fn_type(n, dm, fp):
@@ -206,7 +207,7 @@ def spilled(ins):
     return len(seen)
 
 # ---- field rows -------------------------------------------------------------------------------------------------
-TEMPL = re.compile(r'^(MMgc::GCAPI::GCRef|MMgc::GCMember|MMgc::GCTraceableBase::GCMember|MMgc::GCRoot::GCMember|MMgc::GCWeakRefMember)<(.+)>$')
+TEMPL = re.compile(r'^(MMgc::GCAPI::GCRef|MMgc::GCMember|MMgc::GCMemberBase|MMgc::GCTraceableBase::GCMember|MMgc::GCRoot::GCMember|MMgc::GCWeakRefMember)<(.+)>$')
 
 def mangle(n):
     # the start of an Itanium nested name for a plain (non-template) qualified class name
@@ -322,8 +323,10 @@ def main():
         if not c: return None
         tm = TEMPL.match(ty)
         if tm and off == 0:   # GCRef<T> and friends: one pointer to T
+            best = None
             for path, o, mod, af, ex in geps.get(c, []):
-                if o == 0 and path == '0': return ('%s:0' % c, 'ptr:' + tm.group(2), '%s %s:%s' % (fn, mod, af), 'one pointer')
+                if o == 0 and re.match(r'^0(\.0)*$', path) and (best is None or len(path) < len(best[0])): best = (path, mod, af)
+            if best: return ('%s:%s' % (c, best[0]), 'ptr:' + tm.group(2), '%s %s:%s' % (fn, best[1], best[2]), 'one pointer')
             return None
         mo = map_off(c, off)
         if mo is None: return None
@@ -358,7 +361,7 @@ def main():
             t, ok = e, False
             for _ in range(8):
                 if not t.startswith('%') or t.endswith('*'): break
-                if cxx(canon(t.lstrip('%').strip('"'))) == want: ok = True; break
+                if cxx(canon(t.lstrip('%').strip('"'))) in (want, want.split('<')[0]): ok = True; break
                 t = walk(d, t.lstrip('%').strip('"'), [0]) or ''
             if not ok: return None
             # every level down to want needs its row, each witnessed by an FP35 function that uses it as its base:
@@ -368,16 +371,22 @@ def main():
                 e2 = walk(d, t, [0]) or ''
                 if not e2.startswith('%') or e2.endswith('*'): break
                 lv.append((t, e2.lstrip('%').strip('"')))
-                if cxx(canon(e2.lstrip('%').strip('"'))) == want: break
+                if cxx(canon(e2.lstrip('%').strip('"'))) in (want, want.split('<')[0]): break
                 t = e2.lstrip('%').strip('"')
             out = []
+            arg = TEMPL.match(ty)
+            def fname(n):   # FP35's name of an AIR class: AIR's names of template instances lack the arguments
+                return n + '<' + arg.group(2) + '>' if arg and TEMPL.match(n + '<x>') else n
             for i, (t, e2) in enumerate(lv):
                 ct, ce = canon(t), canon(e2)
                 w = fn if i == 0 else next((f for f in fp.funcs if re.match(re.escape(mangle(cxx(ct))) + r'C2E', f)), None)
                 g = [x for x in geps.get(ct, []) if x[0] == '0'] or geps.get(ct, [])
-                if not w or not g: return None
+                if not w: return None
+                if not g:   # no AIR code names this level: a base class at the same address
+                    out.append((ty if i == 0 else fname(cxx(ct)), ('-', 'base:' + (want if cxx(ce) == want.split('<')[0] else fname(cxx(ce))), w + ' -', 'base class no AIR code names')))
+                    continue
                 pth, o, gm, af, ex = g[0]
-                out.append((cxx(ct), ('%s:0' % ct, 'obj:' + cxx(ce), '%s %s:%s%s' % (w, gm, af, '' if pth == '0' else '~'), 'base class ' + cxx(ce))))
+                out.append((ty if i == 0 else fname(cxx(ct)), ('%s:0' % ct, 'obj:' + (want if cxx(ce) == want.split('<')[0] else fname(cxx(ce))), '%s %s:%s%s' % (w, gm, af, '' if pth == '0' else '~'), 'base class ' + cxx(ce))))
             return out
         return None
     for (ty, off), fn in sorted(fixfn.items()):   # struct layouts that changed between AIR 32 and FP 35
@@ -422,8 +431,18 @@ def main():
                 if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
                 else: unresolved[(ty, off)] += 1
                 continue
+            m = re.search(r'^fp35lift: (\S+): \S+ \S+ [^:]*: passes a pointer to (.+?)\* to (\S+), whose parameter \d+ is a (.+)\*$', l)
+            if m and TEMPL.match(m.group(4)) and TEMPL.match(m.group(4)).group(2) == m.group(2):
+                # the address of a T* slot passed for a GCMember<T>* or GCRef<T>*: the wrapper is one pointer to T,
+                # as the wrapper's own method (the callee) shows
+                # (a GCMember is its GCMemberBase, which is its GCRef: those rows come from the members' own methods)
+                if m.group(4).startswith('MMgc::GCAPI::GCRef<'):
+                    row = field_row(m.group(4), 0, 8, False, m.group(3))
+                    if row: added += add('field', '%s+0x0000' % m.group(4), *row)
+                    else: unresolved[(m.group(4), 0)] += 1
+                continue
             m = re.search(r'^fp35lift: (\S+): \S+ \S+ [^:]*: passes a pointer to (.+?) to \S+, whose parameter \d+ is a (.+)\*$', l)
-            if m and (m.group(2), 0) not in fixes and not TEMPL.match(m.group(3)):
+            if m and (m.group(2), 0) not in fixes and not m.group(2).endswith('*'):
                 for t, row in base_row(m.group(2), m.group(3), m.group(1)) or []:
                     if (t, 0) not in fixes: added += add('field', '%s+0x0000' % t, *row)
                 continue
@@ -460,5 +479,6 @@ def main():
         if not added: break
     c = collections.Counter(re.sub(r'0x[0-9a-f]+|-?\d+|_Z\w+', 'N', l.split(': ', 3)[-1]) for l in open(os.path.join(WORK, 'fp35lift.log')) if l.startswith('fp35lift: '))
     for k, v in c.most_common(25): print('  %4d %s' % (v, k[:150]))
+    for k, v in unresolved.most_common(30): print("  unresolved %s+0x%x" % k)
 
 main()
