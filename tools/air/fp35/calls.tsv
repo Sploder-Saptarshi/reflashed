@@ -20,3 +20,10 @@ call	_Z16PrintJobCompleteP10CorePlayerb	-	nop	-	finishes an AS2 print job: AIR h
 call	strlen	i32 (ptr)	i64 (ptr)	-	libc
 call	strcmp	-	i32 (ptr, ptr)	-	libc
 call	_Z12debug_outputPKcz	-	nop	-	FP35's debug log
+call	_ZN10CorePlayer12ConsoleErrorE17EOutputErrorLeveliz	-	nop	-	the Debugger's console error output, which the release player does not show
+# Classes returned by value (x8) that nothing in the function's own code names: the AS2 stack and registers hold ScriptAtoms
+result	_ZNK17ActionScriptStackixEj	-	ScriptAtom	-	an element of the AS2 stack
+result	_ZNK10CorePlayer11GetRegisterEP13ActionContexti	-	ScriptAtom	-	an AS2 register's value
+# Scout telemetry: CorePlayer's telemetry object is a PlayerTelemetry in both builds
+result	_ZN10CorePlayer12GetTelemetryEv	-	PlayerTelemetry	-	the player's telemetry object
+vtable	PlayerTelemetry	playertelemetry:_ZTV15PlayerTelemetry	-	_ZN10CorePlayer15HandleDoActionsEb	virtual calls go to the slot of the same function in AIR

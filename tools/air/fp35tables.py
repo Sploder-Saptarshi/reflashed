@@ -133,6 +133,7 @@ class FP35:
             if op != 'ret': continue
             k = None
             for op2, a2 in reversed(ins[max(0, i - 10):i]):
+                if op2.startswith('st') or op2 in ('cmp', 'tst', 'cmn'): continue   # writes no register it names first
                 d = a2.split(',')[0].strip() if a2 else ''
                 if op2 in ('ldp', 'add', 'mov') and d in ('x29', 'sp'): continue
                 if op2 == 'ldp' and 'x29' in a2: continue
@@ -171,6 +172,10 @@ def fn_type(n, dm, fp):
     for a in args:
         if a.strip() == '...': return None
         t, at = llvm_param(a); params.append(t); armv.append(at or t)
+    if sret(fp.funcs.get(n, [])):
+        # a class returned by value: the caller's result object in x8
+        t = 'void (%s)' % ', '.join(['ptr sret'] + params); a = 'void (%s)' % ', '.join(['ptr sret'] + armv)
+        return t, (a if a != t else '-')
     rk = resolved_ret(n, fp, 0)
     if None in rk: rk = set()
     if not rk or rk == {'call'}: rt = 'void'
@@ -229,6 +234,33 @@ def gcref_result(n, fp, depth):
         if isinstance(x, tuple) and depth < 4:
             r = gcref_result(x[1], fp, depth + 1)
             if r: return r
+    return None
+
+def sret(ins):
+    # the unoptimized prologue spills x8, the result pointer, before anything reads it
+    for op, args in ins[:12]:
+        if op in ('bl', 'blr', 'b', 'ret', 'cbz', 'cbnz') or op.startswith('b.'): return False
+        if op in ('str', 'stur') and args.startswith('x8,') and ('[sp' in args or '[x29' in args): return True
+        if args.split(',')[0].strip() == 'x8': return False
+    return False
+
+def sret_type(n, fp, depth=0):
+    # the class an sret function returns: what it calls a constructor or assignment of on its result, or the type a
+    # conversion operator names
+    dm = F.demangle_all([n])[0]
+    m = re.search(r'::operator ([\w:<>]+)\(\)', dm)
+    if m and not m.group(1).endswith('*'): return m.group(1)
+    for op, a in fp.funcs.get(n, []):
+        if op != 'bl' or not a.startswith('_'): continue
+        d = F.demangle_all([a.strip()[1:]])[0]
+        m = re.match(r'^([\w:]+)::(\w+)\((\1 const&)?\)', d)
+        if m and m.group(1).split('::')[-1] == m.group(2): return m.group(1)
+    if depth < 3:   # it hands its result pointer on to a function that also returns a class by value
+        for op, a in fp.funcs.get(n, []):
+            c = a.strip()[1:] if op == 'bl' and a.startswith('_') else ''
+            if c and sret(fp.funcs.get(c, [])):
+                t = sret_type(c, fp, depth + 1)
+                if t: return t
     return None
 
 def spilled(ins):
@@ -499,6 +531,10 @@ def main():
                 if n in fp.funcs:
                     t = fn_type(n, F.demangle_all([n])[0], fp)
                     if t: added += add('lift', n, t[1], t[0], '-', 'called by lifted code')
+                    if t and 'sret' in t[0]:
+                        rt = sret_type(n, fp)
+                        if rt: add('result', n, '-', rt, '-', 'a class returned by value, in x8')
+                        else: print('no result type for', n)
                 continue
             m = re.search(r'^fp35lift: (\S+): 0x([0-9a-f]+) (\S+) [^:]*: no field row for (.+)\+0x([0-9a-f]+)(, whose address is taken)?$', l)
             if m:
