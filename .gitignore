@@ -6,3 +6,4 @@ site/assets/
 *.zip
 tools/air/FreezeLayout.so
 tools/air/GcSpill.so
+tools/air/AsmFix.so
