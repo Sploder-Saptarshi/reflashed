@@ -51,11 +51,12 @@ const srv = http.createServer((q, r) => {
     await pg.waitForFunction(() => window.player && window.player.frames > 10, null, { timeout: 30000 });
     const [rw, rh] = process.env.RESIZE.split(',').map(Number); await pg.evaluate(([w, h]) => window.player.resize(w, h), [rw, rh]); await pg.waitForTimeout(1000);
   }
-  if (process.env.CLICK || process.env.DRAG || process.env.MOVE) {
+  if (process.env.CLICK || process.env.DRAG || process.env.MOVE || process.env.WHEEL) {
     await pg.waitForFunction(() => window.player && window.player.frames > 10, null, { timeout: 30000 });
     await pg.waitForTimeout(+process.env.MOUSEAT || 500);
     const bb = await pg.locator('#stage').boundingBox();
     if (process.env.MOVE) { const [mx, my] = process.env.MOVE.split(',').map(Number); await pg.mouse.move(bb.x + mx, bb.y + my, { steps: 4 }); }
+    if (process.env.WHEEL) { const [wx, wy, wd] = process.env.WHEEL.split(',').map(Number); await pg.mouse.move(bb.x + wx, bb.y + wy); await pg.mouse.wheel(0, wd); }   // WHEEL=x,y,deltaY (100 = a notch down)
     if (process.env.CLICK) { const [cx, cy, b] = process.env.CLICK.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); }
     if (process.env.DRAG) { const [x1, y1, x2, y2] = process.env.DRAG.split(',').map(Number); await pg.mouse.move(bb.x + x1, bb.y + y1); await pg.mouse.down(); await pg.mouse.move(bb.x + x2, bb.y + y2, { steps: 8 }); await pg.mouse.up(); }
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
@@ -82,6 +83,7 @@ const srv = http.createServer((q, r) => {
   console.log('px:', JSON.stringify(px || (st && st.px)));
   if (process.env.EVALEND) console.log('evalend:', await pg.evaluate((e) => { try { return String((0, eval)(e)); } catch (x) { return 'error: ' + x.message; } }, process.env.EVALEND));
   if (out) await pg.locator('#stage').screenshot({ path: out });
+  if (process.env.PAGESHOT) await pg.screenshot({ path: process.env.PAGESHOT });
   if (process.env.LOG) { const l = await pg.evaluate(() => window.player && window.player.log.join('\n')); console.log(l); }
   if (process.env.GLLOG) console.log((await pg.evaluate(() => (window.player.host.stats().log || []).join('\n'))));
   await br.close(); srv.close();

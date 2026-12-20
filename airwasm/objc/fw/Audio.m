@@ -4,6 +4,7 @@
 // Core Audio does on its own thread. fw_audio_poll() runs from fw_tick on every turn of the host's event loop.
 #include "fw.h"
 
+int host_av_privacy(void);                         // 0 ask, 1 allow, 2 deny
 int host_audio_open(double rate, int channels);   // -> host stream id
 void host_audio_write(int id, const void *p, int frames, int fmt);   // fmt: 0 = s16, 1 = f32, 2 = s32, 3 = u8 (interleaved)
 double host_audio_ahead(int id);   // seconds queued and not yet played
@@ -176,8 +177,9 @@ id const AVAudioSessionCategoryAmbient = @"AVAudioSessionCategoryAmbient", AVAud
 // as Flash Player shows on a machine with none
 @interface AVCaptureDevice : NSObject @end
 @implementation AVCaptureDevice
-+ (NSInteger)authorizationStatusForMediaType:(id)t { (void)t; return 3; }   // AVAuthorizationStatusAuthorized
-+ (void)requestAccessForMediaType:(id)t completionHandler:(void (^)(BOOL))b { (void)t; if (b) b(YES); }
+// the Settings panel's Privacy choice (web/airsettings.js): denied (2) when the user said Deny, else authorized (3)
++ (NSInteger)authorizationStatusForMediaType:(id)t { (void)t; return host_av_privacy() == 2 ? 2 : 3; }
++ (void)requestAccessForMediaType:(id)t completionHandler:(void (^)(BOOL))b { (void)t; if (b) b(host_av_privacy() != 2); }
 + (id)devicesWithMediaType:(id)t { (void)t; return [NSArray array]; }
 + (id)devices { return [NSArray array]; }
 + (id)defaultDeviceWithMediaType:(id)t { (void)t; return nil; }

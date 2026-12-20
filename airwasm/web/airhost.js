@@ -219,6 +219,7 @@
         const b = o.fetchSync ? o.fetchSync(str(p)) : null; if (!b) return -1;
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
+      host_av_privacy: () => ({ allow: 1, deny: 2 })[o.privacy ? o.privacy() : ''] || 0,
       host_vfs_changed: (p, what) => {
         const path = str(p); if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${path}`);
         if (!restoring && store && path.startsWith(HOME + '/') && !/^\/(tmp|Library\/Caches)\//.test(path.slice(HOME.length))) { dirty.set(path, what); }
@@ -354,15 +355,24 @@
     const HOME = '/var/mobile/Containers/Data/Application/AIR', store = o.store || null, prefix = 'fwair:' + (o.storeKey || '') + ':';
     const dirty = new Map(); let restoring = false;
     const b64 = (u) => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); };
+    // o.storeLimit() -> bytes the site may keep (-1 no limit, 0 none: the Settings panel's Local Storage choice); over
+    // it, the files stay in this session only, as Flash Player keeps a SharedObject the user would not let it store
     const flushStore = () => {
       if (!dirty.size) return;
+      const limit = o.storeLimit ? o.storeLimit() : -1;
+      let total = 0;
+      if (limit >= 0) for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(prefix)) total += store.getItem(k).length; }
       for (const [path, what] of dirty) {
         const k = prefix + path.slice(HOME.length);
         try {
           if (what === 2) { store.removeItem(k); continue; }
           const pp = alloc(enc.encode(path + '\0')), sp = x.malloc(4), d = x.fw_vfs_data(pp, sp), n = new Int32Array(mem.buffer, sp, 1)[0];
           x.free(pp); x.free(sp);
-          if (!d) store.removeItem(k); else { const v = b64(new Uint8Array(mem.buffer, d, n)); if (store.getItem(k) !== v) store.setItem(k, v); }
+          if (!d) { store.removeItem(k); continue; }
+          const v = b64(new Uint8Array(mem.buffer, d, n)), was = store.getItem(k);
+          if (was === v) continue;
+          if (limit >= 0) { const t = total - (was ? was.length : 0) + v.length; if (t * 3 / 4 > limit) { log(`[store] over the ${limit}-byte limit: ${k}`); continue; } total = t; }
+          store.setItem(k, v);
         } catch (e) { log('[store] ' + e.message); }
       }
       dirty.clear();

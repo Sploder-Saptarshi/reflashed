@@ -65,6 +65,8 @@
       openURL: (u) => window.open(u, '_blank'),
       store: q.has('nostore') ? null : (() => { try { return window.localStorage; } catch (e) { return null; } })(),
       storeKey: new URL(swfUrl, location.href).href.split(/[?#]/)[0],
+      storeLimit: () => (window.FlashSettings ? window.FlashSettings.limitBytes() : -1),
+      privacy: () => (window.FlashSettings ? window.FlashSettings.get().privacy : 'ask'),
       saveFile: (name, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = name; a.click(); },
     });
     const { instance } = await WebAssembly.instantiate(wasm, host.imports);
@@ -94,6 +96,14 @@
     canvas.addEventListener('pointermove', (e) => { const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
     canvas.addEventListener('pointerup', (e) => { const b = BTN[e.button]; if (!b) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // the wheel: Flash's delta is in lines, up positive (3 a notch, as on Windows); the page does not scroll under the movie
+    let wheelAcc = 0;
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      wheelAcc += e.deltaMode === 1 ? -e.deltaY : e.deltaMode === 2 ? -e.deltaY * 30 : -e.deltaY / 33.3;
+      const d = Math.trunc(wheelAcc); if (!d) return; wheelAcc -= d;
+      const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); host.mouse(7, px, py, d);
+    }, { passive: false });
     // Flash Player's context menu (web/ctxmenu.js draws it): the movie's own items first, then the built-in ones its
     // ContextMenu leaves on (all of them when it has none), then Settings and About. Zoom, Quality, Play, Loop, Rewind,
     // Forward and Back run in the player (plat/extif.c air_player_cmd); a custom item sends the movie its

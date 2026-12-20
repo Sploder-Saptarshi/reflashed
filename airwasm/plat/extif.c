@@ -99,6 +99,49 @@ _Bool _ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4M
 }
 /* after a right button press: 1 if Flash Player would open its context menu (see air_ctxmenu_items for the movie's) */
 int air_ctxmenu_wanted(void) { return cm_seen; }
+/* the mouse wheel: AIR for iOS has no View::MouseWheel, so this does Flash Player's part. MouseEvent.MOUSE_WHEEL goes to
+   the object under the mouse (the stage's root when there is none) with the delta in lines (3 a notch on Windows),
+   and a TextField there with mouseWheelEnabled scrolls by it. */
+int _ZN11DisplayList9HitButtonEP6SPOINTb(void *dl, int *pt, _Bool b);
+void *_ZN7SObject16GetDisplayObjectEv(void *so);
+int _ZN7avmplus15TextFieldObject11get_scrollVEv(void *t);
+void _ZN7avmplus15TextFieldObject11set_scrollVEi(void *t, int v);
+/* TextField.mouseWheelEnabled: AIR for iOS's accessors are stubs (false, nothing kept); here it is true unless a movie
+   turned it off for that field (a short list of such fields) */
+static void *wheel_off[64]; static int wheel_off_n;
+_Bool _ZN7avmplus15TextFieldObject21get_mouseWheelEnabledEv(void *t) { for (int i = 0; i < 64; i++) if (wheel_off[i] == t) return 0; return 1; }
+void _ZN7avmplus15TextFieldObject21set_mouseWheelEnabledEb(void *t, _Bool on) {
+    for (int i = 0; i < 64; i++) if (wheel_off[i] == t) { if (on) wheel_off[i] = 0; return; }
+    if (!on) wheel_off[wheel_off_n++ % 64] = t;
+}
+#define SO_CHAR 28           /* SObject: its SCharacter */
+#define CH_TYPE 256          /* SCharacter: type (9 edit text) */
+#define DL_ROOT 328          /* DisplayList: the root SObject (armv7 layout) */
+#define K_MOUSE_WHEEL 53
+void *_ZN10ScriptAtomC1Ev(int *a); void *_ZN10ScriptAtomD1Ev(int *a);
+void _ZN10ScriptAtom9SetNumberEdP10CorePlayer(int *a, double d, void *cp);
+_Bool _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(void *cp, const char *obj, const char *fn, int *args, int n, _Bool a, _Bool b, void *dl);
+static void wheel(void *v, int x, int y, int delta) {
+    void *dl = *(void **)((char *)v + 36), *cp = *(void **)((char *)v + 32);
+    if (!dl || !cp || !delta) return;
+    int pt[2] = { x, y };
+    void *so = (void *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0);
+    if (!so) so = *(void **)((char *)dl + DL_ROOT);
+    void *d = so ? _ZN7SObject16GetDisplayObjectEv(so) : NULL;
+    if (!d) return;
+    _Bool cancelled = 0;
+    air_orig_DispatchMouseEvent(d, (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), K_MOUSE_WHEEL),
+                                1, 0, x, y, NULL, delta, 0, &cancelled, 0);
+    /* ActionScript 2: Mouse listeners' onMouseWheel(delta) */
+    int atom; _ZN10ScriptAtomC1Ev(&atom); _ZN10ScriptAtom9SetNumberEdP10CorePlayer(&atom, delta, cp);
+    _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(cp, "Mouse", "onMouseWheel", &atom, 1, 0, 1, dl);
+    _ZN10ScriptAtomD1Ev(&atom);
+    void *ch = *(void **)((char *)so + SO_CHAR);
+    if (ch && *(int *)((char *)ch + CH_TYPE) == 9 && _ZN7avmplus15TextFieldObject21get_mouseWheelEnabledEv(d)) {   /* an edit text */
+        int sv = _ZN7avmplus15TextFieldObject11get_scrollVEv(d) - delta;
+        _ZN7avmplus15TextFieldObject11set_scrollVEi(d, sv < 1 ? 1 : sv);
+    }
+}
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
@@ -116,10 +159,12 @@ static void do_mouse(void *p) {
     case 4: _ZN10coreplayer4View12RightMouseUpEiii(v, m->x, m->y, 1); break;
     case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, 1); break;
     case 6: _ZN10coreplayer4View13MiddleMouseUpEiii(v, m->x, m->y, 1); break;
+    case 7: wheel(v, m->x, m->y, m->buttons); break;
     }
     update_cursor();
 }
-/* exported: type 0 move, 1 left down, 2 left up, 3/4 right down/up, 5/6 middle down/up; buttons = held buttons (bit 0 left) */
+/* exported: type 0 move, 1 left down, 2 left up, 3/4 right down/up, 5/6 middle down/up, 7 wheel (buttons = delta in
+   lines, up positive); otherwise buttons = held buttons (bit 0 left) */
 int air_mouse(int type, int x, int y, int buttons) {
     struct mouse m = { type, x, y, buttons };
     return air_enter(do_mouse, &m);
