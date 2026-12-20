@@ -191,7 +191,8 @@ function pluginMode(ex, J, sp0, args) {
         const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0;
         while (Date.now() - t0 < secs * 1000) { try { ran += ex.rt_ppb_pump(); if (ex.rt_pump) ex.rt_pump(); } catch (e) { console.error('[pp] pump FAILED: ' + e.message); console.error((e.stack || '').split('\n').slice(0, 6).join('\n')); process.exitCode = 1; break; }
           if (!ex.rt_ppb_pending()) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }
-        console.error('[pp] callbacks run', ran, 'gl calls', JSON.stringify(globalThis.glc || {})); }
+        if (memT) { clearInterval(memT); memlog(); }
+  console.error('[pp] callbacks run', ran, 'gl calls', JSON.stringify(globalThis.glc || {})); }
       return;
     }
     step('NP_GetMIMEDescription', () => cstr(callx(ex_.NP_GetMIMEDescription)));
@@ -305,6 +306,10 @@ async function ppMode(ex, J, args) {
   await step('PPP_Instance.DidChangeFocus', () => callx(fnp(12), 1, 1));
   if (swf0) { if (!process.env.NODOC) await step('PPP_Instance.HandleDocumentLoad', () => callx(fnp(16), 1, ld)); }
   const t0 = Date.now(), secs = +(process.env.RUN_SECS || 5); let ran = 0, busy = false;
+  // MEMLOG=ms (Session 56): every ms print process RSS, the wasm memory size and the anonymous-mmap counters of runtime/libc_shim.c (rt_mm_stat: live, peak, freed, regions, failed hinted reservations, mmap calls, munmap calls), in MB
+  const memlog = () => { const mu = process.memoryUsage(), M = (v) => +(v / 1048576).toFixed(1), st = ex.rt_mm_stat ? [0, 1, 2, 3, 4, 5, 6].map((k) => ex.rt_mm_stat(k) >>> 0) : []; let sm = ''; try { sm = fs.readFileSync('/proc/self/status', 'utf8').match(/VmHWM:\s+(\d+)/)[1]; } catch (e) {}
+    console.error('[mem] t=' + ((Date.now() - tStart) / 1000).toFixed(1) + ' rss=' + M(mu.rss) + ' hwm=' + (+sm / 1024).toFixed(1) + ' wasmmem=' + M(memory.buffer.byteLength) + ' heapUsed=' + M(mu.heapUsed) + ' ext=' + M(mu.external) + (st.length ? ' mmLive=' + M(st[0]) + ' mmPeak=' + M(st[1]) + ' mmFreed=' + M(st[2]) + ' regions=' + st[3] + ' hintFail=' + st[4] + ' mmaps=' + st[5] + ' munmaps=' + st[6] : '')); };
+  const memT = process.env.MEMLOG ? setInterval(memlog, +process.env.MEMLOG) : null; if (memT) memlog();
   while (Date.now() - t0 < secs * 1000) { if (!busy) { busy = true; rhc(1, 0, 0, 0, 0, 0, 0).then((n) => { ran += n; busy = false; }, (e) => { console.error('[pp] pump FAILED: ' + e.message); busy = false; process.exitCode = 1; }); } await sleep(5); }
   if (process.env.DUMPAT) for (const a of process.env.DUMPAT.split(',')) { const ad = parseInt(a, 16); const w = Array.from({length: 12}, (_, i) => dv().getUint32(ad + 4 * i, true).toString(16).padStart(8, '0')).join(' '); console.error('[dump]', a, w); }
   if (process.env.TRACE_RING && ex.rt_ring) { const n = dv().getUint32(ex.rt_ring_n.value, true); const r = []; for (let i = Math.max(0, n - 65536); i < n; i++) r.push(dv().getUint32(ex.rt_ring.value + 4 * (i & 65535), true).toString(16)); fs.writeFileSync('/tmp/ring.txt', r.join('\n')); console.error('[pp] ring entries', n); }

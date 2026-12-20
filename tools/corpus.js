@@ -40,7 +40,7 @@ async function runOne(br, base, name) {
 (async () => {
   await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`;
   const names = process.argv.length > 2 ? process.argv.slice(2).map((s) => s.replace(/\.swf$/, '')) : fs.readdirSync(CD).filter((f) => f.endsWith('.swf')).map((f) => f.slice(0, -4)).sort();
-  const br = await chromium.launch({ args: ['--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--js-flags=--wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const out = [], q = names.slice(); await Promise.all(Array.from({ length: PAR }, async () => { while (q.length) { const n = q.shift(); const r = await runOne(br, base, n); out.push(r); fs.writeFileSync(process.env.OUT || '/tmp/corpus.json', JSON.stringify(out, null, 1)); console.log(`${r.verdict.padEnd(12)} ${n.padEnd(18)} ${String(r.ms).padStart(6)}ms frames=${r.frames} ${r.misses.length ? 'miss=' + r.misses.join(',') : ''} ${r.traps[0] || ''} ${(r.tail || []).slice(-3).join(' ## ')} ${r.stack ? 'stack: ' + r.stack.join(' < ') : ''}`); } }));
   out.sort((a, b) => a.name.localeCompare(b.name)); br.close().catch(() => {}); srv.close();
   fs.writeFileSync(process.env.OUT || '/tmp/corpus.json', JSON.stringify(out, null, 1));
