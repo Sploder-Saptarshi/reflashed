@@ -1,0 +1,166 @@
+diff --git a/MMgc/GCHeap.h b/MMgc/GCHeap.h
+index 136bdf4..ede3d8f 100644
+--- a/MMgc/GCHeap.h
++++ b/MMgc/GCHeap.h
+@@ -116,7 +116,7 @@ namespace MMgc
+         /**
+          * A randomly-chosen session secret used for security hardening.
+          */
+-        uint32_t secret;
++        // AIR 32: no per-config secret field here (layout checked against AIR IR)
+ 
+         /**
+          * In GCDEBUG builds, if checkFixedMemory is true then a test is made to check whether
+@@ -471,6 +471,7 @@ namespace MMgc
+             HeapBlock *next;      // next entry on free list
+             bool committed;   // is block fully committed?
+             bool dirty;       // needs zero'ing, only valid if committed
++            void* _air_hb0;   // AIR 32: pointer added
+ #if defined(MMGC_MEMORY_PROFILER) && defined(MMGC_MEMORY_INFO)
+             StackTrace *allocTrace;
+             StackTrace *freeTrace;
+@@ -1062,6 +1063,7 @@ namespace MMgc
+         BasicList<OOMCallback*> callbacks;
+ 
+         GCThreadLocal<EnterFrame*> enterFrame;
++        GCThreadLocal<EnterFrame*> _air_tl0;   // AIR 32: second thread-local slot added
+         friend class EnterFrame;
+         MemoryStatus status;
+         uint32_t enterCount;
+diff --git a/MMgc/MMgc.h b/MMgc/MMgc.h
+index 3c9ddc6..744b90c 100644
+--- a/MMgc/MMgc.h
++++ b/MMgc/MMgc.h
+@@ -238,7 +238,7 @@ namespace MMgc
+ #ifndef AVMSHELL_BUILD
+ 
+ // Include host-specific partition definitions for Flash Player.
+-#include "../../../flash/avmglue/avmhost-partitions.h"
++#include "avmhost-partitions.h"
+ 
+ #else
+ 
+diff --git a/MMgc/OOM.h b/MMgc/OOM.h
+index 052b41c..cd9d1ab 100644
+--- a/MMgc/OOM.h
++++ b/MMgc/OOM.h
+@@ -72,6 +72,7 @@ namespace MMgc
+         private:
+             AbortUnwindObject *next;
+             AbortUnwindObject *previous;
++            void* _air_auo0;   // AIR 32: pointer added
+ 
+         friend class EnterFrame;
+     };
+diff --git a/core/AvmCore.h b/core/AvmCore.h
+index 9d0cba4..0c91086 100644
+--- a/core/AvmCore.h
++++ b/core/AvmCore.h
+@@ -152,6 +152,7 @@ const int kBufferPadding = 16;
+         bool verifyquiet;
+ 
+         bool jitordie;      // Always JIT, and if the JIT fails then abort
++        uint32_t _air_cfg0, _air_cfg1;   // AIR 32: two i32 added
+     };
+ 
+     class MethodFrame;
+@@ -670,6 +671,7 @@ const int kBufferPadding = 16;
+ 
+     private:
+         // note, allocated using mmfx_new, *not* gc memory
++        int32_t _air_core0; bool _air_core1; void* _air_core2;   // AIR 32: added before livePools (IR fields 9-11)
+         LivePoolNode* livePools;
+ 
+         static const int k_atomDoesNotNeedCoerce_Masks[8];
+@@ -2238,6 +2240,7 @@ const int kBufferPadding = 16;
+     public:
+         void setIsolate(Isolate* isolate);
+         Isolate* getIsolate() const;
++        virtual void disableShareableByteArray();   // AIR 32: added before getIsolateDesc
+         virtual int getIsolateDesc () const;
+         virtual int evaluateScriptBuffer(ScriptBuffer& buffer, bool enter_debugger_on_enter);
+ 
+diff --git a/core/ByteArrayGlue.h b/core/ByteArrayGlue.h
+index 3315f63..766a0df 100644
+--- a/core/ByteArrayGlue.h
++++ b/core/ByteArrayGlue.h
+@@ -157,6 +157,7 @@ namespace avmplus
+             uint32_t check_capacity;
+             uint32_t check_length;
+             uint32_t check_copyOnWrite;
++            vmpi_spin_lock_t _air_lock;   // AIR 32: spin lock added
+         };
+ 
+ 
+diff --git a/core/DomainEnv.h b/core/DomainEnv.h
+index 90e119c..4a2f9ac 100644
+--- a/core/DomainEnv.h
++++ b/core/DomainEnv.h
+@@ -121,6 +121,7 @@ namespace avmplus
+         // backing store / current size for global memory
+         uint8_t*                        m_globalMemoryBase;
+         uint32_t                        m_globalMemorySize;
++        uint32_t                        _air_domainenv0;   // AIR 32: i32 added
+         // the actual memory object (can be NULL)
+         GCMember<ByteArrayObject>       GC_POINTER(  m_globalMemoryProviderObject);
+         // note that m_baseCount is actually the number of bases, plus one:
+diff --git a/core/MethodClosure.h b/core/MethodClosure.h
+index 973798e..1a6ad33 100644
+--- a/core/MethodClosure.h
++++ b/core/MethodClosure.h
+@@ -96,6 +96,9 @@ namespace avmplus
+         
+         // Note: this field is not used by the Weak subclass
+         ATOM_WB GC_ATOM(m_savedThis); // can be null (e.g. WeakMethodClosure)
++        // AIR 32 keeps the weak references in MethodClosure itself (WeakMethodClosure adds no fields).
++        GCMember<MMgc::GCWeakRef> m_weakCallEnv;
++        GCMember<MMgc::GCWeakRef> m_weakSavedThis;
+         
+         GC_DATA_END(MethodClosure)
+ 
+@@ -115,9 +118,9 @@ namespace avmplus
+             // Bugzilla 500538, 767410: do NOT pass savedThis nor the
+             // call MethodEnv to the superclass ctor!
+             : MethodClosure(cvtable, NULL, nullObjectAtom)
+-            , m_weakCallEnv(call->GetWeakRef())
+-            , m_weakSavedThis(AvmCore::atomToScriptObject(savedThis)->GetWeakRef())
+         {
++            m_weakCallEnv = call->GetWeakRef();
++            m_weakSavedThis = AvmCore::atomToScriptObject(savedThis)->GetWeakRef();
+             AvmAssert(m_weakSavedThis != NULL);
+             m_call_ptr = (FunctionProc) callWeakMethodClosure;
+         }
+@@ -158,8 +161,6 @@ namespace avmplus
+         GC_DATA_BEGIN(WeakMethodClosure)
+ 
+     private:
+-        GCMember<MMgc::GCWeakRef> GC_POINTER(m_weakCallEnv);    // WeakRef to a MethodEnv*
+-        GCMember<MMgc::GCWeakRef> GC_POINTER(m_weakSavedThis);  // WeakRef to a ScriptObject*
+ 
+         GC_DATA_END(WeakMethodClosure)
+ 
+diff --git a/core/NativeFunction.h b/core/NativeFunction.h
+index 4aa993c..13bfe4d 100644
+--- a/core/NativeFunction.h
++++ b/core/NativeFunction.h
+@@ -152,7 +152,7 @@ namespace avmplus
+         AvmThunkNativeHandler handler;
+ #endif
+         GprMethodProc thunker;
+-#if defined(VMCFG_TELEMETRY_SAMPLER) && !defined(VMCFG_AOT)
++#if !defined(VMCFG_AOT)   /* AIR 32's interpreter build keeps samplerThunker (layout checked) */
+ 		GprMethodProc samplerThunker;
+ #endif
+         int32_t method_id;
+diff --git a/core/Toplevel.h b/core/Toplevel.h
+index de67966..72cbee8 100644
+--- a/core/Toplevel.h
++++ b/core/Toplevel.h
+@@ -497,6 +497,7 @@ namespace avmplus
+         
+     protected:
+         GCMember<WeakValueHashtable>  GC_POINTER(_isolateInternedObjects);
++        void* _air_toplevel0;   // AIR 32: one GC member added
+         GC_DATA_END(Toplevel)
+     // ------------------------ DATA SECTION END
+     //

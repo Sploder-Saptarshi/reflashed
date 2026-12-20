@@ -1,0 +1,8 @@
+#pragma once
+/* Layout-only stand-in for libc++'s std::__1::vector (begin, end, end of storage). */
+namespace std { inline namespace __1 {
+template <class A, class B> struct pair { A first; B second; };
+template <class T> class vector { T *__begin_, *__end_, *__end_cap_; public:
+  vector() : __begin_(0), __end_(0), __end_cap_(0) {}
+  unsigned size() const { return (unsigned)(__end_ - __begin_); } T& operator[](unsigned i) { return __begin_[i]; } };
+} }
