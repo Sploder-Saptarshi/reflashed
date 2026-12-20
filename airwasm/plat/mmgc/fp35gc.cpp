@@ -33,3 +33,13 @@ void fp35mm___ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi(void *p, bool pri
 class ScriptAtom;
 extern "C" ScriptAtom *_ZN10ScriptAtomC1Ev(ScriptAtom *);
 extern "C" void fp35mm___ZNK12ScriptThread15GetVariableNameEv(ScriptAtom *ret, void *thread) { _ZN10ScriptAtomC1Ev(ret); }
+
+// ScriptAtom::GetNumber, as AIR 32's inlined copy in CorePlayer::ToNumber reads a number atom: GetData resolves an
+// atom that carries its origin, then tag 0 (or a box at address 0) holds an int in the upper 29 bits, and any other
+// tag a pointer to the double.
+extern "C" int _ZNK10ScriptAtom7GetDataEv(const ScriptAtom *);
+extern "C" double fp35mm___ZNK10ScriptAtom9GetNumberEv(const ScriptAtom *a) {
+  int d = _ZNK10ScriptAtom7GetDataEv(a);
+  if ((d & 7) == 0 || (d & ~7) == 0) return (double)(d >> 3);
+  return *(const double *)(unsigned long)(d & ~7);
+}

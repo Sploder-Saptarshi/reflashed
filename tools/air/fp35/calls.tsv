@@ -33,3 +33,10 @@ vtable	telemetry::Telemetry	Telemetry:_ZTVN9telemetry9TelemetryE	-	_ZN10CorePlay
 call	_ZN12ScriptThread15SetVariableNameERK10ScriptAtom	-	nop	-	no such member in AIR 32
 call	_ZNK12ScriptThread15GetVariableNameEv	-	void (ptr sret, ptr)	-	MMgc bridge: an undefined atom
 result	_ZNK12ScriptThread15GetVariableNameEv	-	ScriptAtom	-	a ScriptAtom, returned by value
+# Results whose type the code does not show
+result	_ZN10CorePlayer8ToStringERK10ScriptAtom	-	char	-	a C string
+result	_ZN7SParser12GetStringPtrEb	-	char	-	a C string in the SWF's bytes
+result	_ZN12ScriptObject9GetThreadEv	-	MMgc::GCAPI::GCRef<ScriptThread>	-	the object's movie clip, by value
+# ScriptAtom::GetNumber reads a boxed double through the atom's untagged bits, which the lifter cannot type: the bridge
+# reads it as AIR 32's own CorePlayer::ToNumber does (tag 0 or a null box: an int in the upper bits; else a double)
+call	_ZNK10ScriptAtom9GetNumberEv	-	double (ptr)	-	MMgc bridge

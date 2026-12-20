@@ -91,6 +91,7 @@ class FP35:
             if op2 == 'mov' and a2.split(',')[1].strip() in held: held.add(a2.split(',')[0].strip()); continue
             if op2 == 'bl' and a2.startswith('_'):
                 dm = F.demangle_all([a2.strip()[1:]])[0]; cls, args = F.parse_sig(dm)
+                if cls and '::operator' in dm: cls = dm.split('::operator')[0]   # a conversion operator's own name has ::
                 for r in sorted(held):
                     if r[0] != 'x' or not r[1:].isdigit() or int(r[1:]) > 7: continue
                     k = int(r[1:])
