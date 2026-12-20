@@ -1,7 +1,8 @@
 // Headless Chromium test for the AIR player: node airwasm/web/airtest.js <swf> [out.png]
 // Prints the stage pixel at PX (default 160,120 from the top left) once frames run (st3d.swf: [26,153,51,255]).
 // Env: WASM=<air_player.wasm> (default /home/user/dl/air/w/pl/air_player.wasm), TESTDIR=<dir with SWFs>,
-//      WAIT=ms (default 20000), QS=extra query (e.g. &trace=1), LOG=1 (print the page log).
+//      WAIT=ms (default 20000), QS=extra query (e.g. &trace=1, &flashvars=role%3Drecv), LOG=1 (print the page log),
+//      PAGE2=<swf>&<query> (a second player in another tab).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const R = path.join(__dirname, '../..'), swf = process.argv[2] || 'st3d.swf', out = process.argv[3];
@@ -29,6 +30,13 @@ const srv = http.createServer((q, r) => {
   pg.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
   const t0 = Date.now();
   await pg.goto(`${base}/air.html?swf=/tests/${swf}&test=1&log=0${process.env.QS || ''}`);
+  // PAGE2=<swf and query>: a second player in another tab of the same browser (LocalConnection between players)
+  if (process.env.PAGE2) {
+    const p2 = await pg.context().newPage();
+    p2.on('console', (m) => { if (process.env.LOG || /^EIREPORT|^LCREPORT/.test(m.text())) console.log('[page2] ' + m.text()); });
+    if (process.env.INIT) await p2.addInitScript({ path: process.env.INIT });
+    await p2.goto(`${base}/air.html?swf=/tests/${process.env.PAGE2}&test=1&log=0`);
+  }
   let px = null, st = null;
   while (Date.now() - t0 < (+process.env.WAIT || 20000)) {
     await pg.waitForTimeout(500);

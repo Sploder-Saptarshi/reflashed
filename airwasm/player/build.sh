@@ -34,7 +34,7 @@ python3 -I $D/player/stubgen.py $P/undef.log $P/funcs.txt $P/gen
 for m in $P/gen/*.m; do [ -f $m ] || continue; b=$(basename $m .m); $D/objc/occ.sh $m $P/gen/$b.bc && NOGCSPILL=1 AIRTOOLS=$T bash $T/retarget.sh $P/gen/$b.bc $P/gen; done
 for c in $P/gen/*.c; do [ -f $c ] || continue; clang $CF -c $c -o $P/gen/$(basename $c .c).o; done
 # 2. the player
-wasm-ld -o $P/air_player.wasm --no-entry $EXP --allow-undefined --growable-table -z stack-size=$((4*1024*1024)) \
+wasm-ld -o $P/air_player.wasm ${LINKMAP:+-Map=$P/air_player.map} --no-entry $EXP --allow-undefined --growable-table -z stack-size=$((4*1024*1024)) \
   --initial-memory=$((128*1024*1024)) --max-memory=$((2048*1024*1024)) $OBJS $(ls $P/gen/*.o) $P/libair.a 2> $P/link.log || { grep -v ">>>\|mismatch" $P/link.log | head; rm -f $P/air_player.wasm; exit 1; }
 grep -v "signature mismatch\|>>> defined" $P/link.log | head -5
 ls -la $P/air_player.wasm

@@ -29,3 +29,11 @@ ExternalInterfaceObject $a declare ptr @_ZN17ExternalInterface13get__objectIDEP1
 PlayerAvmCore s/^@_ZN7avmplus8NativeID16avmglue_abc_dataE = (local_unnamed_addr )?constant/@air_orig_avmglue_abc = internal \1constant/
 PlayerAvmCore $a @_ZN7avmplus8NativeID16avmglue_abc_dataE = external constant [358932 x i8]
 PlayerAvmCore s/@_ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE\(/@air_fillInMethods(/
+# LocalConnection between players: the lock wrappers in airwasm/plat/lconn.c sync the LC block with the host
+OSXLocalConnection s/^define (.*)@_ZN25OsXLocalConnectionManager7LcdLockEv\(/define \1@air_orig_LcdLock(/
+OSXLocalConnection s/^define (.*)@_ZN25OsXLocalConnectionManager9LcdUnlockEv\(/define \1@air_orig_LcdUnlock(/
+OSXLocalConnection $a declare i32 @_ZN25OsXLocalConnectionManager7LcdLockEv(ptr)
+OSXLocalConnection $a declare i32 @_ZN25OsXLocalConnectionManager9LcdUnlockEv(ptr)
+# FlashVars (airwasm/plat/flashvars.c): the root movie reads the page's FlashVars (AIR's own are empty)
+CTPlayer s/^define (.*)@_ZNK8CTPlayer18GetFlashVarsStringEv\(/define \1@air_orig_GetFlashVarsString(/
+CTPlayer $a declare ptr @_ZNK8CTPlayer18GetFlashVarsStringEv(ptr)

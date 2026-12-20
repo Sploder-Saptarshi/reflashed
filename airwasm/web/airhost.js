@@ -86,6 +86,32 @@
     const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let q = 0; for (const p of parts) { all.set(p, q); q += p.length; } return all;
   }
 
+  // one LocalConnection master block per page, kept in step with other tabs (see host_lc_sync). A tab that opens
+  // later asks for the block ('hello'); a tab that makes its block announces it ('full'). A block that arrives when
+  // this tab already has one is merged: the bytes this tab changed since its first block (o.init) stay.
+  function lcShared() {
+    const g = globalThis;
+    if (g.__airLC) return g.__airLC;
+    const o = g.__airLC = { seg: null, init: null, ch: null };
+    o.adopt = (seg) => {
+      if (!o.seg) { o.seg = new Uint8Array(seg); o.init = o.seg.slice(); return; }
+      if (seg.length !== o.seg.length) return;
+      const m = new Uint8Array(seg); for (let i = 0; i < m.length; i++) if (o.seg[i] !== o.init[i]) m[i] = o.seg[i];
+      o.seg = m;
+    };
+    o.created = (m) => { o.seg = m.slice(); o.init = m.slice(); if (o.ch) o.ch.postMessage({ t: 'full', seg: o.seg }); };
+    try {
+      o.ch = new BroadcastChannel('airwasm-localconnection');
+      o.ch.onmessage = (e) => {
+        const d = e.data;
+        if (d.t === 'hello') { if (o.seg) o.ch.postMessage({ t: 'full', seg: o.seg }); }
+        else if (d.t === 'full') o.adopt(d.seg);
+        else if (d.t === 'diff') { if (!o.seg || o.seg.length !== d.n) return; for (const [off, b] of d.r) o.seg.set(b, off); }
+      };
+      o.ch.postMessage({ t: 'hello' });
+    } catch (e) { o.ch = null; }
+    return o;
+  }
   function makeAIRHost(o) {
     const dec = new TextDecoder(), enc = new TextEncoder(), t0 = performance.now();
     let mem, x, airgl;
@@ -168,6 +194,11 @@
       };
     };
     const jitStats = { n: 0, rejected: 0 };
+    // LocalConnection between players: AIR keeps its LC registry and message slot in one 64528-byte block per player
+    // (OsXLocalConnectionManager's in-process "shared memory"). Every player on the page shares one master copy, and
+    // tabs of the same origin exchange changes over a BroadcastChannel. A player's block is refreshed from the master
+    // when it takes the LC lock, and its changes (bytes that differ from what it read) go back when it lets go.
+    const lc = lcShared(); let lcBase = null; if (o.lcTrace) log('[lc] start, master ' + (lc.seg ? 'present' : 'none'));
     const audio = new Map(); let audioIds = 0, actx;
     const audioCtx = () => { if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
     const audioNow = () => { const ac = audioCtx(); return ac && ac.state === 'running' ? ac.currentTime : performance.now() / 1000; };
@@ -268,6 +299,23 @@
       },
       host_ei_callout: (p, n) => { eiResult = o.scriptAccess === false ? '<undefined/>' : eiCallOut(dec.decode(u8().slice(p, p + n))); return enc.encode(eiResult).length; },
       host_ei_eval: (p, n) => { eiResult = ''; if (o.scriptAccess !== false) try { const r = (0, eval)(dec.decode(u8().slice(p, p + n))); eiResult = r == null ? '' : String(r); } catch (e) {} return enc.encode(eiResult).length; },
+      host_lc_sync: (dir, p, n) => {
+        const m = u8().subarray(p, p + n);
+        if (dir === 0) { if (lc.seg && lc.seg.length === n) m.set(lc.seg); else if (!lc.seg) lc.created(m); lcBase = m.slice(); return; }
+        if (!lcBase || lcBase.length !== n) return;
+        const r = []; for (let i = 0; i < n; i++) { if (m[i] === lcBase[i]) continue; let j = i + 1; while (j < n && m[j] !== lcBase[j]) j++; r.push([i, m.slice(i, j)]); i = j; }
+        lcBase = null; if (!r.length) return;
+        if (o.lcTrace) log('[lc] push ' + r.map(([a, b]) => a + ':' + b.length + ':' + dec.decode(b.filter((c) => c >= 32 && c < 127)).slice(0, 40)).join(' | '));
+        if (!lc.seg || lc.seg.length !== n) lc.created(m); else for (const [off, b] of r) lc.seg.set(b, off);
+        if (lc.ch) lc.ch.postMessage({ t: 'diff', n, r });
+      },
+      // FlashVars for the root movie (o.flashVars: "a=1&b=2" or an object), as an <embed>'s FlashVars attribute
+      host_flashvars: (p, n) => {
+        const fv = o.flashVars; if (verbose) log('[flashvars] ' + JSON.stringify(fv)); if (!fv) return 0;
+        const t = typeof fv === 'string' ? fv : Object.entries(fv).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+        putStr(p, n, t); return Math.min(enc.encode(t).length, n - 1);
+      },
+      host_lc_ticks: () => Math.floor(Date.now() * 0.06) >>> 0,
       host_ei_result: (p, n) => { u8().set(enc.encode(eiResult).subarray(0, n), p); },
       host_ei_object_id: (p, n) => { const id = o.objectId ?? (o.canvas && o.canvas.id) ?? ''; if (!id) return 0; putStr(p, n, id); return Math.min(enc.encode(id).length, n - 1); },
       host_ei_add_callback: (p, n) => eiAddCallback(dec.decode(u8().slice(p, p + n))),
