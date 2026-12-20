@@ -237,6 +237,5 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
   and `python3 -I tools/native/pp/natprof.py /tmp/np.txt funcs.txt 30` (nearest entry at or below each address; ITIMER_PROF ticks at the kernel HZ here, ~4 ms per sample). Compare with `PROF=x.cpuprofile` + tools/cpuprof.py on gen_pp.
 - Displacement folding (Session 57): after a re-lift and ALL other post-lift patchers, `python3 -I tools/memofs.py <gen> all` (idempotent; `--undo all|chunk_x.c,...`
   restores the LD32((u32)(x+Nu)) form, needed before re-running regpromo/simdpromo/etc. on a chunk). Then build.sh (copies runtime/memofs.h).
-- Hand-written routines (Session 57 pilot, off): `python3 -I tools/handpatch.py <gen>` (after memofs.py) then build.sh; `--undo` to go back. Page `&hand=0` = lifted code.
 - Pixel checks: `QS='&jit=1&g2d=1' DUMP=w.ppm node web/pptest.js renderstill.swf o.png` vs `SHOT=n.ppm pphost tools/tests/renderstill.swf 5 640 480`; compare the two
   PPMs pixel by pixel (rasterpaths*.swf: masks, blend modes, stage quality low/med/best; renderstill.swf: render.hx scene frozen).

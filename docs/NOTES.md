@@ -1075,3 +1075,5 @@ Pre-existing: renderstill.swf differs from native in 1800 of 307200 pixels by <=
 float path rounds differently (bitmap smoothing or radial gradients; not chased).
 Recommendation: do not extend hand rewrites routine by routine. Gains now need less work per pixel (e.g. bypassing the per-pixel layer walk for solid spans in
 the caller, a larger rewrite of f_084908ea + f_0847ba0c together), not the same work written by hand; or GPU drawing.
+
+Removed (same day, user decision): runtime/hand_raster.c, tools/handpatch.py, tools/hand_list.txt, the build.sh hand.on hook and `&hand=0`. They are in commit b9e52e3 if ever needed. The still-frame tests and pptest DUMP stay.
