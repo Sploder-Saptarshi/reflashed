@@ -7,3 +7,4 @@ site/assets/
 tools/air/FreezeLayout.so
 tools/air/GcSpill.so
 tools/air/AsmFix.so
+tools/air/ObjcLower.so

@@ -125,6 +125,25 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       if (fix(C)) { nf++; continue; }
       unfixed.push_back({C, C->getFunction()}); needGraft.insert(C->getFunction());
     }
+    // Functions calling AIR's assembly-only routines (no bitcode in the armv7 slice; tools/air/asmonly.txt)
+    // also take the arm64 body, which calls plain C versions.
+    if (const char *ao = getenv("AIR_ASMONLY")) {
+      std::set<std::string> names;
+      if (auto buf = MemoryBuffer::getFile(ao)) {
+        SmallVector<StringRef, 64> ls; (*buf)->getBuffer().split(ls, '\n', -1, false);
+        for (StringRef l : ls) if (!l.trim().empty()) names.insert(l.trim().str());
+      }
+      for (Function &F : M) if (F.isDeclaration() && names.count(F.getName().str()))
+        {   // calls, and stores of the routine into dispatch tables (possibly inside constant vectors)
+          std::vector<User *> work(F.user_begin(), F.user_end());
+          while (!work.empty()) {
+            User *U = work.back(); work.pop_back();
+            if (auto *I = dyn_cast<Instruction>(U)) needGraft.insert(I->getFunction());
+            else if (isa<Constant>(U) && !isa<GlobalValue>(U)) work.insert(work.end(), U->user_begin(), U->user_end());
+            else errs() << "arm-asm-fix: " << F.getName() << " used outside a function\n";
+          }
+        }
+    }
     // AIR_A64=<dir of arm64-slice .bc>: take those functions' plain C bodies from the arm64 build instead
     unsigned ng = 0;
     std::set<Function *> grafted, emptied;

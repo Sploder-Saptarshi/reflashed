@@ -167,6 +167,13 @@ struct Graft {
     if (Type *R = GetElementPtrInst::getIndexedType(N->getSourceElementType(), idx)) N->setResultElementType(R);
   }
 
+  static bool keeps64(StringRef n) {
+    static const char *k[] = {"llabs", "llrint", "llrintf", "llround", "llroundf", "strtoll", "strtoull", "atoll",
+                              "lseek", "ftello", "fseeko", "pread", "pwrite", "mmap", nullptr};
+    for (int i = 0; k[i]; i++) if (n == k[i]) return true;
+    return false;
+  }
+
   void warn(Function &F, const Twine &w) { warns++; errs() << "a64-graft: review " << F.getName() << ": " << w << "\n"; }
 
   GlobalValue *mapGlobal(GlobalValue *G) {
@@ -174,7 +181,14 @@ struct Graft {
     GlobalValue *T = M.getNamedValue(G->getName());
     if (!T) {
       if (auto *F = dyn_cast<Function>(G)) {
-        auto *NF = Function::Create(cast<FunctionType>(TM.remapType(F->getFunctionType())), F->getLinkage(), F->getName(), &M);
+        auto *FT = cast<FunctionType>(TM.remapType(F->getFunctionType()));
+        if (F->isDeclaration() && !F->isIntrinsic() && !keeps64(F->getName())) {
+          // a C library function only the arm64 code calls: long / size_t are 32-bit here
+          auto n32 = [&](Type *t) -> Type * { return t->isIntegerTy(64) ? Type::getInt32Ty(M.getContext()) : t; };
+          std::vector<Type *> ps; for (Type *t : FT->params()) ps.push_back(n32(t));
+          FT = FunctionType::get(n32(FT->getReturnType()), ps, FT->isVarArg());
+        }
+        auto *NF = Function::Create(FT, F->getLinkage(), F->getName(), &M);
         NF->copyAttributesFrom(F);
         T = NF;
         VM[G] = T;
@@ -240,7 +254,7 @@ struct Graft {
       } else if (auto *MI = dyn_cast<MemIntrinsic>(I)) {
         (void)MI;
       } else if (auto *C = dyn_cast<CallInst>(I)) {
-        Function *Cal = C->getCalledFunction();
+        Function *Cal = dyn_cast<Function>(C->getCalledOperand());
         if (!Cal || Cal->isIntrinsic()) continue;
         FunctionType *want = Cal->getFunctionType(), *have = C->getFunctionType();
         if (want == have) continue;
