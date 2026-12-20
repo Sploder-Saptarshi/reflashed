@@ -236,8 +236,21 @@ def main():
             lv = {l[0]: l[1] for l in e['leaves']}; fm = fmap.get(c, {})
             if all(lv.get(int(k)) == v[0] for k, v in fm.items()) and off in lv: return lv[off]
         return None
+    fixes = {}; fixfn = {}; sizefix = {}
+    fx = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fp35', 'layout_fixes.tsv')
+    for l in open(fx):
+        if l.startswith('#') or not l.strip(): continue
+        p = l.rstrip('\n').split('\t')
+        if p[0] == 'field': fixes[(p[1], int(p[2], 16))] = (p[3], p[4], p[6]); fixfn[(p[1], int(p[2], 16))] = p[5]
+        else: sizefix[p[1]] = (p[2], p[5], p[6])
     def field_row(ty, off, width, taken, fn):
         c = struct_of(ty, known)
+        if (ty, off) in fixes:
+            path, val, ev = fixes[(ty, off)]
+            if path == 'absent': return ('-', 'absent', fn + ' -', ev)
+            for pth, o, mod, af, ex in geps.get(c, []):
+                if pth == path and walk(tdefs[mod], ex, [int(x) for x in path.split('.')]) is not None: return ('%s:%s' % (c, path), val, '%s %s:%s' % (fn, mod, af), 'layout_fixes: ' + ev)
+            return None
         if not c: return None
         tm = TEMPL.match(ty)
         if tm and off == 0:   # GCRef<T> and friends: one pointer to T
@@ -267,6 +280,15 @@ def main():
             if best is None or cand[0] < best[0]: best = cand
         if not best: return None
         return (best[1], best[2], best[3], 'fieldmatch')
+    for (ty, off), fn in sorted(fixfn.items()):   # struct layouts that changed between AIR 32 and FP 35
+        row = field_row(ty, off, 0, False, fn)
+        if row: add('field', '%s+0x%04x' % (ty, off), *row)
+        else: print('layout_fixes: no AIR witness for %s+0x%x' % (ty, off))
+    for ty, (size, fn, ev) in sizefix.items():
+        c = struct_of(ty, known)
+        if c in allocs: mod, af, _ = allocs[c][0]; add('sizeof', ty, c, size, '%s %s:%s' % (fn, mod, af), 'layout_fixes: ' + ev)
+        else: print('layout_fixes: no AIR alloca of %s' % ty)
+    fixtried = set()
     for rnd in range(ROUNDS):
         write(rows, tsv)
         r = subprocess.run([LIFT, MACHO, BC7, out, tsv, '--prefix', PREFIX], capture_output=True, text=True)
@@ -279,7 +301,11 @@ def main():
         m = re.search(r'^fp35lift: \S+?: (\S+?): (?:FP35|AIR) witness', log, re.M) or re.search(r'^fp35lift: \S+?: (\S+?): (?:write the key|bad|an absent|.* is no member|.* is not one scalar|.* is no member object)', log, re.M)
         if m:
             k = m.group(1); hit = [x for x in rows if x[1] == k and x[0] in ('sizeof', 'field')]
-            for x in hit: del rows[x]; skip.add(x)
+            for x in hit:
+                del rows[x]
+                ty, _, off = x[1].rpartition('+')
+                if x[0] == 'field' and (ty, int(off[2:] or '0', 16)) in fixes: fixtried.add(x[1]); continue   # retried with a later witness
+                skip.add(x)
             print('round %d: dropped %s (%s)' % (rnd, k, log.strip().split('\n')[0][-120:])); continue
         for l in probs:
             m = re.search(r'calls (\S+), which AIR does not define and no lift or call row covers', l)
@@ -295,6 +321,14 @@ def main():
                 row = field_row(ty, off, op_width(op), taken, fn)
                 if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
                 else: unresolved[(ty, off)] += 1
+                continue
+            m = re.search(r'^fp35lift: (\S+): \S+ \S+ [^:]*: passes a pointer to (.+?) to \S+, whose parameter \d+ is a ', l)
+            if m and (m.group(2), 0) in fixes:
+                k = '%s+0x0000' % m.group(2)
+                if (k, m.group(1)) not in fixtried and ('field', k) not in rows:
+                    fixtried.add((k, m.group(1))); fixfn[(m.group(2), 0)] = m.group(1)
+                    row = field_row(m.group(2), 0, 0, False, m.group(1))
+                    if row: added += add('field', k, *row)
                 continue
             m = re.search(r'^fp35lift: (\S+): .*the frame object at -?\d+ is a (.+), which no sizeof row describes', l)
             if m and TEMPL.match(m.group(2)):

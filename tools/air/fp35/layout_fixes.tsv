@@ -1,0 +1,17 @@
+# FP35 fields whose place in AIR's armv7 struct the generic matcher cannot find (the struct changed between AIR 32
+# and FP 35).
+# field	FP35 type	offset	armv7 path or absent	value (- / word / ptr:T / obj:T / absent)	FP35 function that shows it	evidence
+# sizeof	FP35 type	FP35 size	-	-	FP35 function	evidence
+# SParser: FP35 added a "parser unsafe" flag (0x17) and a bounds field (0x20); fields compared method by method
+# (Attach, GetTag, GetData, InitBits, GetBits: FP35 offsets vs AIR getelementptr indices).
+field	SParser	0x0000	0	obj:ShareableBuffer	_ZN10CorePlayer15HandleDoActionsEb	base class: FP35 passes the SParser to ShareableBuffer's methods
+field	SParser	0x0008	1	-	_ZN7SParserC2Ev	pos: Attach, GetData, GetTag
+field	SParser	0x000c	2	-	_ZN7SParserC2Ev	GetTag
+field	SParser	0x0010	3	-	_ZN7SParserC2Ev	tag end: Attach, GetData
+field	SParser	0x0014	4	-	_ZN7SParserC2Ev	GetTag (16-bit)
+field	SParser	0x0016	5	-	_ZN7SParserC2Ev	GetTag, GetBits (8-bit)
+field	SParser	0x0017	absent	absent	_ZN7SParserC2Ev	FP35 only: IsParserUnsafe, SetParserUnsafe
+field	SParser	0x0018	6	-	_ZN7SParserC2Ev	bit buffer: InitBits, GetBits
+field	SParser	0x001c	7	-	_ZN7SParserC2Ev	bit position: InitBits, GetBits
+field	SParser	0x0020	absent	absent	_ZN7SParserC2Ev	FP35 only: GetByte/GetWord/GetDWord bounds
+sizeof	SParser	40	-	-	_ZN10CorePlayer15HandleDoActionsEb	last field at 0x20, 8-byte aligned
