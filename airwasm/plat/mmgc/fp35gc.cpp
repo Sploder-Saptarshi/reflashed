@@ -27,3 +27,9 @@ void fp35mm___ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi(void *p, bool pri
 }
 
 }
+
+// ScriptThread::GetVariableName: AIR 32's ScriptThread keeps no variable name (see tools/air/fp35/calls.tsv), so the
+// name reads as a new thread's does: undefined, as ScriptAtom's default constructor makes it.
+class ScriptAtom;
+extern "C" ScriptAtom *_ZN10ScriptAtomC1Ev(ScriptAtom *);
+extern "C" void fp35mm___ZNK12ScriptThread15GetVariableNameEv(ScriptAtom *ret, void *thread) { _ZN10ScriptAtomC1Ev(ret); }

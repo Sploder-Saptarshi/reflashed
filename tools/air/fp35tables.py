@@ -373,9 +373,17 @@ def main():
     known = set(v7) | set(canon(n) for d in tdefs.values() for n in d)
     lmap = json.load(open(os.path.join(W, 'layout', 'map.json')))
     unresolved = collections.Counter()
-    def map_off(c, off):
+    def map_off(c, off, depth=0):
         e = fmap.get(c, {}).get(str(off))
         if e: return e[0]
+        lay = v7.get(c)
+        if depth < 4 and lay and lay['fields'] and lay['fields'][0][0] == 0 and lay['fields'][0][2].startswith('%'):
+            # a member of the base class at offset 0 (both builds put it first): that class's map
+            b = canon(lay['fields'][0][2].lstrip('%').strip('"'))
+            ks = [int(k) for k in fmap.get(c, {})]
+            if b in v7 and (not ks or off < min(ks)):
+                r = map_off(b, off, depth + 1)
+                if r is not None: return r
         e = lmap.get(c)
         if e:
             lv = {l[0]: l[1] for l in e['leaves']}; fm = fmap.get(c, {})
@@ -388,7 +396,7 @@ def main():
         p = l.rstrip('\n').split('\t')
         if p[0] == 'field': fixes[(p[1], int(p[2], 16))] = (p[3], p[4], p[6]); fixfn[(p[1], int(p[2], 16))] = p[5]
         else: sizefix[p[1]] = (p[2], p[5], p[6])
-    def interp(c, off, width, fpop, mtype):
+    def interp(c, off, width, fpop, mtype, taken=False):
         # an FP35 member no shared function maps: between the AIR places of the mapped members on either side,
         # the one AIR field of its kind (its size and int or float, or the class FP35 passes it as)
         fm = fmap.get(c, {}); lay = v7.get(c)
@@ -398,17 +406,26 @@ def main():
         if lo is None or hi is None: return None
         alo, ahi = fm[str(lo)][0], fm[str(hi)][0]
         cand = []
+        between = [(o, sz, t.strip()) for o, sz, t in lay['fields'] if alo <= o <= ahi]
+        if len(between) > 2 and len(set((sz, t) for o, sz, t in between)) == 1 and (hi - lo) % (len(between) - 1) == 0:
+            step = (hi - lo) // (len(between) - 1)   # a run of like members, at a fixed step in each build
+            if (off - lo) % step == 0: return between[(off - lo) // step][0]
         for o, sz, t in lay['fields']:
             if not alo < o < ahi: continue
             t = t.strip()
             if mtype is not None:
                 n = cxx(canon(t.lstrip('%').strip('"'))) if t.startswith('%') else ''
                 if n and (n == mtype.split('<')[0] or TEMPL.match(mtype) and TEMPL.match(n + '<x>')): cand.append(o)
+            elif taken:
+                if t.startswith('%') and not t.endswith('*'): cand.append(o)
             elif width:
                 fl = t in ('double', 'float')
                 if fl != fpop: continue
                 if sz == width or (width == 8 and not fpop and sz == 4 and t in ('ptr', 'i32')): cand.append(o)
-        return cand[0] if len(cand) == 1 else None
+        if len(cand) == 1: return cand[0]
+        if cand and off - lo <= 8: return cand[0]     # right after the member before it
+        if cand and hi - off <= 8: return cand[-1]    # right before the member after it
+        return None
     def field_row(ty, off, width, taken, fn, mtype=None, fpop=False):
         c = struct_of(ty, known)
         if (ty, off) in fixes:
@@ -426,7 +443,7 @@ def main():
             if best: return ('%s:%s' % (c, best[0]), 'ptr:' + tm.group(2), '%s %s:%s' % (fn, best[1], best[2]), 'one pointer')
             return None
         mo = map_off(c, off)
-        if mo is None and (taken and mtype or not taken and width): mo = interp(c, off, width, fpop, mtype if taken else None)
+        if mo is None and (taken or width): mo = interp(c, off, width, fpop, mtype if taken else None, taken)
         if mo is None: return None
         best = None
         for path, o, mod, af, ex in geps.get(c, []):
