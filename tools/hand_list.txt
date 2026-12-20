@@ -1,0 +1,2 @@
+# lifted functions replaced by runtime/hand_raster.c (Session 57)
+f_0847ba0c

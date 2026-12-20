@@ -67,7 +67,8 @@ class PepperPlayer extends FlashPlayer {
     const str = this.str.bind(this), alloc = this.alloc.bind(this);
     this.mark('startPP_begin'); await callx(J.init); for (const f of J.init_array) if (f && f !== 0xffffffff) await callx(f);
     if (/[?&]trace/.test(location.search) && ex.rt_ppb_trace) ex.rt_ppb_trace(1);
-    if (/[?&]g2d=1/.test(location.search) && ex.rt_ppb_set_no3d) ex.rt_ppb_set_no3d(1);   // g2d=1: no Graphics3D, Flash draws through Graphics2D (same path as the native host tools/native/pp)
+    if (/[?&]g2d=1/.test(location.search) && ex.rt_ppb_set_no3d) ex.rt_ppb_set_no3d(1);
+    if (/[?&]hand=0/.test(location.search) && ex.rt_hand_set) ex.rt_hand_set(0);   // hand=0: lifted code instead of runtime/hand_raster.c (Session 57 side-by-side checks)   // g2d=1: no Graphics3D, Flash draws through Graphics2D (same path as the native host tools/native/pp)
     this.mark('libc_init_done'); await callx(ex_.PPP_InitializeModule, 0x1234, ex.rt_ppb_get_fn()); this.mark('initmodule_done');
     const ppp = await callx(ex_.PPP_GetInterface, str('PPP_Instance;1.1'));
     this.eiEnsure(); const PA = [['id', this.eiId], ['name', this.eiId], ['src', '/' + swfName], ['width', String(this.view.w)], ['height', String(this.view.h)], ['wmode', this.wmode === 'opaque' ? 'direct' : this.wmode]]; for (const [k, v] of Object.entries(this.params || {})) if (!PA.some((q) => q[0].toLowerCase() === k.toLowerCase())) PA.push([k, String(v)]);   // polyfill: flashvars, bgcolor, allowScriptAccess, base ... (this.params, web/flashwasm.js)
