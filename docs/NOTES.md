@@ -1077,3 +1077,15 @@ Recommendation: do not extend hand rewrites routine by routine. Gains now need l
 the caller, a larger rewrite of f_084908ea + f_0847ba0c together), not the same work written by hand; or GPU drawing.
 
 Removed (same day, user decision): runtime/hand_raster.c, tools/handpatch.py, tools/hand_list.txt, the build.sh hand.on hook and `&hand=0`. They are in commit b9e52e3 if ever needed. The still-frame tests and pptest DUMP stay.
+
+## Session 57 (cont.): per-call-site caches for JIT calls ("direct JIT calls")
+Profile of jitbench (busy ~1.3 s): translated code ~280 ms, call_ind 92 ms, jit_call 59 ms. Every call from translated code that is not a static call to a
+lifted function (indirect `call *reg/mem`, calls and tail jumps into JIT code) went jit_call -> jc probe -> on a miss call_ind -> ci_find -> the callee, so
+an AS3 call to a lifted helper through a pointer paid two lookup layers.
+web/jit.js callT(): each such site gets two words in runtime.c jit_sites[] (65536 sites): the last target and its table index. The site compares the target,
+calls call_indirect on a hit, otherwise asks jit_lookup(t) (new import: jc cache, else ci_lookup) once and stores the pair; index 0 (PPB thunks, untranslated
+or failed targets) keeps using jit_call, so behaviour is unchanged for those. Sites are keyed by x86 call address (one slot per address across retranslations).
+jc_flush() (code invalidation) zeroes jit_sites[], so no stale index of an invalidated translation is ever called. setjmp calls keep jit_call. Off in the threads
+build (shared memory: the two words are not updated atomically) and with `&nosite`. Only runtime.c and jit.js changed (incremental build).
+jitbench until green (TurboFan, g2d=1, alternating): 1279 ms (&nosite, 3 runs) -> 1177 ms (-8%). st3d pass, corpus jit=1 41/41. njit_test not run (the
+native dump set /home/user/work/jitdump is not on this machine; the offline translator path has no cfg.site, so it emits the old code).

@@ -123,3 +123,4 @@ Session 36: regpromo list (tools/regpromo_list.txt), ImageData malloc (no memset
 - Session 57 (cont.): drawing gap analysed (lifted rasterizer ~2x native throughout; host <13%). Options written up in NOTES: lifter displacement folding (+~4%, prototype), hand-written hot routines (+25-35%, high risk), GPU drawing (very large).
 - Session 57 (cont.): displacements folded into wasm load offsets (tools/memofs.py, full rebuild): render.swf +3.8%, jitbench -3.4%, flash.wasm 175 -> 162 MB, corpus 41/41 (jit=1 and jit=0).
 - Session 57 (cont.): hand-written per-pixel compositor (f_0847ba0c) is pixel-exact but no faster (16.6 vs 16.5 fps); left off. Hand rewrites not recommended; new still-frame pixel tests (renderstill, rasterpaths*). The pilot code was then removed (tests kept).
+- Session 57 (cont.): per-call-site caches for calls from JIT code (web/jit.js, runtime.c jit_lookup/jit_sites): jitbench 1279 -> 1177 ms (-8%); corpus 41/41.

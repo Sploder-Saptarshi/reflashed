@@ -239,3 +239,4 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
   restores the LD32((u32)(x+Nu)) form, needed before re-running regpromo/simdpromo/etc. on a chunk). Then build.sh (copies runtime/memofs.h).
 - Pixel checks: `QS='&jit=1&g2d=1' DUMP=w.ppm node web/pptest.js renderstill.swf o.png` vs `SHOT=n.ppm pphost tools/tests/renderstill.swf 5 640 480`; compare the two
   PPMs pixel by pixel (rasterpaths*.swf: masks, blend modes, stage quality low/med/best; renderstill.swf: render.hx scene frozen).
+- JIT call-site caches (Session 57): on by default with `?jit=1` in the JSPI build; `&nosite` turns them off (A/B). Sites live in runtime.c jit_sites[].
