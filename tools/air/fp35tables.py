@@ -47,7 +47,7 @@ def load_layout(side):
                 cur = None if c in out else c
                 if cur: out[c] = {'size': int(p[1]), 'fields': []}
             elif l.startswith('F ') and cur:
-                p = l.split(' ', 4); out[cur]['fields'].append((int(p[2]), int(p[3]), p[4]))
+                p = l.split(' ', 4); out[cur]['fields'].append((int(p[2]), int(p[3]), p[4].strip()))
     return out
 
 def load_typed_fields():
@@ -380,7 +380,8 @@ def main():
         if depth < 4 and lay and lay['fields'] and lay['fields'][0][0] == 0 and lay['fields'][0][2].startswith('%'):
             # a member of the base class at offset 0 (both builds put it first): that class's map
             b = canon(lay['fields'][0][2].lstrip('%').strip('"'))
-            ks = [int(k) for k in fmap.get(c, {})]
+            # (below the first mapped member that lies past the base class)
+            ks = [int(k) for k, v in fmap.get(c, {}).items() if v[0] >= lay['fields'][0][1]]
             if b in v7 and (not ks or off < min(ks)):
                 r = map_off(b, off, depth + 1)
                 if r is not None: return r
@@ -444,6 +445,7 @@ def main():
             return None
         mo = map_off(c, off)
         if mo is None and (taken or width): mo = interp(c, off, width, fpop, mtype if taken else None, taken)
+        if os.environ.get('FP35DBG') == '%s+0x%x' % (ty, off): print('DBG', ty, hex(off), c, 'mo', mo, 'mtype', mtype, 'taken', taken, 'geps at mo', [g[:2] for g in geps.get(c, []) if g[1] == mo][:5])
         if mo is None: return None
         best = None
         for path, o, mod, af, ex in geps.get(c, []):
@@ -474,11 +476,20 @@ def main():
             if best is None or cand[0] < best[0]: best = cand
         if not best:
             # no AIR code reaches that member: its path from the layout, witnessed by a function that uses the type
-            lay = v7.get(c)
-            idx = next((i for i, (o, sz, t) in enumerate(lay['fields']) if o == mo), None) if lay else None
-            if idx is None: return None
+            pth = []; sc = c; rel = mo
+            for _ in range(6):   # down through the members (base classes first) that hold it
+                lay = v7.get(sc)
+                if not lay: pth = None; break
+                hit = next(((i, o, t.strip()) for i, (o, sz, t) in enumerate(lay['fields']) if o <= rel < o + max(sz, 1)), None)
+                if not hit: pth = None; break
+                pth.append(hit[0])
+                if hit[1] == rel and (not taken or True): 
+                    if hit[1] == rel and (len(pth) > 0): break
+                if not hit[2].startswith('%'): pth = None; break
+                sc, rel = canon(hit[2].lstrip('%').strip('"')), rel - hit[1]
+            if not pth: return None
             for path, o, mod, af, ex in geps.get(c, []):
-                lt = walk(tdefs[mod], ex, [idx])
+                lt = walk(tdefs[mod], ex, pth)
                 if lt is None: continue
                 if taken:
                     if not (lt.startswith('%') and not lt.endswith('*')): return None
@@ -493,7 +504,7 @@ def main():
                     u = unwrap(tdefs[mod], lt)
                     if u.startswith('%') and not u.endswith('*'): return None
                     val = 'ptr:' + ptr_name(u) if u.endswith('*') else 'word' if u == 'i32' and width == 8 else '-'
-                return ('%s:%d' % (c, idx), val, '%s %s:%s~' % (fn, mod, af), 'between mapped members')
+                return ('%s:%s' % (c, '.'.join(map(str, pth))), val, '%s %s:%s~' % (fn, mod, af), 'between mapped members')
             return None
         return (best[1], best[2], best[3], 'fieldmatch')
     vt_mods = {}
