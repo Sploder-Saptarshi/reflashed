@@ -388,7 +388,28 @@ def main():
         p = l.rstrip('\n').split('\t')
         if p[0] == 'field': fixes[(p[1], int(p[2], 16))] = (p[3], p[4], p[6]); fixfn[(p[1], int(p[2], 16))] = p[5]
         else: sizefix[p[1]] = (p[2], p[5], p[6])
-    def field_row(ty, off, width, taken, fn, mtype=None):
+    def interp(c, off, width, fpop, mtype):
+        # an FP35 member no shared function maps: between the AIR places of the mapped members on either side,
+        # the one AIR field of its kind (its size and int or float, or the class FP35 passes it as)
+        fm = fmap.get(c, {}); lay = v7.get(c)
+        if not fm or not lay: return None
+        ks = sorted(int(k) for k in fm)
+        lo = max((k for k in ks if k < off), default=None); hi = min((k for k in ks if k > off), default=None)
+        if lo is None or hi is None: return None
+        alo, ahi = fm[str(lo)][0], fm[str(hi)][0]
+        cand = []
+        for o, sz, t in lay['fields']:
+            if not alo < o < ahi: continue
+            t = t.strip()
+            if mtype is not None:
+                n = cxx(canon(t.lstrip('%').strip('"'))) if t.startswith('%') else ''
+                if n and (n == mtype.split('<')[0] or TEMPL.match(mtype) and TEMPL.match(n + '<x>')): cand.append(o)
+            elif width:
+                fl = t in ('double', 'float')
+                if fl != fpop: continue
+                if sz == width or (width == 8 and not fpop and sz == 4 and t in ('ptr', 'i32')): cand.append(o)
+        return cand[0] if len(cand) == 1 else None
+    def field_row(ty, off, width, taken, fn, mtype=None, fpop=False):
         c = struct_of(ty, known)
         if (ty, off) in fixes:
             path, val, ev = fixes[(ty, off)]
@@ -405,6 +426,7 @@ def main():
             if best: return ('%s:%s' % (c, best[0]), 'ptr:' + tm.group(2), '%s %s:%s' % (fn, best[1], best[2]), 'one pointer')
             return None
         mo = map_off(c, off)
+        if mo is None and (taken and mtype or not taken and width): mo = interp(c, off, width, fpop, mtype if taken else None)
         if mo is None: return None
         best = None
         for path, o, mod, af, ex in geps.get(c, []):
@@ -433,7 +455,29 @@ def main():
                 else: val = '-'
             cand = (len(pth), '%s:%s' % (c, path), val, '%s %s:%s' % (fn, mod, af))
             if best is None or cand[0] < best[0]: best = cand
-        if not best: return None
+        if not best:
+            # no AIR code reaches that member: its path from the layout, witnessed by a function that uses the type
+            lay = v7.get(c)
+            idx = next((i for i, (o, sz, t) in enumerate(lay['fields']) if o == mo), None) if lay else None
+            if idx is None: return None
+            for path, o, mod, af, ex in geps.get(c, []):
+                lt = walk(tdefs[mod], ex, [idx])
+                if lt is None: continue
+                if taken:
+                    if not (lt.startswith('%') and not lt.endswith('*')): return None
+                    an = cxx(canon(lt.lstrip('%').strip('"')))
+                    tm2 = TEMPL.match(mtype or '')
+                    if mtype and mtype.split('<')[0] == an: val = 'obj:' + mtype
+                    elif TEMPL.match(an + '<x>'):
+                        if not tm2: return None
+                        val = 'obj:%s<%s>' % (an, tm2.group(2))
+                    else: val = 'obj:' + an
+                else:
+                    u = unwrap(tdefs[mod], lt)
+                    if u.startswith('%') and not u.endswith('*'): return None
+                    val = 'ptr:' + ptr_name(u) if u.endswith('*') else 'word' if u == 'i32' and width == 8 else '-'
+                return ('%s:%d' % (c, idx), val, '%s %s:%s~' % (fn, mod, af), 'between mapped members')
+            return None
         return (best[1], best[2], best[3], 'fieldmatch')
     vt_mods = {}
     for f in os.listdir(os.path.join(W, 'vtables')):
@@ -544,7 +588,7 @@ def main():
                     if vt: added += add('vtable', ty, vt, '-', fn, 'virtual calls go to the slot of the same function in AIR')
                     else: unresolved[(ty, off)] += 1
                     continue
-                row = field_row(ty, off, op_width(op), taken, fn, fp.member_type(fn, at) if taken else None)
+                row = field_row(ty, off, op_width(op), taken, fn, fp.member_type(fn, at) if taken else None, op.startswith(('LDRD', 'STRD', 'LDURD', 'STURD', 'LDRS', 'STRS')) and not op.startswith('LDRSW'))
                 if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
                 else: unresolved[(ty, off)] += 1
                 continue
