@@ -1,0 +1,112 @@
+// Shared declarations for the browser re-implementation of the Apple framework subset AIR's iOS code uses.
+// Compiled as Objective-C for armv7-apple-ios (AIR's ABI: 32-bit NSInteger/CGFloat=float, softfp) and then sent
+// through tools/air/retarget.sh like AIR's own modules. Manual retain/release, as AIR was built.
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <stdarg.h>
+
+typedef signed char BOOL;
+#define YES ((BOOL)1)
+#define NO ((BOOL)0)
+typedef int NSInteger;
+typedef unsigned int NSUInteger;
+typedef float CGFloat;
+typedef double NSTimeInterval;
+typedef unsigned short unichar;
+typedef struct { NSUInteger location, length; } NSRange;
+typedef struct { CGFloat x, y; } CGPoint;
+typedef struct { CGFloat width, height; } CGSize;
+typedef struct { CGPoint origin; CGSize size; } CGRect;
+typedef struct { CGFloat a, b, c, d, tx, ty; } CGAffineTransform;
+typedef struct { CGFloat top, left, bottom, right; } UIEdgeInsets;
+#define NSNotFound 0x7fffffff
+typedef enum { NSOrderedAscending = -1, NSOrderedSame, NSOrderedDescending } NSComparisonResult;
+
+typedef void (*IMP)(void);   // id, Class and SEL are the compiler's own types
+#define nil ((id)0)
+#define Nil ((Class)0)
+
+// libc (rt/rt.c) and runtime (objc/objc.c)
+void *malloc(size_t); void *calloc(size_t, size_t); void free(void *); void *realloc(void *, size_t);
+void *memcpy(void *, const void *, size_t); void *memmove(void *, const void *, size_t); void *memset(void *, int, size_t);
+int memcmp(const void *, const void *, size_t); size_t strlen(const char *); int strcmp(const char *, const char *);
+int strncmp(const char *, const char *, size_t); char *strcpy(char *, const char *); char *strchr(const char *, int);
+int vsnprintf(char *, size_t, const char *, va_list); int snprintf(char *, size_t, const char *, ...);
+double strtod(const char *, char **); long strtol(const char *, char **, int);
+Class objc_lookUpClass(const char *); Class object_getClass(id); Class class_getSuperclass(Class);
+const char *class_getName(Class); size_t class_getInstanceSize(Class); int class_respondsToSelector(Class, SEL);
+int class_isMetaClass(Class); id class_createInstance(Class, size_t); void object_dispose(id);
+SEL sel_registerName(const char *); const char *sel_getName(SEL);
+IMP objc_msg_lookup(id, SEL); IMP class_getMethodImplementation(Class, SEL);
+void _objc_rootRetain(id); int _objc_rootRelease(id); uint32_t _objc_rootRetainCount(id);
+void *_Block_copy(const void *); void _Block_release(const void *);
+
+// host (JS) services, see airwasm/player
+void host_log(const char *s, int n);
+void host_objc_unimpl(const char *cls, const char *what);
+double host_now(void);     // ms, monotonic
+double host_date(void);    // ms since 1970
+
+#define UNIMPL(what) host_objc_unimpl(class_getName(object_getClass((id)self)), what)
+
+__attribute__((objc_root_class))
+@interface NSObject { Class isa; }
++ (id)alloc; + (id)allocWithZone:(void *)z; + (id)new; + (Class)class; + (Class)superclass; + (id)self;
++ (BOOL)instancesRespondToSelector:(SEL)s; + (BOOL)isSubclassOfClass:(Class)c; + (void)initialize; + (void)load;
+- (id)init; - (void)dealloc; - (id)retain; - (oneway void)release; - (id)autorelease; - (NSUInteger)retainCount;
+- (Class)class; - (Class)superclass; - (id)self; - (BOOL)isKindOfClass:(Class)c; - (BOOL)isMemberOfClass:(Class)c;
+- (BOOL)respondsToSelector:(SEL)s; - (BOOL)conformsToProtocol:(id)p; - (BOOL)isEqual:(id)o; - (NSUInteger)hash;
+- (id)copy; - (id)mutableCopy; - (id)copyWithZone:(void *)z; - (id)mutableCopyWithZone:(void *)z;
+- (id)description; - (id)debugDescription;
+- (id)performSelector:(SEL)s; - (id)performSelector:(SEL)s withObject:(id)a; - (id)performSelector:(SEL)s withObject:(id)a withObject:(id)b;
+- (void)performSelector:(SEL)s withObject:(id)a afterDelay:(NSTimeInterval)d;
+- (void)performSelectorOnMainThread:(SEL)s withObject:(id)a waitUntilDone:(BOOL)w;
+- (void)doesNotRecognizeSelector:(SEL)s;
+- (BOOL)isProxy; - (void *)zone;
+@end
+
+@protocol NSCopying - (id)copyWithZone:(void *)z; @end
+
+@interface NSString : NSObject
+- (NSUInteger)length; - (unichar)characterAtIndex:(NSUInteger)i; - (const char *)UTF8String;
+- (void)getCharacters:(unichar *)buf range:(NSRange)r;
++ (id)stringWithUTF8String:(const char *)s; + (id)stringWithFormat:(id)fmt, ...; + (id)string;
++ (id)stringWithCharacters:(const unichar *)c length:(NSUInteger)n; + (id)stringWithString:(id)s;
+- (id)initWithUTF8String:(const char *)s; - (id)initWithCharacters:(const unichar *)c length:(NSUInteger)n;
+- (id)initWithFormat:(id)fmt arguments:(va_list)ap; - (id)initWithFormat:(id)fmt, ...;
+- (id)initWithBytes:(const void *)b length:(NSUInteger)n encoding:(NSUInteger)e;
+- (BOOL)isEqualToString:(id)o; - (NSRange)rangeOfString:(id)s options:(NSUInteger)o range:(NSRange)r;
+- (id)initWithString:(id)s; - (id)initWithCapacity:(NSUInteger)n; - (id)initWithCString:(const char *)s encoding:(NSUInteger)e;
+- (id)initWithData:(id)d encoding:(NSUInteger)e; - (BOOL)hasPrefix:(id)p; - (id)substringFromIndex:(NSUInteger)i;
+@end
+@interface NSCharacterSet : NSObject - (BOOL)characterIsMember:(unichar)c; @end
+@interface NSMutableString : NSString - (void)appendString:(id)s; - (void)appendFormat:(id)fmt, ...; @end
+
+// UTF-16 string storage shared by every concrete string class
+@interface NSStringImpl : NSMutableString { @public unichar *_c; NSUInteger _n, _cap; char *_utf8; } @end
+@interface NSConstantString : NSString { @public int _flags; const void *_p; int _n; } @end
+
+id fw_str(const char *utf8);                 // autoreleased NSString from UTF-8
+id fw_strn(const unichar *c, NSUInteger n);  // autoreleased NSString from UTF-16
+NSUInteger fw_strlen(id s);
+const unichar *fw_strchars(id s, unichar *tmp, NSUInteger tmpn);   // pointer to s's UTF-16 (tmp if needed)
+const char *fw_utf8(id s);                   // UTF-8 owned by s (or an autoreleased buffer)
+
+@interface NSAutoreleasePool : NSObject + (void)addObject:(id)o; - (void)drain; @end
+@interface NSNumber : NSObject
++ (id)numberWithInt:(int)v; + (id)numberWithUnsignedInt:(unsigned)v; + (id)numberWithBool:(BOOL)v;
++ (id)numberWithDouble:(double)v; + (id)numberWithFloat:(float)v; + (id)numberWithLongLong:(long long)v;
++ (id)numberWithInteger:(NSInteger)v; + (id)numberWithUnsignedInteger:(NSUInteger)v;
+- (int)intValue; - (double)doubleValue; - (float)floatValue; - (BOOL)boolValue; - (long long)longLongValue;
+- (NSInteger)integerValue; - (NSUInteger)unsignedIntegerValue; - (unsigned)unsignedIntValue;
+@end
+@interface NSArray : NSObject - (NSUInteger)count; - (id)objectAtIndex:(NSUInteger)i; - (id)lastObject; + (id)array; + (id)arrayWithObjects:(id)o, ...; @end
+@interface NSMutableArray : NSArray - (void)addObject:(id)o; - (void)removeLastObject; - (void)removeObjectAtIndex:(NSUInteger)i; - (void)insertObject:(id)o atIndex:(NSUInteger)i; @end
+@interface NSDictionary : NSObject - (NSUInteger)count; - (id)objectForKey:(id)k; + (id)dictionary; @end
+@interface NSMutableDictionary : NSDictionary - (void)setObject:(id)o forKey:(id)k; - (void)removeObjectForKey:(id)k; @end
+@interface NSData : NSObject - (const void *)bytes; - (NSUInteger)length; + (id)dataWithBytes:(const void *)b length:(NSUInteger)n;
+- (BOOL)writeToFile:(id)p atomically:(BOOL)a; + (id)dataWithContentsOfFile:(id)p;
+- (id)initWithBytesNoCopy:(void *)b length:(NSUInteger)n freeWhenDone:(BOOL)f; @end
+@interface NSMutableData : NSData - (void *)mutableBytes; - (void)appendBytes:(const void *)b length:(NSUInteger)n; - (void)setLength:(NSUInteger)n; @end
+@interface NSData (FW) - (id)initWithBytes:(const void *)b length:(NSUInteger)n; - (id)initWithContentsOfFile:(id)p; @end
