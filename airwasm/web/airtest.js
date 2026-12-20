@@ -84,6 +84,12 @@ const srv = http.createServer((q, r) => {
       console.log(`mem: t=${((i + 1) * ms / 1000).toFixed(0)}s frames=${m[0]} wasm=${(m[1] / 1048576).toFixed(0)}MB jsheap=${(m[2] / 1048576).toFixed(1)}MB jsheapTotal=${(pm.JSHeapTotalSize / 1048576).toFixed(1)}MB${m[3] ? ' error=' + m[3] : ''}`);
     }
   }
+  // KEYAT=sec:key,sec:key: press keys (KeyboardEvent key names) that many seconds after the player starts
+  if (process.env.KEYAT) {
+    await pg.waitForFunction(() => window.player && window.player.frames > 2, null, { timeout: 60000 });
+    const t1 = Date.now();
+    for (const it of process.env.KEYAT.split(',')) { const [sec, k] = it.split(':'); const w = +sec * 1000 - (Date.now() - t1); if (w > 0) await pg.waitForTimeout(w); await pg.keyboard.press(k, { delay: 80 }); console.log('key', k, 'at', ((Date.now() - t1) / 1000).toFixed(1) + 's'); }
+  }
   // PERF=ms: frames per second over that window, once running (after WARM ms, default 2000)
   if (process.env.PERF) {
     await pg.waitForFunction(() => window.player && window.player.frames > 2, null, { timeout: 60000 });

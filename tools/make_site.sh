@@ -15,7 +15,7 @@ cp "$R/web/flashwasm.js" "$R/site/flashwasm.js"; cp "$R/tools/tests/st3d.swf" "$
 mkdir -p "$R/site/js/vendor/7css" && cp "$R"/web/vendor/7css/* "$R/site/js/vendor/7css/"
 mkdir -p "$R/site/js/vendor/fonts" && cp "$R"/web/vendor/fonts/* "$R/site/js/vendor/fonts/"   # Liberation fonts for device-font text (Session 48)
 # AIR engine (engine 'air' / the fallback without JSPI): air_player.wasm (brotli), GL tables, TrueType fonts, js/air/*.js. AIR_WASM: the built player (airwasm/player/build.sh)
-AIR_WASM="${AIR_WASM:-/home/user/dl/air/w/pl/air_player.wasm}"
+AIR_WASM="${AIR_WASM:-/home/user/dl/air/w/pl/air_player.opt.wasm}"   # airwasm/player/release.sh
 if [ -f "$AIR_WASM" ]; then
   python3 -I -c "import brotli,sys; open(sys.argv[2],'wb').write(brotli.compress(open(sys.argv[1],'rb').read(), quality=11, lgwin=24))" "$AIR_WASM" "$R/site/assets/air_player.wasm.br"
   cp "$R/airwasm/plat/gl_extra.json" "$R/site/assets/"; mkdir -p "$R/site/assets/fonts" && cp "$R"/airwasm/web/fonts/* "$R/site/assets/fonts/"
