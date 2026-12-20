@@ -331,3 +331,24 @@ grep -h "trap id" $W/wa/*.log      # should list only *_NEON functions and CTPla
 llvm-ar-18 rcs $W/pl/libair.a $(ls $W/wa/*.o | grep -v "sqlite3_all\|/MMgcPortMac.o\|/MacPortUtils.o")
 clang --target=wasm32 -O2 -ffreestanding -nostdlib -fno-builtin-malloc -c airwasm/objc/objc.c -o $W/pl/objc.o
 ```
+
+## Session 64: AIR player in the browser
+```bash
+W=/home/user/dl/air/w
+# pass plugins (TraceFn is a debugging aid)
+for p in AsmFix ObjcLower TraceFn; do clang++-18 -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/$p.cpp -o tools/air/$p.so; done
+# one module again (e.g. after an AsmFix change); REARCHIVE=1 rebuilds pl/libair.a
+bash tools/air/retarget.sh $W/bc7/CTPlayer.bc $W/wa
+# the player: framework ObjC (airwasm/objc/fw), plat/, generated GL entry points, stubs, link -> $W/pl/air_player.wasm
+REARCHIVE=1 bash airwasm/player/build.sh $W
+# headless boot on a mock WebGL2 (GL call counts); TRACE=1 first ObjC send per class/selector, TRACE=2 every send,
+# VFSTRACE=1 missing paths, STACK=1 stack on failure
+node airwasm/player/run.mjs $W/pl/air_player.wasm tools/tests/st3dtri60.swf 2000
+# C++ function-entry trace: retarget a module with AIR_TRACE=<regex>, rebuild, run (TRACEN=n first n, TRACEAFTER=ms all later)
+AIR_TRACE='_ZN10CorePlayer' bash tools/air/retarget.sh $W/bc7/splayer.bc $W/wa
+# Chromium (scratch install; HOWTO note above): /home/user/work/nodetools + /tmp/chromium
+NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/airtest.js st3dtri60.swf out.png
+#   prints the stage pixel at PX (default 160,120, top-left coords); QS='&gllog=1' GLLOG=1 dumps GL calls; LOG=1 page log
+```
+- Page: airwasm/web/air.html?swf=<url> (air.js boots air_player.wasm with airhost.js + airgl.js + ../../web/gles2.js on WebGL2).
+- AIR's iOS launcher reads the descriptor from Info.plist keys (CTInitialWindowContent, CTNamespaceURI, renderMode, ...), as ADT writes them; airhost.js bundle() writes them, plus UILaunchStoryboardName (without it the launch orientation is 0 and AIR rotates the stage to portrait).

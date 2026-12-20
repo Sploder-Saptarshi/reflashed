@@ -1437,3 +1437,25 @@ Apple's frameworks are re-implemented for the browser (Foundation/UIKit/CF subse
 helpers (ActionGetUrl, ActionSetMember, ActionEnumerate...), but `CorePlayer::HandleDoActions` only clears the
 queue (dispatch loop removed) and no AS2 built-in library was found. Plan stays: AVM1 content on the Flash 32
 build; an AVM1 port into AIR is a later, separate piece.
+
+## Session 64: the AIR player runs SWFs in Chromium
+
+Picked up from Session 63 (framework Objective-C started). Goal: AIR's own iOS player (all of libRuntimeInterpreter) booting and drawing in a browser.
+
+**Framework layer (airwasm/objc/fw, Objective-C built for armv7-apple-ios and retargeted):** Foundation (strings, collections, values, plists, notifications, bundle, defaults, timers, threads as one, locks, locale, URLs, file manager over the VFS, NSFileHandle, KVC by method type encodings), CoreFoundation over the same classes, UIKit (app, windows, views, controllers, screen and device, pasteboard, fonts, images, alerts, touches, gestures, animations applied at once), CoreGraphics (affine transforms, CGImage, a software CGBitmapContext, CGFont tables from the host), CFNetwork + NSURLSession/NSURLConnection over fetch (polled each tick), SCNetworkReachability, libdispatch (queues and timer sources on the run loop), a keychain plist, SecRandomCopyBytes, EAGL contexts (ES2/ES3).
+- Clang emits a variadic message send only when it sees a variadic declaration; otherwise armv7 passes the extra args as plain ones. ObjcLower now re-makes calls to known variadic selectors with the variadic type, and occ.sh makes undeclared sends an error (-Werror=objc-method-access): an implicit `id (id, SEL, ...)` send is a wasm signature trap.
+- performSelector:, target/action, timers and notification observers go through fw_perform, which calls the IMP with the argument count and return type of its type encoding (a void method called as returning id traps on wasm).
+- plat/: vfs.c (in-memory FS for the bundle and home, POSIX fds, stdio, /dev/random), libc.c (string, strtod via the host, rand, float math, uname/sysctlbyname/getrusage, Mach ports, semaphores, C++ throw stubs), rtmfputil.cpp, codec.c; gl.c is generated (tools/air/gen_gl.py) from web/gles2_sigs.json + plat/gl_extra.json: each entry point packs its args like PPB_OpenGLES2 and calls host_gl.
+- ARM C++ ABI: constructors/destructors return this; stubs written in C must too (wasm-ld signature-mismatch warnings flag it).
+- rt.c's weak Isolate/Sample stand-ins (engine-only harness) shadowed AIR's real definitions in the archive; built out of the player with -DAIR_PLAYER.
+- AsmFix: `mov $0, sp` (CTPlayer::ComputeStackBase) -> llvm.stacksave.
+
+**Host (airwasm/web):** airhost.js (env imports shared by node and browser: HTTP over fetch, images via a JS inflate/PNG codec, clipboard, fonts, time zone, random), airgl.js (ES3/Apple entry points over gles2.js; ES2 client-side vertex/index arrays copied to scratch buffers at draw time, element buffers shadowed for the max index; the EAGL drawable is an RGBA8 renderbuffer blitted to the canvas at presentRenderbuffer:, and a nil drawable leaves the canvas alone), air.html/air.js, airtest.js (headless Chromium, PX sample), player/run.mjs (node, mock WebGL2).
+
+**Launch details learned:** AIR's iOS launcher (CTAppDescriptor) reads the app descriptor from Info.plist (CTInitialWindowContent etc.) with defaults "/<app>.swf"; the launch orientation is stored only when UILaunchStoryboardName is set (iOS >= 8), else it is 0 and CTViewRotationContext rotates the stage 90 degrees. UIDevice landscape-left (3) pairs with interface landscape-right (4). After each present AIR may release the drawable (renderbufferStorage:fromDrawable:nil) and reallocate it.
+
+**Results (headless Chromium, SwiftShader):** st3dtri60.swf: AGAL triangle drawn and presented every frame, 232 frames in 4.1 s (vsync-bound), centre pixel (64,65,127) = the interpolated colour expected (docs/air-st3dtri60.png). st3d.swf shows the red rectangle (204,34,34): in AIR's direct mode the display list reaches the screen only through Context3D.present, and st3d presents once, in the handler that clears the rectangle, so the composite still has it. (FP32's browser compositor redraws every frame, so it shows green.) st3d is therefore not a gate for the AIR build as written.
+
+**Debugging aids:** TraceFn pass (AIR_TRACE regex -> air_trace at function entry), objc_trace (1: first send per pair, 2: every send), objc_debug_last after a trap, fw_vfs_trace.
+
+**Open:** AIR's SQLite module still crashes llc (one function group; the per-function bisect didn't reproduce it alone). Threads (one TSafeThread: the script-timeout watchdog) refused. Sockets/SSL, audio, input events, device fonts in the browser, JPEG for UIImage. Corpus and measurements next.

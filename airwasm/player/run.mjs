@@ -26,7 +26,7 @@ function fontTables(name) {
 }
 const host = makeAIRHost({
   gl: mockWebGL2(), canvas: null, sigs, makeGLES2, makeAIRGL, fontTables, verbose: process.env.VERBOSE,
-  trace: process.env.TRACE, vfsTrace: process.env.VFSTRACE, traceN: +process.env.TRACEN || 3, soft: process.env.SOFT,
+  trace: process.env.TRACE, vfsTrace: process.env.VFSTRACE, traceN: +process.env.TRACEN || 3, traceAfter: +process.env.TRACEAFTER || 0, soft: process.env.SOFT,
   out: (fd, s) => (fd === 2 ? process.stderr : process.stdout).write(s),
   saveFile: (name, b) => { fs.writeFileSync('/tmp/' + name, b); console.log('[saved] /tmp/' + name); },
   onThread: () => console.log('[thread] pthread_create refused\n' + new Error().stack.split('\n').slice(3, 12).join('\n')),

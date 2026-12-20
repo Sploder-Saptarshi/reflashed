@@ -94,7 +94,7 @@
     const putStr = (p, n, s) => { const b = enc.encode(s); const k = Math.min(b.length, n - 1); u8().set(b.subarray(0, k), p); u8()[p + k] = 0; };
     const alloc = (bytes) => { const q = x.malloc(bytes.length || 1); u8().set(bytes, q); return q; };
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
-    let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map();
+    let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
     const env = {
       host_log: (p, n) => log('[NSLog] ' + dec.decode(u8().slice(p, p + n))),
@@ -164,7 +164,7 @@
       host_gl_drawable: (w, h) => airgl.drawable(w, h),
       host_gl_present: () => airgl.present(),
       host_thread_create: (f, arg) => { if (o.onThread) o.onThread(f, arg); return 35; },   // EAGAIN: one thread
-      host_trace: (p) => { const k = str(p); const c = (traceCount.get(k) || 0) + 1; traceCount.set(k, c); if (c <= (o.traceN || 3)) log('[fn] ' + k); },
+      host_trace: (p) => { const k = str(p); const c = (traceCount.get(k) || 0) + 1; traceCount.set(k, c); if (c <= (o.traceN || 3) || (o.traceAfter && performance.now() - t0 > o.traceAfter && lateLines++ < 4000)) log('[fn] ' + k); },
       air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },
     };
     for (const f of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'log']) env['m_' + f] = Math[f];
