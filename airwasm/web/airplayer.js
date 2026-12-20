@@ -11,8 +11,9 @@
 //   o.size()        the stage's CSS size [w, h] now                o.dpr      device pixel ratio (default window's)
 //   o.flashVars, o.quality ('low'|'medium'|'high'), o.jit (false: interpreter only), o.store (Storage or null),
 //   o.keys          element whose key events go to the movie (default window), o.log(s), o.verbose, o.trace...
-//   o.eiTarget      object ExternalInterface callbacks are added to (default the player object)
-// player: { canvas, host, gl, frames, busyMs, error, resize(), stop(), menuAt(), cmd(name, arg), dpr }
+//   o.eiTarget      object ExternalInterface callbacks are added to (default the player object); o.objectId its id
+//   o.menu          false: no context menu
+// player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), menuAt(), cmd(name, arg), dpr }
 (function (root) {
   const fetchSyncBytes = (url) => {
     const r = new XMLHttpRequest(); r.open('GET', url, false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send();
@@ -66,7 +67,7 @@
       fetchSync: (rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } },   // a file next to the SWF loaded by a relative URL
       fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
-      eiTarget: o.eiTarget || player, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, vfsTrace: o.vfsTrace, verbose: o.verbose,
+      eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, vfsTrace: o.vfsTrace, verbose: o.verbose,
       openURL: o.openURL || ((u) => window.open(u, '_blank')),
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
@@ -153,7 +154,9 @@
     player.cmd = (n, a) => host.cmd(n, a);
     canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
     player.resize = () => host.resize(...place());   // after the stage's CSS size (o.size()) changed
-    player.stop = () => { player.running = false; for (const f of player._off || []) f(); player._off = []; };
+    player.stop = () => { player.running = false; player.stopped = true; for (const f of player._off || []) f(); player._off = []; };
+    player.pause = () => { player.running = false; };   // the movie stands still (timers and sound included) until resume()
+    player.resume = () => { if (player.stopped || player.running) return; player.running = true; requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     return player;
   }

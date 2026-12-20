@@ -72,6 +72,18 @@ const srv = http.createServer((q, r) => {
     if (process.env.MOVE) console.log('cursor:', await pg.evaluate(() => document.getElementById('stage').style.cursor));
   }
   let px = null, st = null, greenAt = null;
+  // MEMLOG=ms,n: n samples ms apart of the wasm memory and the JS heap (leaks: the wasm memory keeps growing)
+  if (process.env.MEMLOG) {
+    const [ms, n] = process.env.MEMLOG.split(',').map(Number);
+    await pg.waitForFunction(() => window.player && window.player.frames > 2, null, { timeout: 60000 });
+    const cdp = await pg.context().newCDPSession(pg); await cdp.send('Performance.enable');
+    for (let i = 0; i < n; i++) {
+      await pg.waitForTimeout(ms);
+      const m = await pg.evaluate(() => [window.player.frames, window.player.host.memBytes(), performance.memory ? performance.memory.usedJSHeapSize : 0, window.player.error]);
+      const pm = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      console.log(`mem: t=${((i + 1) * ms / 1000).toFixed(0)}s frames=${m[0]} wasm=${(m[1] / 1048576).toFixed(0)}MB jsheap=${(m[2] / 1048576).toFixed(1)}MB jsheapTotal=${(pm.JSHeapTotalSize / 1048576).toFixed(1)}MB${m[3] ? ' error=' + m[3] : ''}`);
+    }
+  }
   // PERF=ms: frames per second over that window, once running (after WARM ms, default 2000)
   if (process.env.PERF) {
     await pg.waitForFunction(() => window.player && window.player.frames > 2, null, { timeout: 60000 });
