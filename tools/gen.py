@@ -3,7 +3,7 @@
 import sys, os, re, argparse, collections
 sys.path.insert(0, os.path.dirname(__file__))
 from lifter import *
-import dispatch_table, tailcall
+import dispatch_table, tailcall, directgoto
 
 NORETURN = {'exit', '_exit', 'abort', '__stack_chk_fail', '__assert_fail', '__cxa_pure_virtual',
             'pthread_exit', '__longjmp_chk', 'longjmp', '_longjmp', 'siglongjmp', 'g_assertion_message',
@@ -254,7 +254,8 @@ def sjlj_wrap(txt, f):
             + txt[len(hdr):] + f'\nvoid f_{f:08x}(void){{ sj_run(f_{f:08x}_sjb); }}')
 
 def emit_function(L, img, f, body, funcs, mask_for_ind):
-    return sjlj_wrap(emit_function0(L, img, f, body, funcs, mask_for_ind), f)
+    # Session 56: branches to an address inside the same function become direct gotos (tools/directgoto.py) instead of `pc_=X; goto D_`
+    return directgoto.rewrite(sjlj_wrap(emit_function0(L, img, f, body, funcs, mask_for_ind), f))[0]
 
 def emit_function0(L, img, f, body, funcs, mask_for_ind):
     leaders = {f}

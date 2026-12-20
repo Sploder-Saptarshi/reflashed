@@ -33,7 +33,19 @@ def rewrite(body):
     return body, len(used)
 
 
+def undo(src):
+    """inverse of rewrite() (for bisecting a regression): direct gotos back to the dispatcher, labels removed"""
+    src = re.sub(r'\{goto L_([0-9a-f]{8});\}', lambda m: '{pc_=0x%su;goto D_;}' % m.group(1), src)
+    return re.sub(r'(^case 0x[0-9a-f]{8}u:;) L_[0-9a-f]{8}:;', r'\1', src, flags=re.M)
+
+
 def main():
+    if sys.argv[2] == '--undo':   # directgoto.py <gen_dir> --undo chunk_x.c,chunk_y.c | @file
+        names = open(sys.argv[3][1:]).read().split() if sys.argv[3].startswith('@') else sys.argv[3].split(',')
+        for n in names:
+            path = os.path.join(sys.argv[1], n); src = open(path).read(); u = undo(src)
+            if u != src: open(path, 'w').write(u)
+        return
     gen, which = sys.argv[1], sys.argv[2]
     report = '--report' in sys.argv
     if which.startswith('@'):
