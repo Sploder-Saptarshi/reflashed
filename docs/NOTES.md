@@ -1249,3 +1249,32 @@ directly (344 sites) plus helpers through CallInfo tables.
 4. compile-abc AOT: per SWF offline only; not for arbitrary SWFs at load time.
 - AVM1 has no dispatch loop in AIR in any option, so AVM1 SWFs stay on the current lifted Flash 32 player
   (choose the binary by the SWF's ActionScript3 FileAttributes flag).
+
+**Follow-up: does the open-source avmplus repository help?** (github.com/adobe/avmplus, cloned read-only
+to /home/claude/adobe/avmplus, last commit 2016-03-23 "Update for Flash Player Rankin+1a", MPL 2.0.)
+- Contents that matter: `core/CodegenLIR.cpp` (9.2k lines, ABC -> LIR JIT front end), `core/jit-calls.h`,
+  `exec-jit.cpp`, `nanojit/` (LIR, CSE, Nativei386 4.1k lines, NativeARM 3.5k, X64...), `halfmoon/`,
+  `aot/` and `aot-compiler/` (the compile-abc source: `llvm-emitter.cpp`, and `generate-offset-data.py`,
+  the script that wrote the SDK's air-fields file), `shell/` (avmshell), `eval/` (built-in AS3/ES
+  compiler, so test scripts run from source without Adobe's asc), `generated/builtin.abc`.
+- Layout check (`tools/air/fieldsdump.py` + `tools/air/avmplus_cc.sh`: i386 clang syntax-only compile of
+  `avmplus.h`, `-fdump-record-layouts`, compared with air-fields; i386 and armv7 apcs-gnu align alike):
+  default shell config (JIT on) already reproduces the Android x86 VTable exactly (7 IMT slots, methods at
+  60). With `-DAVMFEATURE_JIT=0 -DAVMFEATURE_AOT=1 -DAVMFEATURE_HALFMOON_AOT_RUNTIME=1`, **95 of 108 VM
+  structs listed in air-fields have the same size as AIR 32's HMAOT build** (VTable 68, MethodInfo 60,
+  Traits 140, PoolObject 276, ScriptObject 16, MethodEnv 20 all equal). The 13 that differ are fields
+  added after 2016: ArrayObject +2 flag bytes before m_denseArray, Exception +1 GC member, MethodClosure +2
+  GC members, AbcEnv +1 member, ByteArrayObject/XMLListObject +4, AvmCore 1380 vs 1424 (currentMethodFrame
+  48 vs 52, gc 100 vs 116, exceptionAddr 1356 vs 1396), MMgc::GC 2124 vs 2052, ExceptionFrame (jmp_buf
+  size is per platform). Every AIR struct type is in the bitcode, so these can be patched field by field.
+- So avmplus gives us the real JIT front end and a version of the VM within a few fields of AIR 32. What
+  is missing is a backend for WebAssembly: nanojit emits machine code; a LIR -> wasm translator (LIR is
+  SSA with labels; CallInfo carries each helper's exact signature, so calls become `call_indirect` with no
+  marshalling) replaces the Assembler. avmshell gives a small host to develop and measure it on before the
+  AIR engine runs.
+- Revised plan: (1) avmshell to wasm (interpreter), run asmicro/jsbench through eval, measure against a
+  native avmshell with its JIT, ~1 week; (2) LIR -> wasm backend under unchanged CodegenLIR, measure,
+  ~3-4 weeks; (3) reconcile the 13 structs with AIR's bitcode types and link CodegenLIR + backend into
+  the AIR engine build, ~1-2 weeks once that engine runs; AIR platform layer still months; AVM1 stays on
+  the lifted Flash 32 player. JIT estimate drops from 6-10 to about 4-6 weeks, and becomes measurable
+  early. License: MPL 2.0 is file-level; keep its headers and publish changes to its files.

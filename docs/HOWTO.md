@@ -271,3 +271,7 @@ objdump -d --no-show-raw-insn -M intel libCore.so > /tmp/x86full.txt
 # HMAOT VM modules -> ARM asm (hmasm/*.s), then per-function offset comparison
 python3 -I tools/air/layoutcmp.py hmasm /tmp/x86full.txt
 ```
+```bash
+# avmplus (github.com/adobe/avmplus) layouts vs AIR's air-fields (paths inside avmplus_cc.sh are this container's)
+python3 -I tools/air/fieldsdump.py <sdk>/lib/aot/lib/air-fields.arm-air.txt tools/air/avmplus_cc.sh -DAVMFEATURE_JIT=0 -DAVMFEATURE_AOT=1 -DAVMFEATURE_HALFMOON_AOT_RUNTIME=1
+```
