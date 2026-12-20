@@ -240,9 +240,23 @@
       return x.main(1, argv);
     }
     // one turn of the run loop: timers and sources, then the display link
-    const frame = () => { x.fw_tick(); return x.fw_display_tick((performance.now() - t0) / 1000); };
+    // keyboard: DOM key events -> FlashKey (tools/air/keyevent.py), delivered at the start of the next frame
+    const KEYS = { Enter: 13, Tab: 18, Backspace: 8, ' ': 32, Escape: 19, Shift: 101, Control: 102, Alt: 104, CapsLock: 23, Pause: 22,
+      PageUp: 16, PageDown: 17, End: 4, Home: 3, ArrowLeft: 1, ArrowUp: 14, ArrowRight: 2, ArrowDown: 15, Insert: 5, Delete: 6, Clear: 7,
+      Meta: 56, ContextMenu: 58 };
+    for (let i = 1; i <= 15; i++) KEYS['F' + i] = 40 + i;
+    const keyQueue = [];
+    const key = (down, k) => {   // k: a KeyboardEvent's key; returns false when the key has no Flash mapping
+      let code = KEYS[k], special = 1;
+      if (code === undefined) { if (k.length !== 1 || k.charCodeAt(0) < 33 || k.charCodeAt(0) > 126) return false; code = k.charCodeAt(0); special = 0; }
+      keyQueue.push([code, special, down ? 1 : 2]); return true;
+    };
+    const frame = () => {
+      while (keyQueue.length && x.air_key) { const [c, sp, m] = keyQueue.shift(); x.air_key(c, sp, m); }
+      x.fw_tick(); return x.fw_display_tick((performance.now() - t0) / 1000);
+    };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, lastMessages, missing, stats: () => airgl.stats, jitStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

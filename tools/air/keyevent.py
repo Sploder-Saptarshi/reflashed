@@ -1,0 +1,58 @@
+# keyevent.py <CTPlayer.bc> <out.ll>: keyboard input for the AIR player in the browser.
+# AIR for iOS has no hardware-keyboard path; CTPlayer::PostKeyboardEvent(FlashKey*) (left from the desktop player)
+# enters the player and sends one key as down, press and up together. This takes a copy of it,
+# air_key_event(player, key, mode), where mode bit 1 keeps the down and press and bit 2 the up, so a key can be held,
+# and adds air_key(code, special, mode), which builds the FlashKey for the running player (AIRRuntime +52).
+# FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see airhost.js),
+# special=0 -> code is the character.
+import re, subprocess, sys, tempfile, os
+src, out = sys.argv[1:3]
+F = '_ZN8CTPlayer17PostKeyboardEventEP8FlashKey'
+td = tempfile.mkdtemp()
+subprocess.run(['llvm-extract-18', '--func=' + F, src, '-o', td + '/k.bc'], check=True)
+ll = subprocess.run(['llvm-dis-18', td + '/k.bc', '-o', '-'], capture_output=True, text=True, check=True).stdout
+
+m = re.search(r'^define ([^@]*)@' + F + r'\(ptr ([^%]*)%0, ptr %1\)([^{]*)\{\n', ll, re.M)
+assert m, 'PostKeyboardEvent not found'
+head = ('define void @air_key_event(ptr %0, ptr %1, i32 %air.mode)' + m.group(3) + '{\n'
+        '  %air.m1 = and i32 %air.mode, 1\n  %air.dn = icmp ne i32 %air.m1, 0\n'
+        '  %air.m2 = and i32 %air.mode, 2\n  %air.up = icmp ne i32 %air.m2, 0\n')
+ll = ll[:m.start()] + head + ll[m.end():]
+n = 0
+def sub(pat, repl_fn):
+    global ll, n
+    mm = re.search(pat, ll, re.M)
+    assert mm, 'pattern not found: ' + pat
+    ll = ll[:mm.start()] + repl_fn(mm) + ll[mm.end():]
+    n += 1
+# View::KeyDown (vtable slot 4) and View::HandleKeyPress: only with bit 1; View::KeyUp (slot 3): only with bit 2
+sub(r'^(\s+)(%\d+) = invoke zeroext i1 (%\d+)\((ptr [^,]*), (ptr [^,]*dereferenceable\(24\) %1), ptr null\)',
+    lambda g: f'{g[1]}%air.kd = select i1 %air.dn, ptr {g[3]}, ptr @air_key_nop3\n{g[1]}{g[2]} = invoke zeroext i1 %air.kd({g[4]}, {g[5]}, ptr null)')
+sub(r'^(\s+)(%\d+) = invoke zeroext i1 @_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi\(',
+    lambda g: f'{g[1]}%air.hp = select i1 %air.dn, ptr @_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi, ptr @air_key_nop4\n{g[1]}{g[2]} = invoke zeroext i1 %air.hp(')
+sub(r'^(\s+)(%\d+) = invoke zeroext i1 (%\d+)\((ptr nonnull %\d+), (ptr nonnull dereferenceable\(24\) %1)\)',
+    lambda g: f'{g[1]}%air.ku = select i1 %air.up, ptr {g[3]}, ptr @air_key_nop2\n{g[1]}{g[2]} = invoke zeroext i1 %air.ku({g[4]}, {g[5]})')
+ll += '''
+define internal zeroext i1 @air_key_nop2(ptr %0, ptr %1) { ret i1 false }
+define internal zeroext i1 @air_key_nop3(ptr %0, ptr %1, ptr %2) { ret i1 false }
+define internal zeroext i1 @air_key_nop4(ptr %0, ptr %1, i1 zeroext %2, ptr %3) { ret i1 false }
+declare ptr @_ZN7runtime10AIRRuntime10getRuntimeEv()
+declare ptr @_ZN8FlashKeyC2Eibbbbbbbbi(ptr, i32, i1 zeroext, i1 zeroext, i1 zeroext, i1 zeroext, i1 zeroext, i1 zeroext, i1 zeroext, i1 zeroext, i32)
+define void @air_key(i32 %code, i32 %special, i32 %mode) {
+  %k = alloca [24 x i8], align 4
+  %rt = call ptr @_ZN7runtime10AIRRuntime10getRuntimeEv()
+  %pp = getelementptr inbounds i8, ptr %rt, i32 52
+  %p = load ptr, ptr %pp, align 4
+  %z = icmp eq ptr %p, null
+  br i1 %z, label %done, label %go
+go:
+  %sp = icmp ne i32 %special, 0
+  %r = call ptr @_ZN8FlashKeyC2Eibbbbbbbbi(ptr %k, i32 %code, i1 zeroext %sp, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i32 0)
+  call void @air_key_event(ptr %p, ptr %k, i32 %mode)
+  br label %done
+done:
+  ret void
+}
+'''
+open(out, 'w').write(ll)
+print(f'keyevent: {n} calls guarded', file=sys.stderr)

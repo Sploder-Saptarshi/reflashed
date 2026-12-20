@@ -31,6 +31,10 @@
       try { host.frame(); player.frames++; requestAnimationFrame(loop); }
       catch (e) { player.error = e.message; log('stopped: ' + e.message); host.lastMessages(); }
     };
+    const held = new Set();   // auto-repeat sends no extra downs, as on the desktop player
+    addEventListener('keydown', (e) => { if (e.metaKey) return; if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
+    addEventListener('keyup', (e) => { if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
+    addEventListener('blur', () => { for (const k of held) host.key(false, k); held.clear(); });
     requestAnimationFrame(loop);
   } catch (e) { player.error = e.message; log('error: ' + e.message + '\n' + (e.stack || '')); }
 })();

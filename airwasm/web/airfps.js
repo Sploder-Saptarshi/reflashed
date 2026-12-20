@@ -31,7 +31,7 @@ const ev = (s) => (s || '').split(',').filter(Boolean).map((x) => { const [t, k]
   while (Date.now() - t0 < PERF) {
     await pg.waitForTimeout(250);
     const el = Date.now() - t0;
-    for (const k of keys) if (!k.done && el >= k.t) { k.done = 1; await pg.locator('#stage').click({ position: { x: 5, y: 5 } }).catch(() => {}); await pg.keyboard.press(k.k); console.log(`t=${(el / 1000).toFixed(1)}s key ${k.k}`); }
+    for (const k of keys) if (!k.done && el >= k.t) { k.done = 1; await pg.keyboard.press(k.k, { delay: +process.env.KEYHOLD || 100 }); console.log(`t=${(el / 1000).toFixed(1)}s key ${k.k}`); }
     for (const s of shots) if (!s.done && el >= s.t) { s.done = 1; if (pre) await pg.locator('#stage').screenshot({ path: `${pre}_${Math.round(s.t / 1000)}s.png` }); }
     const st = await get(); if (!st) continue;
     if (st.error) { console.log('error:', st.error); break; }

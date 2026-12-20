@@ -1459,3 +1459,45 @@ Picked up from Session 63 (framework Objective-C started). Goal: AIR's own iOS p
 **Debugging aids:** TraceFn pass (AIR_TRACE regex -> air_trace at function entry), objc_trace (1: first send per pair, 2: every send), objc_debug_last after a trap, fw_vfs_trace.
 
 **Open:** AIR's SQLite module still crashes llc (one function group; the per-function bisect didn't reproduce it alone). Threads (one TSafeThread: the script-timeout watchdog) refused. Sockets/SSL, audio, input events, device fonts in the browser, JPEG for UIImage. Corpus and measurements next.
+
+## Session 65: AIR player plays real games (sm64, rainbow); JIT, audio, keyboard
+
+Two user SWFs (kept under /home/user/work/swf_user, not committed): `sm64.swf` (FlasCC port, 7 MB, Stage3D
+"standard") and `rainbow.swf` (AS3 display list, 1080x1080 @ 24 fps). Measured with `airwasm/web/airfps.js`
+(presents per 5 s window, headless Chromium + SwiftShader, 4 cores):
+
+| SWF | FPS (target) | notes |
+|---|---|---|
+| rainbow | 18-20 (24) | software rasterizer + upload of a 1024x768 frame each frame |
+| sm64 title / file select / in game | 28-30 (30) | Enter twice, 20 s apart: in game at 41 s |
+| corpus | 31/37 AS3 pass (was 0/37 at the start of the session) | 4 AS2 need AVM1 |
+
+Fixes, in the order they came up:
+- **NEON routines** reached through dispatch tables (CRaster's GeneralBltProcs/DrawRGBSlabProcs/
+  GetBackgroundProcs, fixedMatrixTransformPoint; jpeg idct/ycc; PixelBlit32*): listed in
+  `tools/air/asmonly.txt`; AsmFix now also counts routines *defined* in the module, so their users (the
+  table init etc.) take the arm64 body, which stores the C versions.
+- **Screen framebuffer**: iOS has no window-system framebuffer, and AIR's resolve/blit passes bind 0 for "the
+  screen" (OpenGLFBO::ResolveTarget, OpenGLES2DisplayContext's blit). airgl maps BindFramebuffer(0) to the
+  framebuffer holding EAGL's drawable. This was the cause of every corpus HANG (nothing but Stage3D reached
+  the canvas).
+- **Big files**: CocoaURLStreamProvider reads files over 64 KB on a TSafeThread; `tools/air/irpatch.txt`
+  (new: per-module sed on the IR after opt, applied by retarget.sh) sends every file down the synchronous path.
+- **Audio** (`objc/fw/Audio.m`): Audio Session C API, AVAudioSession, Audio Queue output. fw_audio_poll (from
+  fw_tick) hands enqueued buffers to the host while it holds < 0.2 s and returns them through the callback;
+  host plays them with AudioBufferSourceNodes back to back (wall clock stands in without a running context).
+- **JIT in the player**: build.sh links `<workdir>/wj` (NOJIT=1 leaves it out); PlayerAvmCore's
+  initBuiltinPool call goes to `airjit_initBuiltinPool` (irpatch), which installs the JIT; host_jit_compile in
+  airhost.js. sm64: 1 fps -> 30 fps (8.8k methods compiled at startup, ~10k in game).
+- **Errors made visible**: `?jittrace=4` prints every error the engine throws (`[as3] throw <id> <args>`,
+  AvmCore::throwErrorV wrapped via irpatch + jitprep KEEP); uncaught errors always print (`[as3] uncaught`).
+- **Stage3D standard profile**: AIR reads the GL major version from GL_VERSION; airgl reports
+  "OpenGL ES 3.0 (WebGL 2.0)" (gles2.js says ES 2.0 for the FP32 build). And AIR's rule that
+  configureBackBuffer's depth/stencil flag must match the descriptor (error 3709) is dropped:
+  CorePlayer::IsValidDepthStencil is libc.c's (always true), and the descriptor asks for depth/stencil.
+- **Keyboard**: AIR iOS has no hardware-keyboard path. `tools/air/keyevent.py` copies CTPlayer::PostKeyboardEvent
+  (down+press+up in one) into `air_key_event(player, key, mode)` with the View calls gated by mode, plus
+  `air_key(code, special, mode)`; air.js sends DOM keydown/keyup (no auto-repeat) through host.key.
+
+Next: rainbow's software path (profile), touch/mouse input, AVCaptureDevice stubs, blend_modes' NEON,
+txt_html crash, sockets; stage scaling (both games draw at the top left, unscaled).

@@ -352,3 +352,17 @@ NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwa
 ```
 - Page: airwasm/web/air.html?swf=<url> (air.js boots air_player.wasm with airhost.js + airgl.js + ../../web/gles2.js on WebGL2).
 - AIR's iOS launcher reads the descriptor from Info.plist keys (CTInitialWindowContent, CTNamespaceURI, renderMode, ...), as ADT writes them; airhost.js bundle() writes them, plus UILaunchStoryboardName (without it the launch orientation is 0 and AIR rotates the stage to portrait).
+
+## Session 65: AIR player FPS, keys, error tracing
+
+```bash
+export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
+# FPS (presents per 5 s), keys at given times, screenshots
+TESTDIR=/home/user/work/swf_user QS='&test=1' PERF=75000 KEYS="20000:Enter,40000:Enter" SHOTS="30000,74000" \
+  node airwasm/web/airfps.js sm64.swf /tmp/sm      # -> /tmp/sm_30s.png ...
+# every error the engine throws / uncaught errors: page query jittrace=4 (LOG=1 prints the page log)
+TESTDIR=... QS='&jittrace=4' LOG=1 node airwasm/web/airfps.js x.swf
+# player without the JIT
+NOJIT=1 bash airwasm/player/build.sh $W
+# IR patches per module (tools/air/irpatch.txt) apply on retarget; after editing, retarget that module and REARCHIVE=1
+```
