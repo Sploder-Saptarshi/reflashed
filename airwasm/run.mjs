@@ -10,10 +10,22 @@ const env = {
   host_date: () => Date.now(),
   host_abort: (c) => { throw new Error('host_abort ' + c); },
   m_sin: Math.sin, m_cos: Math.cos, m_tan: Math.tan, m_asin: Math.asin, m_acos: Math.acos, m_atan: Math.atan,
+  host_jit_compile: (p, n) => {   // one JIT-compiled method: instantiate it and put it in the table
+    try {
+      const m = new WebAssembly.Module(new Uint8Array(mem.buffer, p, n).slice());
+      const f = new WebAssembly.Instance(m, { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports.f;
+      const t = x.__indirect_function_table, i = t.grow(1); t.set(i, f); return i;
+    } catch (e) {
+      console.log('jit: wasm rejected:', e.message);
+      if (process.env.AIRJIT_DUMP) fs.writeFileSync(process.env.AIRJIT_DUMP, new Uint8Array(mem.buffer, p, n));
+      return 0;
+    }
+  },
   m_atan2: Math.atan2, m_exp: Math.exp, m_log: Math.log, m_pow: Math.pow, m_fmod: (a, b) => a % b,
 };
+let x;
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmPath), { env });
-const x = instance.exports; mem = x.memory;
+x = instance.exports; mem = x.memory;
 if (x._initialize) x._initialize();
 const u32 = (g) => new Uint32Array(mem.buffer, g.value, 4);
 if (x.airjit_enabled && process.env.AIRJIT === '0') u32(x.airjit_enabled)[0] = 0;
@@ -29,5 +41,5 @@ for (const f of abcs) {
   const t = performance.now();
   process.stdout.write(`${f.split('/').pop()}: `);
   x.air_run(p, b.length);
-  console.log(`  ${(performance.now() - t).toFixed(1)} ms` + (x.airjit_stats ? `  [jit ${u32(x.airjit_stats).join(' ')}]` : ''));
+  console.log(`  ${(performance.now() - t).toFixed(1)} ms` + (x.airjit_stats ? `  [jit ${u32(x.airjit_stats).join(' ')} | wasm ${x.airjit_wstats ? u32(x.airjit_wstats).join(' ') : ''}]` : ''));
 }
