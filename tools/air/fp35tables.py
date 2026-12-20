@@ -79,6 +79,33 @@ class FP35:
                 s.funcs[cur].append((p[1].strip(), p[2].split(' ;')[0].strip() if len(p) > 2 else ''))
                 s.addr.setdefault(cur, []).append(int(p[0][:-1], 16))
 
+    def member_type(s, n, at):
+        # the FP35 type of the member whose address the instruction at `at` forms (add xD, xB, #off): the class
+        # of the method it is passed to as this, or that parameter's type
+        ins, ad = s.funcs.get(n, []), s.addr.get(n, [])
+        if at not in ad: return None
+        i = ad.index(at); op, a = ins[i]
+        if op != 'add': return None
+        d = a.split(',')[0].strip(); held = {d}
+        for op2, a2 in ins[i + 1:i + 10]:
+            if op2 == 'mov' and a2.split(',')[1].strip() in held: held.add(a2.split(',')[0].strip()); continue
+            if op2 == 'bl' and a2.startswith('_'):
+                dm = F.demangle_all([a2.strip()[1:]])[0]; cls, args = F.parse_sig(dm)
+                for r in sorted(held):
+                    if r[0] != 'x' or not r[1:].isdigit() or int(r[1:]) > 7: continue
+                    k = int(r[1:])
+                    static = not cls or spilled(s.funcs.get(a2.strip()[1:], [])) == len(args)
+                    if not static and k == 0: return cls
+                    j = k - (0 if static else 1)
+                    if 0 <= j < len(args):
+                        t = re.sub(r'\bconst\b', '', args[j]).strip()
+                        if t.endswith('&') or t.endswith('*'): return t[:-1].strip()
+                return None
+            dst = a2.split(',')[0].strip() if a2 else ''
+            held.discard(dst)
+            if op2 in ('b', 'ret') or op2.startswith('b.'): return None
+        return None
+
     def call_before(s, n, at):
         # the function the last bl before address at (within 8 instructions) calls
         ins, ad = s.funcs.get(n, []), s.addr.get(n, [])
@@ -213,6 +240,12 @@ def mangle(n):
     # the start of an Itanium nested name for a plain (non-template) qualified class name
     return '_ZN' + ''.join('%d%s' % (len(x), x) for x in n.split('::'))
 
+def mangle_t(n, arg):
+    # the start of the nested name of a method of the template instance n<arg>, arg a plain qualified class
+    parts = arg.split('::')
+    a = '%d%s' % (len(arg), arg) if len(parts) == 1 else 'N' + ''.join('%d%s' % (len(x), x) for x in parts) + 'E'
+    return mangle(n) + 'I' + a + 'E'
+
 def struct_of(t, known):
     m = TEMPL.match(t)
     base = m.group(1) if m else re.sub(r'<.*>$', '', t)
@@ -312,7 +345,7 @@ def main():
         p = l.rstrip('\n').split('\t')
         if p[0] == 'field': fixes[(p[1], int(p[2], 16))] = (p[3], p[4], p[6]); fixfn[(p[1], int(p[2], 16))] = p[5]
         else: sizefix[p[1]] = (p[2], p[5], p[6])
-    def field_row(ty, off, width, taken, fn):
+    def field_row(ty, off, width, taken, fn, mtype=None):
         c = struct_of(ty, known)
         if (ty, off) in fixes:
             path, val, ev = fixes[(ty, off)]
@@ -339,9 +372,17 @@ def main():
             u = unwrap(tdefs[mod], lt)
             is_obj = u.startswith('%') and not u.endswith('*') or u.startswith('[')
             if taken:
-                if not is_obj: continue
-                val = 'obj:' + cxx(canon(u.lstrip('%').strip('"'))) if u.startswith('%') else None
-                if not val: continue
+                agg = lt.startswith('%') and not lt.endswith('*')
+                if not agg: continue
+                an = cxx(canon(lt.lstrip('%').strip('"')))
+                # FP35's name for it: AIR's names of template instances lack the arguments
+                if mtype and mtype.split('<')[0] == an: val = 'obj:' + mtype
+                elif TEMPL.match(an + '<x>'):
+                    # a GC wrapper member that FP35 passes as another wrapper of the same pointee
+                    tm2 = TEMPL.match(mtype or '')
+                    if not tm2: continue
+                    val = 'obj:%s<%s>' % (an, tm2.group(2))
+                else: val = 'obj:' + an
             else:
                 if is_obj: continue
                 if u.endswith('*'): val = 'ptr:' + ptr_name(u)
@@ -379,7 +420,13 @@ def main():
                 return n + '<' + arg.group(2) + '>' if arg and TEMPL.match(n + '<x>') else n
             for i, (t, e2) in enumerate(lv):
                 ct, ce = canon(t), canon(e2)
-                w = fn if i == 0 else next((f for f in fp.funcs if re.match(re.escape(mangle(cxx(ct))) + r'C2E', f)), None)
+                if i == 0: w = fn
+                elif arg and TEMPL.match(fname(cxx(ct))):
+                    # a method of that wrapper instance that hands its this to the next wrapper's methods
+                    pre = mangle_t(cxx(ct), arg.group(2)); nxt = mangle_t(cxx(ce), arg.group(2)) if TEMPL.match(cxx(ce) + '<x>') else None
+                    w = next((f for f in sorted(fp.funcs) if f.startswith(pre) and nxt and not re.match(r'[CD][0-2]E', f[len(pre):]) and
+                              any(op == 'bl' and a.strip()[1:].startswith(nxt) for op, a in fp.funcs[f])), None)
+                else: w = next((f for f in fp.funcs if re.match(re.escape(mangle(cxx(ct))) + r'C2E', f)), None)
                 g = [x for x in geps.get(ct, []) if x[0] == '0'] or geps.get(ct, [])
                 if not w: return None
                 if not g:   # no AIR code names this level: a base class at the same address
@@ -424,10 +471,10 @@ def main():
                     t = fn_type(n, F.demangle_all([n])[0], fp)
                     if t: added += add('lift', n, t[1], t[0], '-', 'called by lifted code')
                 continue
-            m = re.search(r'^fp35lift: (\S+): 0x[0-9a-f]+ (\S+) [^:]*: no field row for (.+)\+0x([0-9a-f]+)(, whose address is taken)?$', l)
+            m = re.search(r'^fp35lift: (\S+): 0x([0-9a-f]+) (\S+) [^:]*: no field row for (.+)\+0x([0-9a-f]+)(, whose address is taken)?$', l)
             if m:
-                fn, op, ty, off, taken = m.group(1), m.group(2), m.group(3), int(m.group(4), 16), bool(m.group(5))
-                row = field_row(ty, off, op_width(op), taken, fn)
+                fn, at, op, ty, off, taken = m.group(1), int(m.group(2), 16), m.group(3), m.group(4), int(m.group(5), 16), bool(m.group(6))
+                row = field_row(ty, off, op_width(op), taken, fn, fp.member_type(fn, at) if taken else None)
                 if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
                 else: unresolved[(ty, off)] += 1
                 continue
