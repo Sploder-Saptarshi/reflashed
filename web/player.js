@@ -52,9 +52,9 @@ class FlashPlayer {
       }
       this.wasmSource = 'plain'; return get('flash.wasm');
     };
-    const [wasm, elf, side, got] = await Promise.all([getWasm(), get(this.elfName), get(this.jsonName), get('got.json')]); this.mark('fetch_all_done');
+    const [wasm, elf, side, got] = await Promise.all([getWasm(), this.noInit ? null : get(this.elfName), get(this.jsonName), get('got.json')]);   // noInit (threads pool workers): the image is already in the shared memory, so the 16 MB ELF is not fetched (Session 56) this.mark('fetch_all_done');
     this.J = JSON.parse(new TextDecoder().decode(side)); this.got = JSON.parse(new TextDecoder().decode(got));
-    this.elf = new Uint8Array(elf);
+    this.elf = elf ? new Uint8Array(elf) : null;
     const self = this, memory = this.memory;
     this.nextFd = 10; this.fds = new Map(); this.vfs = { '/etc/adobe/mms.cfg': new TextEncoder().encode('AS3JIT=0\nAS3OSR=0\nAS3Inline=0\n') };
     const wasi = new Proxy({
@@ -99,7 +99,7 @@ class FlashPlayer {
     } };
     if (self.envOverrides) Object.assign(imports.env, self.envOverrides());
     this.module = wasm instanceof WebAssembly.Module ? wasm : null; const inst = await WebAssembly.instantiate(wasm, imports); const instance = inst.instance || inst; this.mark('instantiate_done');
-    this.EX = instance.exports; if (this.jit && this.jit.reserve) this.jit.reserve(); if (!this.noInit) { this.loadElf(); this.setupGot(); } this.mark('mem_setup_done');
+    this.EX = instance.exports; if (this.jit && this.jit.reserve) this.jit.reserve(); if (!this.noInit) { this.loadElf(); this.setupGot(); } this.elf = null;   // the ELF bytes are copied into wasm memory; keeping the 16 MB buffer alive served nothing (Session 56) this.mark('mem_setup_done');
   }
   loadElf() {
     const elf = this.elf, dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);
