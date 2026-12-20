@@ -13,3 +13,6 @@ call	_ZnwmN4MMgc15NewDummyOperandENS_15FixedMallocOptsE	ptr (i32, i32, i32)	ptr 
 call	_ZN4MMgc18VerifyTaggedScalarEPv	-	nop	-	debug check
 call	_ZN7avmplus13CallStackNode11sampleCheckEv	-	nop	-	the sampler: AIR builds without it
 call	_ZN7avmplus13_AvmAssertMsgEiPKc	-	trap	-	a failed FP35 debug assert
+# Subsystems the AVM1 loop reaches that are not AVM1
+call	_ZN10CorePlayer22SyncAudioPlayerSettingEv	-	nop	-	the desktop's audio output choice: the browser has one output, which AIR's sound mixer uses
+call	_Z16PrintJobCompleteP10CorePlayerb	-	nop	-	finishes an AS2 print job: AIR has none of AS2 printing (the print natives come with the AS2 natives)
