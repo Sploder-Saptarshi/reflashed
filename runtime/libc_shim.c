@@ -181,8 +181,13 @@ void imp_time(void) { time_t t = time(0); if (ARG(0)) ST32(ARG(0), (u32)t); RV(t
 #ifndef RT_CLK_N
 #define RT_CLK_N 32
 #endif
+/* Session 56: the cached time is dropped whenever guest code resumes after time may have passed (a block/sleep returned, a host->guest
+   call starts). Before, an idle thread could read a value many wakeups old, so Flash's frame timer computed its next deadline from a
+   stale clock: perf.swf frame intervals had a 3.3-4 ms standard deviation and ~25 % of frames over 20 ms; now 1.1-2.5 ms. */
+static unsigned rt_clk_n[2];
+static void rt_clk_fresh(void) { rt_clk_n[0] = rt_clk_n[1] = 0; }
 static void rt_clk(int id, struct timespec *ts) {
-  static struct timespec c[2]; static unsigned n[2];
+  static struct timespec c[2]; unsigned *n = rt_clk_n;
   if ((n[id]++ % RT_CLK_N) == 0) clock_gettime(id ? CLOCK_MONOTONIC : CLOCK_REALTIME, &c[id]);
   *ts = c[id];
 }
@@ -280,7 +285,7 @@ int rt_is_main(void) { return cur_slot == 0; }
 typedef struct { u32 r[8], sp, sj, id; int slot; } Ctx;
 static void ctx_save(Ctx *c) { c->r[0] = eax; c->r[1] = ecx; c->r[2] = edx; c->r[3] = ebx; c->r[4] = esp; c->r[5] = ebp; c->r[6] = esi; c->r[7] = edi; c->sp = GET_SP(); c->sj = rt_sj_get(); c->id = cur_id; c->slot = cur_slot; }
 static void ctx_load(Ctx *c) { SET_SP(c->sp); eax = c->r[0]; ecx = c->r[1]; edx = c->r[2]; ebx = c->r[3]; esp = c->r[4]; ebp = c->r[5]; esi = c->r[6]; edi = c->r[7]; rt_sj_set(c->sj); cur_id = c->id; cur_slot = c->slot; }
-static int jblock(u32 key, int unused, int ms) { Ctx c; ctx_save(&c); int r = host_block(key, ms); ctx_load(&c); return r; }
+static int jblock(u32 key, int unused, int ms) { Ctx c; ctx_save(&c); int r = host_block(key, ms); ctx_load(&c); rt_clk_fresh(); return r; }
 /* PPB_URLLoader fetch (ppb_shim.c): a Suspending import like host_block, so the CPU registers / shadow stack / setjmp state must survive the suspension
    (other coroutines and the pump run meanwhile; without this the page crashed right after the fetch resolved). */
 __attribute__((import_module("env"), import_name("host_fetch"))) int host_fetch(const char *url, u32 *out);
@@ -322,7 +327,7 @@ static u32 hcs[64]; /* live host-call x86 stacks (base, 1 MB each) so pthread_at
 static void hcs_set(u32 o, u32 n) { for (int i = 0; i < 64; i++) if (hcs[i] == o) { hcs[i] = n; return; } }
 u32 rt_host_call(int kind, u32 fn, int nargs, u32 a0, u32 a1, u32 a2, u32 a3) {
   u32 sp0 = GET_SP(), sx = (u32)(unsigned long)aligned_alloc(16, 1 << 20), sh = (u32)(unsigned long)aligned_alloc(16, 1 << 20), r = 0, a[4] = { a0, a1, a2, a3 };
-  hcs_set(0, sx); u32 old_stk = stk_key ? tsd[0][stk_key - 1] : 0; if (stk_key) tsd[0][stk_key - 1] = 0; /* host-call stacks are not slot 0's stack: recompute the cached bounds */
+  rt_clk_fresh(); hcs_set(0, sx); u32 old_stk = stk_key ? tsd[0][stk_key - 1] : 0; if (stk_key) tsd[0][stk_key - 1] = 0; /* host-call stacks are not slot 0's stack: recompute the cached bounds */
   cur_slot = 0; cur_id = ++co_ctr; rt_sj_set(0); SET_SP(sh + (1 << 20) - 64); esp = sx + (1 << 20) - 64;
   if (kind == 0) { for (int i = nargs - 1; i >= 0; i--) { esp -= 4; ST32(esp, a[i]); } esp -= 4; ST32(esp, 0); call_ind(fn); r = eax; }
   else if (kind == 1) r = rt_ppb_pump();
