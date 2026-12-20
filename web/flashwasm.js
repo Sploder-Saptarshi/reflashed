@@ -53,7 +53,7 @@
   const sizeLib = () => script(JS('swfsize.js'));   // SwfSize.parse(bytes): FrameSize from the SWF header
   // JSPI backend: one compiled module shared by every player on the page (instances still get their own memory/state); streaming compile needs the server to send the .br as Content-Encoding (serve.py does)
   // AIR engine: the compiled module and the GL signature tables, shared by every player on the page
-  const airModule = () => once('airwasm', async () => { const r = await fetch(AS('air_player.wasm')); if (!r.ok) throw new Error('air_player.wasm: HTTP ' + r.status);
+  const airModule = () => once('airwasm', async () => { const r = await fetch(AS('air_player.wasm')); if (!r.ok) throw new Error('air_player.wasm: HTTP ' + r.status + (cfg().engine === 'air' ? '' : ' (the AIR engine is used because this browser lacks WebAssembly JSPI and the page is not cross-origin isolated)'));
     return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS('air_player.wasm'))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); });
   const airSigs = () => once('airsigs', async () => { const [a, b] = await Promise.all([fetch(AS('gles2_sigs.json')).then((r) => r.json()), fetch(AS('gl_extra.json')).then((r) => r.json())]); return { ...a, ...b }; });
   const sharedModule = () => once('wasm', async () => { const r = await fetch(AS('flash.wasm')); if (!r.ok) throw new Error('flash.wasm: HTTP ' + r.status); return WebAssembly.compileStreaming(r); });
