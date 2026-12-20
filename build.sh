@@ -6,7 +6,7 @@ for f in rt.h runtime.c libc_shim.c gtk_shim.c np_shim.c ppb_shim.c ppb_names.h 
 python3 $R/../tools/gen_stubs.py $G
 python3 $R/../tools/got.py ${ELF:-/home/user/work/fp11/install_flash_player_linux_sa/flashplayer} $G/got.json
 cd $G
-CF="--target=wasm32 -${OPT:-O1} -msimd128 -mtail-call -fno-delete-null-pointer-checks -w -I."
+CF="--target=wasm32 -${OPT:-O1} -fno-strict-aliasing -msimd128 -mtail-call -fno-delete-null-pointer-checks -w -I."   # -fno-strict-aliasing (Session 56): lifted code reads the same bytes as u32/u64/double; with type-based alias analysis clang reordered them
 rm -f import_stubs.o; ls chunk_*.c dispatch.c runtime.c import_stubs.c | while read f; do [ ! -f ${f%.c}.o ] || [ $f -nt ${f%.c}.o ] || [ rt.h -nt ${f%.c}.o ] && echo $f; done | xargs -P${JOBS:-$(nproc)} -I{} sh -c "clang $CF -c {} -o \$(echo {} | sed 's/\.c$/.o/')"
 for s in libc_shim gtk_shim np_shim ppb_shim cxx_pp gdk_draw cxx_shim alsa_shim; do clang --target=wasm32-wasi -O1 -msimd128 -fno-delete-null-pointer-checks -w -I. -isystem /usr/include/wasm32-wasi -c $s.c -o $s.o; done
 clang++ --target=wasm32-wasi -fwasm-exceptions -fno-rtti -O1 -w -c sjlj.cpp -o sjlj.o
