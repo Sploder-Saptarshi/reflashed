@@ -20,7 +20,21 @@ mkdir -p $P/key && python3 -I $T/keyevent.py $W/bc7/CTPlayer.bc $P/key/airkey.ll
 [ -f $P/key/airkey.fail ] && { cat $P/key/airkey.log; exit 1; }
 # LocalConnection: avmglue's ABC with the stub class's methods made native (tools/air/lcabc.py, airwasm/plat/lconn.c)
 mkdir -p $P/lc && llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o $P/lc/pac.ll && python3 -I $T/lcabc.py $P/lc/pac.ll $P/lc/avmglue_abc.c && clang $CF -c $P/lc/avmglue_abc.c -o $P/lc/avmglue_abc.o && rm $P/lc/pac.ll
-OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $OBJC_MODS"
+# AVM1: CorePlayer::HandleDoActions and what it calls, lifted from Flash Player 35 (tools/air/fp35tables.py and
+# fp35lift write <workdir>/fp35/fp35.bc; it replaces AIR's stub, which weaken.txt makes weak). Optimized like AIR's own
+# modules; its calls into MMgc's inline functions go to plat/mmgc/fp35gc.cpp (built against AIR's avmplus config).
+FP35O=""
+if [ -f $W/fp35/fp35.bc ]; then
+  mkdir -p $P/fp35
+  opt-18 -O2 $W/fp35/fp35.bc -o $P/fp35/fp35.o2.bc
+  llvm-dis-18 $P/fp35/fp35.o2.bc -o - | sed -E 's/@fp35__ZN10CorePlayer15HandleDoActionsEb\b/@_ZN10CorePlayer15HandleDoActionsEb/g' | llvm-as-18 -o $P/fp35/fp35lifted.bc
+  AIRTOOLS=$T bash $T/retarget.sh $P/fp35/fp35lifted.bc $P/fp35; [ -f $P/fp35/fp35lifted.fail ] && { cat $P/fp35/fp35lifted.log; exit 1; }
+  $D/hcc.sh $D/plat/mmgc/fp35gc.cpp -O2 -emit-llvm -c -o $P/fp35/fp35gc.raw.bc
+  llvm-dis-18 $P/fp35/fp35gc.raw.bc -o - | sed -E 's/@fp35mm__/@/g' | llvm-as-18 -o $P/fp35/fp35gc.bc
+  AIRTOOLS=$T bash $T/retarget.sh $P/fp35/fp35gc.bc $P/fp35; [ -f $P/fp35/fp35gc.fail ] && { cat $P/fp35/fp35gc.log; exit 1; }
+  FP35O="$P/fp35/fp35lifted.o $P/fp35/fp35gc.o"
+fi
+OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj; NOJIT=1 leaves it out and AIR's interpreter runs everything)
 JITO=""; [ -z "$NOJIT" ] && [ -d $W/wj ] && JITO="$(ls $W/wj/*.o)"; OBJS="$OBJS $JITO"
 EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_ei_callin --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace"
