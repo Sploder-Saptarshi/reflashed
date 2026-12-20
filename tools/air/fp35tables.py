@@ -414,8 +414,15 @@ def main():
     def interp(c, off, width, fpop, mtype, taken=False):
         # an FP35 member no shared function maps: between the AIR places of the mapped members on either side,
         # the one AIR field of its kind (its size and int or float, or the class FP35 passes it as)
-        fm = fmap.get(c, {}); lay = v7.get(c)
-        if not fm or not lay: return None
+        fm = dict(fmap.get(c, {})); lay = v7.get(c)
+        if not lay: return None
+        # the rows already made for the type are anchors too
+        tyn = cxx(c)
+        for (kind, key), r in list(rows.items()):
+            if kind != 'field' or not key.startswith(tyn + '+0x') or not r[0].startswith(c + ':'): continue
+            top = r[0].split(':', 1)[1].split('.')[0]
+            if top.isdigit() and int(top) < len(lay['fields']): fm.setdefault(str(int(key.split('+0x')[1], 16)), [lay['fields'][int(top)][0]])
+        if not fm: return None
         ks = sorted(int(k) for k in fm)
         lo = max((k for k in ks if k < off), default=None); hi = min((k for k in ks if k > off), default=None)
         if lo is None or hi is None: return None
@@ -478,8 +485,10 @@ def main():
                 elif TEMPL.match(an + '<x>'):
                     # a GC wrapper member that FP35 passes as another wrapper of the same pointee
                     tm2 = TEMPL.match(mtype or '')
-                    if not tm2: continue
-                    val = 'obj:%s<%s>' % (an, tm2.group(2))
+                    # the pointee from the wrapper's own pointer, in AIR's typed IR
+                    pt = tm2.group(2) if tm2 else ptr_name(u) if u.endswith('*') else None
+                    if not pt or pt in ('void', 'void*', 'char'): continue
+                    val = 'obj:%s<%s>' % (an, pt)
                 else: val = 'obj:' + an
             else:
                 if is_obj: continue
@@ -511,8 +520,10 @@ def main():
                     tm2 = TEMPL.match(mtype or '')
                     if mtype and mtype.split('<')[0] == an: val = 'obj:' + mtype
                     elif TEMPL.match(an + '<x>'):
-                        if not tm2: return None
-                        val = 'obj:%s<%s>' % (an, tm2.group(2))
+                        u2 = unwrap(tdefs[mod], lt)
+                        pt = tm2.group(2) if tm2 else ptr_name(u2) if u2.endswith('*') else None
+                        if not pt or pt in ('void', 'void*', 'char'): return None
+                        val = 'obj:%s<%s>' % (an, pt)
                     else: val = 'obj:' + an
                 else:
                     u = unwrap(tdefs[mod], lt)
