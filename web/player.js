@@ -33,7 +33,8 @@ class FlashPlayer {
     const asc = () => { const m = c.measureText('Hxg|'); return [Math.round(m.fontBoundingBoxAscent || m.actualBoundingBoxAscent), Math.round(m.fontBoundingBoxDescent || m.actualBoundingBoxDescent)]; };
     if (op === 0) return Math.round(wid(c, txt));
     if (op === 1) { const [as, de] = asc(), d = new Int32Array(this.memory.buffer, a, 5); d[0] = as + de; d[1] = as; d[2] = de; d[3] = as + de; d[4] = Math.round(c.measureText('x').actualBoundingBoxAscent); return 0; }
-    const w = b & 65535, h = b >>> 16, cv = new OffscreenCanvas(w, h), g = cv.getContext('2d'); g.font = css; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; if (!ls && !ws) g.fillText(txt, 0, asc()[0]); else { let x = 0; const y = asc()[0]; for (const ch of txt) { g.fillText(ch, x, y); x += g.measureText(ch).width + ls + (ch === ' ' ? ws : 0); } }
+    const w = b & 65535, h = b >>> 16; let g = this._dc;   // one CPU-backed canvas reused for every draw (Session 56): a new GPU canvas per call made getImageData a GPU readback, ~10 % of a text-heavy frame
+    if (!g) g = this._dc = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); if (g.canvas.width !== w || g.canvas.height !== h) { g.canvas.width = w; g.canvas.height = h; } else g.clearRect(0, 0, w, h); g.font = css; g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; if (!ls && !ws) g.fillText(txt, 0, asc()[0]); else { let x = 0; const y = asc()[0]; for (const ch of txt) { g.fillText(ch, x, y); x += g.measureText(ch).width + ls + (ch === ' ' ? ws : 0); } }
     this.u8().set(new Uint8Array(g.getImageData(0, 0, w, h).data.buffer), a); return 0;
   }
   cstr(p) { const m = this.u8(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); }
