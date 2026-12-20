@@ -14,7 +14,8 @@ const missing = new Map();
 const verbose = process.env.VERBOSE;
 
 import zlib from 'zlib';
-let clip = '', imageId = 0;
+let clip = '', imageId = 0, httpId = 0;
+const http = new Map();
 const images = new Map();
 function decodePNG(b) {
   if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50) return null;
@@ -105,6 +106,37 @@ const env = {
   host_font_table: (f, tag, outp) => { const b = fontTables(str(f)).get(tag >>> 0); if (!b) return 0; const q = x.malloc(b.length); u8().set(b, q); new Uint32Array(mem.buffer, outp, 1)[0] = q; return b.length; },
   host_glyphs: () => {},
   host_parse_float: (p) => Number(str(p).replace(/^\s*\+/, '').replace(/^(-?)inf(inity)?$/i, '$1Infinity').replace(/^-?nan.*$/i, 'NaN')),
+  // ---- HTTP over fetch: each request runs async; the wasm side polls state, headers and body bytes
+  host_http_start: (m, u, h, body, len, tmo) => {
+    const id = ++httpId, r = { state: 0, status: 0, url: str(u), headers: '', chunks: [], len: -1, err: 0 };
+    http.set(id, r);
+    const headers = {}; for (const line of str(h).split('\n')) { const i = line.indexOf(':'); if (i > 0 && !/^x-fw-/i.test(line)) headers[line.slice(0, i)] = line.slice(i + 1).trim(); }
+    const method = str(m), init = { method, headers, redirect: 'follow' };
+    if (len && method !== 'GET' && method !== 'HEAD') init.body = u8().slice(body, body + len);
+    if (verbose) console.log(`[http] ${method} ${r.url}`);
+    fetch(r.url, init).then(async (res) => {
+      r.status = res.status; r.url = res.url || r.url; r.headers = [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n');
+      r.len = +(res.headers.get('content-length') ?? -1); r.state = 1;
+      if (res.body) for await (const c of res.body) r.chunks.push(c);
+      r.state = 2;
+    }).catch((e) => { r.state = 3; r.err = /ENOTFOUND|EAI_AGAIN/.test(String(e.cause?.code)) ? -1003 : /ECONNREFUSED/.test(String(e.cause?.code)) ? -1004 : -1005; if (verbose) console.log('[http] failed', r.url, e.cause?.code || e.message); });
+    return id;
+  },
+  host_http_state: (id) => http.get(id)?.state ?? 3,
+  host_http_status: (id) => http.get(id)?.status ?? 0,
+  host_http_text: (id, what, p, n) => { const r = http.get(id); const t = r ? (what ? r.headers : r.url) : ''; if (p) putStr(p, n, t); return enc.encode(t).length; },
+  host_http_read: (id, p, n) => {
+    const r = http.get(id); if (!r) return 0;
+    if (!p) return r.chunks.reduce((a, c) => a + c.length, 0);
+    let k = 0; while (k < n && r.chunks.length) { const c = r.chunks[0], t = Math.min(c.length, n - k); u8().set(c.subarray(0, t), p + k); k += t; if (t === c.length) r.chunks.shift(); else r.chunks[0] = c.subarray(t); }
+    return k;
+  },
+  host_http_error: (id) => http.get(id)?.err || -1005,
+  host_http_length: (id) => http.get(id)?.len ?? -1,
+  host_http_close: (id) => { http.delete(id); },
+  host_online: () => 1,
+  host_random: (p, n) => crypto.getRandomValues(u8().subarray(p, p + n)),
+  host_save_image: (p, n) => { const f = `saved-${Date.now()}.png`; fs.writeFileSync('/tmp/' + f, u8().slice(p, p + n)); console.log('[photo] saved /tmp/' + f); },
   host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
   host_tz_dst: (ms) => { const d = new Date(ms), j = new Date(d.getFullYear(), 0, 1), u = new Date(d.getFullYear(), 6, 1); return d.getTimezoneOffset() < Math.max(j.getTimezoneOffset(), u.getTimezoneOffset()) ? 1 : 0; },
   air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },

@@ -20,6 +20,11 @@ static Class arrayClass(void) { static Class c; if (!c) c = objc_lookUpClass("FW
   for (id o = first; o; o = va_arg(ap, id)) [a addObject:o];
   va_end(ap); return a;
 }
+- (id)initWithObjects:(id)first, ... {
+  self = [self init]; va_list ap; va_start(ap, first);
+  for (id o = first; o; o = va_arg(ap, id)) [self addObject:o];
+  va_end(ap); return self;
+}
 + (id)arrayWithObjects:(const id *)objs count:(NSUInteger)n { id a = [self array]; for (NSUInteger i = 0; i < n; i++) [a addObject:objs[i]]; return a; }
 + (id)arrayWithArray:(id)src { return [[[self alloc] initWithArray:src] autorelease]; }
 - (id)initWithArray:(id)src { self = [self init]; for (id o in src) [self addObject:o]; return self; }
@@ -148,6 +153,11 @@ static Class dictClass(void) { static Class c; if (!c) c = objc_lookUpClass("FWD
   id d = [self dictionary]; va_list ap; va_start(ap, first);
   for (id o = first; o; o = va_arg(ap, id)) { id k = va_arg(ap, id); [d setObject:o forKey:k]; }
   va_end(ap); return d;
+}
+- (id)initWithObjectsAndKeys:(id)first, ... {
+  self = [self init]; va_list ap; va_start(ap, first);
+  for (id o = first; o; o = va_arg(ap, id)) { id k = va_arg(ap, id); [self setObject:o forKey:k]; }
+  va_end(ap); return self;
 }
 + (id)dictionaryWithDictionary:(id)src { id d = [self dictionary]; [d addEntriesFromDictionary:src]; return d; }
 + (id)dictionaryWithContentsOfFile:(id)path { extern id fw_plist_read_file(id); id r = fw_plist_read_file(path); return [r isKindOfClass:objc_lookUpClass("NSDictionary")] ? r : nil; }
