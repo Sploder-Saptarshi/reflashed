@@ -1053,3 +1053,25 @@ patcher (they match LD32/VLD text). rt.h untouched; build.sh copies memofs.h.
 Results (TurboFan, g2d=1, old and new flash.wasm alternated): render.swf 16.43 -> 17.05 fps (+3.8%, 4 runs each); jitbench until green 1308 -> 1264 ms (-3.4%,
 3 each); perf.swf renderer CPU 43 -> 41%. flash.wasm 175.1 -> 161.8 MB (-7.6%). st3d pass, corpus 41/41 with jit=1 and with jit=0.
 Native gap after this: render.swf 34 vs ~17 fps. Release gendir (gen_ppr) not rebuilt yet.
+
+## Session 57 (cont.): span-fill pilot (option 2) - exact, but no faster
+f_0847ba0c (11-12% of render.swf, 2.0x native) is not a span fill: it is the per-pixel layer compositor. f_084908ea calls it once per pixel (~115k calls per
+render.swf frame) with the scanline coverage record S, x, y and a context. For each anti-aliasing row (count at S+0xc, per-row layer counts at S+0x13+row) it
+walks the row's layer stack top-down: a layer's cached colour (4 x u16 at +0xc, alpha lane 3) is valid for the pixel key (y<<16|x) at +4, else type +0x2e != 0
+recomputes it through *0x3c(layer, x) (gradients, bitmaps); colours blend as acc = ((256 - a) * acc >> 8) + col) & 0xff; rows sum into xmm0. S+0x13 marks rows
+with mask handlers (+0x44 -> f_0847b6bc) or type-3 layers; S+0x12 == 0 is the single-layer shortcut (rows x4 at fixed slots S+0x24/0x84/0xe4/0x144).
+runtime/hand_raster.c is a C port of it, instruction for instruction (same reads, writes, callbacks and arguments, frame addresses for the pointer arguments);
+tools/handpatch.py renames the lifted definition to f_0847ba0c_lifted and writes <gen>/hand.on, which makes build.sh compile hand_raster.c (`--undo` reverses).
+`&hand=0` switches back at run time; rt_hand_count / rt_hand_fallbacks count calls. Two paths no test reaches (type-3 layer in a handler row; single-layer sum
+with a row count other than 4) go to the lifted code before any side effect (0 fallbacks seen).
+Checks: new still-frame tests renderstill.swf (render.hx scene, fixed) and rasterpaths*.swf (blend modes, masks, LAYER/ERASE/ALPHA, scrollRect, wide strokes; built
+with -D qlow/qmed/qbest for stage quality). pptest `DUMP=f.ppm` (g2d=1) writes the canvas pixels; native `SHOT=`. Hand vs lifted: identical on renderstill,
+rasterpaths x4 and Sonic's warning screen; hand vs native: identical on rasterpaths x4 and Sonic. st3d and corpus 41/41 with it on. Coverage: fast rows, handler rows
+(+0x44 and the context callback), single and x4 shortcuts.
+Speed: none. render.swf hand=1 16.6 vs hand=0 16.5 fps (3 alternating pairs, noise ~0.5); CPU profile self time 1175 vs 1202 ms per 10 s. ~63 ns per call in
+WASM vs ~33 ns native. clang already compiles the lifted version about as well as clean C (after regpromo/simdpromo/directgoto/memofs), so the remaining 2x on
+this routine is the engine running the same memory-bound code, not the lifting. Left OFF by default (gen_pp has the lifted function; build.sh skips hand_raster.c).
+Pre-existing: renderstill.swf differs from native in 1800 of 307200 pixels by <= 3 (lifted and hand alike; rasterpaths and Sonic are exact), so some lifted
+float path rounds differently (bitmap smoothing or radial gradients; not chased).
+Recommendation: do not extend hand rewrites routine by routine. Gains now need less work per pixel (e.g. bypassing the per-pixel layer walk for solid spans in
+the caller, a larger rewrite of f_084908ea + f_0847ba0c together), not the same work written by hand; or GPU drawing.
