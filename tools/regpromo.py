@@ -20,7 +20,7 @@ def call_sub(m):
 def promote(body):
     code = re.sub(r'/\*.*?\*/', '', body)
     if 'UNIMPL' in code or 'setjmp' in code or 'tail_go' in code: return None
-    stripped = CALL.sub('', code)
+    stripped = CALL.sub('', code).replace('TRAP_DIV()', '')   # Session 56: divide traps (rt_trap, no return) are allowed; the registers are flushed first
     bad = {m for m in ID.findall(stripped) if m not in SAFE and not m.startswith(('__builtin', 'ST', 'LD', 'F_', 'RET', 'u', 's')) and m != body.split('(')[0].replace('void ', '')}
     bad -= {'RET'}
     if bad: return ('bad', sorted(bad))
@@ -30,6 +30,7 @@ def promote(body):
     b = re.sub(r'(?<![A-Za-z_0-9])return;', lambda m: '{ %s return; }' % FLUSH, b)
     b = re.sub(r'\bRET\((\d+)\);', lambda m: '{ r_esp+=%d; %s return; }' % (4 + int(m.group(1)), FLUSH), b)
     b = CALL.sub(call_sub, b)
+    b = b.replace('TRAP_DIV();', '{ %s TRAP_DIV(); }' % FLUSH)
     b = b.replace('CCVARS;', 'CCVARS; u32 ' + ','.join(f'r_{r}={r}' for r in R) + ';', 1)
     b = b.rstrip()
     assert b.endswith('}')
