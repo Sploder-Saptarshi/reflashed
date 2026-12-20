@@ -403,3 +403,22 @@ python3 -I tools/avm1smoke.py
 cd airwasm/web && for t in t_true t_false t_eq t_add t_var t_lt t_str; do TESTDIR=../../tools/tests/avm1 node airtest.js $t.swf /tmp/$t.png | grep px; done
 # a wasm stack for an error: page query &stack=1 (QS='&stack=1' LOG=1 with airtest.js)
 ```
+
+## Session 68: AIR player: menus, storage, speed, packaging
+
+```bash
+W=/home/user/dl/air/w; export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
+python3 -I tools/air/fp35global.py /home/user/work/fp35lift/fp35dbg_arm64 $W/fp35/global.swf   # FP35's AS2 setup movie (data)
+# retarget: AIR_OPT (default O2, empty = off) and AIR_NEON (default 1) apply to every module; full run:
+ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/retarget.sh {} $W/wa
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W     # pl/air_player.opt.wasm(.br)
+# airtest.js additions (from airwasm/web or with the path):
+#   CLICK=x,y,right MENUPICK=<label>   right-click, print the menu, pick an item
+#   WHEEL=x,y,deltaY   KEYAT=20:Enter,40:Enter   RELOAD=1 (SharedObjects come back)   PAGESHOT=file.png
+#   PERF=ms [WARM=ms] [PROF=x.cpuprofile -> python3 -I tools/cpuprof.py x.cpuprofile]   MEMLOG=ms,n
+#   page query: &jit=0, &glerrors, &nostore, &stack=N
+TESTDIR=/home/user/work/swf_user KEYAT=20:Enter,40:Enter WARM=10000 PERF=15000 node airwasm/web/airtest.js sm64.swf x.png
+TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node airwasm/web/airtest.js sm64.swf x.png
+# the element with the AIR engine: window.FlashWasm = { config: { engine: 'air' } } or ?engine=air;
+# AIR_WASM=$W/pl/air_player.opt.wasm tools/make_site.sh adds it to the site
+```

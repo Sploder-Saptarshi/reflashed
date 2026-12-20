@@ -1614,3 +1614,86 @@ Known gaps: the -O0 lifted code keeps its frame in volatile memory (slow paths);
 AS2 printing.
 Next: the AS2 natives (lift FP35's DispatchProc natives with the same generator; roots = the 131), then the
 corpus AS2 SWFs, then speed of the lifted code.
+
+## Session 68: AIR player at FP32 level: AS2, input, text, menus, settings, speed, packaging
+
+**AS2.** AIR for iOS replaced FP's AS2 global setup (CorePlayer::InitGlobalObject plays a built-in 40,073-byte v8
+movie with one DoAction that defines the AS2 globals through ASnative) with `InitGlobalsWithoutScript`, which sets
+up nothing. `tools/air/fp35global.py` takes that movie out of the FP35 binary at build time (data, never committed:
+`$W/fp35/global.swf`; build.sh embeds it); `airwasm/plat/avm1.c` overrides InitGlobalsWithoutScript to play it
+(PushDataBuf, PushDataComplete, StopPlay, ForceActions). AIR's DoActions passed `undef` as HandleDoActions' flag
+(its stub ignored it): irpatch passes the real value. AS2 corpus 4/4.
+
+**Input and stage.** `air_mouse(type, x, y, buttons)` (plat/extif.c) drives coreplayer::View's Mouse*/RightMouse*/
+MiddleMouse* entry points; coordinates are drawing-buffer pixels (the bundle asks for AIR's "high" display
+resolution when devicePixelRatio > 1, as a Retina iPad). Cursor: AIR never asks, so View::CalculateCursor runs
+after each mouse event and the page sets the CSS cursor (hand, I-beam). Resize: UIKit autoresizing in objc/fw and
+DisplayList::Invalidate after a resize (noScale stages redraw). Wheel: AIR has no View::MouseWheel; extif.c does
+Flash Player's part: MouseEvent.MOUSE_WHEEL to the object under the mouse (HitButton, else the root), AS2
+`Mouse` listeners' onMouseWheel through CorePlayer::InvokeListenerScripts, and TextField scrolling.
+TextField.mouseWheelEnabled is a stub (false) in AIR: kept in extif.c (on unless turned off).
+
+**Text.** Device text draws through CGContextShowGlyphsWithAdvances: airglyphs.js renders TrueType outlines from
+the Liberation fonts (airwasm/web/fonts, SIL OFL; Arial/Times/Courier metrics) into wasm memory. CGFontCopyTableTags
+must return raw tag numbers (AIR checks for 'glyf'/'CFF '). roundf/round/ldexp in plat/libc.c compiled to calls to
+themselves (infinite recursion hidden by the 60 KB stack): written out.
+
+**APIs.** ContextMenu, ContextMenuItem, ContextMenuBuiltInItems and NativeMenuItem.enabled are AS3 stubs in AIR's
+avmglue ABC: tools/air/lcabc.py makes 31 of their methods native (plat/ctxmenu.c), with real constructors.
+Relative URLLoader/Loader paths resolve against app:/ (the bundle): a bundle miss is fetched next to the SWF
+(plat/vfs.c -> host_bundle_fetch). Sockets fail as on a machine with no network (connect thread run inline: the
+page has no threads); AVCaptureDevice reports no devices. Corpus 41/41.
+
+**Context menu.** On a right press AIR's View dispatches MouseEvent.CONTEXT_MENU (not when the movie listens for
+rightMouseDown, as Flash Player 11.2+); AS3 InteractiveObject.onContextMenuEvent then calls the menu's
+dispatchContextMenuSelect and display, both made native: MENU_SELECT goes to the menu (owner from
+InteractiveObject::_setContextMenuOwner, target kept as CorePlayer's custom-menu weak ref), and display() marks
+the menu for the page. A wrapper around EventDispatcherObject::DispatchMouseEvent (irpatch renames the original)
+notes whether CONTEXT_MENU went out at all. The page (airplayer.js, web/ctxmenu.js) shows the movie's items, then
+the built-ins its ContextMenu leaves on: Zoom In/Out, Show All, Quality, Play, Loop, Rewind, Forward, Back
+(PlayerDebugger's handlers inside CorePlayer at +68; the root timeline's frame count at ScriptThread+96 decides the
+timeline items), then Settings and About. A custom item gets MENU_ITEM_SELECT (MenuItemEventManagerAS3's steps).
+
+**Settings, storage.** airsettings.js: Flash Player's Settings panel in 7.css (Privacy: camera/microphone
+ask/allow/deny, answered by AVCaptureDevice's authorization; Local Storage: the site's limit, default 100 KB, use,
+delete) and About. The app's home directory (SharedObjects, files under Documents/Library) persists in
+localStorage per SWF URL (airhost.js): written once per frame for changed files, restored before main; over the
+limit a file stays for the session only.
+
+**BlurFilter crash.** 18 rasterizer functions are grafted from the arm64 slice (their armv7 asm has no port). Their
+Hardened<int> checksums read `avmSecrets` as i64 entry 57; armv7 code uses i32 entry 49, so every check in the
+grafted CompositeFastBitmapSlab failed (abort through OutOfMemoryShutdown) as soon as a cached bitmap (a filter)
+was drawn. A64Graft.h maps the arm64 entries to armv7 ones (matched by use counts across both slices: 57->49,
+287->236, 338->676, 475->156) and loads them as i32.
+
+**Speed.** (1) glGetError is a synchronous GPU round trip (5.6% of a software-rendered frame): answered 0 unless
+`?glerrors`. (2) Apple built the bitcode -Os for armv7: retarget.sh now strips optsize/minsize and runs LLVM's O2
+for wasm32 with SIMD128 (AIR_OPT, default O2) before gc-spill; +4% size. (3) AsmFix pinned gUseNEON to 0, so no
+NEON path of the rasterizer ever ran (and BuildRenderTables, grafted from arm64, never set it). Now only functions
+whose NEON path has unported asm, calls an asm-only routine or an intrinsic lowerNeon lacks are pinned; the rest
+keep the flag (on) and run their NEON code as SIMD128 (AIR_NEON, default 1). vqdmulh on 8 x i16 lowers to
+i32x4 multiplies and i16x8.narrow_i32x4_s. Release: airwasm/player/release.sh (wasm-opt -O3 + brotli):
+15.8 MB -> 12.0 MB, 2.6 MB brotli.
+
+| (Chromium, SwiftShader, medians of 3) | -Os (before) | O2 + NEON |
+|---|---|---|
+| render.swf (640x480 software raster) ms/frame | 27.5 (29.4 with glGetError) | 23.9 |
+| rainbow.swf (1080x1080, 3D bitmaps) ms/frame | 46.9 | 38.5-40.8 |
+| jitbench until green, jit / interpreter | 1413 / 5337 ms | 1147-1301 / 4968 ms |
+| perf.swf ms/frame | 1.04 (2.26 with glGetError) | 0.96 |
+| sm64 in game | 60 fps, 3.2 ms/frame busy | |
+
+The FP32 build measured render.swf at 17-19 fps (Session 56) where this build gives 37-40 fps; jitbench until
+green ~1.2-1.3 s in both. Timings on this machine vary by about 20% from run to run.
+
+**Memory.** airtest MEMLOG: memchurn (4-8 MB BitmapData/ByteArray per frame), render and sm64 over 60 s: wasm
+memory flat (128, 128, 211 MB), JS heap flat; System.totalMemory steady at 7.4 MB in memchurn.
+
+**Packaging.** airplayer.js holds the player (canvas, input, menu, settings, storage) for both the test page
+(air.js) and `<flash-wasm-player>`: web/flashwasm.js has engine 'air' (config.engine, ?engine=air), also the
+automatic choice when the browser has neither JSPI nor cross-origin isolation, since this build needs neither.
+ExternalInterface callbacks appear on the element; pause/resume/destroy/probe work. tools/make_site.sh adds
+assets/air_player.wasm.br, gl_extra.json, fonts/ and js/air/.
+
+Gates: corpus 41/41 (AS2 4/4) with jit and with jit=0; st3dtri60 [64,65,127,255]; eitest 14/14; lctest got=1.
+Known gaps: AS2 onMouseWheel gets no scroll target; camera and microphone have no devices; sockets do not connect.
