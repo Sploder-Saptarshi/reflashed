@@ -15,6 +15,9 @@ const env = {
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmPath), { env });
 const x = instance.exports; mem = x.memory;
 if (x._initialize) x._initialize();
+const u32 = (g) => new Uint32Array(mem.buffer, g.value, 4);
+if (x.airjit_enabled && process.env.AIRJIT === '0') u32(x.airjit_enabled)[0] = 0;
+if (x.airjit_trace && process.env.AIRJIT_TRACE) u32(x.airjit_trace)[0] = +process.env.AIRJIT_TRACE;
 const ti = performance.now();
 const ok = x.air_init();
 console.log(`init ${ok ? 'ok' : 'FAILED'} ${(performance.now() - ti).toFixed(1)} ms (load ${(ti - t0).toFixed(1)} ms)`);
@@ -26,5 +29,5 @@ for (const f of abcs) {
   const t = performance.now();
   process.stdout.write(`${f.split('/').pop()}: `);
   x.air_run(p, b.length);
-  console.log(`  ${(performance.now() - t).toFixed(1)} ms`);
+  console.log(`  ${(performance.now() - t).toFixed(1)} ms` + (x.airjit_stats ? `  [jit ${u32(x.airjit_stats).join(' ')}]` : ''));
 }

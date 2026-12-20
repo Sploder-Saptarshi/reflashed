@@ -39,8 +39,8 @@ class Abc:
         k=(0x07,s.ns(ns,kind),s.string(name))
         if k not in s.mns: s.mns.append(k)
         return s.mns.index(k)+1
-    def method(s,code,nparams=0,max_stack=8,locals_=8,scope=(0,2),traits=(),exceptions=()):
-        s.methods.append(nparams); idx=len(s.methods)-1
+    def method(s,code,nparams=0,max_stack=8,locals_=8,scope=(0,2),traits=(),exceptions=(),ptypes=None,rtype=0):
+        s.methods.append((nparams,rtype,list(ptypes) if ptypes else [0]*nparams)); idx=len(s.methods)-1
         s.bodies.append((idx,max_stack,locals_,scope,code,exceptions)); return idx
     def write(s,path):
         b=struct.pack('<HH',16,46)
@@ -52,7 +52,7 @@ class Abc:
         b+=u30(0)  # ns sets
         b+=u30(len(s.mns)+1 if s.mns else 0)+b''.join(bytes([k])+u30(a)+u30(c) for k,a,c in s.mns)
         b+=u30(len(s.methods))
-        for n in s.methods: b+=u30(n)+u30(0)+b''.join(u30(0) for _ in range(n))+u30(0)+bytes([0])
+        for n,rt,pt in s.methods: b+=u30(n)+u30(rt)+b''.join(u30(t) for t in pt)+u30(0)+bytes([0])
         b+=u30(0)  # metadata
         b+=u30(0)  # classes
         b+=u30(len(s.scripts))

@@ -198,6 +198,13 @@ int sprintf(char *o, const char *f, ...) { va_list ap; va_start(ap, f); int r = 
 int printf(const char *f, ...) { char b[2048]; va_list ap; va_start(ap, f); int r = vsnprintf(b, sizeof b, f, ap); va_end(ap); host_write(1, b, (int)strlen(b)); return r; }
 int fputs(const char *s, void *fp) { host_write(fp == &f_err ? 2 : 1, s, (int)strlen(s)); return 0; }
 int _fputs(const char *s, void *fp) __attribute__((alias("fputs")));
+static int fdof(void *fp) { return fp == &f_err ? 2 : 1; }
+int vfprintf(void *fp, const char *f, va_list ap) { char b[2048]; int r = vsnprintf(b, sizeof b, f, ap); host_write(fdof(fp), b, (int)strlen(b)); return r; }
+int fprintf(void *fp, const char *f, ...) { va_list ap; va_start(ap, f); int r = vfprintf(fp, f, ap); va_end(ap); return r; }
+size_t fwrite(const void *p, size_t sz, size_t n, void *fp) { host_write(fdof(fp), p, (int)(sz * n)); return n; }
+int fputc(int c, void *fp) { char ch = (char)c; host_write(fdof(fp), &ch, 1); return c; }
+char *strcpy(char *d, const char *s) { char *r = d; while ((*d++ = *s++)) ; return r; }
+int isalnum(int c) { return (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z'); }
 int fflush(void *fp) { (void)fp; return 0; }
 void *fopen(const char *n, const char *m) { (void)n; (void)m; return 0; }
 void *_fopen(const char *n, const char *m) __attribute__((alias("fopen")));

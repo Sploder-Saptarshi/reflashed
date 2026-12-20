@@ -59,6 +59,9 @@ static void printAtom(AvmCore *core, Atom a) {
 }  // namespace airhost
 using namespace airhost;
 
+// The JIT (airwasm/jit) is linked in only for JIT builds.
+extern "C" void airjit_init(avmplus::AvmCore*) __attribute__((weak));
+
 extern "C" __attribute__((used, visibility("default"))) int air_init() {
     MMgc::GCHeap::EnterLockInit();
     MMgc::GCHeapConfig conf;
@@ -74,7 +77,8 @@ extern "C" __attribute__((used, visibility("default"))) int air_init() {
         HostCore *core = g_core;
         TRY(core, kCatchAction_ReportAsError) {
             core->setStackLimit(stackLimit());
-            core->initBuiltinPool(0);
+            core->initBuiltinPool(0);          // creates core->exec
+            if (airjit_init) airjit_init(core);
             CCCreator ccc(g_gc);
             Toplevel *top = core->initToplevel(ccc);
             Domain *userDomain = Domain::newDomain(core, core->builtinDomain);

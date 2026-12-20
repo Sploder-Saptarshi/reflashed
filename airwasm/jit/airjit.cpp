@@ -1,0 +1,219 @@
+/* airjit.cpp: glue that puts the avmplus JIT front end (CodegenLIR) beside AIR 32's interpreter library.
+ *
+ * AIR's BaseExecMgr has no JIT. We keep its code and swap one virtual, verifyMethod, in the object's vtable:
+ * a method the JIT can take is verified with the JIT's own verifier (CodegenLIR as the code writer) and its
+ * LIR is turned into a wasm function by wasmback.cpp; anything else goes to AIR's verifyMethod, after which
+ * the method also gets a JIT->interpreter entry so compiled code can call it.
+ * Compiled with airwasm/avmcfg/air-features-jit.h (JIT on, AIR's layouts kept; see that file).
+ */
+#include "avmplus.h"
+#include "CodegenLIR.h"
+#include "Verifier.h"
+#include "Interpreter.h"
+
+using namespace avmplus;
+using namespace nanojit;
+
+/* --- statics that the JIT build keeps outside AIR's objects --- */
+namespace avmplus {
+nanojit::Config Config::njconfig;
+JitConfig Config::jitconfig;
+bool AvmCore::m_flushBindingCachesNextSweep = false;
+OSR* BaseExecMgr::current_osr = NULL;
+JITObserver* BaseExecMgr::jit_observer = NULL;
+JITNoise BaseExecMgr::noise(0x2b1d);
+CodeMgr* PoolObject::codeMgr = NULL;
+
+JITNoise::JITNoise(uint32_t seed) { MathUtils::RandomFastInit(&randomSeed, seed); }
+int32_t JITNoise::getValue(int32_t maxValue) { return MathUtils::Random(maxValue, &randomSeed); }
+uint32_t JITNoise::getValue32() { return uint32_t(MathUtils::GenerateRandomNumber(&randomSeed)); }
+}
+
+extern "C" int airjit_setjmp_marker(void*, int) { return 0; }  // never called: wasmback.cpp emits its own
+
+/* --- stats and switches, read by the host --- */
+extern "C" {
+int airjit_enabled = 1;
+int airjit_trace = 0;
+uint32_t airjit_stats[4];   // [0] compiled, [1] interpreted (JIT declined), [2] JIT failed, [3] interface lookups
+}
+
+/* --- interface calls (AIR has no IMT) --- */
+namespace avmplus {
+struct IfaceSite { VTable* vt; MethodEnv* env; MethodInfo* im; IfaceSite* next; };
+static IfaceSite* g_sites = NULL;
+
+void* airjit_newIfaceSite(MethodInfo* m)
+{
+    IfaceSite* s = new (PoolObject::codeMgr->allocator) IfaceSite();
+    s->vt = NULL; s->env = NULL; s->im = m; s->next = g_sites; g_sites = s;
+    return s;
+}
+
+// Find the receiver's implementation of interface method im: look the interface method's name up in the
+// interface's bindings, then the same name and namespace in the receiver's traits.
+MethodEnv* airjit_iface(VTable* vtable, void* site)
+{
+    IfaceSite* s = (IfaceSite*)site;
+    if (s->vt == vtable) return s->env;
+    airjit_stats[3]++;
+    MethodInfo* im = s->im;
+    Traits* itraits = im->declaringTraits();
+    TraitsBindingsp itb = itraits->getTraitsBindings();
+    StTraitsBindingsIterator iter(itb);
+    while (iter.next()) {
+        Binding b = iter.value();
+        if (!AvmCore::isMethodBinding(b) && !AvmCore::isAccessorBinding(b)) continue;
+        int id = -1;
+        if (AvmCore::isMethodBinding(b) && itb->getMethod(AvmCore::bindingToMethodId(b)) == im) id = 0;
+        else if (AvmCore::hasGetterBinding(b) && itb->getMethod(AvmCore::bindingToGetterId(b)) == im) id = 1;
+        else if (AvmCore::hasSetterBinding(b) && itb->getMethod(AvmCore::bindingToSetterId(b)) == im) id = 2;
+        if (id < 0) continue;
+        Binding cb = vtable->traits->getTraitsBindings()->findBinding(iter.key(), iter.ns());
+        uint32_t disp = id == 0 ? AvmCore::bindingToMethodId(cb)
+                      : id == 1 ? AvmCore::bindingToGetterId(cb) : AvmCore::bindingToSetterId(cb);
+        MethodEnv* env = vtable->methods[disp];
+        s->vt = vtable; s->env = env;
+        return env;
+    }
+    AvmAssert(false);
+    return NULL;
+}
+}
+
+/* --- JIT <-> interpreter entry points --- */
+static uintptr_t interpGPR(MethodEnv* env, int argc, uint32_t* ap)
+{
+    Atom* const atomv = (Atom*)ap;
+    MethodSignaturep ms = env->method->getMethodSignature();
+    ms->boxArgs(env->core(), argc, (uint32_t*)ap, atomv);
+    Atom a = interpBoxed(env, argc, atomv);
+    const BuiltinType bt = ms->returnTraitsBT();
+    const uint32_t ATOM_MASK = (1U<<BUILTIN_object) | (1U<<BUILTIN_void) | (1U<<BUILTIN_any);
+    if ((1U<<bt) & ATOM_MASK) return a;
+    if (bt == BUILTIN_int) return AvmCore::integer_i(a);
+    if (bt == BUILTIN_uint) return AvmCore::integer_u(a);
+    if (bt == BUILTIN_boolean) return a >> 3;
+    return a & ~7;
+}
+static double interpFPR(MethodEnv* env, int argc, uint32_t* ap)
+{
+    Atom* const atomv = (Atom*)ap;
+    MethodSignaturep ms = env->method->getMethodSignature();
+    ms->boxArgs(env->core(), argc, (uint32_t*)ap, atomv);
+    return AvmCore::number_d(interpBoxed(env, argc, atomv));
+}
+static uintptr_t initInterpGPR(MethodEnv* env, int argc, uint32_t* ap)
+{
+    BaseExecMgr::initObj(env, (ScriptObject*)atomPtr(((uintptr_t*)ap)[0]));
+    return interpGPR(env, argc, ap);
+}
+static double initInterpFPR(MethodEnv* env, int argc, uint32_t* ap)
+{
+    BaseExecMgr::initObj(env, (ScriptObject*)atomPtr(((uintptr_t*)ap)[0]));
+    return interpFPR(env, argc, ap);
+}
+
+/* --- verification --- */
+typedef void (*VerifyMethodFn)(BaseExecMgr*, MethodInfo*, Toplevel*, AbcEnv*);
+static VerifyMethodFn air_verifyMethod;
+static void* g_vtable[16];
+
+static void jitVerifyCommon(BaseExecMgr* self, MethodInfo* m, MethodSignaturep ms, Toplevel* toplevel,
+                            AbcEnv* abc_env, CodeWriter* const coder)
+{
+    AvmCore* core = self->core;
+    CodeWriter* volatile vcoder = coder;
+    Verifier verifier(m, ms, toplevel, abc_env);
+    TRY(core, kCatchAction_Rethrow) {
+        verifier.verify(vcoder);
+    }
+    CATCH (Exception* exception) {
+        verifier.~Verifier();
+        vcoder->cleanup();
+        core->throwException(exception);
+    }
+    END_CATCH
+    END_TRY
+}
+
+static bool tryJit(BaseExecMgr* self, MethodInfo* m, Toplevel* toplevel, AbcEnv* abc_env)
+{
+    if (!airjit_enabled || m->isNative() || m->hasFailedJit()) return false;
+    m->resolveSignature(toplevel);
+    MethodSignaturep ms = m->getMethodSignature();
+    if (CodegenLIR::jitWillFail(ms) || m->isStaticInit()) return false;
+    GprMethodProc code;
+    {
+        CodegenLIR jit(m, ms, toplevel, NULL, &BaseExecMgr::noise);
+        jitVerifyCommon(self, m, ms, toplevel, abc_env, &jit);
+        code = jit.emitMD();
+    }
+    if (!code) {
+        m->setHasFailedJit();
+        airjit_stats[2]++;
+        return false;
+    }
+    m->_isInterpImpl = 0;
+    m->_isJitImpl = 1;
+    m->_apply_fastpath = 1;
+    m->_implGPR = code;
+    m->_invoker = BaseExecMgr::invokeGeneric;
+    airjit_stats[0]++;
+    return true;
+}
+
+extern "C" int printf(const char*, ...);
+static void verifyMethod(BaseExecMgr* self, MethodInfo* m, Toplevel* toplevel, AbcEnv* abc_env)
+{
+    if (airjit_trace) printf("airjit: verify %p native=%d\n", (void*)m, (int)m->isNative());
+    if (tryJit(self, m, toplevel, abc_env)) return;
+    air_verifyMethod(self, m, toplevel, abc_env);
+    if (m->_isInterpImpl) {
+        // AIR leaves _implGPR NULL for interpreted methods; JIT code calls through it with unboxed args.
+        MethodSignaturep ms = m->getMethodSignature();
+        bool fpr = ms->returnTraitsBT() == BUILTIN_number;
+        if (m->isConstructor())
+            m->_implGPR = fpr ? (GprMethodProc)initInterpFPR : initInterpGPR;
+        else
+            m->_implGPR = fpr ? (GprMethodProc)interpFPR : interpGPR;
+        if (!m->isNative()) airjit_stats[1]++;
+    }
+}
+
+/* Binding caches and interface sites hold VTable/Traits pointers in unmanaged memory; drop them at every
+   sweep so a freed and reused address can never hit. */
+class JitSweepCallback : public MMgc::GCCallback {
+public:
+    JitSweepCallback(MMgc::GC* gc) : MMgc::GCCallback(gc) {}
+    virtual void presweep() {
+        if (PoolObject::codeMgr) PoolObject::codeMgr->flushBindingCaches();
+        for (IfaceSite* s = g_sites; s; s = s->next) s->vt = NULL;
+    }
+};
+
+extern "C" void airjit_init(AvmCore* core)
+{
+    nanojit::Config& nj = avmplus::Config::njconfig;
+    nj.cseopt = true;
+    nj.soft_float = false;
+    nj.arm_vfp = true;
+    nj.arm_arch = 7;
+    nj.harden_function_alignment = false;
+    nj.harden_nop_insertion = false;
+    avmplus::Config::jitconfig = JitConfig();
+    PoolObject::codeMgr = mmfx_new(CodeMgr(&nj));
+    new JitSweepCallback(core->GetGC());
+
+    // Swap BaseExecMgr::verifyMethod (the last slot of the primary vtable) for ours. core->exec is the
+    // ExecMgr base at +4; the primary vtable belongs to the whole BaseExecMgr.
+    if (!core->exec) return;   // called before initBuiltinPool: nothing to hook
+    BaseExecMgr* bem = static_cast<BaseExecMgr*>(core->exec);
+    void** vptr = *(void***)bem;
+    const int nslots = 11;   // primary vtable after offset-to-top and RTTI: 11 function slots in AIR's
+    for (int i = 0; i < nslots; i++) g_vtable[i] = vptr[i];
+    air_verifyMethod = (VerifyMethodFn)vptr[nslots - 1];
+    g_vtable[nslots - 1] = (void*)verifyMethod;
+    *(void***)bem = g_vtable;
+    if (airjit_trace) printf("airjit: init, exec %p vtable %p slot %p\n", (void*)bem, (void*)vptr, vptr[nslots-1]);
+}
