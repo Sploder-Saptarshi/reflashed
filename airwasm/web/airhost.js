@@ -96,6 +96,9 @@
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
+    const audio = new Map(); let audioIds = 0, actx;
+    const audioCtx = () => { if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
+    const audioNow = () => { const ac = audioCtx(); return ac && ac.state === 'running' ? ac.currentTime : performance.now() / 1000; };
     const env = {
       host_log: (p, n) => log('[NSLog] ' + dec.decode(u8().slice(p, p + n))),
       host_write: (fd, p, n) => (o.out || ((f, s) => log(s)))(fd, dec.decode(u8().slice(p, p + n))),
@@ -159,6 +162,29 @@
       host_http_length: (id) => http.get(id)?.len ?? -1,
       host_http_close: (id) => { http.delete(id); },
       host_online: () => (typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : 1),
+      // Audio Queue output (objc/fw/Audio.m): each stream schedules AudioBuffers back to back on one AudioContext;
+      // without a running context (no Web Audio, or autoplay blocked) the wall clock stands in, so the queue drains
+      // at the real rate and the player's sound timing still advances
+      host_audio_open: (rate, ch) => { const id = ++audioIds; audio.set(id, { rate, ch, end: 0, on: 0, vol: 1, gain: null }); return id; },
+      host_audio_write: (id, p, frames, fmt) => {
+        const s = audio.get(id); if (!s) return;
+        const now = audioNow(); if (s.end < now) s.end = now;
+        const ac = audioCtx();
+        if (ac && ac.state === 'running') {
+          const b = ac.createBuffer(s.ch, frames, s.rate), n = frames * s.ch;
+          const src = fmt === 1 ? new Float32Array(mem.buffer, p, n) : fmt === 2 ? new Int32Array(mem.buffer, p, n) : fmt === 3 ? new Uint8Array(mem.buffer, p, n) : new Int16Array(mem.buffer, p, n);
+          const k = fmt === 1 ? 1 : fmt === 2 ? 1 / 2147483648 : fmt === 3 ? 1 / 128 : 1 / 32768, off = fmt === 3 ? 128 : 0;
+          for (let c = 0; c < s.ch; c++) { const d = b.getChannelData(c); for (let i = 0; i < frames; i++) d[i] = (src[i * s.ch + c] - off) * k; }
+          if (!s.gain) { s.gain = ac.createGain(); s.gain.connect(ac.destination); }
+          s.gain.gain.value = s.vol;
+          const n2 = ac.createBufferSource(); n2.buffer = b; n2.connect(s.gain); n2.start(s.end);
+        }
+        s.end += frames / s.rate; if (airgl) airgl.stats.audioFrames = (airgl.stats.audioFrames || 0) + frames;
+      },
+      host_audio_ahead: (id) => { const s = audio.get(id); return s ? Math.max(0, s.end - audioNow()) : 0; },
+      host_audio_run: (id, on) => { const s = audio.get(id); if (s) s.on = on; const ac = audioCtx(); if (on && ac && ac.state === 'suspended') ac.resume().catch(() => {}); },
+      host_audio_volume: (id, v) => { const s = audio.get(id); if (s) { s.vol = v; if (s.gain) s.gain.gain.value = v; } },
+      host_audio_close: (id) => { const s = audio.get(id); if (s && s.gain) s.gain.disconnect(); audio.delete(id); },
       // OpenGL ES on the page's WebGL2 context
       host_gl: (n, a) => airgl.call(n, a),
       host_gl_drawable: (w, h) => airgl.drawable(w, h),

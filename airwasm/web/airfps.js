@@ -20,13 +20,13 @@ const srv = http.createServer((q, r) => {
 const ev = (s) => (s || '').split(',').filter(Boolean).map((x) => { const [t, k] = x.split(':'); return { t: +t, k }; });
 (async () => {
   await new Promise((r) => srv.listen(0, r));
-  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--stack-size=60000'] });
+  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=60000'] });
   const pg = await (await br.newContext()).newPage();
   pg.on('console', (m) => { if (process.env.LOG) console.log('[page] ' + m.text()); });
   pg.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
   const t0 = Date.now(), PERF = +process.env.PERF || 60000, keys = ev(process.env.KEYS), shots = ev(process.env.SHOTS);
   await pg.goto(`http://localhost:${srv.address().port}/air.html?swf=/tests/${swf}&log=0${process.env.QS || ''}`);
-  const get = () => pg.evaluate(() => { const p = window.player; if (!p) return null; const s = p.host && p.host.stats ? p.host.stats() : {}; return { frames: p.frames, presents: s.presents, draws: s.draws, error: p.error }; });
+  const get = () => pg.evaluate(() => { const p = window.player; if (!p) return null; const s = p.host && p.host.stats ? p.host.stats() : {}; return { frames: p.frames, presents: s.presents, draws: s.draws, audio: s.audioFrames, error: p.error }; });
   let last = { t: Date.now(), presents: 0, frames: 0 }, first = null; const win = [];
   while (Date.now() - t0 < PERF) {
     await pg.waitForTimeout(250);
@@ -37,7 +37,7 @@ const ev = (s) => (s || '').split(',').filter(Boolean).map((x) => { const [t, k]
     if (st.error) { console.log('error:', st.error); break; }
     if (first === null && st.presents > 2) first = el;
     const now = Date.now();
-    if (now - last.t >= 5000) { const fps = (st.presents - last.presents) * 1000 / (now - last.t), tick = (st.frames - last.frames) * 1000 / (now - last.t); win.push(fps); console.log(`t=${(el / 1000).toFixed(0)}s presents/s ${fps.toFixed(1)} rAF/s ${tick.toFixed(1)} draws ${st.draws}`); last = { t: now, presents: st.presents, frames: st.frames }; }
+    if (now - last.t >= 5000) { const fps = (st.presents - last.presents) * 1000 / (now - last.t), tick = (st.frames - last.frames) * 1000 / (now - last.t); win.push(fps); console.log(`t=${(el / 1000).toFixed(0)}s presents/s ${fps.toFixed(1)} rAF/s ${tick.toFixed(1)} draws ${st.draws} audioFrames ${st.audio || 0}`); last = { t: now, presents: st.presents, frames: st.frames }; }
   }
   console.log('summary:', JSON.stringify({ firstPresentMs: first, windows: win.map((x) => +x.toFixed(1)) }));
   if (process.env.LOG) console.log(await pg.evaluate(() => window.player && window.player.log.join('\n')));

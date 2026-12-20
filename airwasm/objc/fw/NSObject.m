@@ -165,7 +165,7 @@ double fw_tick(void) {
     free(t);
   }
   extern void fw_run_sources(void);
-  id pool = fw_pool_push(); fw_run_sources(); { extern void fw_net_poll(void) __attribute__((weak)); if (fw_net_poll) fw_net_poll(); } fw_pool_pop(pool);
+  id pool = fw_pool_push(); fw_run_sources(); { extern void fw_net_poll(void) __attribute__((weak)); if (fw_net_poll) fw_net_poll(); } { extern void fw_audio_poll(void) __attribute__((weak)); if (fw_audio_poll) fw_audio_poll(); } fw_pool_pop(pool);
   return timers ? timers->at : -1;
 }
 

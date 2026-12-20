@@ -22,7 +22,7 @@ const srv = http.createServer((q, r) => {
 (async () => {
   await new Promise((r) => srv.listen(0, r));
   const base = `http://localhost:${srv.address().port}`;
-  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--stack-size=60000'] });
+  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=60000'] });
   const pg = await (await br.newContext()).newPage();
   pg.on('console', (m) => { if (process.env.LOG) console.log('[page] ' + m.text()); });
   pg.on('pageerror', (e) => console.log('[pageerror] ' + e.message));

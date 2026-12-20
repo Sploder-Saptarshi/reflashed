@@ -51,7 +51,7 @@ async function runOne(br, base, name) {
 (async () => {
   await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`;
   const names = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(CD).filter((f) => f.endsWith('.swf')).map((f) => f.slice(0, -4)).sort();
-  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--stack-size=60000'] });
+  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=60000'] });
   const out = []; let i = 0;
   await Promise.all(Array.from({ length: PAR }, async () => { while (i < names.length) { const n = names[i++]; const r = await runOne(br, base, n); out.push(r); console.log(`${r.verdict.padEnd(12)} ${n.padEnd(22)} ${String(r.ms).padStart(6)} ms  frames ${r.frames} presents ${r.presents}${r.error ? '  ' + r.error : ''}${r.missing.length ? '  ' + r.missing.join(' ') : ''}`); } }));
   await br.close(); srv.close();

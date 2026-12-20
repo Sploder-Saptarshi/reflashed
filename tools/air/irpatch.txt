@@ -1,0 +1,4 @@
+# <module> <sed expression applied to the module's IR after opt> : behaviour changes for the browser host
+# cocoa_urlstream: files over 64 KB are read on a TSafeThread (FileThreadMain); there are no threads here, so every
+# file takes the synchronous path (64 KB chunks on the main thread), which AIR already uses for small files
+cocoa_urlstream s/icmp sgt i64 (%[0-9]+), 65536$/icmp sgt i64 \1, 9223372036854775807/
