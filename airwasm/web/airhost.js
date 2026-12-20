@@ -1,0 +1,212 @@
+// The host side of the AIR player (air_player.wasm), shared by the browser page (air.js) and the headless node
+// runner (player/run.mjs): the env imports the platform layer calls, the app bundle ADT would build around a SWF,
+// and the boot and frame loop. makeAIRHost(o) -> { env, attach(instance), bundle(name, bytes), boot(), frame(), ... }
+// o: { log(text), out(fd, text), gl, canvas, sigs, makeGLES2, makeAIRGL, fontTables?(name) -> Map(tag -> bytes),
+//      textWidth?(font, size, text), saveFile?(name, bytes), screen: [w, h, scale], verbose, trace, onThread? }
+(function (root) {
+  // ---- inflate (RFC 1951), synchronous, for PNG; a browser has no synchronous decompressor
+  function inflate(src) {
+    let pos = 0, bit = 0, out = new Uint8Array(src.length * 4 + 1024), n = 0;
+    const need = (k) => { if (n + k > out.length) { let m = out.length * 2; while (m < n + k) m *= 2; const o2 = new Uint8Array(m); o2.set(out.subarray(0, n)); out = o2; } };
+    const bits = (k) => { let v = 0; for (let i = 0; i < k; i++) { v |= ((src[pos] >> bit) & 1) << i; if (++bit === 8) { bit = 0; pos++; } } return v; };
+    const build = (lens) => { const cnt = new Uint16Array(16), off = new Uint16Array(16), sym = new Uint16Array(lens.length); for (const l of lens) cnt[l]++; cnt[0] = 0; for (let i = 1; i < 16; i++) off[i] = off[i - 1] + cnt[i - 1]; for (let i = 0; i < lens.length; i++) if (lens[i]) sym[off[lens[i]]++] = i; return { cnt, sym }; };
+    const decode = (h) => { let code = 0, first = 0, index = 0; for (let len = 1; len < 16; len++) { code |= bits(1); const c = h.cnt[len]; if (code - c < first) return h.sym[index + (code - first)]; index += c; first += c; first <<= 1; code <<= 1; } throw new Error('inflate: bad code'); };
+    const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LE = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    const DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577], DE = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    let fixedL, fixedD;
+    if ((src[0] & 15) === 8) pos = 2;   // zlib header
+    for (let last = 0; !last;) {
+      last = bits(1); const type = bits(2);
+      if (type === 0) { if (bit) { bit = 0; pos++; } const len = src[pos] | (src[pos + 1] << 8); pos += 4; need(len); out.set(src.subarray(pos, pos + len), n); n += len; pos += len; continue; }
+      let L, D;
+      if (type === 1) { if (!fixedL) { const l = new Array(288); for (let i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8; fixedL = build(l); fixedD = build(new Array(30).fill(5)); } L = fixedL; D = fixedD; }
+      else {
+        const hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, ord = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15], cl = new Array(19).fill(0);
+        for (let i = 0; i < hc; i++) cl[ord[i]] = bits(3);
+        const ch = build(cl), lens = [];
+        while (lens.length < hl + hd) { const s = decode(ch); if (s < 16) lens.push(s); else if (s === 16) { const p = lens[lens.length - 1]; for (let r = 3 + bits(2); r--;) lens.push(p); } else if (s === 17) for (let r = 3 + bits(3); r--;) lens.push(0); else for (let r = 11 + bits(7); r--;) lens.push(0); }
+        L = build(lens.slice(0, hl)); D = build(lens.slice(hl));
+      }
+      for (;;) {
+        const s = decode(L);
+        if (s < 256) { need(1); out[n++] = s; continue; }
+        if (s === 256) break;
+        const len = LB[s - 257] + bits(LE[s - 257]), ds = decode(D), dist = DB[ds] + bits(DE[ds]);
+        need(len); for (let i = 0; i < len; i++, n++) out[n] = out[n - dist];
+      }
+    }
+    return out.subarray(0, n);
+  }
+  function decodePNG(b) {
+    if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+    const dv = new DataView(b.buffer, b.byteOffset, b.length); let o = 8, w, h, depth, type, interlace, pal, trns; const idat = [];
+    while (o + 8 <= b.length) {
+      const len = dv.getUint32(o), t = String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]), d = b.subarray(o + 8, o + 8 + len);
+      if (t === 'IHDR') { w = dv.getUint32(o + 8); h = dv.getUint32(o + 12); depth = d[8]; type = d[9]; interlace = d[12]; }
+      else if (t === 'PLTE') pal = d; else if (t === 'tRNS') trns = d; else if (t === 'IDAT') idat.push(d); else if (t === 'IEND') break;
+      o += 12 + len;
+    }
+    if (depth !== 8 || interlace) return null;
+    const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type]; if (!ch) return null;
+    let tot = 0; for (const d of idat) tot += d.length; const z = new Uint8Array(tot); tot = 0; for (const d of idat) { z.set(d, tot); tot += d.length; }
+    const raw = inflate(z), bpp = ch, stride = w * bpp, px = new Uint8Array(w * h * 4);
+    let prev = new Uint8Array(stride), cur = new Uint8Array(stride);
+    for (let y = 0; y < h; y++) {
+      const f = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+      for (let i = 0; i < stride; i++) {
+        const a = i >= bpp ? cur[i - bpp] : 0, up = prev[i], c = i >= bpp ? prev[i - bpp] : 0; let v = line[i];
+        if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1;
+        else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
+        cur[i] = v & 255;
+      }
+      for (let i = 0; i < w; i++) {
+        let r, g, bl, al = 255; const s = i * bpp;
+        if (type === 0) r = g = bl = cur[s]; else if (type === 4) { r = g = bl = cur[s]; al = cur[s + 1]; }
+        else if (type === 2) { r = cur[s]; g = cur[s + 1]; bl = cur[s + 2]; } else if (type === 6) { r = cur[s]; g = cur[s + 1]; bl = cur[s + 2]; al = cur[s + 3]; }
+        else { const k = cur[s]; r = pal[k * 3]; g = pal[k * 3 + 1]; bl = pal[k * 3 + 2]; al = trns && k < trns.length ? trns[k] : 255; }
+        const q = (y * w + i) * 4; px[q] = Math.round(r * al / 255); px[q + 1] = Math.round(g * al / 255); px[q + 2] = Math.round(bl * al / 255); px[q + 3] = al;   // premultiplied, as CoreGraphics keeps it
+      }
+      [prev, cur] = [cur, prev];
+    }
+    return { w, h, px };
+  }
+  const crcTab = new Int32Array(256).map((_, k) => { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
+  const crc32 = (b) => { let c = -1; for (let i = 0; i < b.length; i++) c = crcTab[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+  const adler = (b) => { let a = 1, s = 0; for (let i = 0; i < b.length; i++) { a = (a + b[i]) % 65521; s = (s + a) % 65521; } return ((s << 16) | a) >>> 0; };
+  function encodePNG(px, w, h) {   // unpremultiplied RGBA; zlib stream of stored blocks (no compressor needed)
+    const raw = new Uint8Array(h * (w * 4 + 1));
+    for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const s = (y * w + i) * 4, d = y * (w * 4 + 1) + 1 + i * 4, a = px[s + 3]; for (let k = 0; k < 3; k++) raw[d + k] = a ? Math.min(255, Math.round(px[s + k] * 255 / a)) : 0; raw[d + 3] = a; }
+    const blocks = Math.max(1, Math.ceil(raw.length / 65535)), z = new Uint8Array(2 + raw.length + blocks * 5 + 4); let o = 0;
+    z[o++] = 0x78; z[o++] = 0x01;
+    for (let b = 0, p = 0; b < blocks; b++) { const len = Math.min(65535, raw.length - p); z[o++] = b === blocks - 1 ? 1 : 0; z[o++] = len & 255; z[o++] = len >> 8; z[o++] = ~len & 255; z[o++] = (~len >> 8) & 255; z.set(raw.subarray(p, p + len), o); o += len; p += len; }
+    const ad = adler(raw); z[o++] = ad >>> 24; z[o++] = (ad >> 16) & 255; z[o++] = (ad >> 8) & 255; z[o++] = ad & 255;
+    const chunk = (t, d) => { const c = new Uint8Array(12 + d.length), v = new DataView(c.buffer); v.setUint32(0, d.length); for (let i = 0; i < 4; i++) c[4 + i] = t.charCodeAt(i); c.set(d, 8); v.setUint32(8 + d.length, crc32(c.subarray(4, 8 + d.length))); return c; };
+    const ih = new Uint8Array(13), iv = new DataView(ih.buffer); iv.setUint32(0, w); iv.setUint32(4, h); ih[8] = 8; ih[9] = 6;
+    const parts = [new Uint8Array([0x89, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', z.subarray(0, o)), chunk('IEND', new Uint8Array(0))];
+    const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let q = 0; for (const p of parts) { all.set(p, q); q += p.length; } return all;
+  }
+
+  function makeAIRHost(o) {
+    const dec = new TextDecoder(), enc = new TextEncoder(), t0 = performance.now();
+    let mem, x, airgl;
+    const u8 = () => new Uint8Array(mem.buffer);
+    const str = (p) => { if (!p) return ''; const b = u8(); let e = p; while (b[e]) e++; return dec.decode(b.subarray(p, e)); };
+    const putStr = (p, n, s) => { const b = enc.encode(s); const k = Math.min(b.length, n - 1); u8().set(b.subarray(0, k), p); u8()[p + k] = 0; };
+    const alloc = (bytes) => { const q = x.malloc(bytes.length || 1); u8().set(bytes, q); return q; };
+    const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
+    let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map();
+    const fontTables = o.fontTables || (() => new Map());
+    const env = {
+      host_log: (p, n) => log('[NSLog] ' + dec.decode(u8().slice(p, p + n))),
+      host_write: (fd, p, n) => (o.out || ((f, s) => log(s)))(fd, dec.decode(u8().slice(p, p + n))),
+      host_objc_unimpl: (c, w) => log(`[unimpl] ${str(c)} ${str(w)}`),
+      host_objc_unrecognized: (c, s, meta) => { const m = `${meta ? '+' : '-'}[${str(c)} ${str(s)}]`; log('[unrecognized] ' + m); throw new Error('unrecognized selector ' + m); },
+      host_objc_mutation: () => { throw new Error('collection mutated while enumerated'); },
+      host_now: () => performance.now() - t0, host_date: () => Date.now(),
+      host_wake_at: () => {},
+      host_abort: (c) => { throw new Error('abort ' + c); },
+      host_screen: (p) => { new Float32Array(mem.buffer, p, 3).set(o.screen || [1024, 768, 1]); },
+      host_locale: (p, n) => putStr(p, n, (typeof navigator !== 'undefined' && navigator.language) || 'en-US'),
+      host_vfs_changed: (p, what) => { if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${str(p)}`); },
+      host_open_url: (p) => { const u = str(p); log('[openURL] ' + u); if (o.openURL) o.openURL(u); return 1; },
+      host_set_status: () => {},
+      host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
+      host_tz_dst: (ms) => { const d = new Date(ms), j = new Date(d.getFullYear(), 0, 1), u = new Date(d.getFullYear(), 6, 1); return d.getTimezoneOffset() < Math.max(j.getTimezoneOffset(), u.getTimezoneOffset()) ? 1 : 0; },
+      host_parse_float: (p) => Number(str(p).replace(/^\s*\+/, '').replace(/^(-?)inf(inity)?$/i, '$1Infinity').replace(/^-?nan.*$/i, 'NaN')),
+      host_random: (p, n) => { crypto.getRandomValues(u8().subarray(p, p + n)); },
+      // clipboard (the page's own copy; the system clipboard needs a user gesture), alerts, text measurement
+      host_clipboard_get: (p, n) => { putStr(p, n, clip); return enc.encode(clip).length; },
+      host_clipboard_set: (p) => { clip = str(p); if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(clip).catch(() => {}); },
+      host_alert: (t, m, b) => { log(`[alert] ${str(t)}: ${str(m)} [${str(b)}]`); return 0; },
+      host_text_width: (f, size, p) => (o.textWidth ? o.textWidth(str(f), size, str(p)) : str(p).length * size * 0.55),
+      host_font_metrics: (f, size, out) => { new Float32Array(mem.buffer, out, 3).set([size * 0.93, size * 0.24, size * 1.17]); },
+      // images: PNG decoded here; formats this host can't decode synchronously report failure
+      host_image_decode: (p, n, wh) => { const img = decodePNG(u8().slice(p, p + n)); if (!img) return 0; images.set(++imageId, img); new Int32Array(mem.buffer, wh, 2).set([img.w, img.h]); return imageId; },
+      host_image_pixels: (id, out) => { const img = images.get(id); u8().set(img.px, out); images.delete(id); },
+      host_png_encode: (p, w, h, outp) => { const png = encodePNG(u8().slice(p, p + w * h * 4), w, h); new Uint32Array(mem.buffer, outp, 1)[0] = alloc(png); return png.length; },
+      host_save_image: (p, n) => { const b = u8().slice(p, p + n); if (o.saveFile) o.saveFile(`photo-${Date.now()}.png`, b); },
+      // fonts: TrueType tables by family name; glyph drawing for CGContext text (device text drawn through CoreGraphics)
+      host_font_tags: (f, out, max) => { const t = fontTables(str(f)); const tags = [...t.keys()].slice(0, max); new Uint32Array(mem.buffer, out, tags.length).set(tags); return tags.length; },
+      host_font_table: (f, tag, outp) => { const b = fontTables(str(f)).get(tag >>> 0); if (!b) return 0; new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length; },
+      host_glyphs: () => {},
+      // HTTP over fetch: each request runs async; the wasm side polls state, headers and body bytes
+      host_http_start: (m, u, h, body, len) => {
+        const id = ++httpId, r = { state: 0, status: 0, url: str(u), headers: '', chunks: [], len: -1, err: 0 };
+        http.set(id, r);
+        const headers = {}, noCookies = /^x-fw-no-cookies:/im.test(str(h));
+        for (const line of str(h).split('\n')) { const i = line.indexOf(':'); if (i > 0 && !/^x-fw-/i.test(line)) headers[line.slice(0, i)] = line.slice(i + 1).trim(); }
+        const method = str(m), init = { method, headers, redirect: 'follow', credentials: noCookies ? 'omit' : 'include' };
+        if (len && method !== 'GET' && method !== 'HEAD') init.body = u8().slice(body, body + len);
+        if (verbose) log(`[http] ${method} ${r.url}`);
+        fetch(r.url, init).then(async (res) => {
+          r.status = res.status; r.url = res.url || r.url; r.headers = [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n');
+          r.len = +(res.headers.get('content-length') ?? -1); r.state = 1;
+          if (res.body) { const rd = res.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; r.chunks.push(value); } }
+          r.state = 2;
+        }).catch((e) => { r.state = 3; const c = String(e.cause?.code || ''); r.err = /ENOTFOUND|EAI_AGAIN/.test(c) ? -1003 : /ECONNREFUSED/.test(c) ? -1004 : -1005; if (verbose) log('[http] failed ' + r.url + ' ' + (c || e.message)); });
+        return id;
+      },
+      host_http_state: (id) => http.get(id)?.state ?? 3,
+      host_http_status: (id) => http.get(id)?.status ?? 0,
+      host_http_text: (id, what, p, n) => { const r = http.get(id); const t = r ? (what ? r.headers : r.url) : ''; if (p) putStr(p, n, t); return enc.encode(t).length; },
+      host_http_read: (id, p, n) => {
+        const r = http.get(id); if (!r) return 0;
+        if (!p) return r.chunks.reduce((a, c) => a + c.length, 0);
+        let k = 0; while (k < n && r.chunks.length) { const c = r.chunks[0], t = Math.min(c.length, n - k); u8().set(c.subarray(0, t), p + k); k += t; if (t === c.length) r.chunks.shift(); else r.chunks[0] = c.subarray(t); }
+        return k;
+      },
+      host_http_error: (id) => http.get(id)?.err || -1005,
+      host_http_length: (id) => http.get(id)?.len ?? -1,
+      host_http_close: (id) => { http.delete(id); },
+      host_online: () => (typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : 1),
+      // OpenGL ES on the page's WebGL2 context
+      host_gl: (n, a) => airgl.call(n, a),
+      host_gl_drawable: (w, h) => airgl.drawable(w, h),
+      host_gl_present: () => airgl.present(),
+      host_thread_create: (f, arg) => { if (o.onThread) o.onThread(f, arg); return 35; },   // EAGAIN: one thread
+      host_trace: (p) => { const k = str(p); const c = (traceCount.get(k) || 0) + 1; traceCount.set(k, c); if (c <= (o.traceN || 3)) log('[fn] ' + k); },
+      air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },
+    };
+    for (const f of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'log']) env['m_' + f] = Math[f];
+    env.m_atan2 = Math.atan2; env.m_pow = Math.pow; env.m_fmod = (a, b) => a % b;
+    const imports = { env: new Proxy(env, { get: (t, k) => t[k] || (t[k] = (...a) => { const n = String(k); missing.set(n, (missing.get(n) || 0) + 1); log(`[missing] ${n}(${a.join(', ')})`); if (o.soft) return 0; throw new Error('missing ' + n); }) }) };
+
+    const BUNDLE = '/var/mobile/Containers/Bundle/Application/AIR/AIRApp.app';
+    const addFile = (p, bytes) => { const ptr = alloc(bytes); const pp = alloc(enc.encode(p + '\0')); x.fw_vfs_add_file(pp, ptr, bytes.length); x.free(pp); };
+    // the bundle ADT makes for iOS: the SWF, META-INF/AIR/application.xml, and an Info.plist carrying the descriptor
+    function bundle(swfName, swf, opts = {}) {
+      const ver = Math.max(swf[3] || 0, 44), mode = opts.renderMode || 'direct';
+      addFile(BUNDLE + '/' + swfName, swf);
+      addFile(BUNDLE + '/META-INF/AIR/application.xml', enc.encode(`<?xml version="1.0" encoding="utf-8"?>
+<application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
+<initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow></application>`));
+      addFile(BUNDLE + '/Info.plist', enc.encode(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.airwasm</string><key>CFBundleExecutable</key><string>AIRApp</string><key>CFBundleName</key><string>AIRApp</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string><key>CFBundleVersion</key><string>1.0.0</string>
+<key>CTInitialWindowContent</key><string>${swfName}</string><key>CTInitialWindowTitle</key><string>AIRApp</string>
+<key>CTNamespaceURI</key><string>http://ns.adobe.com/air/application/32.0</string><key>CTMaxSWFMajorVersion</key><integer>${ver}</integer>
+<key>CTAutoOrients</key><false/><key>CTAspectRatio</key><string>landscape</string><key>renderMode</key><string>${mode}</string>
+<key>UIStatusBarHidden</key><true/><key>UIDeviceFamily</key><array><integer>2</integer></array>
+</dict></plist>`));
+      addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
+    }
+    function attach(inst) {
+      x = inst.exports; mem = x.memory;
+      airgl = o.makeAIRGL(o.gl, () => mem.buffer, o.sigs, (n) => x.malloc(n), o.makeGLES2, o.canvas);
+      if (o.trace) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = 1;
+      if (o.vfsTrace) new Int32Array(mem.buffer, x.fw_vfs_trace.value, 1)[0] = 1;
+    }
+    function boot() {
+      x.__wasm_call_ctors(); x.objc_run_loads();
+      const a0 = alloc(enc.encode('AIRApp\0')), argv = x.malloc(8); new Uint32Array(mem.buffer, argv, 2).set([a0, 0]);
+      return x.main(1, argv);
+    }
+    // one turn of the run loop: timers and sources, then the display link
+    const frame = () => { x.fw_tick(); return x.fw_display_tick((performance.now() - t0) / 1000); };
+    const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
+    return { env, imports, attach, bundle, addFile, boot, frame, lastMessages, missing, stats: () => airgl.stats };
+  }
+  const api = { makeAIRHost, decodePNG, encodePNG, inflate };
+  if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);
+})(typeof globalThis !== 'undefined' ? globalThis : this);
