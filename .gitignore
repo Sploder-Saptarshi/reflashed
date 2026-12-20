@@ -4,3 +4,4 @@ build/
 __pycache__/
 site/assets/
 *.zip
+tools/air/FreezeLayout.so
