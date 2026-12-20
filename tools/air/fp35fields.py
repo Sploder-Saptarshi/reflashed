@@ -221,4 +221,4 @@ def main():
     json.dump(out, open(outf, 'w'))
     print('functions', len(funcs), 'with typed accesses', sum(1 for v in out.values() if v['acc']))
 
-main()
+if __name__ == "__main__": main()
