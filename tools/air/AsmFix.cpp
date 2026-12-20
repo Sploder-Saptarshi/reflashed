@@ -80,16 +80,44 @@ struct AsmFix : PassInfoMixin<AsmFix> {
   }
 
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
+    // A few AIR modules were built at -O0: optnone would make later passes (lowerinvoke) skip them.
+    for (Function &F : M) if (F.hasFnAttribute(Attribute::OptimizeNone)) F.removeFnAttr(Attribute::OptimizeNone);
     std::vector<CallInst *> calls;
     for (Function &F : M) for (BasicBlock &BB : F) for (Instruction &I : BB)
       if (auto *C = dyn_cast<CallInst>(&I)) if (isa<InlineAsm>(C->getCalledOperand())) calls.push_back(C);
-    unsigned nf = 0, nl = 0;
+    unsigned nf = 0, nl = 0, nfun = 0;
+    // Snippets without a port yet become a call to air_asm_trap(id) (host reports the id; see
+    // tools/air/asm_snippets.txt for the text), so the module still links and the rest of it works.
+    FunctionCallee Trap = M.getOrInsertFunction("air_asm_trap", Type::getVoidTy(M.getContext()), Type::getInt32Ty(M.getContext()));
     for (CallInst *C : calls) {
-      std::string s = squash(cast<InlineAsm>(C->getCalledOperand())->getAsmString()).substr(0, 24);
-      if (fix(C)) nf++; else { nl++; left[s]++; }
+      std::string full = squash(cast<InlineAsm>(C->getCalledOperand())->getAsmString());
+      std::string s = full.substr(0, 24);
+      if (fix(C)) { nf++; continue; }
+      nl++; left[s]++;
+      uint32_t h = 2166136261u; for (char ch : full) { h ^= (uint8_t)ch; h *= 16777619u; }
+      IRBuilder<> B(C);
+      B.CreateCall(Trap, {B.getInt32(h & 0x7fffffff)});
+      if (!C->getType()->isVoidTy()) C->replaceAllUsesWith(PoisonValue::get(C->getType()));
+      errs() << "arm-asm-fix: trap id=" << (h & 0x7fffffff) << " in " << C->getFunction()->getName() << "\n";
+      C->eraseFromParent();
     }
-    if (nf || nl) {
-      errs() << "arm-asm-fix: fixed=" << nf << " left=" << nl;
+    // Functions using ARM NEON intrinsics (the *_NEON alternatives) become a trap as a whole.
+    for (Function &F : M) {
+      if (F.isDeclaration()) continue;
+      bool neon = false;
+      for (BasicBlock &BB : F) for (Instruction &I : BB) if (auto *C = dyn_cast<CallInst>(&I))
+        if (Function *G = C->getCalledFunction()) if (G->getName().starts_with("llvm.arm.")) neon = true;
+      if (!neon) continue;
+      F.deleteBody();
+      BasicBlock *BB = BasicBlock::Create(M.getContext(), "neon", &F);
+      IRBuilder<> B(BB);
+      B.CreateCall(Trap, {B.getInt32(1)});
+      B.CreateUnreachable();
+      F.setLinkage(GlobalValue::ExternalLinkage);
+      nfun++;
+    }
+    if (nf || nl || nfun) {
+      errs() << "arm-asm-fix: fixed=" << nf << " trapped=" << nl << " neon-functions=" << nfun;
       for (auto &P : left) errs() << " [" << P.first << " x" << P.second << "]";
       errs() << "\n";
     }
