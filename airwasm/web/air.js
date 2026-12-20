@@ -4,7 +4,8 @@
   const q = new URLSearchParams(location.search), logEl = document.getElementById('log'), canvas = document.getElementById('stage');
   const lines = [];
   const log = (s) => { lines.push(s); if (lines.length > 400) lines.shift(); if (q.get('log') !== '0') logEl.textContent = lines.join('\n'); console.log(s); };
-  const player = window.player = { canvas, log: lines, frames: 0, ready: false, error: null };
+  if (new URLSearchParams(location.search).get('stack')) Error.stackTraceLimit = 200;
+  const player = window.player = { canvas, log: lines, frames: 0, busyMs: 0, ready: false, error: null };
   try {
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: q.has('test') });
     if (!gl) throw new Error('WebGL2 is not available');
@@ -61,7 +62,7 @@
         } catch (e) { return null; }
       },
       fontTables, textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
-      eiTarget: player, flashVars: q.get('flashvars') || '', lcTrace: q.has('lctrace'), trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
+      eiTarget: player, flashVars: q.get('flashvars') || '', lcTrace: q.has('lctrace'), trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, jit: q.get('jit') !== '0', vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
       openURL: (u) => window.open(u, '_blank'),
       store: q.has('nostore') ? null : (() => { try { return window.localStorage; } catch (e) { return null; } })(),
       storeKey: new URL(swfUrl, location.href).href.split(/[?#]/)[0],
@@ -76,8 +77,8 @@
     log('main -> ' + host.boot());
     player.ready = true;
     const loop = () => {
-      try { host.frame(); player.frames++; requestAnimationFrame(loop); }
-      catch (e) { player.error = e.message; log('stopped: ' + e.message); if (q.get('stack') && e.stack) log(e.stack.split('\n').slice(0, 24).join('\n')); host.lastMessages(); }
+      try { const t = performance.now(); host.frame(); player.busyMs += performance.now() - t; player.frames++; requestAnimationFrame(loop); }
+      catch (e) { player.error = e.message; log('stopped: ' + e.message); if (q.get('stack') && e.stack) log(e.stack.split('\n').slice(0, +q.get('stack') > 1 ? +q.get('stack') : 24).join('\n')); host.lastMessages(); }
     };
     const held = new Set();   // auto-repeat sends no extra downs, as on the desktop player
     addEventListener('keydown', (e) => { if (e.metaKey) return; if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });

@@ -409,6 +409,7 @@
     }
     function attach(inst) {
       x = inst.exports; mem = x.memory;
+      if (o.jit === false && x.airjit_enabled) new Int32Array(mem.buffer, x.airjit_enabled.value, 1)[0] = 0;   // ?jit=0: AIR's interpreter only
       if (o.jitTrace && x.airjit_trace) new Int32Array(mem.buffer, x.airjit_trace.value, 1)[0] = o.jitTrace;   // 4: print every error thrown
       airgl = o.makeAIRGL(o.gl, () => mem.buffer, o.sigs, (n) => x.malloc(n), o.makeGLES2, o.canvas);
       if (o.trace) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = +o.trace || 1;
@@ -479,7 +480,7 @@
       x.fw_tick(); const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, mouse, resize, cmd, lastMessages, missing, stats: () => airgl.stats, jitStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, mouse, resize, cmd, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

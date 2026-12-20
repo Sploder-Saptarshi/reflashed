@@ -71,11 +71,23 @@ const srv = http.createServer((q, r) => {
     }
     if (process.env.MOVE) console.log('cursor:', await pg.evaluate(() => document.getElementById('stage').style.cursor));
   }
-  let px = null, st = null;
+  let px = null, st = null, greenAt = null;
+  // PERF=ms: frames per second over that window, once running (after WARM ms, default 2000)
+  if (process.env.PERF) {
+    await pg.waitForFunction(() => window.player && window.player.frames > 2, null, { timeout: 60000 });
+    await pg.waitForTimeout(+process.env.WARM || 2000);
+    let cdp = null;
+    if (process.env.PROF) { cdp = await pg.context().newCDPSession(pg); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
+    const f0 = await pg.evaluate(() => [window.player.frames, performance.now(), window.player.busyMs]); await pg.waitForTimeout(+process.env.PERF);
+    const f1 = await pg.evaluate(() => [window.player.frames, performance.now(), performance.memory ? performance.memory.usedJSHeapSize : 0, window.player.host && window.player.host.memBytes ? window.player.host.memBytes() : 0, window.player.busyMs]);
+    if (cdp) { const { profile } = await cdp.send('Profiler.stop'); fs.writeFileSync(process.env.PROF, JSON.stringify(profile)); console.log('profile:', process.env.PROF); }
+    console.log('perf: fps', ((f1[0] - f0[0]) * 1000 / (f1[1] - f0[1])).toFixed(1), 'busy', ((f1[4] - f0[2]) / (f1[0] - f0[0])).toFixed(2), 'ms/frame', (100 * (f1[4] - f0[2]) / (f1[1] - f0[1])).toFixed(0) + '%', 'wasm memory', (f1[3] / 1048576).toFixed(0), 'MB');
+  }
   while (Date.now() - t0 < (+process.env.WAIT || 20000)) {
     await pg.waitForTimeout(500);
     st = await pg.evaluate((PX) => { const p = window.player; if (!p) return null; let c = null; if (p.gl && p.frames > 2) { const g = p.gl, a = new Uint8Array(4), rf = g.getParameter(g.READ_FRAMEBUFFER_BINDING); g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(PX[0], p.canvas.height - 1 - PX[1], 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); g.bindFramebuffer(g.READ_FRAMEBUFFER, rf); c = Array.from(a); } return { frames: p.frames, error: p.error, px: c, size: [p.canvas.width, p.canvas.height], gl: p.host && p.host.stats ? (() => { try { return p.host.stats(); } catch (e) { return null; } })() : null }; }, PXY);
     if (st && st.error) break;
+    if (st && st.px && greenAt === null && st.px[1] > 150 && st.px[0] < 100 && st.px[2] < 100) { greenAt = Date.now() - t0; console.log('green at', greenAt, 'ms'); }
     if (st && st.px && st.px.some((v, i) => i < 3 && v)) { px = st.px; if (Date.now() - t0 > (+process.env.SETTLE || 3000)) break; }
   }
   if (process.env.FBREAD) console.log('fb:', JSON.stringify(await pg.evaluate((PX) => { const p = window.player, g = p.gl, f = p.host.stats().fb && p.host.stats().fb(); if (!f) return 'no fb'; const a = new Uint8Array(4), rf = g.getParameter(g.READ_FRAMEBUFFER_BINDING); g.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.readPixels(PX[0], p.canvas.height - 1 - PX[1], 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); const st = g.checkFramebufferStatus(g.READ_FRAMEBUFFER); g.bindFramebuffer(g.READ_FRAMEBUFFER, rf); return [Array.from(a), st, g.getError()]; }, PXY)));

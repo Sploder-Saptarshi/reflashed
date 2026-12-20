@@ -225,12 +225,33 @@ struct Graft {
   // an 8-byte aggregate field copied as one i64 (same bytes at either width)
   bool sameSize(Type *ft) { return ft->isSized() && !ft->isIntegerTy() && M.getDataLayout().getTypeAllocSize(ft) == 8; }
 
+  // avmplus::Secrets::avmSecrets: the arm64 slice reads its uintptr_t secrets as {[512 x i64]} entries, armv7 as
+  // {[1024 x i32]} entries at other indices. Entries matched by use count across both slices (Hardened<> checksums
+  // 57 -> 49, the rest by their one-to-one counts); a load of one becomes the armv7 entry, sign-extended (the code
+  // then compares and stores i32 checksums sign-extended the same way, see the i64 field loads below).
+  bool secretLoad(LoadInst *L, IRBuilder<> &B, Function &F) {
+    auto *CE = dyn_cast<ConstantExpr>(L->getPointerOperand());
+    if (!CE || CE->getOpcode() != Instruction::GetElementPtr || !L->getType()->isIntegerTy(64)) return false;
+    auto *GV = dyn_cast<GlobalVariable>(CE->getOperand(0));
+    if (!GV || GV->getName() != "_ZN7avmplus7Secrets10avmSecretsE" || CE->getNumOperands() != 4) return false;
+    auto *K = dyn_cast<ConstantInt>(CE->getOperand(3));
+    if (!K) return false;
+    static const std::map<uint64_t, unsigned> idx = {{57, 49}, {287, 236}, {338, 676}, {475, 156}};
+    auto it = idx.find(K->getZExtValue());
+    if (it == idx.end()) { warn(F, "avmSecrets entry with no armv7 match"); return false; }
+    Value *P = B.CreateConstInBoundsGEP1_32(B.getInt8Ty(), GV, it->second * 4);
+    auto *NL = B.CreateLoad(B.getInt32Ty(), P); NL->setAlignment(Align(4));
+    L->replaceAllUsesWith(B.CreateSExt(NL, L->getType())); L->eraseFromParent();
+    return true;
+  }
+
   void fixup(Function &F) {
     std::vector<Instruction *> todo;
     for (BasicBlock &BB : F) for (Instruction &I : BB) todo.push_back(&I);
     for (Instruction *I : todo) {
       IRBuilder<> B(I);
       if (auto *L = dyn_cast<LoadInst>(I)) {
+        if (secretLoad(L, B, F)) continue;
         Type *ft = fieldType(L->getPointerOperand());
         if (L->getType()->isIntegerTy(64)) {
           if (ft && ft->isIntegerTy(32)) {

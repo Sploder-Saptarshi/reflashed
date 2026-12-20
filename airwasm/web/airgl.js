@@ -10,7 +10,10 @@
     const names = new Map();
     const nameOf = (p) => { let n = names.get(p); if (!n) { const m = new Uint8Array(getBuf()); let e = p, s = ''; while (m[e]) s += String.fromCharCode(m[e++]); names.set(p, n = s); } return n; };
     let drawable = null, presentFB = null, dw = 0, dh = 0;
-    const stats = { calls: 0, draws: 0, presents: 0 }, verStr = {};
+    const stats = { calls: 0, draws: 0, presents: 0, getErrors: 0 }, verStr = {};
+    const glErrors = typeof location !== 'undefined' && /[?&]glerrors\b/.test(location.search);
+    // glGetError is a synchronous round trip to the GPU process (a stall each time): counted in stats.getErrors
+    if (gl.getError && !gl.__counted) { const ge = gl.getError.bind(gl); gl.getError = () => { stats.getErrors++; return ge(); }; gl.__counted = true; }
     const extTarget = (a) => (a === 0x1800 ? 0x8CE0 : a === 0x1801 ? 0x8D00 : a === 0x1802 ? 0x8D20 : a);   // GL_COLOR/DEPTH/STENCIL_EXT
     const fbSize = (target) => {   // size of a framebuffer's colour attachment
       const o = gl.getFramebufferAttachmentParameter(target, 0x8CE0, 0x8CD1), t = gl.getFramebufferAttachmentParameter(target, 0x8CE0, 0x8CD0);
@@ -95,6 +98,9 @@
     function call(np, argp) {
       stats.calls++;
       const name = nameOf(np), h = SP[name];
+      // glGetError: AIR asks after uploads and state changes only to log; each answer would stall on the GPU process
+      // (5 % of a software-rendered frame), so it answers "no error" unless the page has ?glerrors
+      if (name === 'GetError' && !glErrors) return 0;
       if (name === 'GetString') {   // an ES 3.0 device: AIR reads the major version from GL_VERSION (Stage3D's standard profiles need 3)
         const k = dv().getUint32(argp + 4, true);
         if (k === 0x1F02 || k === 0x8B8C) {
@@ -123,7 +129,7 @@
       gl.blitFramebuffer(0, 0, dw, dh, 0, 0, dw, dh, 0x4000, 0x2600);
       gl.bindFramebuffer(0x8CA8, rf); gl.bindFramebuffer(0x8CA9, df);
       if (sc) gl.enable(0x0C11);
-      stats.presentErr = gl.getError();
+      if (glErrors) stats.presentErr = gl.getError();
     }
     return { call, drawable: drawableStorage, present, stats };
   }
