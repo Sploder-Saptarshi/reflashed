@@ -26,7 +26,14 @@ static u32 jc_k[1024], jc_f[1024], jit_dead[1024];
 __attribute__((weak)) void ci_install(u32 t, void (*f)(void)); __attribute__((weak)) void ci_remove(u32 t);
 static u32 ji_list[65536]; static u32 ji_n;
 static void ji_install(u32 t, u32 idx) { if (ci_install && ji_n < 65536) { ji_list[ji_n++] = t; ci_install(t, (void (*)(void))(unsigned long)idx); } }
-static void jc_flush(void) { for (int i = 0; i < 1024; i++) { jc_k[i] = 0; jc_f[i] = 0; jit_dead[i] = 0; } if (ci_remove) { for (u32 i = 0; i < ji_n; i++) ci_remove(ji_list[i]); } ji_n = 0; }
+static u32 jit_sites[]; static void jc_flush(void) { for (int i = 0; i < 1024; i++) { jc_k[i] = 0; jc_f[i] = 0; jit_dead[i] = 0; } __builtin_memset(jit_sites, 0, sizeof(u32) * 2 * 65536); if (ci_remove) { for (u32 i = 0; i < ji_n; i++) ci_remove(ji_list[i]); } ji_n = 0; }
+/* Session 57: per-call-site inline caches of translated code (web/jit.js callT): {last target, table index or 0} per site. jit_lookup fills a site; jc_flush zeroes them all. */
+#define JIT_NSITES 65536
+static u32 jit_sites[2 * JIT_NSITES];
+u32 rt_jit_sites(void) { return (u32)(unsigned long)jit_sites; }
+u32 rt_jit_nsites(void) { return JIT_NSITES; }
+__attribute__((weak)) u32 ci_lookup(u32 t);
+u32 jit_lookup(u32 t) { u32 h = JH(t); if (jc_k[h] == t && jc_f[h]) return jc_f[h]; return ci_lookup ? ci_lookup(t) : 0; }
 void jit_call(u32 t) { u32 h = JH(t); if (jc_k[h] == t && jc_f[h]) { ((void (*)(void))(unsigned long)jc_f[h])(); return; } call_ind(t); }
 void jd_note(u32 base, u32 len, u32 prot) { if (host_jit_prot(base, len, prot)) jc_flush(); if (!(prot & 4)) return; for (int i = 0; i < jd_n; i++) if (jd_reg[i].base <= base && base < jd_reg[i].base + jd_reg[i].len) return; if (jd_n < 4096) { jd_reg[jd_n].base = base; jd_reg[jd_n].len = len; jd_n++; } }
 void jd_note_unused(u32 base, u32 len) { if (jd_n < 4096) { for (int i = 0; i < jd_n; i++) if (jd_reg[i].base == base) { jd_reg[i].len = len; return; } } }

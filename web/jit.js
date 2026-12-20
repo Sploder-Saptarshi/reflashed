@@ -209,7 +209,18 @@
     const edge = (j) => { if (!edgeSt.has(j)) edgeSt.set(j, st); else if (!sameSt(edgeSt.get(j), st)) edgeSt.set(j, null); };
     const reg = (n) => cfg.reg[n];
     const direct = (i) => { if (i.t === undefined || !cfg.lookup) return 0; const v = cfg.lookup(i.t >>> 0); if (v) usesTbl = true; return v; }; // Session 25: static call to a lifted function -> call_indirect with the table index known now (skips jit_call + 2 cache probes)
-    let usesTbl = false;
+    let usesTbl = false, usesLk = false;
+    // Session 57: per-call-site inline cache for calls that are not resolved at translation time (indirect calls, calls into JIT code). Each site owns two words
+    // in runtime.c's jit_sites[] (key = last target, value = its table index, 0 = use jit_call); a miss asks jit_lookup(t) (jc cache, else ci_lookup) once per
+    // target change. jc_flush() zeroes jit_sites[], so indexes of invalidated translations are never reused. Off in the threads build (shared memory) and with &nosite.
+    const LK = cfg.robust ? 3 : 1;
+    const callT = (a) => { // target in TE, registers spilled: call it like jit_call(TE) would; a = the call's x86 address (one site each)
+      const S = cfg.site ? cfg.site(a) : 0;
+      if (!S) { e.get(TE).call(0); return; }
+      usesTbl = true; usesLk = true;
+      e.c(S).mem(O.ld32).get(TE).b(O.ne).b(O.if, 0x40).c(S + 4).get(TE).call(LK).mem(O.st32).c(S).get(TE).mem(O.st32).b(O.end);
+      e.c(S + 4).mem(O.ld32).tee(TC).b(O.if, 0x40).get(TC).b(0x11, 0, 0).b(O.else).get(TE).call(0).b(O.end);
+    };
     const spill = () => { for (let r = 0; r < 8; r++) e.c(reg(r)).get(r).mem(O.st32); };
     const reload = () => { for (const r of [0, 1, 2, 4]) e.c(reg(r)).mem(O.ld32).set(r); };
     const addr = (m) => { let first = true; if (m.base >= 0) { e.get(m.base); first = false; } if (m.idx >= 0) { e.get(m.idx); if (m.sc) e.c(m.sc).b(O.shl); if (!first) e.b(O.add); first = false; } if (first) e.c(m.disp); else if (m.disp) e.c(m.disp).b(O.add); };
@@ -392,13 +403,13 @@
           case 'jcc': { cond(i.cc); const j = bidx.get(i.t); edge(j); if (j > k) e.br_if(j - k - 1); else { e.b(O.if, 0x40); e.c(j).set(PC).br(N - 1 - k + 1); e.b(O.end); } break; }
           case 'jmp':
             if (i.t !== undefined && !i.tail) jump(i.t);
-            else { const di = direct(i); if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill(); if (di) e.c(di).b(0x11, 0, 0); else e.get(TE).call(0); e.b(O.ret); }
+            else { const di = direct(i); if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill(); if (di) e.c(di).b(0x11, 0, 0); else callT(i.a); e.b(O.ret); }
             st = null; break;
           case 'ret': e.get(R4).c(4 + i.n).b(O.add).set(R4); spill(); e.b(O.ret); st = null; break;
           case 'call':
             if (i.t !== undefined) e.c(i.t); else load(i.s, 32); e.set(TE); spill();
             e.c(reg(R4)).get(R4).c(4).b(O.sub).tee(TD).mem(O.st32); e.get(TD).c(i.a + i.len).mem(O.st32);
-            { const di = direct(i); if (di) e.c(di).b(0x11, 0, 0); else e.get(TE).call(0); } reload(); st = null; break;
+            { const di = direct(i); if (di) e.c(di).b(0x11, 0, 0); else if (i.sjc) e.get(TE).call(0); else callT(i.a); } reload(); st = null; break;
           default: sse(i);
         }
         } catch (err) { if (cfg.robust && err instanceof Unsup && STEPPABLE.has(i.mn)) stepIt(); else throw err; }
@@ -413,11 +424,11 @@
     entrySt = nx; if (!soft || (same && soft !== 2)) break; }
     // 4. module
     const out = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], put = (id, a) => { out.push(id); uleb(out, a.length); for (const x of a) out.push(x); };
-    const rb = !!cfg.robust; put(1, [3, 0x60, 0, 0, 0x60, 1, 0x7f, 0, 0x60, 0, 1, 0x7f]);
+    const rb = !!cfg.robust; put(1, [4, 0x60, 0, 0, 0x60, 1, 0x7f, 0, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f]);
     const str = (s) => [s.length, ...[...s].map((c) => c.charCodeAt(0))];
-    const impF = [...str('env'), ...str('jit_call'), 0, 1, ...(rb ? [...str('env'), ...str('xs'), 0, 1, ...str('env'), ...str('gf'), 0, 2] : [])], nimp = 2 + (rb ? 2 : 0) + (usesTbl ? 1 : 0);
+    const impF = [...str('env'), ...str('jit_call'), 0, 1, ...(rb ? [...str('env'), ...str('xs'), 0, 1, ...str('env'), ...str('gf'), 0, 2] : []), ...(usesLk ? [...str('env'), ...str('jit_lookup'), 0, 3] : [])], nimp = 2 + (rb ? 2 : 0) + (usesLk ? 1 : 0) + (usesTbl ? 1 : 0);
     put(2, [nimp, ...str('env'), ...str('memory'), 2, ...(cfg.shared ? [3, 1, 0x80, 0x80, 4] : [0, 1]), ...impF, ...(usesTbl ? [...str('env'), ...str('tbl'), 1, 0x70, 0, 0] : [])]);
-    put(3, [1, 0]); put(7, [1, ...str('f'), 0, rb ? 3 : 1]);
+    put(3, [1, 0]); put(7, [1, ...str('f'), 0, (rb ? 3 : 1) + (usesLk ? 1 : 0)]);
     const loc = [4, 17, 0x7f, 3, 0x7c, 2, 0x7e, 1, 0x7f], body = [...loc]; for (const x of e.a) body.push(x); body.push(0x0b);
     const code = []; uleb(code, body.length); for (const x of body) code.push(x); put(10, [1, ...code]);
     return { tbl: usesTbl, sj: sjPts.length > 0, bytes: new Uint8Array(out), lo: flo, hi: fhi, segs, n: order.length, blocks: N };
@@ -512,7 +523,7 @@
   class NJit {
     // &jitforce: every translation in forced-stepper mode (stress test of the robust path); &norobust: old behaviour
     constructor(p) { this.p = p; this.fn = new Map(); this.bad = new Map(); this.regions = []; this.pend = new Map(); this.stats = { ok: 0, fail: 0, unsup: {}, insns: 0, x86Bytes: 0, wasmBytes: 0, ms: 0, inval: 0 }; this.nlog = 0; this.nrlog = 0; this.force = /[?&]jitforce/.test(typeof location !== 'undefined' ? location.search : ''); this.norobust = /[?&]norobust/.test(typeof location !== 'undefined' ? location.search : ''); const q = typeof location !== 'undefined' ? location.search : ''; this.dump = /[?&]jitdump=[12]/.test(q); this.dumps = []; this.dump2 = /[?&]jitdump=2/.test(q); }
-    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { shared: typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer, reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
+    cfg() { if (!this._cfg) { const EX = this.p.EX; this._cfg = { shared: typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer, reg: GPR.map((n) => EX[n].value), xmm: EX.xmm.value, fpuTop: EX.fpu_top.value, fpuSt: EX.fpu_st.value, sj: new Set([0x80c5028, 0xf000030]), sjr: EX.sj_resume ? EX.sj_resume.value : 0, site: (EX.rt_jit_sites && EX.jit_lookup && !(typeof SharedArrayBuffer !== 'undefined' && this.p.memory.buffer instanceof SharedArrayBuffer) && !/[?&]nosite/.test(typeof location !== 'undefined' ? location.search : '')) ? (() => { const b = EX.rt_jit_sites() >>> 0, n = EX.rt_jit_nsites(); const m = this.sites = new Map(); return (a) => { let v = m.get(a); if (v === undefined) { v = m.size < n ? b + 8 * m.size : 0; m.set(a, v); } return v; }; })() : null, lookup: (!EX.ci_lookup || /[?&]nodirect/.test(typeof location !== 'undefined' ? location.search : '')) ? null : (t) => (this.regions.some((q) => t >= q.base && t < q.end) ? 0 : EX.ci_lookup(t) >>> 0) }; } return this._cfg; }
     log(s) { this.p.log(s + '\n'); }
     stepper() { return this._st || (this._st = new Stepper(() => this.p.memory, this.cfg())); }
     prot(base, len, prot) { // host_jit_prot: every mmap/mprotect; returns 1 when translations were dropped (C flushes its cache)
@@ -526,7 +537,7 @@
     reserve(n = 32768) { const tbl = this.p.EX.__indirect_function_table; this.slot = tbl.grow(n); this.slotEnd = this.slot + n; } // grow the table once, before any wasm runs: growing it under suspended frames crashed V8
     alloc(tbl) { return this.slot < this.slotEnd ? this.slot++ : tbl.grow(1); }
     install(bytes, idx, wbU, idx2) { // instantiate the translated body (and the sj_run wrapper) and put it in the table
-      const EX = this.p.EX, tbl = EX.__indirect_function_table, inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: this.p.memory, jit_call: EX.jit_call, xs: (a) => this.stepper().step(a), gf: () => this.stepper().ef, tbl } });
+      const EX = this.p.EX, tbl = EX.__indirect_function_table, inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory: this.p.memory, jit_call: EX.jit_call, jit_lookup: EX.jit_lookup, xs: (a) => this.stepper().step(a), gf: () => this.stepper().ef, tbl } });
       if (tbl.length <= idx) tbl.grow(idx + 1 - tbl.length); tbl.set(idx, inst.exports.f);
       if (wbU) { const wi = new WebAssembly.Instance(new WebAssembly.Module(wbU), { env: { sj_run: EX.sj_run } }); if (tbl.length <= idx2) tbl.grow(idx2 + 1 - tbl.length); tbl.set(idx2, wi.exports.w); } }
     translate(t) { t >>>= 0; const f = this.fn.get(t); if (f) return f.idx; if (this.bad.has(t)) return 0; return this._tr(t); } // synchronous: no JSPI suspension per new function
