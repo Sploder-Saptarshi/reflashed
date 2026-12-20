@@ -233,3 +233,5 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
 - Same path in the browser: `QS='&jit=1&g2d=1'` (Graphics3D refused, Graphics2D presents). Use `JSFLAGS=""` for TurboFan timings (pptest defaults to --liftoff-only).
 - Sonic movie (user SWF, not committed): native `SEQ='h:275,50;w:500;p:275,50;w:4000;h:280,260;w:500;p:280,260;w:14000;h:35,210;w:500;p:35,210;w:4000;h:275,285;w:500;p:275,285' WARM=1 pphost sonic.swf 50 550 400`;
   WASM the same steps +8 px (page coords) with `TESTDIR=/home/user/work/user_swf PERFSEQ=1 PERF=20000`.
+- Native profile: `PROF=/tmp/np.txt WARM=3 pphost render.swf 13 640 480`, then map samples to lifted functions: `grep -ho "f_[0-9a-f]\{8\}(void)" $GEN/chunk_*.c | grep -o "f_[0-9a-f]*" | sort -u > funcs.txt`
+  and take the nearest entry at or below each address (ITIMER_PROF ticks at the kernel HZ here, ~4 ms per sample). Compare with `PROF=x.cpuprofile` + tools/cpuprof.py on gen_pp.

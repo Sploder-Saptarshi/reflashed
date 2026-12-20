@@ -157,6 +157,19 @@ int open(const char *p, int fl, ...) { va_list ap; va_start(ap, fl); int mode = 
 static void write_ppm(const char *fn, const unsigned *fb, int w, int h) { FILE *f = fopen(fn, "wb"); if (!f) return; fprintf(f, "P6\n%d %d\n255\n", w, h);
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { unsigned c = fb[y * 1024 + x]; fputc((c >> 16) & 255, f); fputc((c >> 8) & 255, f); fputc(c & 255, f); } fclose(f); }
 
+/* PROF=file: SIGPROF sampler (1 kHz CPU time, all threads) over the stats window; writes one sample per line: the rebased address (native - plugin base + 0x8000000,
+   the f_XXXXXXXX space of the lifted code) for plugin code, else "x <symbol>" (libc, host). Session 57 per-function native vs WASM comparison. */
+#include <signal.h>
+#include <ucontext.h>
+static u32 *prof_s; static volatile int prof_n; static u32 plug_lo, plug_hi;
+static void on_prof(int sig, siginfo_t *si, void *uc) { int i = __sync_fetch_and_add(&prof_n, 1); if (i < (1 << 21)) prof_s[i] = ((ucontext_t *)uc)->uc_mcontext.gregs[REG_EIP]; }
+static void prof_start(void) { prof_s = malloc(4 << 21); struct sigaction sa = {0}; sa.sa_sigaction = on_prof; sa.sa_flags = SA_SIGINFO | SA_RESTART; sigaction(SIGPROF, &sa, 0);
+  struct itimerval it = { { 0, 1000 }, { 0, 1000 } }; setitimer(ITIMER_PROF, &it, 0); }
+static void prof_stop(const char *fn) { struct itimerval it = {0}; setitimer(ITIMER_PROF, &it, 0); FILE *f = fopen(fn, "w"); int n = prof_n < (1 << 21) ? prof_n : (1 << 21);
+  for (int i = 0; i < n; i++) { u32 a = prof_s[i]; if (a >= plug_lo && a < plug_hi) fprintf(f, "%x\n", a - plug_lo + 0x8000000u);
+    else { Dl_info di; if (dladdr((void *)(unsigned long)a, &di) && di.dli_sname) fprintf(f, "x %s\n", di.dli_sname); else fprintf(f, "x %s\n", di.dli_fname ? di.dli_fname : "?"); } }
+  fclose(f); fprintf(stderr, "prof: %d samples -> %s\n", n, fn); }
+
 static long rss_kb(const char *k) { FILE *f = fopen("/proc/self/status", "r"); char l[256]; long v = -1; size_t n = strlen(k);
   while (f && fgets(l, sizeof l, f)) if (!strncmp(l, k, n) && l[n] == ':') { v = atol(l + n + 1); break; } if (f) fclose(f); return v; }
 static double cpu_ms(void) { struct rusage u; getrusage(RUSAGE_SELF, &u); return u.ru_utime.tv_sec * 1000.0 + u.ru_utime.tv_usec / 1000.0 + u.ru_stime.tv_sec * 1000.0 + u.ru_stime.tv_usec / 1000.0; }
@@ -172,7 +185,7 @@ int main(int argc, char **argv) {
   char abs[1024]; if (!realpath(swf, abs)) { perror(swf); return 1; }
   void *h = dlopen(so, RTLD_NOW); if (!h) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
   u32 initm = (u32)(unsigned long)dlsym(h, "PPP_InitializeModule"), getif = (u32)(unsigned long)dlsym(h, "PPP_GetInterface");
-  { Dl_info di; if (dladdr((void *)(unsigned long)initm, &di)) { fprintf(stderr, "plugin base %p\n", di.dli_fbase); } }
+  { Dl_info di; if (dladdr((void *)(unsigned long)initm, &di)) { plug_lo = (u32)(unsigned long)di.dli_fbase; plug_hi = plug_lo + 0x1000000; if (logon) fprintf(stderr, "plugin base %p\n", di.dli_fbase); } }
   long rss0 = rss_kb("VmRSS");
   pthread_mutex_lock(&mu); rt_ppb_set_no3d(1); rt_ppb_set_size(W, H, 1000); if (getenv("TRACE")) rt_ppb_trace(1); u32 view = rt_ppb_view(); pthread_mutex_unlock(&mu);
   t_start = now_ms();
@@ -208,11 +221,11 @@ int main(int argc, char **argv) {
       if (logon) fprintf(stderr, "SEQ %s at %.0f ms\n", sp, t - t_start);
       sp = e ? e + 1 : sp + strlen(sp);
     }
-    if (!tw && seq_end && t - seq_end >= warm * 1000 && t - t_start >= warm * 1000) { tw = t; cw = cpu_ms(); fw = nft; }
+    if (!tw && seq_end && t - seq_end >= warm * 1000 && t - t_start >= warm * 1000) { tw = t; cw = cpu_ms(); fw = nft; if (getenv("PROF")) prof_start(); }
     if (t >= nextmem) { fprintf(stderr, "mem: t=%.1f rss=%ld MB frames=%d\n", (t - t_start) / 1000, rss_kb("VmRSS") / 1024, nft); nextmem = t + memlog; }
     if (!n) usleep(500);
   }
-  double t1 = now_ms(), c1 = cpu_ms();
+  double t1 = now_ms(), c1 = cpu_ms(); if (getenv("PROF") && tw) prof_stop(getenv("PROF"));
   int k = 0; double *d = malloc((nft + 1) * sizeof *d), sum = 0, sq = 0;
   for (int i = fw + 1; i < nft; i++) { double x = ft[i] - ft[i - 1]; d[k++] = x; sum += x; sq += x * x; }
   qsort(d, k, sizeof *d, cmpd); double mean = k ? sum / k : 0, sd = k ? __builtin_sqrt(sq / k - mean * mean) : 0;

@@ -1014,3 +1014,33 @@ So: pure rasterizer work is ~2x native per frame; AS3/JIT-heavy startup ~5.5x; l
 
 Harness: pptest PERF prints `perfcpu:` (busiest renderer's utime+stime over the window) and sdMs; `PERFSEQ=1` measures after SEQ; player.js records swapT and a
 `green` mark (centre pixel) for Graphics2D presents; UNTIL/px read the 2D canvas when there is no GL. Native SEQ (h/p/c/w/s, stage coordinates) mirrors pptest's.
+
+## Session 57 (cont.): why drawing is ~2x native, and the options
+Measured on render.swf (640x480), native pphost `PROF=` sampler (SIGPROF, samples mapped to the lifted f_XXXXXXXX entries) vs Chromium CPU profile (TurboFan, gen_pp names).
+Per frame: native 28.7 ms CPU, WASM ~64 ms main thread. In WASM the lifted code is 87% (g2d=1) / 90% (GPU) of main-thread time; the rest is browser internals
+(~3.6 ms), present/texture upload (~1.3 ms), memcpy/qsort/bsearch shims (~1.5 ms). So the gap is the lifted rasterizer itself, not the host.
+Per-function ms/frame (WASM / native, ratio; clang inlines small callees, so groups are compared):
+f_0847dc90 9.7 / 6.9 (1.4x, edge-list walk, pointer chasing); f_0847ba0c 7.7 / 3.8 (2.0x, span fill, 11 indirect calls); f_08481390 group (inlines 08481780/a80/e80)
+4.9 / 2.6 (1.9x); f_08488910 group (SSE2 compositing, 144 s16x8 ops) 3.8 / 1.4 (2.7x); f_08475fee group (f32x4) 3.4 / 1.4 (2.4x); f_08476144 2.8 / 2.2 (1.3x);
+smaller integer helpers 2-6x. No single hotspot: the whole rasterizer runs ~2x, the pointer-chasing parts best, SIMD compositing worst.
+Causes found:
+- Every x86 displacement access `LD32((u32)(r+40u))` keeps an explicit i32.add with memarg offset 0 (the C add is a wrapping u32 add, so clang may not fold it):
+  f_0847dc90 has 340 memory accesses, all offset 0, 209 i32.add. Rewriting non-negative displacements as pointer arithmetic (inbounds GEP) folds them
+  (209 -> 91 adds, 2532 -> 2266 wasm ops). Prototype on the 19 hottest chunks (throwaway, restored): render.swf 16.8 -> ~17.5 fps (~4%, 5 baseline runs 16.0-17.2).
+  Frame-pointer locals (ebp-0x420) stay offset 0 (wasm offsets are unsigned).
+- LD8 is volatile (rt.h): removing it in the hot chunks made no measurable difference.
+- Constant pc_ switch: after direct branches clang folds it (0 `goto D_`, 0 dynamic pc_ in the hot functions); not a lever. call_ind is < 0.2 ms/frame.
+- -O2 vs -O1 and wasm-opt -O2: no gain (Session 56).
+Options, expected gain on drawing-bound content (render.swf now ~17 fps, native 34):
+1. Lifter addressing fix (fold displacements, maybe bias ebp-relative frame slots): +4-8%. Low risk (addresses never wrap), small (lifter/macros, no rt.h edit
+   needed if the macros go in funcs.h), but one full recompile (~10 min, user OK needed). Worth doing with the next full rebuild.
+2. Hand-written replacements for the hottest rasterizer routines (edge walk, span fill, blend/composite: ~60% of the frame) as C with wasm SIMD, hooked through
+   the call table: if those become ~1.5x faster, render.swf ~21-23 fps (+25-35%). High risk (must match Flash's anti-aliasing/blend output bit for bit; needs the
+   corpus plus pixel diffs vs native pphost SHOT=), size weeks, one routine at a time (the native host gives exact reference frames).
+3. GPU drawing (draw Flash's shapes/bitmaps with WebGL instead of the software rasterizer): the display list is not exposed by PPAPI, so this means hooking Flash's
+   internal render commands and reimplementing fills, gradients, strokes, filters and blend modes (Ruffle-scale). Gain could be 2-5x on vector-heavy content;
+   very high risk and months of work; filters and text would still fall back to software.
+4. Not levers: GPU/wmode modes (compositing only), more SIMD in the integer rasterizer, Flash's own multithreading (native renders on one thread too).
+Recommendation: do 1 at the next approved full rebuild; then try 2 on f_0847ba0c (span fill, 2.0x, self-contained, 7.7 ms/frame) as a pilot with native pixel
+diffs before committing to more; leave 3 unless the goal becomes vector-heavy games at 60 fps.
+Tool: pphost `PROF=file` writes one rebased address per sample (`x <symbol>` outside the plugin); summarise against the gen dir's f_ list (NOTES Session 57).
