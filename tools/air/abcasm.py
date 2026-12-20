@@ -19,6 +19,7 @@ OP={'getlocal0':0xd0,'getlocal1':0xd1,'getlocal2':0xd2,'getlocal3':0xd3,'setloca
     'newfunction':0x40,'call':0x41,'kill':0x08,'jump':0x10,'iflt':0x15,'ifle':0x16,'ifgt':0x17,'ifge':0x18,'ifeq':0x13,'ifne':0x14,
     'iftrue':0x11,'iffalse':0x12,'ifstricteq':0x19,'ifstrictne':0x1a,'ifnlt':0x0c,'getlocal_n':0x62,'lessthan':0xad,'equals':0xab,'length':0}
 BR={'jump','iflt','ifle','ifgt','ifge','ifeq','ifne','iftrue','iffalse','ifstricteq','ifstrictne','ifnlt'}
+OP['throw']=0x03
 class Abc:
     def __init__(s): s.ints=[];s.doubles=[];s.strings=[];s.nss=[];s.mns=[];s.methods=[];s.bodies=[];s.scripts=[]
     def string(s,v):
@@ -38,9 +39,9 @@ class Abc:
         k=(0x07,s.ns(ns,kind),s.string(name))
         if k not in s.mns: s.mns.append(k)
         return s.mns.index(k)+1
-    def method(s,code,nparams=0,max_stack=8,locals_=8,scope=(0,2),traits=()):
+    def method(s,code,nparams=0,max_stack=8,locals_=8,scope=(0,2),traits=(),exceptions=()):
         s.methods.append(nparams); idx=len(s.methods)-1
-        s.bodies.append((idx,max_stack,locals_,scope,code,traits)); return idx
+        s.bodies.append((idx,max_stack,locals_,scope,code,exceptions)); return idx
     def write(s,path):
         b=struct.pack('<HH',16,46)
         b+=u30(len(s.ints)+1 if s.ints else 0)+b''.join(u30(v&0xffffffff) if v>=0 else u30(v&0xffffffff) for v in s.ints)
@@ -59,8 +60,10 @@ class Abc:
             b+=u30(init)+u30(len(traits))
             for name,slot in traits: b+=u30(name)+bytes([0])+u30(slot)+u30(0)+u30(0)  # slot trait, type *, no value
         b+=u30(len(s.bodies))
-        for idx,ms,lc,(isd,msd),code,traits in s.bodies:
-            b+=u30(idx)+u30(ms)+u30(lc)+u30(isd)+u30(msd)+u30(len(code))+code+u30(0)+u30(0)
+        for idx,ms,lc,(isd,msd),code,exc in s.bodies:
+            b+=u30(idx)+u30(ms)+u30(lc)+u30(isd)+u30(msd)+u30(len(code))+code+u30(len(exc))
+            for fr,to,tg in exc: b+=u30(fr)+u30(to)+u30(tg)+u30(0)+u30(0)
+            b+=u30(0)
         open(path,'wb').write(b)
 class Asm:
     def __init__(s,abc): s.abc=abc; s.ins=[]; s.labels={}
@@ -88,6 +91,7 @@ class Asm:
         for op,args in s.ins:
             if op=='L': addr[args]=pos; continue
             pos+=len(enc(op,args,pos,{k:0 for k in s.labels} if op in BR else addr)) if op not in BR else 4
+        s.addr=addr
         out=b''; pos=0
         for op,args in s.ins:
             if op=='L': continue

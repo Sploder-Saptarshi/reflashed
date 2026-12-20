@@ -275,3 +275,24 @@ python3 -I tools/air/layoutcmp.py hmasm /tmp/x86full.txt
 # avmplus (github.com/adobe/avmplus) layouts vs AIR's air-fields (paths inside avmplus_cc.sh are this container's)
 python3 -I tools/air/fieldsdump.py <sdk>/lib/aot/lib/air-fields.arm-air.txt tools/air/avmplus_cc.sh -DAVMFEATURE_JIT=0 -DAVMFEATURE_AOT=1 -DAVMFEATURE_HALFMOON_AOT_RUNTIME=1
 ```
+
+## Session 61: AIR engine on wasm (airwasm/)
+
+```bash
+# avmplus at the pinned commit, patched to AIR's layouts (outside the repo)
+git clone https://github.com/adobe/avmplus /home/user/airsrc/avmplus && (cd /home/user/airsrc/avmplus && git checkout 858d034 && git apply $PWD/airwasm/avmplus-air32.patch)
+clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/FreezeLayout.cpp -o tools/air/FreezeLayout.so
+# W = work dir with bc7/ (Session 59 extract of libRuntimeInterpreter armv7) and vmset_i.txt (module list)
+mkdir $W/wi && cat $W/vmset_i.txt | xargs -P4 -I{} bash tools/air/retarget.sh $W/bc7/{}.bc $W/wi
+airwasm/build.sh $W                         # -> $W/air.wasm
+python3 -I tools/air/abc_tests.py /tmp/abct # test and benchmark ABC files
+node airwasm/run.mjs $W/air.wasm /tmp/abct/t_add.abc /tmp/abct/b_intloop.abc
+# native i386 reference from the same IR
+mkdir $W/ni && cat $W/vmset_i.txt | xargs -P4 -I{} bash tools/air/retarget_native.sh $W/bc7/{}.bc $W/ni
+airwasm/build_native.sh $W && $W/air_native /tmp/abct/b_intloop.abc
+# layout checks after changing the patch or avmcfg
+python3 -I tools/air/forcelayout.py <ir-ll-dir> airwasm/hcc.sh /tmp/force.cpp
+airwasm/hcc.sh /tmp/force.cpp -fsyntax-only -Xclang -fno-access-control -Xclang -fdump-record-layouts > /tmp/force.dump
+python3 -I tools/air/layoutcheck.py <ir-ll-dir> /tmp/force.dump
+python3 -I tools/air/vtcheck.py <ir-ll-dir> airwasm/hcc.sh avmplus::AvmCore avmplus::Toplevel
+```

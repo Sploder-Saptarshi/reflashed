@@ -1278,3 +1278,67 @@ to /home/claude/adobe/avmplus, last commit 2016-03-23 "Update for Flash Player R
   the AIR engine build, ~1-2 weeks once that engine runs; AIR platform layer still months; AVM1 stays on
   the lifted Flash 32 player. JIT estimate drops from 6-10 to about 4-6 weeks, and becomes measurable
   early. License: MPL 2.0 is file-level; keep its headers and publish changes to its files.
+
+## Session 61: AIR 32's AVM2 running on wasm from its own bitcode (step 1)
+
+Goal (user, after Session 60): an AIR-powered player at the level of the Flash 32 recomp, using AIR's
+bitcode wherever it exists and avmplus only where AIR lacks something (JIT front end, small host).
+
+**Which AIR library.** The HMAOT library (`libRuntimeHMAOT`, with IMT and AOT-compiled builtins,
+`builtin_abc.arm-air.o` = 22 MB of bitcode, 1105 methods) refuses ABC loaded at run time:
+`AbcParser::decodeAbc` only accepts 24-byte SHA-1 references to AOT blocks and throws VerifyError 1107
+otherwise. So the base is `libRuntimeInterpreter.arm-air.a` (generic `AbcParser::parse`, switch
+interpreter, builtins interpreted). VM closure: 151 modules (avmplus core, MMgc, glue it needs: ByteArray,
+ObjectIO, Dictionary, Proxy, Concurrency, pcre2, zlib, LZMA), externals: libc/Darwin/pthread/C++ ABI.
+
+**avmplus headers at AIR's layout** (`airwasm/avmplus-air32.patch` on avmplus 858d034; `airwasm/avmcfg`,
+`airwasm/dsys` minimal Darwin armv7 headers; `airwasm/hcc.sh` compiles host C++ as armv7-apple-ios bitcode).
+Feature set found by sweeping flags against AIR's IR (`tools/air/forcelayout.py`, `layoutcheck.py`,
+`vtcheck.py`, `irlayout.py`, `irshow.py`): DEBUGGER=1, TELEMETRY=1, MEMORY_PROFILER=0, JIT/AOT=0,
+non-shell heap partitions (one partition each, from the GC IR). Patches for fields added after 2016:
+Config +2 i32, Toplevel +1 member, DomainEnv +1 i32, MethodClosure owns the two weak refs
+(WeakMethodClosure adds none), ByteArray::Buffer +spin lock, AbortUnwindObject +ptr, GCHeap::HeapBlock +ptr,
+GCHeapConfig without `secret`, GCHeap +1 thread-local, AvmCore +{i32, i8, telemetry::ISampler*} before
+livePools (field types read with LLVM 14, which keeps typed pointers), NativeMethodInfo keeps
+samplerThunker, AvmCore vtable +disableShareableByteArray. Result: 339 IR structs equal in size and scalar
+offsets (the rest of the 21 "different" are bitfield/union artefacts of the checker), vtables of AvmCore,
+ScriptObject, ClassClosure, Toplevel, BaseExecMgr, MethodEnv, Traits equal.
+
+**Build** (`airwasm/build.sh`, `tools/air/retarget.sh`): FreezeLayout, lowerinvoke, Darwin `_setjmp`/`_longjmp`
+renamed so LLVM's wasm SjLj lowering (wasm exception handling) handles avmplus TRY/CATCH, personality
+stripped, `tools/air/weaken.txt` for the one doubly defined class (FixedHeapRCObject in Isolate.o).
+Replaced from AIR: MMgcPortMac + MacPortUtils (Mach VM) by `airwasm/rt/port.cpp` (no virtual memory,
+aligned blocks). `airwasm/rt/rt.c`: allocator, string/stdio/time/ctype (`_DefaultRuneLocale` at AIR's
+offsets), single-thread pthreads, OSAtomic, C++ ABI, saveSetjmp/testSetjmp/__wasm_longjmp, math via JS
+imports; `_initialize` makes the module a reactor (otherwise wasm-ld wraps every export with constructor
+calls). Host `airwasm/host/host.cpp`: AvmCore/Toplevel/CodeContext subclasses, MMGC_ENTER, builtins,
+user domain, `air_run(abc)`. Output 2.9 MB wasm; init 20-35 ms in node.
+
+**Native reference** (`airwasm/build_native.sh`, `tools/air/retarget_native.sh`, `airwasm/rt/rt_native.c`):
+the same frozen IR compiled for i386 Linux, static, no libc (raw syscalls, x87 maths, own setjmp). Found a
+missing MMGC_ENTER that wasm hid (null+0x78 reads are legal in wasm). Known issue: a thrown AS3 error
+crashes the native build (longjmp path), not the wasm one.
+
+**Tests** (`tools/air/abcasm.py`, a small ABC assembler; `tools/air/abc_tests.py`; `airwasm/run.mjs`):
+1+2, int loop, Number loop, Array.push, try/catch inside a method, uncaught throw: all correct.
+
+**Speed and the fix.** First wasm runs were 5-8x slower than native. Cause: `interpBoxed` contains a
+setjmp (TRY, only taken for methods with exception handlers), so LLVM's wasm SjLj lowering wraps the whole
+dispatch loop; it also bloated the module by 0.7 MB. `tools/air/interpsplit.py` (run by retarget.sh for
+Interpreter) makes `interpBoxed` a wrapper: MethodInfo+40 (abc exceptions) null -> `_fast` clone with the
+TRY branch removed (simplifycfg deletes the setjmp block), else the original `_eh`. Now (node 22, 3 runs;
+native i386 from the same IR):
+
+| benchmark | wasm ms | native ms |
+|---|---|---|
+| int loop, 30M iterations | 2720-3490 | 1865-1990 |
+| Number loop, 10M | 1040-1680 | 950-970 |
+| Array.push, 2M | 215-340 | 181-186 |
+
+So AIR's interpreter runs at 1.1-1.8x native in wasm (wide spread from V8 tiering of the 375k-line
+function). It is a plain switch interpreter (~60 ns per loop iteration natively), so a JIT is the next step.
+The Flash 32 recomp could not be timed on these ABC files: its gendir is gone with the container and
+rebuilding it is a full lift (needs approval); comparison will be on SWFs once the AIR player runs them.
+
+**LLVM 14** (user tip): reads all 1133 modules, keeps typed pointers (useful to name AIR-only fields),
+crashes on sqlite3_all like 18, and cannot read the LLVM 18 frozen IR; the build stays on LLVM 18.

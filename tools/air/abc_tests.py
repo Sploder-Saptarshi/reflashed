@@ -33,3 +33,11 @@ def arrloop(N):
         m.L('c').getlocal2().pushint(N).iflt('b').getlocal1().getproperty(length).returnvalue()
     return b
 script('b_array.abc',arrloop(2000000))
+
+# exceptions: try { throw "boom" } catch (e) { return e + "!" }  -> "boom!"
+a=Abc(); m=Asm(a)
+m.getlocal0().pushscope().L('from').pushstring('boom').throw().L('to').L('tgt').getlocal0().pushscope().pushstring('!').add().returnvalue()
+code=m.code(); ad=m.addr
+idx=a.method(code,max_stack=10,locals_=10,scope=(0,2),exceptions=[(ad['from'],ad['to'],ad['tgt'])]); a.scripts.append((idx,[])); a.write(os.path.join(out,'t_exc.abc')); print('t_exc.abc')
+# uncaught: throw 42 -> host reports error: 42
+script('t_throw.abc',lambda a,m: m.getlocal0().pushscope().pushbyte(42).throw())
