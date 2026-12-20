@@ -1,0 +1,320 @@
+# fp35tables.py: builds fp35lift's tables (lift/call/data/sizeof/field/vtable rows) by running it and answering
+# the problems it lists, from what this repo's tools found:
+#   - FP35 functions AIR lacks (inline getters, templates, the AVM1 code itself): lift rows, typed from the
+#     mangled name and, for the result, from what the unoptimized code leaves in w0/x0/d0 before ret;
+#   - frame objects: sizeof rows, the FP35 size from AIR's arm64 slice, witnessed by an AIR alloca or index;
+#   - fields: field rows from fieldmatch.py's FP35 -> armv7 pairs, the armv7 path and AIR witness from
+#     FieldUse.so's getelementptr records, the value from AIR's typed-pointer field types;
+#   - vtables: vtable rows (AIR's vtable of the class);
+#   - imports: call rows (noreturn, the stack probe) and data rows.
+# fp35tables.py <fp35lift> <fp35 arm64 macho> <bc7 dir> <work dir> <roots.txt> [rounds]
+#   uses <work>/{dbg_a64.s, fp35fields2.json, fieldmap2.json} (FP35) and $W/{layout,fielduse,types}
+#   writes <work>/fp35.tsv (all rows), <work>/fp35lift.log (the last run's problems), <work>/fp35.bc on success.
+import collections, json, os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fp35fields as F
+
+W = os.environ.get('W', '/home/user/dl/air/w')
+LIFT, MACHO, BC7, WORK, ROOTS = sys.argv[1:6]
+ROUNDS = int(sys.argv[6]) if len(sys.argv) > 6 else 12
+PREFIX = os.environ.get('PREFIX', 'fp35_')
+
+def canon(n): return re.sub(r'(\.\d+)+$', '', n)
+def cxx(c): return c.split('.', 1)[1] if c.startswith(('class.', 'struct.', 'union.')) else c
+
+# ---- AIR facts ------------------------------------------------------------------------------------------------
+def load_fielduse():
+    geps = collections.defaultdict(list)    # canon struct -> [(path, offset, member, function)]
+    allocs = collections.defaultdict(list)  # canon struct -> [(member, function, 'L'|'X')]
+    for f in sorted(os.listdir(os.path.join(W, 'fielduse'))):
+        mod = f[:-4]; cur = None
+        for l in open(os.path.join(W, 'fielduse', f)):
+            if l.startswith('D '): cur = l[2:].strip(); continue
+            if l.startswith('G '):
+                p = l[2:].rsplit(' ', 2); geps[canon(p[0])].append((p[1], int(p[2]), mod, cur, p[0]))
+            elif l.startswith('L ') or l.startswith('X '):
+                allocs[canon(l[2:].strip())].append((mod, cur, l[0]))
+    return geps, allocs
+
+def load_layout(side):
+    out = {}
+    d = os.path.join(W, 'layout', side)
+    for f in sorted(os.listdir(d)):
+        cur = None
+        for l in open(os.path.join(d, f)):
+            if l.startswith('S '):
+                p = l[2:].rsplit(' ', 4); c = canon(p[0])
+                cur = None if c in out else c
+                if cur: out[c] = {'size': int(p[1]), 'fields': []}
+            elif l.startswith('F ') and cur:
+                p = l.split(' ', 4); out[cur]['fields'].append((int(p[2]), int(p[3]), p[4]))
+    return out
+
+def load_typed_fields():
+    # module -> exact struct name -> list of field type strings (typed pointers), from llvm-dis-14 output
+    # (template instances share a name up to the ".N" suffix, so a type is only looked up in its own module)
+    defs = collections.defaultdict(dict)
+    for f in sorted(os.listdir(os.path.join(W, 'types'))):
+        mod = f[:-4]
+        for l in open(os.path.join(W, 'types', f), encoding='latin-1'):
+            if ' = type ' not in l or not l.startswith('%'): continue
+            n, body = l.split(' = type ', 1); n = n.strip().lstrip('%').strip('"')
+            body = body.strip()
+            if body.startswith('<{'): body = body[2:-2]
+            elif body.startswith('{'): body = body[1:-1]
+            else: continue
+            defs[mod].setdefault(n, F.split_fields(body))
+    return defs
+
+# ---- FP35 facts -------------------------------------------------------------------------------------------------
+class FP35:
+    def __init__(s, dis):
+        s.funcs = {}; cur = None
+        for l in open(dis):
+            if l.endswith(':\n') and not l.startswith(' ') and not l[0].isdigit():
+                n = l[:-2]; cur = n[1:] if n.startswith('_') else n; s.funcs[cur] = []; continue
+            if cur is None: continue
+            p = l.rstrip('\n').split('\t')
+            if len(p) >= 2 and p[0].endswith(':'): s.funcs[cur].append((p[1].strip(), p[2].split(' ;')[0].strip() if len(p) > 2 else ''))
+
+    def ret_kind(s, n):
+        ins = s.funcs.get(n, [])
+        kinds = set()
+        for i, (op, a) in enumerate(ins):
+            if op != 'ret': continue
+            k = None
+            for op2, a2 in reversed(ins[max(0, i - 10):i]):
+                d = a2.split(',')[0].strip() if a2 else ''
+                if op2 in ('ldp', 'add', 'mov') and d in ('x29', 'sp'): continue
+                if op2 == 'ldp' and 'x29' in a2: continue
+                if d == 'x0': k = 'x'; break
+                if d == 'w0': k = 'i1' if op2 == 'and' and a2.endswith('#0x1') else 'b' if op2 in ('ldrb', 'ldurb') else 'w'; break
+                if d == 'd0': k = 'double'; break
+                if d == 's0': k = 'float'; break
+                if op2 in ('bl', 'blr'): k = 'call'; break
+            kinds.add(k)
+        return kinds
+
+def llvm_param(c):
+    c = c.strip()
+    if c.endswith('*') or c.endswith('&'): return 'ptr', None
+    if c in ('bool',): return 'i1', None
+    if c in ('char', 'signed char', 'unsigned char'): return 'i8', None
+    if c in ('short', 'unsigned short', 'wchar_t', 'char16_t'): return 'i16', None
+    if c in ('int', 'unsigned int', 'unsigned'): return 'i32', None
+    if c in ('long', 'unsigned long'): return 'i64', 'i32'
+    if c in ('long long', 'unsigned long long'): return 'i64', None
+    if c in ('float', 'double'): return c, None
+    if c.startswith('MMgc::GCAPI::GCRef<') or c.startswith('MMgc::GCMember<'): return 'ptr', None
+    return 'i32', None   # an enum, or a one-word class by value (the tool checks)
+
+def fn_type(n, dm, fp):
+    cls, args = F.parse_sig(dm)
+    m = re.match(r'^(.*)::operator', dm)
+    params = []; armv = []
+    if cls:
+        # static or not: the unoptimized prologue spills every argument register it receives
+        nint = sum(1 for x in args if x.strip() not in ('float', 'double', '...'))
+        if spilled(fp.funcs.get(n, [])) != nint: params.append('ptr'); armv.append('ptr')
+    for a in args:
+        if a.strip() == '...': return None
+        t, at = llvm_param(a); params.append(t); armv.append(at or t)
+    rk = fp.ret_kind(n); rk.discard(None)
+    if not rk or rk == {'call'}: rt = 'void'
+    elif rk <= {'x', 'call'}: rt = 'ptr'
+    elif rk <= {'i1', 'call'}: rt = 'i1'
+    elif rk <= {'b', 'call'}: rt = 'i8'
+    elif rk <= {'w', 'b', 'i1', 'call'}: rt = 'i32'
+    elif rk <= {'double', 'call'}: rt = 'double'
+    elif rk <= {'float', 'call'}: rt = 'float'
+    else: rt = 'i32'
+    t = '%s (%s)' % (rt, ', '.join(params)); a = '%s (%s)' % (rt, ', '.join(armv))
+    return t, (a if a != t else '-')
+
+def spilled(ins):
+    seen = set()
+    for op, args in ins:
+        if op in ('bl', 'blr', 'b', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz') or op.startswith('b.'): break
+        if op.startswith('st') and '[' in args:
+            for r in args.split('[')[0].split(','):
+                r = r.strip()
+                if r and r[0] in 'wx' and r[1:].isdigit() and int(r[1:]) < 8: seen.add(int(r[1:]))
+        if op == 'and' and len(args.split(',')) > 1:
+            r = args.split(',')[1].strip()
+            if r[:1] in 'wx' and r[1:].isdigit() and int(r[1:]) < 8: seen.add(int(r[1:]))
+    return len(seen)
+
+# ---- field rows -------------------------------------------------------------------------------------------------
+TEMPL = re.compile(r'^(MMgc::GCAPI::GCRef|MMgc::GCMember|MMgc::GCTraceableBase::GCMember|MMgc::GCRoot::GCMember|MMgc::GCWeakRefMember)<(.+)>$')
+
+def struct_of(t, known):
+    m = TEMPL.match(t)
+    base = m.group(1) if m else re.sub(r'<.*>$', '', t)
+    for pre in ('class.', 'struct.'):
+        if pre + base in known: return pre + base
+    return None
+
+def walk(tdefs, c, path):
+    # the type string at path inside struct c (exact name, typed-pointer IR of its module), or None
+    ty = '%' + c
+    for k in path:
+        n = ty.lstrip('%').strip('"') if ty.startswith('%') else None
+        if n and n in tdefs:
+            fs = tdefs[n]
+            if k >= len(fs): return None
+            ty = fs[k]; continue
+        m = re.match(r'^\[(\d+) x (.*)\]$', ty)
+        if m: ty = m.group(2); continue
+        return None
+    return ty
+
+def unwrap(tdefs, ty):
+    # a member that wraps one scalar (GCMember, GCRef) is that scalar
+    for _ in range(6):
+        if ty.startswith('%') and not ty.endswith('*'):
+            n = ty.lstrip('%').strip('"'); fs = tdefs.get(n)
+            if fs and len(fs) == 1: ty = fs[0]; continue
+        m = re.match(r'^\[1 x (.*)\]$', ty)
+        if m: ty = m.group(1); continue
+        break
+    return ty
+
+def ptr_name(ty):
+    t = ty[:-1].strip()
+    if t.endswith('*'): return 'void*'
+    if t.startswith('%'): return cxx(canon(t.lstrip('%').strip('"')))
+    return {'i8': 'char', 'i16': 'short', 'i32': 'int', 'i64': 'long long', 'double': 'double', 'float': 'float'}.get(t, 'void')
+
+WIDTH = [('LDRSW', 4), ('LDURSW', 4), ('BB', 1), ('HH', 2), ('SB', 1), ('SH', 2), ('X', 8), ('W', 4), ('D', 8), ('S', 4), ('Q', 16)]
+def op_width(op):
+    m = re.match(r'^(LD|ST)U?R(.*?)(ui|i|roX|roW|pre|post)$', op) or re.match(r'^(LD|ST)P(.*?)(i|pre|post)$', op)
+    if not m: return None
+    mid = m.group(2)
+    if op.startswith('LDRSW') or op.startswith('LDURSW'): return 4
+    for k, w in WIDTH:
+        if mid == k or mid.endswith(k): return w
+    return None
+
+# ---- the loop -------------------------------------------------------------------------------------------------
+def write(rows, path):
+    with open(path, 'w') as f:
+        for k in sorted(rows, key=lambda k: (k[0], k[1])):
+            f.write('\t'.join([k[0], k[1]] + list(rows[k])) + '\n')
+
+def main():
+    fp = FP35(os.path.join(WORK, 'dbg_a64.s'))
+    air_def = set()
+    for l in open('/tmp/sym/all.tsv'):
+        p = l.rstrip('\n').split('\t')
+        if len(p) == 3 and p[1] == 'D': air_def.add(p[2])
+    geps, allocs = load_fielduse(); a64 = load_layout('a64'); v7 = load_layout('v7'); tdefs = load_typed_fields()
+    fmap = json.load(open(os.path.join(WORK, 'fieldmap2.json')))
+    rows = {}
+    skip = set()
+    def add(kind, key, armv7, value, witness, note):
+        if (kind, key) not in rows and (kind, key) not in skip: rows[(kind, key)] = (armv7, value, witness, note); return True
+        return False
+    for k, n in (('__stack_chk_fail', 'noreturn'), ('__clang_call_terminate', 'noreturn'), ('_Unwind_Resume', 'unwinding: AIR builds without exceptions'),
+                 ('_Z12mpi_debugstrPKc', 'a failed FP35 debug assert')):
+        add('call', k, '-', 'trap', '-', n)
+    add('call', '__chkstk_darwin', '-', 'probe', '-', 'stack probe')
+    add('data', '__stack_chk_guard', '-', 'word', '-', 'stack protector guard')
+    for r in open(ROOTS).read().split():
+        if r in air_def: add('lift', r, '-', '-', '-', 'AVM1: AIR has a stub')
+        else:
+            t = fn_type(r, F.demangle_all([r])[0], fp)
+            if t: add('lift', r, t[1], t[0], '-', 'AVM1')
+    tsv = os.path.join(WORK, 'fp35.tsv'); out = os.path.join(WORK, 'fp35.bc')
+    known = set(v7) | set(canon(n) for d in tdefs.values() for n in d)
+    lmap = json.load(open(os.path.join(W, 'layout', 'map.json')))
+    unresolved = collections.Counter()
+    def map_off(c, off):
+        e = fmap.get(c, {}).get(str(off))
+        if e: return e[0]
+        e = lmap.get(c)
+        if e:
+            lv = {l[0]: l[1] for l in e['leaves']}; fm = fmap.get(c, {})
+            if all(lv.get(int(k)) == v[0] for k, v in fm.items()) and off in lv: return lv[off]
+        return None
+    def field_row(ty, off, width, taken, fn):
+        c = struct_of(ty, known)
+        if not c: return None
+        tm = TEMPL.match(ty)
+        if tm and off == 0:   # GCRef<T> and friends: one pointer to T
+            for path, o, mod, af, ex in geps.get(c, []):
+                if o == 0 and path == '0': return ('%s:0' % c, 'ptr:' + tm.group(2), '%s %s:%s' % (fn, mod, af), 'one pointer')
+            return None
+        mo = map_off(c, off)
+        if mo is None: return None
+        best = None
+        for path, o, mod, af, ex in geps.get(c, []):
+            if o != mo: continue
+            pth = [int(x) for x in path.split('.')]
+            lt = walk(tdefs[mod], ex, pth)
+            if lt is None: continue
+            u = unwrap(tdefs[mod], lt)
+            is_obj = u.startswith('%') and not u.endswith('*') or u.startswith('[')
+            if taken:
+                if not is_obj: continue
+                val = 'obj:' + cxx(canon(u.lstrip('%').strip('"'))) if u.startswith('%') else None
+                if not val: continue
+            else:
+                if is_obj: continue
+                if u.endswith('*'): val = 'ptr:' + ptr_name(u)
+                elif u in ('i32',) and width == 8: val = 'word'
+                else: val = '-'
+            cand = (len(pth), '%s:%s' % (c, path), val, '%s %s:%s' % (fn, mod, af))
+            if best is None or cand[0] < best[0]: best = cand
+        if not best: return None
+        return (best[1], best[2], best[3], 'fieldmatch')
+    for rnd in range(ROUNDS):
+        write(rows, tsv)
+        r = subprocess.run([LIFT, MACHO, BC7, out, tsv, '--prefix', PREFIX], capture_output=True, text=True)
+        log = r.stderr + r.stdout
+        open(os.path.join(WORK, 'fp35lift.log'), 'w').write(log)
+        if r.returncode == 0: print('round %d: lifted. %s' % (rnd, r.stdout.strip()[:200])); return
+        probs = [l for l in log.split('\n') if l.startswith('fp35lift: ')]
+        added = 0
+        # a resolution failure (a sizeof or field row the witnesses do not bear out): drop that row, keep it out
+        m = re.search(r'^fp35lift: \S+?: (\S+?): (?:FP35|AIR) witness', log, re.M) or re.search(r'^fp35lift: \S+?: (\S+?): (?:write the key|bad|an absent|.* is no member|.* is not one scalar|.* is no member object)', log, re.M)
+        if m:
+            k = m.group(1); hit = [x for x in rows if x[1] == k and x[0] in ('sizeof', 'field')]
+            for x in hit: del rows[x]; skip.add(x)
+            print('round %d: dropped %s (%s)' % (rnd, k, log.strip().split('\n')[0][-120:])); continue
+        for l in probs:
+            m = re.search(r'calls (\S+), which AIR does not define and no lift or call row covers', l)
+            if m:
+                n = m.group(1)
+                if n in fp.funcs:
+                    t = fn_type(n, F.demangle_all([n])[0], fp)
+                    if t: added += add('lift', n, t[1], t[0], '-', 'called by lifted code')
+                continue
+            m = re.search(r'^fp35lift: (\S+): 0x[0-9a-f]+ (\S+) [^:]*: no field row for (.+)\+0x([0-9a-f]+)(, whose address is taken)?$', l)
+            if m:
+                fn, op, ty, off, taken = m.group(1), m.group(2), m.group(3), int(m.group(4), 16), bool(m.group(5))
+                row = field_row(ty, off, op_width(op), taken, fn)
+                if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
+                else: unresolved[(ty, off)] += 1
+                continue
+            m = re.search(r'^fp35lift: (\S+): .*the frame object at -?\d+ is a (.+), which no sizeof row describes', l)
+            if m and TEMPL.match(m.group(2)):
+                fn, ty = m.group(1), m.group(2); c = struct_of(ty, known)
+                if c and c in allocs:
+                    mod, af, _ = allocs[c][0]
+                    added += add('sizeof', ty, c, '8', '%s %s:%s' % (fn, mod, af), 'one pointer')
+                continue
+            m = re.search(r'^fp35lift: (\S+): .*the frame object at -?\d+ is a (.+), which no sizeof row describes', l)
+            if m:
+                fn, ty = m.group(1), m.group(2)
+                for pre in ('class.', 'struct.'):
+                    c = pre + ty
+                    if c in allocs and c in a64:
+                        mod, af, _ = allocs[c][0]
+                        added += add('sizeof', ty, c, str(a64[c]['size']), '%s %s:%s' % (fn, mod, af), 'arm64 size from AIR\'s arm64 slice'); break
+                continue
+        print('round %d: %d problems, %d rows added (%d rows), %d field rows unresolved' % (rnd, len(probs), added, len(rows), len(unresolved)))
+        if not added: break
+    c = collections.Counter(re.sub(r'0x[0-9a-f]+|-?\d+|_Z\w+', 'N', l.split(': ', 3)[-1]) for l in open(os.path.join(WORK, 'fp35lift.log')) if l.startswith('fp35lift: '))
+    for k, v in c.most_common(25): print('  %4d %s' % (v, k[:150]))
+
+main()
