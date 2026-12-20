@@ -240,3 +240,9 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
 - Pixel checks: `QS='&jit=1&g2d=1' DUMP=w.ppm node web/pptest.js renderstill.swf o.png` vs `SHOT=n.ppm pphost tools/tests/renderstill.swf 5 640 480`; compare the two
   PPMs pixel by pixel (rasterpaths*.swf: masks, blend modes, stage quality low/med/best; renderstill.swf: render.hx scene frozen).
 - JIT call-site caches (Session 57): on by default with `?jit=1` in the JSPI build; `&nosite` turns them off (A/B). Sites live in runtime.c jit_sites[].
+
+## Session 58: script speed
+- Browser here: `npm i playwright @sparticuz/chromium` in /home/user/work/nodetools (done), unpack with `node -e "require('@sparticuz/chromium').default.executablePath().then(console.log)"` after a machine rebuild (/tmp/chromium), then `NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium`. `npx playwright install` is blocked here.
+- Profile with names under JSPI: `JSFLAGS="--prof --logfile=/tmp/v8.log --no-logfile-per-isolate --perf-basic-prof" QS='&jit=1' UNTIL=1 node web/pptest.js X.swf o.png`, then `python3 -I tools/v8prof.py /tmp/v8.log /tmp/perf-*.map [from_s] [top]` (one map per run: delete old ones first). `-liftoff` entries are baseline code.
+- JIT loop re-entry (tier-up for long loops) is on with `?jit=1`; `&nores` turns it off (A/B). GC stress: `QS='&jit=1' UNTIL=1 TESTDIR=tools/tests node web/pptest.js jitgc.swf o.png` must go green (built with `tools/mkcorpus.sh jitgc`, moved out of corpus/).
+- Offline translator check of one dumped function: dump with `QS='&jit=1&jitdump=2'`, split the JITD lines into `<entry>_<lo>.bin`, translate with web/jit.js's exported `translate()` and `WebAssembly.validate`.
