@@ -2,3 +2,4 @@
 Isolate _ZN7avmplus17FixedHeapRCObject
 Isolate _ZTVN7avmplus17FixedHeapRCObjectE
 sdoactions _ZN10CorePlayer15HandleDoActionsEb
+CTAIRAppController _Z27showAOTUncompiledABCWarningv
