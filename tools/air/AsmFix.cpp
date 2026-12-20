@@ -7,12 +7,14 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/IntrinsicsWebAssembly.h"
 #include "llvm/Passes/PassPlugin.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include <map>
+#include <set>
 #include "A64Graft.h"
 #include <string>
 using namespace llvm;
@@ -55,6 +57,14 @@ struct AsmFix : PassInfoMixin<AsmFix> {
     }
     if (op == "vqdmulh") {   // saturating doubling multiply, high half: min((a*b) >> (bits-1), max)
       auto *VT = cast<VectorType>(RT); unsigned bits = VT->getScalarSizeInBits();
+      if (bits == 16 && cast<FixedVectorType>(VT)->getNumElements() == 8) {
+        // 8 x i16: two 4 x i32 halves (i32x4.extmul) shifted, then i16x8.narrow_i32x4_s, which saturates
+        auto *V4 = FixedVectorType::get(B.getInt32Ty(), 4);
+        auto half = [&](Value *v, bool hi) { SmallVector<int, 4> m; for (int i = 0; i < 4; i++) m.push_back(hi ? 4 + i : i); return B.CreateSExt(B.CreateShuffleVector(v, v, m), V4); };
+        Value *lo = B.CreateAShr(B.CreateMul(half(arg(0), false), half(arg(1), false)), ConstantInt::get(V4, 15));
+        Value *hi = B.CreateAShr(B.CreateMul(half(arg(0), true), half(arg(1), true)), ConstantInt::get(V4, 15));
+        return B.CreateIntrinsic(Intrinsic::wasm_narrow_signed, {RT, V4}, {lo, hi});
+      }
       Type *W = VectorType::get(B.getIntNTy(bits * 2), VT->getElementCount());
       Value *p = B.CreateMul(B.CreateSExt(arg(0), W), B.CreateSExt(arg(1), W));
       Value *h = B.CreateAShr(p, ConstantInt::get(W, bits - 1));
@@ -88,6 +98,20 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       return B.CreateTrunc(r, RT);
     }
     return nullptr;
+  }
+
+  // whether lowerNeon handles this llvm.arm.* call (names only: it must not build anything)
+  static bool neonOK(CallInst *C) {
+    StringRef n = C->getCalledFunction()->getName();
+    if (!n.consume_front("llvm.arm.neon.")) return false;
+    StringRef op = n.split('.').first;
+    Type *RT = C->getType();
+    bool fp = RT->isVectorTy() && cast<VectorType>(RT)->getElementType()->isFloatingPointTy();
+    if (op == "vrecpe" || op == "vrsqrte") return fp;
+    if (op == "vrshiftn") { auto *SV = dyn_cast<Constant>(C->getArgOperand(1)); return SV && SV->getSplatValue() && cast<ConstantInt>(SV->getSplatValue())->getSExtValue() < 0; }
+    static const char *ok[] = {"vld1", "vst1", "vmaxs", "vmins", "vmaxu", "vminu", "vmulls", "vmullu", "vqdmulh", "vpadd", "vshifts", "vshiftu", nullptr};
+    for (int i = 0; ok[i]; i++) if (op == ok[i]) return true;
+    return false;
   }
 
   bool fix(CallInst *C) {
@@ -147,17 +171,43 @@ struct AsmFix : PassInfoMixin<AsmFix> {
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
     // A few AIR modules were built at -O0: optnone would make later passes (lowerinvoke) skip them.
     for (Function &F : M) if (F.hasFnAttribute(Attribute::OptimizeNone)) F.removeFnAttr(Attribute::OptimizeNone);
-    // NEON paths are chosen at run time by the gUseNEON flag (raster.cpp sets it on ARM). Pin it to 0
-    // and fold the branches, so the NEON-only inline asm is dead and the plain C path is what runs.
+    // NEON paths are chosen at run time by the gUseNEON flag (raster.cpp sets it on ARM). In a function whose NEON
+    // path has inline asm with no port, or an ARM intrinsic lowerNeon does not handle, the flag is pinned to 0 and the
+    // branches folded, so the plain C path is what runs there. Elsewhere (AIR_NEON=1) the flag stays, starting on: the
+    // NEON path, lowered to wasm SIMD128, runs. Without AIR_NEON every function is pinned (the C paths only).
     if (GlobalVariable *G = M.getGlobalVariable("gUseNEON")) {
+      bool keep = getenv("AIR_NEON") && *getenv("AIR_NEON") == '1';
+      std::set<Function *> pin;
+      if (keep) {
+        std::vector<CallInst *> asms;
+        for (Function &F : M) for (BasicBlock &BB : F) for (Instruction &I : BB)
+          if (auto *C = dyn_cast<CallInst>(&I)) if (isa<InlineAsm>(C->getCalledOperand())) asms.push_back(C);
+        std::set<Function *> bad;   // functions with asm that has no port (they become traps or arm64 grafts)
+        for (CallInst *C : asms) { Function *F = C->getFunction(); if (!fix(C)) { pin.insert(F); bad.insert(F); } }
+        // and the routines that exist only as ARM assembly (AIR_ASMONLY list, or a *_NEON / *_Neon declaration)
+        std::set<std::string> asmonly;
+        if (const char *ao = getenv("AIR_ASMONLY")) if (auto buf = MemoryBuffer::getFile(ao)) {
+          SmallVector<StringRef, 64> ls; (*buf)->getBuffer().split(ls, '\n', -1, false);
+          for (StringRef l : ls) if (!l.trim().empty()) asmonly.insert(l.trim().str());
+        }
+        for (Function &F : M) if (F.isDeclaration() && !F.isIntrinsic() && (asmonly.count(F.getName().str()) || F.getName().contains("_NEON") || F.getName().contains("_Neon"))) bad.insert(&F);
+        for (Function &F : M) for (BasicBlock &BB : F) for (Instruction &I : BB)   // their callers' NEON paths
+          if (auto *C = dyn_cast<CallInst>(&I)) if (Function *Cal = C->getCalledFunction()) if (bad.count(Cal)) pin.insert(&F);
+        for (Function &F : M) for (BasicBlock &BB : F) for (Instruction &I : BB)
+          if (auto *C = dyn_cast<CallInst>(&I)) if (Function *Cal = C->getCalledFunction())
+            if (Cal->getName().starts_with("llvm.arm.") && !neonOK(C)) pin.insert(&F);
+        if (G->hasInitializer()) G->setInitializer(ConstantInt::get(G->getValueType(), 1));
+      }
       std::vector<Instruction *> dead;
       for (User *U : G->users()) {
-        if (auto *L = dyn_cast<LoadInst>(U)) { L->replaceAllUsesWith(ConstantInt::get(L->getType(), 0)); dead.push_back(L); }
-        else if (auto *S = dyn_cast<StoreInst>(U)) dead.push_back(S);
+        auto *I = dyn_cast<Instruction>(U); if (!I) continue;
+        if (keep && !pin.count(I->getFunction())) continue;
+        if (auto *L = dyn_cast<LoadInst>(I)) { L->replaceAllUsesWith(ConstantInt::get(L->getType(), 0)); dead.push_back(L); }
+        else if (isa<StoreInst>(I)) dead.push_back(I);
       }
       for (Instruction *I : dead) I->eraseFromParent();
       for (Function &F : M) {
-        if (F.isDeclaration()) continue;
+        if (F.isDeclaration() || (keep && !pin.count(&F))) continue;
         bool ch = true;
         while (ch) {
           ch = false;
