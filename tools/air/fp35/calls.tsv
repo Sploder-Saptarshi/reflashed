@@ -24,9 +24,9 @@ call	_ZN10CorePlayer12ConsoleErrorE17EOutputErrorLeveliz	-	nop	-	the Debugger's 
 # Classes returned by value (x8) that nothing in the function's own code names: the AS2 stack and registers hold ScriptAtoms
 result	_ZNK17ActionScriptStackixEj	-	ScriptAtom	-	an element of the AS2 stack
 result	_ZNK10CorePlayer11GetRegisterEP13ActionContexti	-	ScriptAtom	-	an AS2 register's value
-# Scout telemetry: CorePlayer's telemetry object is a PlayerTelemetry in both builds
-result	_ZN10CorePlayer12GetTelemetryEv	-	PlayerTelemetry	-	the player's telemetry object
-vtable	PlayerTelemetry	playertelemetry:_ZTV15PlayerTelemetry	-	_ZN10CorePlayer15HandleDoActionsEb	virtual calls go to the slot of the same function in AIR
+# Scout telemetry: CorePlayer's telemetry object is a telemetry::Telemetry in both builds, with the same virtual methods
+result	_ZN10CorePlayer12GetTelemetryEv	-	telemetry::Telemetry	-	the player's telemetry object
+vtable	telemetry::Telemetry	Telemetry:_ZTVN9telemetry9TelemetryE	-	_ZN10CorePlayer15HandleDoActionsEb	virtual calls go to the slot of the same function in AIR
 # FP35 records the name a thread's script last read a variable by (ScriptThread+0x48); AIR 32's ScriptThread has no
 # such member, so the lifted code runs as AIR 32's player did: no name is kept, and reading it gives undefined, as a
 # new thread's starts.
