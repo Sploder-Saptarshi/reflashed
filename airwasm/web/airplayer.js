@@ -1,0 +1,161 @@
+// One AIR-engine Flash player on a canvas: air_player.wasm with the SWF packaged as an AIR app bundle (airhost.js),
+// WebGL2 through airgl.js / gles2.js, input, the context menu (ctxmenu.js) and the Settings panel (airsettings.js).
+// Used by the test page (air.js) and the <flash-wasm-player> element (web/flashwasm.js, engine "air").
+//
+// AIRPlayer.start(canvas, o) -> player object, running:
+//   o.swf           SWF bytes (ArrayBuffer or Uint8Array)       o.swfUrl   its absolute URL (relative loads, storage)
+//   o.name          file name for the bundle (default from swfUrl or movie.swf)
+//   o.wasm          air_player.wasm: ArrayBuffer or WebAssembly.Module
+//   o.sigs          gles2_sigs.json merged with gl_extra.json
+//   o.assets        base URL of fonts/ (Liberation TTFs)
+//   o.size()        the stage's CSS size [w, h] now                o.dpr      device pixel ratio (default window's)
+//   o.flashVars, o.quality ('low'|'medium'|'high'), o.jit (false: interpreter only), o.store (Storage or null),
+//   o.keys          element whose key events go to the movie (default window), o.log(s), o.verbose, o.trace...
+//   o.eiTarget      object ExternalInterface callbacks are added to (default the player object)
+// player: { canvas, host, gl, frames, busyMs, error, resize(), stop(), menuAt(), cmd(name, arg), dpr }
+(function (root) {
+  const fetchSyncBytes = (url) => {
+    const r = new XMLHttpRequest(); r.open('GET', url, false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send();
+    if (r.status !== 200 && r.status !== 0) return null;
+    const t = r.responseText, b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i) & 255; return b;
+  };
+  // device fonts: the player reads TrueType tables (CGFontCopyTableForTag) by family or PostScript name; the page has
+  // no access to the system's font files, so each name maps to one of the Liberation fonts (SIL OFL, the metrics of
+  // Arial, Times New Roman and Courier New), loaded on first use with a synchronous request (the player asks in the
+  // middle of laying out text). One cache for every player on the page.
+  const fontFiles = new Map();
+  const makeFontTables = (base, log, fontLog) => {
+    const cache = new Map();
+    return (name) => {
+      if (cache.has(name)) return cache.get(name);
+      const n = name.toLowerCase(), bold = /bold|black|heavy|semibold|demi/.test(n), italic = /italic|oblique/.test(n);
+      const fam = /courier|mono|typewriter|consol|menlo|monaco|lucida console/.test(n) ? 'Mono' : (/times|serif|georgia|garamond|palatino|cambria|book|roman/.test(n) && !/sans/.test(n)) ? 'Serif' : 'Sans';
+      const file = new URL(`fonts/Liberation${fam}-${bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular'}.ttf`, base).href;
+      let t = fontFiles.get(file);
+      if (!t) {
+        t = new Map();
+        try {
+          const b = fetchSyncBytes(file);
+          if (b) { const d = new DataView(b.buffer), num = d.getUint16(4); for (let i = 0; i < num; i++) { const e = 12 + i * 16, off = d.getUint32(e + 8), len = d.getUint32(e + 12); t.set(d.getUint32(e), b.subarray(off, off + len)); } }
+        } catch (e) { log('font ' + file + ': ' + e.message); }
+        fontFiles.set(file, t);
+      }
+      if (fontLog) log(`font ${name} -> ${file}`);
+      cache.set(name, t); return t;
+    };
+  };
+
+  async function start(canvas, o) {
+    const log = o.log || ((s) => console.log(s));
+    const player = Object.assign(o.player || {}, { canvas, frames: 0, busyMs: 0, ready: false, error: null, running: true });   // o.player: an object to fill (tests watch it before start returns)
+    const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: !!o.test });
+    if (!gl) throw new Error('WebGL2 is not available');
+    player.gl = gl;
+    const swf = o.swf instanceof Uint8Array ? o.swf : new Uint8Array(o.swf), swfUrl = o.swfUrl || location.href;
+    const name = (o.name || swfUrl.split(/[?#]/)[0].split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_');
+    // the drawing buffer is the stage's CSS size times the device pixel ratio, set once at the start: the player then
+    // reallocates its drawable on resizes, and setting canvas.width again would clear the screen until the next frame
+    const dpr = o.dpr || window.devicePixelRatio || 1;
+    let placed = false;
+    const place = () => { const [w, h] = o.size(); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; if (!placed) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); placed = true; } return [w, h, dpr]; };
+    const screen0 = place();
+    player.dpr = dpr;
+    const m2d = document.createElement('canvas').getContext('2d');
+    const host = player.host = makeAIRHost({
+      gl, canvas, sigs: o.sigs, makeGLES2, makeAIRGL, log, screen: screen0,
+      fetchSync: (rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } },   // a file next to the SWF loaded by a relative URL
+      fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
+      textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
+      eiTarget: o.eiTarget || player, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, vfsTrace: o.vfsTrace, verbose: o.verbose,
+      openURL: o.openURL || ((u) => window.open(u, '_blank')),
+      store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
+      storeKey: swfUrl.split(/[?#]/)[0],
+      storeLimit: () => (window.FlashSettings ? window.FlashSettings.limitBytes() : -1),
+      privacy: () => (window.FlashSettings ? window.FlashSettings.get().privacy : 'ask'),
+      saveFile: (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click(); },
+    });
+    const inst = o.wasm instanceof WebAssembly.Module ? await WebAssembly.instantiate(o.wasm, host.imports) : (await WebAssembly.instantiate(o.wasm, host.imports)).instance;
+    host.attach(inst);
+    if (o.glLog) host.stats().log = [];
+    host.bundle(name, swf);
+    log('main -> ' + host.boot());
+    player.ready = true;
+    if (o.quality && o.quality !== 'high') host.cmd('quality', o.quality);
+    const loop = () => {
+      if (!player.running) return;
+      try { const t = performance.now(); host.frame(); player.busyMs += performance.now() - t; player.frames++; requestAnimationFrame(loop); }
+      catch (e) { player.error = e.message; log('stopped: ' + e.message); if (o.stack && e.stack) log(e.stack.split('\n').slice(0, o.stack > 1 ? o.stack : 24).join('\n')); host.lastMessages(); if (o.onError) o.onError(e); }
+    };
+    // ---- input
+    const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };
+    const held = new Set(), keys = o.keys || window;   // auto-repeat sends no extra downs, as on the desktop player
+    on(keys, 'keydown', (e) => { if (e.metaKey || document.getElementById('flash-settings')) return; if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
+    on(keys, 'keyup', (e) => { if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
+    on(window, 'blur', () => { for (const k of held) host.key(false, k); held.clear(); });
+    // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS (view coordinates
+    // are drawing-buffer pixels: with devicePixelRatio > 1 the app runs at AIR's "high" display resolution, as on a
+    // Retina iPad, so the stage gets the full pixel size and draws sharp)
+    const pos = (e) => { const r = canvas.getBoundingClientRect(), [w, h] = o.size(); return [(e.clientX - r.left) * w * dpr / r.width, (e.clientY - r.top) * h * dpr / r.height]; };
+    const BTN = { 0: [1, 2], 1: [5, 6], 2: [3, 4] };
+    on(canvas, 'pointerdown', (e) => {
+      const b = BTN[e.button]; if (!b) return; canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons);
+      const cx = e.clientX, cy = e.clientY;
+      host.mouse(b[0], px, py, e.buttons, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); canvas.focus(); e.preventDefault();
+    });
+    on(canvas, 'pointermove', (e) => { const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
+    on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
+    on(canvas, 'contextmenu', (e) => e.preventDefault());
+    // the wheel: Flash's delta is in lines, up positive (3 a notch, as on Windows); the page does not scroll under the movie
+    let wheelAcc = 0;
+    on(canvas, 'wheel', (e) => {
+      e.preventDefault();
+      wheelAcc += e.deltaMode === 1 ? -e.deltaY : e.deltaMode === 2 ? -e.deltaY * 30 : -e.deltaY / 33.3;
+      const d = Math.trunc(wheelAcc); if (!d) return; wheelAcc -= d;
+      const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); host.mouse(7, px, py, d);
+    }, { passive: false });
+    // Flash Player's context menu (web/ctxmenu.js draws it): the movie's own items first, then the built-in ones its
+    // ContextMenu leaves on (all of them when it has none), then Settings and About. Zoom, Quality, Play, Loop, Rewind,
+    // Forward and Back run in the player (plat/extif.c air_player_cmd); a custom item sends the movie its
+    // ContextMenuEvent.MENU_ITEM_SELECT.
+    const menuState = player.menuState = { zoom: 0, quality: o.quality || 'high' };
+    const showMenu = async (m, cx, cy) => {
+      const CM = window.FlashContextMenu; if (!CM) return;
+      const items = [], bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
+      for (const c of m.items) { if (c.separator && items.length) items[items.length - 1].divider = true; items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
+      if (items.length) items[items.length - 1].divider = true;
+      const n0 = items.length;
+      if (bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: menuState.zoom > 0 }, { id: 'showAll', label: 'Show All', enabled: menuState.zoom !== 0, divider: true });
+      if (bi & 4) items.push({ id: 'q', label: 'Quality', divider: true, children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
+      if (frames > 1) {
+        if (bi & 8) items.push({ id: 'play', label: 'Play', check: true, checked: st.playing });
+        if (bi & 16) items.push({ id: 'loop', label: 'Loop', check: true, checked: st.loop });
+        if (items.length > n0 && (bi & 24)) items[items.length - 1].divider = true;
+        if (bi & 32) items.push({ id: 'rewind', label: 'Rewind' });
+        if (bi & 64) items.push({ id: 'forward', label: 'Forward' }, { id: 'back', label: 'Back' });
+        if (bi & 96) items[items.length - 1].divider = true;
+      }
+      items.push({ id: 'settings', label: 'Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
+      player.menu = items.map((i) => i.id);
+      const it = await CM.show(cx, cy, items);
+      canvas.dataset.menu = it ? it.id : 'cancel';
+      if (!it) return;
+      const id = it.id;
+      if (id.startsWith('item:')) host.cmd('item', +id.slice(5));
+      else if (id.startsWith('q:')) { menuState.quality = id.slice(2); host.cmd('quality', menuState.quality); }
+      else if (id === 'zoomIn') { menuState.zoom++; host.cmd('zoomIn'); }
+      else if (id === 'zoomOut') { menuState.zoom--; host.cmd('zoomOut'); }
+      else if (id === 'showAll') { menuState.zoom = 0; host.cmd('showAll'); }
+      else if (id === 'settings') { if (window.FlashSettings) window.FlashSettings.open(player); }
+      else if (id === 'about') { if (window.FlashSettings) window.FlashSettings.about(player); }
+      else host.cmd(id);
+    };
+    player.menuAt = (cx, cy, m) => showMenu(m, cx, cy);
+    player.cmd = (n, a) => host.cmd(n, a);
+    canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
+    player.resize = () => host.resize(...place());   // after the stage's CSS size (o.size()) changed
+    player.stop = () => { player.running = false; for (const f of player._off || []) f(); player._off = []; };
+    requestAnimationFrame(loop);
+    return player;
+  }
+  root.AIRPlayer = { start };
+})(typeof window !== 'undefined' ? window : globalThis);

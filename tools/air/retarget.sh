@@ -14,6 +14,12 @@ grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do
   sed -i -E "s/^define (dso_local )?([^@]*)@($pre[^(]*)\(/define weak \2@\3(/; s/^@($pre[^ ]*) = (internal |private )?/@\1 = weak /" "$out/$b.f.ll"; done
 grep -E "^$b " $T/irpatch.txt 2>/dev/null | while read -r m expr; do sed -i -E "$expr" "$out/$b.f.ll"; done
 if [ "$b" = Interpreter ]; then python3 -I $T/interpsplit.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && opt-18 -passes=simplifycfg "$out/$b.s.ll" -S -o "$out/$b.f.ll" && rm "$out/$b.s.ll"; fi
+# AIR_OPT=O2 (or O3): optimise again for wasm32 (Apple built the bitcode -Os for armv7): optsize/minsize off, then
+# LLVM's pipeline with the wasm cost model, so loops vectorise to SIMD128 and inlining follows wasm's costs
+if [ -n "$AIR_OPT" ]; then
+  sed -i -E '/^attributes #/ { s/ (optsize|minsize)\b//g; s/= \{ +\}/= { "air-none" }/ }' "$out/$b.f.ll"
+  opt-18 -mtriple=wasm32-unknown-unknown -mattr=+simd128,+bulk-memory,+nontrapping-fptoint,+sign-ext --data-layout="e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" -passes="default<$AIR_OPT>" "$out/$b.f.ll" -S -o "$out/$b.o2.ll" 2>>"$out/$b.log" && mv "$out/$b.o2.ll" "$out/$b.f.ll" || { echo opt2 > "$out/$b.fail"; exit; }
+fi
 [ -n "$NOGCSPILL" ] || { GCSPILL_SAFE=${GCSPILL_SAFE:-} opt-18 -load-pass-plugin=$T/GcSpill.so -passes=gc-spill "$out/$b.f.ll" -S -o "$out/$b.g.ll" 2>>"$out/$b.log" && mv "$out/$b.g.ll" "$out/$b.f.ll" || { echo gcspill > "$out/$b.fail"; exit; }; }
 llc-18 -O2 -mattr=+simd128,+bulk-memory,+tail-call,+exception-handling,+nontrapping-fptoint,+sign-ext -exception-model=wasm -wasm-enable-sjlj -filetype=obj "$out/$b.f.ll" -o "$out/$b.o" 2>>"$out/$b.log" || { echo llc > "$out/$b.fail"; }
 grep -v 'not a recognized feature' "$out/$b.log" > "$out/$b.log2"; mv "$out/$b.log2" "$out/$b.log"; [ -n "$KEEPLL" ] || rm -f "$out/$b.f.ll"
