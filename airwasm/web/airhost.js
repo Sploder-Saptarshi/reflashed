@@ -96,6 +96,77 @@
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
+    // ---- ExternalInterface (airwasm/plat/extif.c): Flash's XML <-> JavaScript values
+    const xmlEsc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    const xmlUnesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    const toXML = (v, seen = new Set()) => {
+      if (v === undefined) return '<undefined/>';
+      if (v === null) return '<null/>';
+      if (v === true) return '<true/>';
+      if (v === false) return '<false/>';
+      if (typeof v === 'number') return '<number>' + v + '</number>';
+      if (typeof v === 'string') return '<string>' + xmlEsc(v) + '</string>';
+      if (typeof v === 'object' && !seen.has(v)) {
+        seen.add(v);
+        if (v instanceof Date) return '<date>' + v.getTime() + '</date>';
+        const arr = Array.isArray(v), keys = arr ? v.map((_, i) => i) : Object.keys(v);
+        return (arr ? '<array>' : '<object>') + keys.map((k) => '<property id="' + xmlEsc(k) + '">' + toXML(v[k], seen) + '</property>').join('') + (arr ? '</array>' : '</object>');
+      }
+      return '<null/>';
+    };
+    const parseXML = (t) => {   // tiny parser for Flash's invoke/value XML -> { tag, attrs, kids, text }
+      let i = 0;
+      const node = () => {
+        const m = /^<([A-Za-z_][\w.-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/.exec(t.slice(i)); if (!m) return null;
+        i += m[0].length; const n = { tag: m[1], attrs: {}, kids: [], text: '' };
+        for (const a of m[2].matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) n.attrs[a[1]] = xmlUnesc(a[2] ?? a[3]);
+        if (m[3]) return n;
+        while (i < t.length) {
+          if (t.startsWith('</', i)) { i = t.indexOf('>', i) + 1; return n; }
+          if (t[i] === '<') { const k = node(); if (!k) { i++; continue; } n.kids.push(k); continue; }
+          const e = t.indexOf('<', i); n.text += xmlUnesc(t.slice(i, e < 0 ? t.length : e)); i = e < 0 ? t.length : e;
+        }
+        return n;
+      };
+      while (i < t.length && t[i] !== '<') i++;
+      return node();
+    };
+    const fromXML = (n) => {
+      if (!n) return undefined;
+      switch (n.tag) {
+        case 'string': return n.text;
+        case 'number': return Number(n.text);
+        case 'true': return true;
+        case 'false': return false;
+        case 'null': return null;
+        case 'date': return new Date(Number(n.text));
+        case 'array': { const a = []; for (const k of n.kids) a[Number(k.attrs.id)] = fromXML(k.kids[0]); return a; }
+        case 'object': { const o2 = {}; for (const k of n.kids) o2[k.attrs.id] = fromXML(k.kids[0]); return o2; }
+        case 'class': case 'undefined': default: return undefined;
+      }
+    };
+    let eiResult = '';
+    const eiWin = () => o.eiWindow || globalThis;
+    const eiCallOut = (xml) => {   // ExternalInterface.call: name may be a function path or any expression, as in the browser
+      try {
+        const inv = parseXML(xml); if (!inv || inv.tag !== 'invoke') return '<undefined/>';
+        const name = inv.attrs.name || '', args = (inv.kids.find((k) => k.tag === 'arguments')?.kids || []).map(fromXML), w = eiWin();
+        let self = w, fn;
+        if (/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(name)) { const parts = name.split('.'); fn = w; for (const p2 of parts) { self = fn; fn = fn == null ? undefined : fn[p2]; } }
+        else fn = (0, eval)('(' + name + ')');
+        if (typeof fn !== 'function') return '<undefined/>';
+        return toXML(fn.apply(self, args));
+      } catch (e) { log('[ExternalInterface] ' + e.message); return '<undefined/>'; }
+    };
+    const eiAddCallback = (name) => {
+      const t = o.eiTarget; if (!t) return;
+      t[name] = (...args) => {
+        const req = '<invoke name="' + xmlEsc(name) + '" returntype="xml"><arguments>' + args.map((a) => toXML(a)).join('') + '</arguments></invoke>';
+        const p = alloc(enc.encode(req + '\0')); let r;
+        try { r = x.air_ei_callin(p); } finally { x.free(p); }
+        return r ? fromXML(parseXML(str(r))) : undefined;
+      };
+    };
     const jitStats = { n: 0, rejected: 0 };
     const audio = new Map(); let audioIds = 0, actx;
     const audioCtx = () => { if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
@@ -195,6 +266,11 @@
           const t = x.__indirect_function_table, i = t.grow(1); t.set(i, f); jitStats.n++; return i;
         } catch (e) { jitStats.rejected++; log('[jit] wasm rejected: ' + e.message); return 0; }
       },
+      host_ei_callout: (p, n) => { eiResult = o.scriptAccess === false ? '<undefined/>' : eiCallOut(dec.decode(u8().slice(p, p + n))); return enc.encode(eiResult).length; },
+      host_ei_eval: (p, n) => { eiResult = ''; if (o.scriptAccess !== false) try { const r = (0, eval)(dec.decode(u8().slice(p, p + n))); eiResult = r == null ? '' : String(r); } catch (e) {} return enc.encode(eiResult).length; },
+      host_ei_result: (p, n) => { u8().set(enc.encode(eiResult).subarray(0, n), p); },
+      host_ei_object_id: (p, n) => { const id = o.objectId ?? (o.canvas && o.canvas.id) ?? ''; if (!id) return 0; putStr(p, n, id); return Math.min(enc.encode(id).length, n - 1); },
+      host_ei_add_callback: (p, n) => eiAddCallback(dec.decode(u8().slice(p, p + n))),
       // OpenGL ES on the page's WebGL2 context
       host_gl: (n, a) => airgl.call(n, a),
       host_gl_drawable: (w, h) => airgl.drawable(w, h),

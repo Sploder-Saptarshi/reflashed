@@ -24,7 +24,8 @@ const srv = http.createServer((q, r) => {
   const base = `http://localhost:${srv.address().port}`;
   const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=60000'] });
   const pg = await (await br.newContext()).newPage();
-  pg.on('console', (m) => { if (process.env.LOG) console.log('[page] ' + m.text()); });
+  pg.on('console', (m) => { if (process.env.LOG || /^EIREPORT|^LCREPORT/.test(m.text())) console.log('[page] ' + m.text()); });
+  if (process.env.INIT) await pg.addInitScript({ path: process.env.INIT });   // INIT=file.js: page script run first (tools/tests/eitest_init.js)
   pg.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
   const t0 = Date.now();
   await pg.goto(`${base}/air.html?swf=/tests/${swf}&test=1&log=0${process.env.QS || ''}`);
@@ -38,6 +39,7 @@ const srv = http.createServer((q, r) => {
   if (process.env.FBREAD) console.log('fb:', JSON.stringify(await pg.evaluate((PX) => { const p = window.player, g = p.gl, f = p.host.stats().fb && p.host.stats().fb(); if (!f) return 'no fb'; const a = new Uint8Array(4), rf = g.getParameter(g.READ_FRAMEBUFFER_BINDING); g.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.readPixels(PX[0], p.canvas.height - 1 - PX[1], 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); const st = g.checkFramebufferStatus(g.READ_FRAMEBUFFER); g.bindFramebuffer(g.READ_FRAMEBUFFER, rf); return [Array.from(a), st, g.getError()]; }, PXY)));
   console.log('state:', JSON.stringify(st), 'time', Date.now() - t0, 'ms');
   console.log('px:', JSON.stringify(px || (st && st.px)));
+  if (process.env.EVALEND) console.log('evalend:', await pg.evaluate((e) => { try { return String((0, eval)(e)); } catch (x) { return 'error: ' + x.message; } }, process.env.EVALEND));
   if (out) await pg.locator('#stage').screenshot({ path: out });
   if (process.env.LOG) { const l = await pg.evaluate(() => window.player && window.player.log.join('\n')); console.log(l); }
   if (process.env.GLLOG) console.log((await pg.evaluate(() => (window.player.host.stats().log || []).join('\n'))));

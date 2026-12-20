@@ -21,7 +21,7 @@ mkdir -p $P/key && python3 -I $T/keyevent.py $W/bc7/CTPlayer.bc $P/key/airkey.ll
 OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $OBJC_MODS"
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj; NOJIT=1 leaves it out and AIR's interpreter runs everything)
 JITO=""; [ -z "$NOJIT" ] && [ -d $W/wj ] && JITO="$(ls $W/wj/*.o)"; OBJS="$OBJS $JITO"
-EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace"
+EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_ei_callin --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace"
 # 1. what is still missing
 rm -f $P/gen/*   # regenerated from what is missing now
 GENO=""

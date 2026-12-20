@@ -13,3 +13,14 @@ AvmCore $a declare void @_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPN
 # browser Flash Player has no such rule, so CorePlayer::IsValidDepthStencil is airwasm/plat/libc.c's (always true)
 splayer s/^define (.*)@_ZNK10CorePlayer19IsValidDepthStencilEb\(/define \1@air_orig_IsValidDepthStencil(/
 splayer $a declare zeroext i1 @_ZNK10CorePlayer19IsValidDepthStencilEb(ptr, i1 zeroext)
+# ExternalInterface (airwasm/plat/extif.c): AIR for iOS compiles the platform side out; ours talks to the page
+ExternalInterfaceObject s/^define (.*)@_ZN17ExternalInterface9availableEP10CorePlayer\(/define \1@air_orig_ei_available(/
+ExternalInterfaceObject $a declare zeroext i1 @_ZN17ExternalInterface9availableEP10CorePlayer(ptr)
+CTPlayer s/^define (.*)@_ZN8CTPlayer7CallOutEPKc\(/define \1@air_orig_CallOut(/
+CTPlayer s/^define (.*)@_ZN8CTPlayer6EvalJSEPKc\(/define \1@air_orig_EvalJS(/
+CTPlayer s/^define (.*)@_ZN8CTPlayer11AddCallbackEPKc\(/define \1@air_orig_AddCallback(/
+CTPlayer $a declare ptr @_ZN8CTPlayer7CallOutEPKc(ptr, ptr)
+CTPlayer $a declare ptr @_ZN8CTPlayer6EvalJSEPKc(ptr, ptr)
+CTPlayer $a declare void @_ZN8CTPlayer11AddCallbackEPKc(ptr, ptr)
+ExternalInterfaceObject s/^define (.*)@_ZN17ExternalInterface13get__objectIDEP10CorePlayerb\(/define \1@air_orig_ei_objectID(/
+ExternalInterfaceObject $a declare ptr @_ZN17ExternalInterface13get__objectIDEP10CorePlayerb(ptr, i1 zeroext)
