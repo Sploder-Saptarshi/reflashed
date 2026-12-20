@@ -106,6 +106,17 @@ class FP35:
             if op2 in ('b', 'ret') or op2.startswith('b.'): return None
         return None
 
+    def loads_vptr(s, n, at):
+        # ldr xA, [xB] followed by a load through xA at a slot offset: the vtable pointer
+        ins, ad = s.funcs.get(n, []), s.addr.get(n, [])
+        if at not in ad: return False
+        i = ad.index(at); op, a = ins[i]
+        m = re.match(r'^(x\d+), \[x\d+\]$', a)
+        if op != 'ldr' or not m: return False
+        for op2, a2 in ins[i + 1:i + 4]:
+            if op2 == 'ldr' and re.search(r'\[' + m.group(1) + r'(, #0x[0-9a-f]+)?\]$', a2): return True
+        return False
+
     def call_before(s, n, at):
         # the function the last bl before address at (within 8 instructions) calls
         ins, ad = s.funcs.get(n, []), s.addr.get(n, [])
@@ -392,6 +403,15 @@ def main():
             if best is None or cand[0] < best[0]: best = cand
         if not best: return None
         return (best[1], best[2], best[3], 'fieldmatch')
+    vt_mods = {}
+    for f in os.listdir(os.path.join(W, 'vtables')):
+        for l in open(os.path.join(W, 'vtables', f), encoding='latin-1'):
+            m = re.match(r'^@(_ZTV\S+) = ', l)
+            if m: vt_mods.setdefault(m.group(1), f[:-4])
+    def vtable_of(ty):
+        parts = ty.split('::')
+        sym = '_ZTV' + ('%d%s' % (len(ty), ty) if len(parts) == 1 else 'N' + ''.join('%d%s' % (len(x), x) for x in parts) + 'E')
+        return '%s:%s' % (vt_mods[sym], sym) if sym in vt_mods else None
     def base_row(ty, want, fn):
         # ty is passed where its base class want is expected: in AIR's struct, element 0 is (or starts with) want
         c = struct_of(ty, known)
@@ -483,6 +503,11 @@ def main():
             m = re.search(r'^fp35lift: (\S+): 0x([0-9a-f]+) (\S+) [^:]*: no field row for (.+)\+0x([0-9a-f]+)(, whose address is taken)?$', l)
             if m:
                 fn, at, op, ty, off, taken = m.group(1), int(m.group(2), 16), m.group(3), m.group(4), int(m.group(5), 16), bool(m.group(6))
+                if off == 0 and not taken and fp.loads_vptr(fn, at):
+                    vt = vtable_of(ty)
+                    if vt: added += add('vtable', ty, vt, '-', fn, 'virtual calls go to the slot of the same function in AIR')
+                    else: unresolved[(ty, off)] += 1
+                    continue
                 row = field_row(ty, off, op_width(op), taken, fn, fp.member_type(fn, at) if taken else None)
                 if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
                 else: unresolved[(ty, off)] += 1
