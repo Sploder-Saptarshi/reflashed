@@ -420,12 +420,19 @@ def main():
                 return n + '<' + arg.group(2) + '>' if arg and TEMPL.match(n + '<x>') else n
             for i, (t, e2) in enumerate(lv):
                 ct, ce = canon(t), canon(e2)
-                if i == 0: w = fn
+                if i == 0: w = fn if ((ty + '+0x0000'), fn) not in tried_w else None
                 elif arg and TEMPL.match(fname(cxx(ct))):
                     # a method of that wrapper instance that hands its this to the next wrapper's methods
                     pre = mangle_t(cxx(ct), arg.group(2)); nxt = mangle_t(cxx(ce), arg.group(2)) if TEMPL.match(cxx(ce) + '<x>') else None
-                    w = next((f for f in sorted(fp.funcs) if f.startswith(pre) and nxt and not re.match(r'[CD][0-2]E', f[len(pre):]) and
-                              any(op == 'bl' and a.strip()[1:].startswith(nxt) for op, a in fp.funcs[f])), None)
+                    key = fname(cxx(ct)) + '+0x0000'
+                    w = next((f for f in sorted(fp.funcs) if f.startswith(pre) and nxt and not re.match(r'[CD][0-2]E', f[len(pre):]) and (key, f) not in tried_w and
+                              any(op == 'bl' and a.strip()[1:].startswith(nxt) and a.strip()[1:] in fp.funcs for op, a in fp.funcs[f])), None)
+                    # the witness's own call must resolve, so lift what it calls
+                    for op, a in fp.funcs.get(w, []) if w else []:
+                        c2 = a.strip()[1:] if op == 'bl' else ''
+                        if c2.startswith(nxt) and c2 not in air_def and ('lift', c2) not in rows and ('call', c2) not in rows:
+                            t2 = fn_type(c2, F.demangle_all([c2])[0], fp)
+                            if t2: add('lift', c2, t2[1], t2[0], '-', 'a witness calls it')
                 else: w = next((f for f in fp.funcs if re.match(re.escape(mangle(cxx(ct))) + r'C2E', f)), None)
                 g = [x for x in geps.get(ct, []) if x[0] == '0'] or geps.get(ct, [])
                 if not w: return None
@@ -444,7 +451,7 @@ def main():
         c = struct_of(ty, known)
         if c in allocs: mod, af, _ = allocs[c][0]; add('sizeof', ty, c, size, '%s %s:%s' % (fn, mod, af), 'layout_fixes: ' + ev)
         else: print('layout_fixes: no AIR alloca of %s' % ty)
-    fixtried = set()
+    fixtried = set(); tried_w = set()
     for rnd in range(ROUNDS):
         write(rows, tsv)
         r = subprocess.run([LIFT, MACHO, BC7, out, tsv, '--prefix', PREFIX], capture_output=True, text=True)
@@ -458,6 +465,8 @@ def main():
         if m:
             k = m.group(1); hit = [x for x in rows if x[1] == k and x[0] in ('sizeof', 'field')]
             for x in hit:
+                if rows[x][3].startswith('base class'):   # try that row again with another witness
+                    tried_w.add((x[1], rows[x][2].split(' ')[0])); del rows[x]; continue
                 del rows[x]
                 ty, _, off = x[1].rpartition('+')
                 if x[0] == 'field' and (ty, int(off[2:] or '0', 16)) in fixes: fixtried.add(x[1]); continue   # retried with a later witness
