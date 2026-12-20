@@ -167,7 +167,7 @@ static void prof_start(void) { prof_s = malloc(4 << 21); struct sigaction sa = {
   struct itimerval it = { { 0, 1000 }, { 0, 1000 } }; setitimer(ITIMER_PROF, &it, 0); }
 static void prof_stop(const char *fn) { struct itimerval it = {0}; setitimer(ITIMER_PROF, &it, 0); FILE *f = fopen(fn, "w"); int n = prof_n < (1 << 21) ? prof_n : (1 << 21);
   for (int i = 0; i < n; i++) { u32 a = prof_s[i]; if (a >= plug_lo && a < plug_hi) fprintf(f, "%x\n", a - plug_lo + 0x8000000u);
-    else { Dl_info di; if (dladdr((void *)(unsigned long)a, &di) && di.dli_sname) fprintf(f, "x %s\n", di.dli_sname); else fprintf(f, "x %s\n", di.dli_fname ? di.dli_fname : "?"); } }
+    else { Dl_info di = {0}; if (!dladdr((void *)(unsigned long)a, &di)) fprintf(f, "x anon\n"); else if (di.dli_sname) fprintf(f, "x %s\n", di.dli_sname); else fprintf(f, "x %s\n", di.dli_fname ? di.dli_fname : "?"); } }   /* anon: JIT code or other anonymous mappings */
   fclose(f); fprintf(stderr, "prof: %d samples -> %s\n", n, fn); }
 
 static long rss_kb(const char *k) { FILE *f = fopen("/proc/self/status", "r"); char l[256]; long v = -1; size_t n = strlen(k);
@@ -188,7 +188,7 @@ int main(int argc, char **argv) {
   { Dl_info di; if (dladdr((void *)(unsigned long)initm, &di)) { plug_lo = (u32)(unsigned long)di.dli_fbase; plug_hi = plug_lo + 0x1000000; if (logon) fprintf(stderr, "plugin base %p\n", di.dli_fbase); } }
   long rss0 = rss_kb("VmRSS");
   pthread_mutex_lock(&mu); rt_ppb_set_no3d(1); rt_ppb_set_size(W, H, 1000); if (getenv("TRACE")) rt_ppb_trace(1); u32 view = rt_ppb_view(); pthread_mutex_unlock(&mu);
-  t_start = now_ms();
+  t_start = now_ms(); int prof_early = getenv("PROF") && warm == 0; if (prof_early) prof_start();   /* WARM=0: profile from InitializeModule (jitbench runs its script inside HandleDocumentLoad) */
   u32 r = pcall(initm, 2, 0x1234u, rt_ppb_get_fn()); if (r) { fprintf(stderr, "PPP_InitializeModule -> %d\n", (int)r); return 1; }
   u32 ppp = pcall(getif, 1, (u32)(unsigned long)"PPP_Instance;1.1"); if (!ppp) { fprintf(stderr, "no PPP_Instance\n"); return 1; }
   char ws[16], hs[16]; snprintf(ws, sizeof ws, "%d", W); snprintf(hs, sizeof hs, "%d", H); const char *bn = strrchr(abs, '/'); bn = bn ? bn + 1 : abs;
@@ -221,11 +221,11 @@ int main(int argc, char **argv) {
       if (logon) fprintf(stderr, "SEQ %s at %.0f ms\n", sp, t - t_start);
       sp = e ? e + 1 : sp + strlen(sp);
     }
-    if (!tw && seq_end && t - seq_end >= warm * 1000 && t - t_start >= warm * 1000) { tw = t; cw = cpu_ms(); fw = nft; if (getenv("PROF")) prof_start(); }
+    if (!tw && seq_end && t - seq_end >= warm * 1000 && t - t_start >= warm * 1000) { tw = t; cw = cpu_ms(); fw = nft; if (getenv("PROF") && !prof_early) prof_start(); }
     if (t >= nextmem) { fprintf(stderr, "mem: t=%.1f rss=%ld MB frames=%d\n", (t - t_start) / 1000, rss_kb("VmRSS") / 1024, nft); nextmem = t + memlog; }
     if (!n) usleep(500);
   }
-  double t1 = now_ms(), c1 = cpu_ms(); if (getenv("PROF") && tw) prof_stop(getenv("PROF"));
+  double t1 = now_ms(), c1 = cpu_ms(); if (getenv("PROF") && (tw || prof_early)) prof_stop(getenv("PROF"));
   int k = 0; double *d = malloc((nft + 1) * sizeof *d), sum = 0, sq = 0;
   for (int i = fw + 1; i < nft; i++) { double x = ft[i] - ft[i - 1]; d[k++] = x; sum += x; sq += x * x; }
   qsort(d, k, sizeof *d, cmpd); double mean = k ? sum / k : 0, sd = k ? __builtin_sqrt(sq / k - mean * mean) : 0;
@@ -234,5 +234,11 @@ int main(int argc, char **argv) {
     bn, t_created, nft, tw ? (nft - fw) * 1000.0 / (t1 - tw) : 0, mean, sd, k ? d[k / 2] : 0, k ? d[(int)(k * 0.95)] : 0, k ? d[k - 1] : 0,
     tw ? (c1 - cw) * 100 / (t1 - tw) : 0, t_green, rss_kb("VmRSS") / 1024, rss_kb("VmHWM") / 1024, rss0 / 1024, audio_frames);
   if (shot && last_w) write_ppm(shot, last_fb, last_w, last_h);
+  if (getenv("SCANJIT")) {   /* debug: look for a 4-byte little-endian constant in executable anonymous mappings (JIT code) */
+    u32 want = (u32)strtoul(getenv("SCANJIT"), 0, 16); FILE *mf = fopen("/proc/self/maps", "r"); char l[512]; int nx = 0, hit = 0;
+    while (mf && fgets(l, sizeof l, mf)) { unsigned long lo, hi; char perm[8]; int n = 0; if (sscanf(l, "%lx-%lx %7s %*s %*s %*s%n", &lo, &hi, perm, &n) < 3) continue;
+      if (perm[2] != 'x' || strchr(l, '/') || strstr(l, "[")) continue; nx++;
+      for (unsigned long a = lo; a + 4 <= hi; a++) if (*(u32 *)a == want) { fprintf(stderr, "SCANJIT hit %lx in %lx-%lx\n", a, lo, hi); hit++; } }
+    fprintf(stderr, "SCANJIT %x: %d exec anon mappings, %d hits\n", want, nx, hit); if (mf) fclose(mf); }
   fflush(stdout); _exit(0);
 }
