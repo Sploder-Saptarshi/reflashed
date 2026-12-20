@@ -366,3 +366,24 @@ TESTDIR=... QS='&jittrace=4' LOG=1 node airwasm/web/airfps.js x.swf
 NOJIT=1 bash airwasm/player/build.sh $W
 # IR patches per module (tools/air/irpatch.txt) apply on retarget; after editing, retarget that module and REARCHIVE=1
 ```
+
+## Session 66: ExternalInterface, LocalConnection, FlashVars, AVM1 field matching
+
+```bash
+cd airwasm/web; export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
+INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js eitest.swf     # EITEST DONE 14/14
+INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js lctest.swf     # both roles, got=1
+# LocalConnection between tabs (receiver page + sender page, page query &lctrace=1 logs block syncs)
+INIT=../../tools/tests/eitest_init.js WAIT=12000 SETTLE=11000 QS='&flashvars=role%3Drecv' \
+  PAGE2='lctest.swf&flashvars=role%3Dsend' node airtest.js lctest.swf                     # recv got=1, send status
+# link map of the player
+LINKMAP=1 bash airwasm/player/build.sh $W     # -> $W/pl/air_player.map
+# AVM1 field matching (FP35 Debugger arm64 slice in $FP; outputs are data, not committed)
+T=tools/air; for s in LayoutDump FieldUse; do clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) $T/$s.cpp -o $T/$s.so; done
+ls $W/bc7/*.bc | xargs -P8 -I{} sh -c 'b=$(basename {} .bc); opt-18 -load-pass-plugin=$T/LayoutDump.so -passes=layout-dump -disable-output {} > $W/layout/v7/$b.txt'   # same for a64/bc -> layout/a64
+ls $W/bc7/*.bc | xargs -P8 -I{} sh -c 'b=$(basename {} .bc); opt-18 -load-pass-plugin=$T/FieldUse.so -passes=field-use -disable-output {} > $W/fielduse/$b.txt'
+ls $W/bc7/*.bc | xargs -P8 -I{} sh -c 'b=$(basename {} .bc); llvm-dis-14 {} -o - | grep -E "^(define|declare) |^%[^ ]+ = type " > $W/types/$b.txt'
+llvm-objdump-18 --arch=arm64 -d --no-show-raw-insn --section=__text "$FP" > $D/dbg_a64.s
+python3 -I $T/fp35fields.py $D/dbg_a64.s $W/layout $D/fp35fields.json [--types $W/types --fieldmap $D/fieldmap.json]
+python3 -I $T/fieldmatch.py $W/fielduse $D/fp35fields.json $D/fieldmap.json $D/closure.txt
+```

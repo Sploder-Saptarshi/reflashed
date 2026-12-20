@@ -1501,3 +1501,55 @@ Fixes, in the order they came up:
 
 Next: rainbow's software path (profile), touch/mouse input, AVCaptureDevice stubs, blend_modes' NEON,
 txt_html crash, sockets; stage scaling (both games draw at the top left, unscaled).
+
+## Session 66: AIR ExternalInterface, LocalConnection, FlashVars; AVM1 transplant groundwork
+
+**ExternalInterface** (`airwasm/plat/extif.c`, irpatch renames): AIR iOS compiles the platform side out
+(`available()` false, CTPlayer::CallOut/EvalJS/AddCallback empty). Ours: CallOut/EvalJS go to the page
+(airhost.js: dotted name or expression, Flash's XML invoke format), AddCallback defines `player.name(...)`, which
+calls `air_ei_callin(xml)` -> ExternalInterfaceGlobalData::CallIn inside the player (air_key_event mode 4 enters
+the player). objectID from the canvas id / `objectId` option. eitest 14/14.
+
+**LocalConnection.** AIR iOS ships flash.net.LocalConnection as an AS3 stub (empty methods, isSupported false) but
+links the C++ LocalConnectionObject. `tools/air/lcabc.py` (build.sh, from bc7/PlayerAvmCore) writes a copy of
+avmglue's ABC with LC's 10 methods native (bodies removed; the parser rejects native methods with bodies;
+same size, zero padded) and isSupported's pushfalse -> pushtrue; irpatch points avmglue_abc_data at the copy and
+sends the one fillInMethods call to `air_fillInMethods` (`airwasm/plat/lconn.c`), which adds thunks
+(GprMethodProc: argv[0] this, typed args unboxed, rest args as (argv+n, argc-n), void -> undefinedAtom 4).
+The manager in use is OsXLocalConnectionManager (OSXLocalConnection, linked whole for its Obj-C): in-process
+"shared memory", 64528-byte block at manager+36, lock time at +40, LcdLock/LcdUnlock return the depth.
+Between players: lconn.c wraps LcdLock/LcdUnlock (irpatch renames): outermost lock pulls the page's master
+copy into the block, last unlock pushes the bytes that changed (diff against what was pulled). Master is per
+page (globalThis.__airLC); tabs exchange diffs over BroadcastChannel `airwasm-localconnection`, a new tab asks
+for the block (`hello`) and a tab that creates one announces it (`full`); a block arriving late is merged (the
+receiving tab's own changes since its first block stay). Lock time comes from the wall clock
+(host_lc_ticks, 1/60 s) so tabs agree on message age. Results: one player both roles got=1 status=status;
+recv tab + send tab got=1 (green), sender status; sender alone status=error (as native).
+**FlashVars**: CTStageView sets "" ; CTPlayer::GetFlashVarsString (what ScriptPlayer::PushDataBuf asks for the
+root movie) is renamed and `airwasm/plat/flashvars.c` returns the page's (`?flashvars=` in air.html,
+`flashVars` option, string or object).
+airtest.js: PAGE2=<swf>&<query> opens a second player in another tab. Build: LINKMAP=1 writes air_player.map.
+Gates: st3dtri60 [64,65,127,255], eitest 14/14, corpus 31/37 AS3 (unchanged).
+
+**AVM1 groundwork (user decision: keep the 32-bit build; lift Flash Player 35's arm64 AVM1 code and rewrite its
+64-bit field offsets to AIR's 32-bit layouts).** Inputs: FP 35.0.0.60 universal, Debugger build has symbols
+(84,266 functions) and is **unoptimized** (-O0: arguments spilled to stack slots, getters are real calls).
+- What AIR lacks: CorePlayer::HandleDoActions (FP35 46 KB, AIR only clears the queue) and 131 of 231 AS2
+  `DispatchProc(NativeInfo*)` natives (BitmapData, Sound, MovieClip, Drawing, filters, MovieClipLoader...).
+  Closure of those plus FP35 callees AIR lacks: 1,707 functions, ~236k instructions (some printing, settings,
+  certificate code can be cut). AIR keeps the rest of AVM1 (ScriptObject/ScriptThread/ActionContext, many
+  Action* helpers, 100 natives).
+- Layouts: AIR's arm64 and armv7 slices are not the same build config (CorePlayer 423 vs 365 fields), and FP35's
+  CorePlayer differs from AIR's arm64 (action stack 0x570 vs 0x528). So no fixed 64->32 table: fields are
+  matched one by one. Tools: `LayoutDump.so` (struct layouts under a module's datalayout), `layoutmap.py`
+  (AIR a64 -> v7 leaf map), `FieldUse.so` (per function, struct field offsets addressed, armv7),
+  `fp35fields.py` (types registers/slots of the -O0 code from demangled params, GCRef conversions, AIR's
+  typed-pointer return types and field types; records offsets per class), `fieldmatch.py` (per shared
+  function and class, sorted offsets pair up when counts match; votes; heaviest monotone chain per class).
+  `a64cmp.py` compares per-function offset sets (not useful against -O0 code, where offsets are `add` immediates).
+  Result (2 rounds): 26,208 shared functions, 2,141 classes, 9,686 fields mapped; of the transplant set's
+  typed (class, offset) uses 848/1091 map (CorePlayer 0x570->768, 0x340->428 checked by hand). 22,442 non-stack
+  memory accesses in the transplant set; the rest are on untyped bases (results of FP35-only functions, addresses
+  of stack objects), which the lifter's own typing has to cover.
+Next: arm64 lifter for the -O0 code (stack slots -> allocas, O2 afterwards), typed so every field access and
+every stack object gets AIR's 32-bit layout; HandleDoActions first, then the natives, then the 4 AS2 corpus SWFs.
