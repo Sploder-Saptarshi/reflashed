@@ -387,3 +387,19 @@ llvm-objdump-18 --arch=arm64 -d --no-show-raw-insn --section=__text "$FP" > $D/d
 python3 -I $T/fp35fields.py $D/dbg_a64.s $W/layout $D/fp35fields.json [--types $W/types --fieldmap $D/fieldmap.json]
 python3 -I $T/fieldmatch.py $W/fielduse $D/fp35fields.json $D/fieldmap.json $D/closure.txt
 ```
+
+## Session 67: AVM1 lifted from FP35 (fp35lift)
+
+```bash
+# fp35lift (user-supplied fp35lift.cpp, kept outside the repo in /home/user/work/fp35lift)
+clang++ -O1 -std=c++17 $(llvm-config-18 --cxxflags) fp35lift.cpp -o fp35lift $(llvm-config-18 --ldflags --libs all --system-libs)
+llvm-lipo-18 "$FP" -thin arm64 -output fp35dbg_arm64        # FP35 Debugger, arm64 slice
+# the table: runs fp35lift until the lift is clean; writes fp35.tsv, fp35lift.log, fp35.bc in the work dir
+#   roots0.txt holds the root functions (here _ZN10CorePlayer15HandleDoActionsEb); FP35DBG='Type+0xoff' traces one row
+cd /home/user/work/fp35lift && W=/home/user/dl/air/w python3 -I $REPO/tools/air/fp35tables.py ./fp35lift fp35dbg_arm64 $W/bc7 . roots0.txt 30
+cp fp35.bc $W/fp35/fp35.bc && bash $REPO/airwasm/player/build.sh $W      # lifted code + MMgc bridge go in
+# AVM1 smoke tests (green = right, t_false red)
+python3 -I tools/avm1smoke.py
+cd airwasm/web && for t in t_true t_false t_eq t_add t_var t_lt t_str; do TESTDIR=../../tools/tests/avm1 node airtest.js $t.swf /tmp/$t.png | grep px; done
+# a wasm stack for an error: page query &stack=1 (QS='&stack=1' LOG=1 with airtest.js)
+```

@@ -1553,3 +1553,64 @@ Gates: st3dtri60 [64,65,127,255], eitest 14/14, corpus 31/37 AS3 (unchanged).
   of stack objects), which the lifter's own typing has to cover.
 Next: arm64 lifter for the -O0 code (stack slots -> allocas, O2 afterwards), typed so every field access and
 every stack object gets AIR's 32-bit layout; HandleDoActions first, then the natives, then the 4 AS2 corpus SWFs.
+
+## Session 67: AVM1 runs in the AIR player (HandleDoActions lifted from FP35 with fp35lift)
+
+**Lifter.** The user supplied `fp35lift.cpp` (an arm64 -> armv7-form LLVM lifter for FP35's -O0 Debugger code,
+driven by a table of rows: lift, call, result, data, field, sizeof, vtable; every field and sizeof row is witnessed
+by an FP35 function and an AIR function). Built locally (`clang++ -O1 -std=c++17 $(llvm-config-18 ...)`); neither
+it nor its tables or output are committed. `tools/air/fp35tables.py` writes the table: it runs fp35lift, reads its
+problem list, adds rows, and repeats until the lift is clean. Rules it learned, in order of how many problems
+each removed:
+- **Function types** from the demangled name and the -O0 prologue (spilled argument count tells a method from a
+  static); results from what reaches `ret` (a callee's result returned as is is resolved through the callee,
+  AIR's declarations give AIR functions' types; a path that sets nothing makes it void; a bool or byte result is
+  returned as i32, since a name cannot say how it extends); x8 spilled in the prologue = a class returned by value
+  (`ptr sret`, with a result row for its type: what it constructs, or the sret callee it hands x8 to);
+  GCRef<T> parameters by value as `[1 x i32]` (one pointer in a register, as armv7 passes it); ScriptAtom by
+  reference (it has a copy constructor).
+- **Fields**: fieldmap2 (Session 66), then the a64 leaf map; a member whose address is taken is the outermost
+  aggregate at its offset, named as FP35 names it (the class of the method it is passed to as `this`, or that
+  parameter's type: `member_type`); a member no shared function maps is placed between the AIR places of its
+  mapped neighbours (the one field of its size and int/float kind, or of the class FP35 passes it as; a run of
+  like members at a fixed step maps by index; ties go to the neighbour it sits next to); a member of a base class
+  at offset 0 uses that class's map; members AIR has but no AIR code reaches get their path from the layout dump
+  with a type-only (`~`) witness. `tools/air/fp35/layout_fixes.tsv` holds what changed shape: SParser (FP35 adds an
+  "unsafe" flag at 0x17 and a bounds field at 0x20; both absent in AIR 32), sizeof 40.
+- **Base classes and GC wrappers**: "passes a pointer to X where Y* is expected" -> X+0 is obj:<element 0> in AIR's
+  struct, one row per level down to Y, each witnessed (inner levels by the constructor or, for template wrappers,
+  by a method of that instance that hands `this` to the next wrapper; its callee is lifted so the witness
+  resolves); a level no AIR code names is `base:`; with no witness for the inner levels the outer row points at
+  the innermost member (`0.0`). GCMember<T> -> GCMemberBase<T> -> GCRef<T> -> T*. AIR's template instance names
+  have no arguments, so FP35's are rebuilt from the pointee (from FP35's use, or from AIR's typed IR).
+- **Virtual calls**: `ldr xA,[xB]` followed by a slot load -> vtable row for the type, with the AIR module that
+  defines `_ZTV<type>` (CorePlayer, ScriptObject, telemetry::Telemetry).
+- **Calls that are not lifted** (`tools/air/fp35/calls.tsv`): MMgc's inline functions that FP35 compiled out of line
+  with debug checks (RCObject Inc/DecrementRef, GC::GetActiveGC, IsPointerToGCPage, GCFinalizedObject new,
+  DeleteTagged*) go to `airwasm/plat/mmgc/fp35gc.cpp`, the same avmplus inline code compiled against AIR's config
+  (hcc.sh) and renamed to FP35's names at build; ScriptAtom::GetNumber too (FP35 reads the boxed double through the
+  atom's untagged bits, which the lifter cannot type; the bridge does what AIR 32's inlined copy in
+  CorePlayer::ToNumber does). Printing (PrintJobComplete), the desktop audio-device sync and the Debugger's console
+  error output are nops; FP35's ScriptThread "variable name" (ScriptThread+0x48, no such member in AIR 32) reads as
+  a new thread's (undefined). Debug asserts (mpi_debugstr, _AvmAssertMsg) are logged (`[avm1] ...` in the page log)
+  and the code goes on, as in FP35 (airwasm/plat/avm1.c).
+Result: 475 rows, problems 2,519 -> 0; fp35lift writes 230 functions, 13,605 instructions; IR verifies.
+
+**Player.** `airwasm/player/build.sh` takes `$W/fp35/fp35.bc` (fp35lift's output): opt -O2, the lifted
+`fp35__ZN10CorePlayer15HandleDoActionsEb` renamed to the real symbol, retargeted like AIR's modules; sdoactions's
+stub is made weak (weaken.txt). AIR for iOS shows "Uncompiled ActionScript ... unsupported on iOS" before it queues
+a DoAction tag (ScriptThread::DoTag calls CorePlayer's AOT-warning hook, `showAOTUncompiledABCWarning`): replaced
+by an empty function (weak in CTAIRAppController). air_player.wasm 15.05 MB (+0.14 MB).
+A trap in HandleDoActions turned out to be a stale fp35.bc in `$W/fp35` (the assert then still trapped); checked by
+a canary probe after every call (1,336 sites), which found the frame intact. air.html: `&stack=1` logs the wasm
+stack of an error.
+
+**Tests.** `tools/avm1smoke.py` -> `tools/tests/avm1/t_*.swf` (version 6, no natives: gotoAndStop to a red frame,
+then to a green one when a condition holds). 7/7: true, false (red), 5==5, 2+3==5, var x, 2<3, "a"+"b"=="ab".
+The 4 AS2 corpus SWFs now run without error but draw only the background: they draw their result with
+createEmptyMovieClip/beginFill, which are among the 131 AS2 natives AIR lacks.
+Gates: st3dtri60 [64,65,127,255], eitest 14/14, corpus 31/37 AS3 (unchanged).
+Known gaps: the -O0 lifted code keeps its frame in volatile memory (slow paths); FP35's "variable name" feature;
+AS2 printing.
+Next: the AS2 natives (lift FP35's DispatchProc natives with the same generator; roots = the 131), then the
+corpus AS2 SWFs, then speed of the lifted code.
