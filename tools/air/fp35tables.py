@@ -495,7 +495,16 @@ def main():
                 if u.endswith('*'): val = 'ptr:' + ptr_name(u)
                 elif u in ('i32',) and width == 8: val = 'word'
                 else: val = '-'
-            cand = (len(pth), '%s:%s' % (c, path), val, '%s %s:%s' % (fn, mod, af))
+            wit = '%s %s:%s' % (fn, mod, af)
+            if taken:
+                while len(pth) > 1 and pth[-1] == 0:   # the member itself, not what it starts with
+                    up = walk(tdefs[mod], ex, pth[:-1])
+                    if not up or not up.startswith('%') or up.endswith('*'): break
+                    pth = pth[:-1]; wit = wit.rstrip('~') + '~'
+                    upn = cxx(canon(up.lstrip('%').strip('"')))
+                    if TEMPL.match(upn + '<x>') and val.startswith('obj:') and TEMPL.match(val[4:]): val = 'obj:%s<%s>' % (upn, TEMPL.match(val[4:]).group(2))
+                    elif not TEMPL.match(upn + '<x>'): val = 'obj:' + upn
+            cand = (len(pth), '%s:%s' % (c, '.'.join(map(str, pth))), val, wit)
             if best is None or cand[0] < best[0]: best = cand
         if not best:
             # no AIR code reaches that member: its path from the layout, witnessed by a function that uses the type
@@ -584,6 +593,13 @@ def main():
                             if t2: add('lift', c2, t2[1], t2[0], '-', 'a witness calls it')
                 else: w = next((f for f in fp.funcs if re.match(re.escape(mangle(cxx(ct))) + r'C2E', f)), None)
                 g = [x for x in geps.get(ct, []) if x[0] == '0'] or geps.get(ct, [])
+                if not w and i > 0:
+                    # no FP35 function shows the inner levels: the outer one holds what is wanted at its start
+                    c0 = canon(lv[0][0]); full = '.'.join(['0'] * len(lv))
+                    g0 = [x for x in geps.get(c0, []) if x[0] == full] or geps.get(c0, [])
+                    if not g0 or i == 0: return None
+                    pth, o, gm, af, ex = g0[0]
+                    return [(ty, ('%s:%s' % (c0, full), 'obj:' + want, '%s %s:%s%s' % (fn, gm, af, '' if pth == full else '~'), 'base class ' + want))]
                 if not w: return None
                 if not g:   # no AIR code names this level: a base class at the same address
                     out.append((ty if i == 0 else fname(cxx(ct)), ('-', 'base:' + (want if cxx(ce) == want.split('<')[0] else fname(cxx(ce))), w + ' -', 'base class no AIR code names')))
