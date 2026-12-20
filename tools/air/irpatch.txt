@@ -37,3 +37,6 @@ OSXLocalConnection $a declare i32 @_ZN25OsXLocalConnectionManager9LcdUnlockEv(pt
 # FlashVars (airwasm/plat/flashvars.c): the root movie reads the page's FlashVars (AIR's own are empty)
 CTPlayer s/^define (.*)@_ZNK8CTPlayer18GetFlashVarsStringEv\(/define \1@air_orig_GetFlashVarsString(/
 CTPlayer $a declare ptr @_ZNK8CTPlayer18GetFlashVarsStringEv(ptr)
+# sdoactions: AIR's HandleDoActions was a stub that ignored its argument, so CorePlayer::DoActions passes undef; the
+# lifted FP35 HandleDoActions needs DoActions' own flag (true from ForceActions, so the AS2 setup movie runs nested)
+sdoactions s/@_ZN10CorePlayer15HandleDoActionsEb\(ptr nonnull %0, i1 zeroext undef\)/@_ZN10CorePlayer15HandleDoActionsEb(ptr nonnull %0, i1 zeroext %1)/

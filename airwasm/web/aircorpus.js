@@ -1,6 +1,6 @@
 // AIR player corpus runner: every SWF in tools/tests/corpus (or the names given), each in its own page, same verdicts
 // as tools/corpus.js: pass = stage pixel (160,120) is (0,204,0); FAIL(code) = (204,code,err); TRAP = the page stopped
-// with an error; HANG = no verdict before TMO. AS2 movies (as2_*) need AVM1, which the AIR build lacks: reported, not counted.
+// with an error; HANG = no verdict before TMO. AS2 movies (as2_*) run on the AVM1 lifted from Flash Player 35 and count like the rest.
 //   NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/aircorpus.js [names...]
 //   env: WASM=<air_player.wasm> TMO=ms (30000) PAR=n (3) OUT=/tmp/aircorpus.json
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -55,7 +55,7 @@ async function runOne(br, base, name) {
   const out = []; let i = 0;
   await Promise.all(Array.from({ length: PAR }, async () => { while (i < names.length) { const n = names[i++]; const r = await runOne(br, base, n); out.push(r); console.log(`${r.verdict.padEnd(12)} ${n.padEnd(22)} ${String(r.ms).padStart(6)} ms  frames ${r.frames} presents ${r.presents}${r.error ? '  ' + r.error : ''}${r.missing.length ? '  ' + r.missing.join(' ') : ''}`); } }));
   await br.close(); srv.close();
-  const as3 = out.filter((r) => !/^as2_/.test(r.name)), pass = as3.filter((r) => r.verdict === 'PASS').length;
-  console.log(`\nAS3: ${pass}/${as3.length} pass; AS2 (needs AVM1): ${out.length - as3.length} not counted`);
+  const pass = out.filter((r) => r.verdict === 'PASS').length, as2 = out.filter((r) => /^as2_/.test(r.name));
+  console.log(`\n${pass}/${out.length} pass (AS2: ${as2.filter((r) => r.verdict === 'PASS').length}/${as2.length})`);
   fs.writeFileSync(process.env.OUT || '/tmp/aircorpus.json', JSON.stringify(out.sort((a, b) => a.name.localeCompare(b.name)), null, 1));
 })();

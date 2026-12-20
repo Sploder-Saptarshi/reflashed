@@ -33,6 +33,11 @@ if [ -f $W/fp35/fp35.bc ]; then
   llvm-dis-18 $P/fp35/fp35gc.raw.bc -o - | sed -E 's/@fp35mm__/@/g' | llvm-as-18 -o $P/fp35/fp35gc.bc
   AIRTOOLS=$T bash $T/retarget.sh $P/fp35/fp35gc.bc $P/fp35; [ -f $P/fp35/fp35gc.fail ] && { cat $P/fp35/fp35gc.log; exit 1; }
   FP35O="$P/fp35/fp35lifted.o $P/fp35/fp35gc.o"
+  # FP35's built-in AS2 setup movie (tools/air/fp35global.py -> <workdir>/fp35/global.swf), played by plat/avm1.c
+  if [ -f $W/fp35/global.swf ]; then
+    python3 -I -c 'import sys; d=open(sys.argv[1],"rb").read(); open(sys.argv[2],"w").write("const unsigned char fp35_global_swf[] = {%s};\nconst int fp35_global_swf_len = %d;\n" % (",".join(map(str, d)), len(d)))' $W/fp35/global.swf $P/fp35/globalswf.c
+    clang $CF -c $P/fp35/globalswf.c -o $P/fp35/globalswf.o && FP35O="$FP35O $P/fp35/globalswf.o"
+  fi
 fi
 OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj; NOJIT=1 leaves it out and AIR's interpreter runs everything)
