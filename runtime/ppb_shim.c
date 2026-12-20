@@ -19,7 +19,9 @@ __attribute__((import_module("env"), import_name("host_audio_write"))) void host
 int rt_host_fetch(const char *url, u32 *out);   /* libc_shim.c: browser fetch(url) -> malloc'd body in out[0], length out[1]; returns length, -status on HTTP error, -1 failure, -2 host without fetch */
 __attribute__((import_module("env"), import_name("host_font"))) int host_font(int op, const char *css, const char *text, u32 a, u32 b);
 __attribute__((import_module("env"), import_name("host_gl"))) u32 host_gl(const char *name, u32 argp);
+#ifndef PPB_BASE
 #define PPB_BASE 0xf4000000u
+#endif
 #define PPB_NSLOT 160
 #define PPB_MAXIF 160
 static char *ifname[PPB_MAXIF]; static const struct ppb_iface *ifdef_[PPB_MAXIF]; static int nif;
@@ -273,7 +275,9 @@ H(g2d_flush) { struct res *g = R(ARG(0)); u32 w = g->w > 1024 ? 1024 : g->w, h =
   host_present(fb_, w, h); eax = finish(1, 0); return 0; }
 /* Graphics3D */
 H(g3d_maxval) { if (ARG(2)) ST32(ARG(2), 8192); eax = 0; return 0; }
-H(g3d_create) { u32 r = res_new(R_G3D, ARG(0)); lg("Graphics3D Create inst=%u -> %u", ARG(0), r); host_gl("#create", 0); eax = r; return 0; }
+int rt_ppb_no3d;   /* 1: Graphics3D Create fails, so Flash draws through Graphics2D (native host tools/native/pp, ?g2d=1) */
+void rt_ppb_set_no3d(int on) { rt_ppb_no3d = on; }
+H(g3d_create) { if (rt_ppb_no3d) { lg("Graphics3D Create refused (no3d)"); eax = 0; return 0; } u32 r = res_new(R_G3D, ARG(0)); lg("Graphics3D Create inst=%u -> %u", ARG(0), r); host_gl("#create", 0); eax = r; return 0; }
 H(g3d_resize) { lg("Graphics3D ResizeBuffers %u %u", ARG(1), ARG(2)); host_gl("#resize", esp + 4); eax = 0; return 0; }
 H(g3d_swap) { host_gl("#swap", esp + 4); eax = finish(1, 0); return 0; }
 /* a URLLoader already opened on the document (what the browser hands to PPP_Instance.HandleDocumentLoad for an <embed src=...>) */

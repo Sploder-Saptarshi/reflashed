@@ -156,7 +156,7 @@ class FlashPlayer {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     const img = this.ctx.createImageData(w, h), o = img.data;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x], i = (y * w + x) * 4; o[i] = (v >> 16) & 255; o[i + 1] = (v >> 8) & 255; o[i + 2] = v & 255; o[i + 3] = 255; }
-    this.ctx.putImageData(img, 0, 0); this.frames++; this.canvas.dataset.frames = this.frames; if (this.frames === 1) this.canvas.dataset.first = Math.round(performance.now());
+    this.ctx.putImageData(img, 0, 0); (this.swapT = this.swapT || []).push(performance.now()); this.frames++; this.canvas.dataset.frames = this.frames; if (this.frames === 1) this.canvas.dataset.first = Math.round(performance.now());
   }
   // ---- NPAPI sequence (same as run.js pluginMode) ----
   g(n) { return this.dv().getUint32(this.EX[n].value, true); }
