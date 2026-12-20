@@ -219,6 +219,8 @@ def resolved_ret(n, fp, depth):
         else: out.add('call')
     return out
 
+KNOWN_CLASSES = set()
+
 def gcref_result(n, fp, depth):
     # the GCRef<T> type an FP35 function returns by value: the last GCRef it constructs, or what the function whose
     # result it returns returns
@@ -234,6 +236,16 @@ def gcref_result(n, fp, depth):
         if isinstance(x, tuple) and depth < 4:
             r = gcref_result(x[1], fp, depth + 1)
             if r: return r
+    # the one GCRef<T> whose methods it calls on the object it returns
+    ms = set()
+    for t in ts:
+        m = re.match(r'^MMgc::GCAPI::GCRef<(.+?)>::(operator|GCRef)', F.demangle_all([t])[0])
+        if m: ms.add(m.group(1))
+    if len(ms) == 1: return 'MMgc::GCAPI::GCRef<%s>' % ms.pop()
+    # a getter named for the class it returns (GetSecurityContext)
+    meth = re.sub(r'\(.*$', '', F.demangle_all([n])[0]).split('::')[-1]
+    for c in sorted(KNOWN_CLASSES, key=len, reverse=True):
+        if len(c) > 6 and meth.endswith(c) and meth[:-len(c)] in ('Get', 'GetRepaired', 'GetCurrent', 'New', 'Create'): return 'MMgc::GCAPI::GCRef<%s>' % c
     return None
 
 def sret(ins):
@@ -371,6 +383,7 @@ def main():
             if t: add('lift', r, t[1], t[0], '-', 'AVM1')
     tsv = os.path.join(WORK, 'fp35.tsv'); out = os.path.join(WORK, 'fp35.bc')
     known = set(v7) | set(canon(n) for d in tdefs.values() for n in d)
+    KNOWN_CLASSES.update(cxx(k) for k in known if '::' not in cxx(k))
     lmap = json.load(open(os.path.join(W, 'layout', 'map.json')))
     unresolved = collections.Counter()
     def map_off(c, off, depth=0):
