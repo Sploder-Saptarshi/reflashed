@@ -146,6 +146,7 @@ def llvm_param(c):
     if c in ('float', 'double'): return c, None
     if c.startswith('MMgc::GCAPI::GCRef<'): return '[1 x i32]', None   # one pointer by value, as armv7 passes it
     if c.startswith('MMgc::GCMember<'): return 'ptr', None
+    if c in ('ScriptAtom',): return 'ptr', None   # a class with a copy constructor: passed by reference (AIR does too)
     return 'i32', None   # an enum, or a one-word class by value (the tool checks)
 
 def fn_type(n, dm, fp):
@@ -163,8 +164,7 @@ def fn_type(n, dm, fp):
     if None in rk: rk = set()
     if not rk or rk == {'call'}: rt = 'void'
     elif rk <= {'x', 'call'}: rt = 'ptr'
-    elif rk <= {'i1', 'call'}: rt = 'i1'
-    elif rk <= {'b', 'call'}: rt = 'i8'
+    # a bool or byte result fills w0 (and, ldrb): returned whole, as i32, since its name cannot say how it extends
     elif rk <= {'w', 'b', 'i1', 'call'}: rt = 'i32'
     elif rk <= {'double', 'call'}: rt = 'double'
     elif rk <= {'float', 'call'}: rt = 'float'

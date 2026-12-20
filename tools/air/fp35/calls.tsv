@@ -16,3 +16,7 @@ call	_ZN7avmplus13_AvmAssertMsgEiPKc	-	trap	-	a failed FP35 debug assert
 # Subsystems the AVM1 loop reaches that are not AVM1
 call	_ZN10CorePlayer22SyncAudioPlayerSettingEv	-	nop	-	the desktop's audio output choice: the browser has one output, which AIR's sound mixer uses
 call	_Z16PrintJobCompleteP10CorePlayerb	-	nop	-	finishes an AS2 print job: AIR has none of AS2 printing (the print natives come with the AS2 natives)
+# libc
+call	strlen	i32 (ptr)	i64 (ptr)	-	libc
+call	strcmp	-	i32 (ptr, ptr)	-	libc
+call	_Z12debug_outputPKcz	-	nop	-	FP35's debug log
