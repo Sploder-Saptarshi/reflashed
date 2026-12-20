@@ -4,8 +4,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdarg.h>
-#define EXPORT(n) __attribute__((export_name(n)))
+#ifdef __wasm__
 #define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
+#else
+#define IMPORT(n)   /* native reference build: provided by rt_native.c */
+#endif
 
 IMPORT("host_write") void host_write(int fd, const char *p, int n);
 IMPORT("host_now") double host_now(void);          /* ms, monotonic */
@@ -17,8 +20,9 @@ IMPORT("m_atan2") double m_atan2(double,double); IMPORT("m_exp") double m_exp(do
 IMPORT("m_pow") double m_pow(double,double); IMPORT("m_fmod") double m_fmod(double,double);
 
 /* ---------------- memory ---------------- */
-extern unsigned char __heap_base;
 static uintptr_t brk_cur;
+#ifdef __wasm__
+extern unsigned char __heap_base;
 static void *sbrk_(size_t n) {
     if (!brk_cur) brk_cur = ((uintptr_t)&__heap_base + 15) & ~15u;
     uintptr_t p = brk_cur, e = p + n;
@@ -26,6 +30,10 @@ static void *sbrk_(size_t n) {
     if (e > have) { size_t pages = (e - have + 65535) / 65536; if (__builtin_wasm_memory_grow(0, pages) == (size_t)-1) return 0; }
     brk_cur = e; return (void*)p;
 }
+#else
+extern void *native_sbrk(size_t n);
+static void *sbrk_(size_t n) { return native_sbrk(n); }
+#endif
 /* Size-class allocator: header word holds the block size; free lists per power-of-two class up to 1 MB,
  * larger blocks on a first-fit list. Good enough for MMgc, which takes big blocks and suballocates. */
 typedef struct FreeBlk { struct FreeBlk *next; } FreeBlk;
@@ -59,9 +67,26 @@ void free(void *q) {
     if (c == 99) { b->next = bigfree; bigfree = b; } else { b->next = bins[c]; bins[c] = b; }
 }
 size_t malloc_size(const void *q) { return q ? ((size_t*)((unsigned char*)q - 16))[0] - 16 : 0; }
-void *memcpy(void *d, const void *s, size_t n) { __builtin_memcpy(d, s, n); return d; }
-void *memmove(void *d, const void *s, size_t n) { __builtin_memmove(d, s, n); return d; }
-void *memset(void *d, int c, size_t n) { __builtin_memset(d, c, n); return d; }
+#ifndef __wasm__   /* native: no memory.copy; plain string instructions */
+#define __builtin_memcpy(d, s, n) __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n) :: "memory")
+#define __builtin_memset(d, c, n) __asm__ volatile("rep stosb" : "+D"(d), "+c"(n) : "a"(c) : "memory")
+static void native_memmove(unsigned char *d, const unsigned char *s, size_t n) { if (d < s) { while (n--) *d++ = *s++; } else { d += n; s += n; while (n--) *--d = *--s; } }
+#define __builtin_memmove(d, s, n) native_memmove(d, s, n)
+#endif
+/* Small copies stay in wasm: V8 runs memory.copy/fill through a call into the C library, which
+ * dominated the interpreter profile (92% of ticks in libc) for AVM2's many tiny copies. */
+void *memcpy(void *d, const void *s, size_t n) {
+    if (n <= 64) { unsigned char *x = d; const unsigned char *y = s; while (n >= 4) { *(uint32_t*)x = *(const uint32_t*)y; x += 4; y += 4; n -= 4; } while (n--) *x++ = *y++; return d; }
+    { void *dd = d; const void *ss = s; __builtin_memcpy(dd, ss, n); } return d;
+}
+void *memmove(void *d, const void *s, size_t n) {
+    if (n <= 64 && ((const unsigned char*)s >= (unsigned char*)d + n || (const unsigned char*)s + n <= (unsigned char*)d)) return memcpy(d, s, n);
+    __builtin_memmove(d, s, n); return d;
+}
+void *memset(void *d, int c, size_t n) {
+    if (n <= 64) { unsigned char *x = d; uint32_t w = (unsigned char)c * 0x01010101u; while (n >= 4) { *(uint32_t*)x = w; x += 4; n -= 4; } while (n--) *x++ = (unsigned char)c; return d; }
+    { void *dd = d; __builtin_memset(dd, c, n); } return d;
+}
 void *calloc(size_t a, size_t b) { void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }
 void *realloc(void *q, size_t n) { if (!q) return malloc(n); size_t o = malloc_size(q); if (n <= o) return q; void *p = malloc(n); if (p) { memcpy(p, q, o); free(q); } return p; }
 void *valloc(size_t n) {   /* page aligned: over-allocate and keep the original pointer before the block */
@@ -121,8 +146,8 @@ static void emit(char **o, char *end, size_t *cnt, char c) { if (*o < end) *(*o)
 static void emits(char **o, char *end, size_t *cnt, const char *s, int prec) { for (int i = 0; s[i] && (prec < 0 || i < prec); i++) emit(o, end, cnt, s[i]); }
 static int fmt_u(char *buf, unsigned long long v, int base, int upper) { char t[24]; int n = 0; do { int d = (int)(v % base); t[n++] = d < 10 ? '0' + d : (upper ? 'A' : 'a') + d - 10; v /= base; } while (v); for (int i = 0; i < n; i++) buf[i] = t[n - 1 - i]; buf[n] = 0; return n; }
 static void fmt_f(char *buf, double v, int prec, char conv) {   /* small %f/%g/%e: enough for diagnostics */
-    char *p = buf; if (v != v) { __builtin_memcpy(buf, "nan", 4); return; } if (v < 0) { *p++ = '-'; v = -v; }
-    if (v > 1e300 * 10) { __builtin_memcpy(p, "inf", 4); return; }
+    char *p = buf; if (v != v) { buf[0]='n'; buf[1]='a'; buf[2]='n'; buf[3]=0; return; } if (v < 0) { *p++ = '-'; v = -v; }
+    if (v > 1e300 * 10) { p[0]='i'; p[1]='n'; p[2]='f'; p[3]=0; return; }
     if (prec < 0) prec = 6;
     if (conv == 'e' || (conv == 'g' && (v >= 1e16 || (v < 1e-4 && v != 0)))) {
         int e = 0; while (v >= 10) v /= 10, e++; while (v < 1 && v != 0) v *= 10, e--;
@@ -306,8 +331,14 @@ int pthread_attr_getstacksize(const void *a, size_t *s) { (void)a; *s = 1 << 20;
 int pthread_attr_setstacksize(void *a, size_t s) { (void)a; (void)s; return 0; }
 int pthread_attr_getguardsize(const void *a, size_t *s) { (void)a; *s = 4096; return 0; }
 int pthread_attr_setguardsize(void *a, size_t s) { (void)a; (void)s; return 0; }
-extern unsigned char __stack_high;
-void *pthread_get_stackaddr_np(void *t) { (void)t; return &__stack_high; }
+#ifdef __wasm__
+extern unsigned char __stack_high, __stack_low;   /* wasm-ld symbols */
+uintptr_t rt_stack_high(void) { return (uintptr_t)&__stack_high; }
+uintptr_t rt_stack_low(void) { return (uintptr_t)&__stack_low; }
+#else
+uintptr_t rt_stack_high(void); uintptr_t rt_stack_low(void);   /* rt_native.c */
+#endif
+void *pthread_get_stackaddr_np(void *t) { (void)t; return (void*)rt_stack_high(); }
 
 /* ---------------- C++ ABI ---------------- */
 void *__dso_handle = 0;
@@ -341,10 +372,12 @@ uint32_t testSetjmp(uint32_t id, SjEntry *table, uint32_t size) {
     for (uint32_t i = 0; i < size && table[i].id; i++) if (table[i].id == id) return table[i].label;
     return 0;
 }
+#ifdef __wasm__
 struct WasmLongjmpArgs { void *env; int val; };
 static struct WasmLongjmpArgs lj_args;
 void __wasm_longjmp(void *env, int val) { lj_args.env = env; lj_args.val = val ? val : 1; __builtin_wasm_throw(1, &lj_args); }
 void longjmp(void *env, int val) { __wasm_longjmp(env, val); }
+#endif
 
 /* ---------------- symbols from player modules we leave out ---------------- */
 char _ZTVN7avmplus11SampleClassE[256], _ZTVN7avmplus12SampleObjectE[256];
@@ -352,3 +385,10 @@ int _ZN7avmplus11SampleClass7gcTraceEPN4MMgc2GCEm(void *t, void *g, unsigned lon
 int _ZN7avmplus12SampleObject7gcTraceEPN4MMgc2GCEm(void *t, void *g, unsigned long c) { (void)t; (void)g; (void)c; return 0; }
 int _ZN7avmplus10MutexClass17getMutexSupportedEN4MMgc5GCAPI5GCRefINS_8ToplevelEEE(void *t) { (void)t; return 0; }
 void *_ZN7avmplus7Isolate10newIsolateEiiPNS_9AggregateE(int a, int b, void *c) { (void)a; (void)b; (void)c; return 0; }
+
+#ifdef __wasm__
+/* Defining _initialize makes wasm-ld build a reactor: static constructors run once, from the host, and are
+ * not re-run around every exported call (the default "command" wrappers did that). */
+extern void __wasm_call_ctors(void);
+__attribute__((export_name("_initialize"))) void _initialize(void) { __wasm_call_ctors(); }
+#endif

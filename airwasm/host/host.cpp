@@ -38,9 +38,9 @@ public:
 };
 
 static MMgc::GC *g_gc;
-extern "C" unsigned char __stack_low;
-// The wasm shadow stack grows down to __stack_low; keep 128 KB for native frames below the AS3 limit.
-static uintptr_t stackLimit() { return (uintptr_t)&__stack_low + 128 * 1024; }
+extern "C" uintptr_t rt_stack_low(void);
+// The stack grows down to rt_stack_low(); keep 128 KB for native frames below the AS3 limit.
+static uintptr_t stackLimit() { return rt_stack_low() + 128 * 1024; }
 static HostCore *g_core;
 static HostRoots *g_roots;
 
@@ -63,6 +63,7 @@ extern "C" __attribute__((used, visibility("default"))) int air_init() {
     MMgc::GCHeap::EnterLockInit();
     MMgc::GCHeapConfig conf;
     MMgc::GCHeap::Init(conf);
+    MMGC_ENTER_RETURN(0);   // EnterFrame: MMgc's per-thread context (GC::GC and GCAutoEnter read it)
     MMgc::GCConfig gcconf;
     g_gc = new MMgc::GC(MMgc::GCHeap::GetGCHeap(), gcconf);
     int ok = 0;
@@ -97,6 +98,7 @@ extern "C" __attribute__((used, visibility("default"))) void *air_alloc(int n) {
 // Runs one ABC block; prints the script's return value (or the error) and returns 1 on success.
 extern "C" __attribute__((used, visibility("default"))) int air_run(const uint8_t *abc, int len) {
     int ok = 0;
+    MMGC_ENTER_RETURN(0);
     MMGC_GCENTER(g_gc);
     HostCore *core = g_core;
     TRY(core, kCatchAction_ReportAsError) {

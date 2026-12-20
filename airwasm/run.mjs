@@ -14,6 +14,7 @@ const env = {
 };
 const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmPath), { env });
 const x = instance.exports; mem = x.memory;
+if (x._initialize) x._initialize();
 const ti = performance.now();
 const ok = x.air_init();
 console.log(`init ${ok ? 'ok' : 'FAILED'} ${(performance.now() - ti).toFixed(1)} ms (load ${(ti - t0).toFixed(1)} ms)`);
