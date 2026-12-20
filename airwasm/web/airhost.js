@@ -164,7 +164,7 @@
       host_gl_drawable: (w, h) => airgl.drawable(w, h),
       host_gl_present: () => airgl.present(),
       host_thread_create: (f, arg) => { if (o.onThread) o.onThread(f, arg); return 35; },   // EAGAIN: one thread
-      host_trace: (p) => { const k = str(p); const c = (traceCount.get(k) || 0) + 1; traceCount.set(k, c); if (c <= (o.traceN || 3) || (o.traceAfter && performance.now() - t0 > o.traceAfter && lateLines++ < 4000)) log('[fn] ' + k); },
+      host_trace: (p) => { const k = str(p); const c = (traceCount.get(k) || 0) + 1; traceCount.set(k, c); if (c <= (o.traceN || 3) || (o.traceAfter && performance.now() - t0 > o.traceAfter && lateLines++ < 4000)) { log('[fn] ' + k); if (airgl && airgl.stats.log) airgl.stats.log.push('[fn] ' + k); } },
       air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },
     };
     for (const f of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'log']) env['m_' + f] = Math[f];

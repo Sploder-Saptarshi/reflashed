@@ -137,12 +137,13 @@ struct AsmFix : PassInfoMixin<AsmFix> {
         SmallVector<StringRef, 64> ls; (*buf)->getBuffer().split(ls, '\n', -1, false);
         for (StringRef l : ls) if (!l.trim().empty()) names.insert(l.trim().str());
       }
-      for (Function &F : M) if (F.isDeclaration() && names.count(F.getName().str()))
+      // (also *_NEON routines defined here: their users take the arm64 body, which uses the C version)
+      for (Function &F : M) if (names.count(F.getName().str()))
         {   // calls, and stores of the routine into dispatch tables (possibly inside constant vectors)
           std::vector<User *> work(F.user_begin(), F.user_end());
           while (!work.empty()) {
             User *U = work.back(); work.pop_back();
-            if (auto *I = dyn_cast<Instruction>(U)) needGraft.insert(I->getFunction());
+            if (auto *I = dyn_cast<Instruction>(U)) { if (I->getFunction() != &F) needGraft.insert(I->getFunction()); }
             else if (isa<Constant>(U) && !isa<GlobalValue>(U)) work.insert(work.end(), U->user_begin(), U->user_end());
             else errs() << "arm-asm-fix: " << F.getName() << " used outside a function\n";
           }

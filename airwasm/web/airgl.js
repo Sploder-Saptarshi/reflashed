@@ -67,6 +67,9 @@
         const [w, h] = fbSize(0x8CA8); const sc = gl.isEnabled(0x0C11); if (sc) gl.disable(0x0C11);
         gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, 0x4000, 0x2600); if (sc) gl.enable(0x0C11);
       },
+      // iOS has no window-system framebuffer: AIR's resolve and blit passes bind 0 for "the screen", which is
+      // the framebuffer holding EAGL's drawable
+      BindFramebuffer: (a) => gl.bindFramebuffer(a[1], a[2] ? objs[a[2]] : presentFB),
       FramebufferRenderbuffer: (a) => { const rb = a[4] ? objs[a[4]] : null; gl.framebufferRenderbuffer(a[1], a[2], a[3], rb); if (rb && rb === drawable && a[2] === 0x8CE0) presentFB = gl.getParameter(0x8CA6); },
       DrawArrays: (a) => { if (anyClient()) uploadClient((a[2] | 0) + (a[3] | 0) - 1); stats.draws++; gl.drawArrays(a[1], a[2] | 0, a[3] | 0); },
       DrawElements: (a) => drawElems(a),
