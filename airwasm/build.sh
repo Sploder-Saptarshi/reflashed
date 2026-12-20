@@ -15,7 +15,7 @@ objs=""
 for o in $W/wi/*.o; do b=$(basename $o .o); case " $EXCL " in *" $b "*) continue;; esac; objs="$objs $o"; done
 JX=""; [ -n "$JIT" ] && { objs="$objs $W/wj/*.o"; JX="--export=airjit_init --export=__stack_pointer --export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp"; }
 wasm-ld -o $OUT --no-entry --export-dynamic --allow-undefined-file=$D/rt/imports.txt --growable-table \
-  --export=air_init --export=air_run --export=air_alloc --export=__indirect_function_table $JX \
+  --export=air_init --export=air_run --export=air_jit_all --export=air_gc_mode --export=air_gc_drc --export=air_alloc --export=__indirect_function_table $JX \
   -z stack-size=$((4*1024*1024)) --initial-memory=$((64*1024*1024)) --max-memory=$((2048*1024*1024)) \
   $objs $W/host/host.o $W/host/rt.o $W/host/port.o --error-limit=0 2> $W/link.log || { grep -c "undefined symbol" $W/link.log; head -40 $W/link.log; exit 1; }
 ls -la $OUT

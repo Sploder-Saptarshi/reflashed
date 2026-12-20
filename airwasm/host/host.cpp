@@ -61,6 +61,19 @@ using namespace airhost;
 
 // The JIT (airwasm/jit) is linked in only for JIT builds.
 extern "C" void airjit_init(avmplus::AvmCore*) __attribute__((weak));
+extern "C" int airjit_compile_all(avmplus::Toplevel*) __attribute__((weak));
+
+// Test hook: JIT-compile the whole builtin library now (returns methods compiled, -1 without a JIT).
+extern "C" __attribute__((used, visibility("default"))) int air_jit_all() {
+    if (!airjit_compile_all) return -1;
+    MMGC_ENTER_RETURN(0);
+    MMGC_GCENTER(g_gc);
+    return airjit_compile_all(g_roots->toplevel);
+}
+
+// GC knobs for testing, set by the host before air_init: mode (0 = default, 1 disable, 2 greedy,
+// 3 incremental, 4 non-incremental), drc (-1 = default, 0 off, 1 on).
+extern "C" { __attribute__((used, visibility("default"))) int air_gc_mode = 0, air_gc_drc = -1; }
 
 extern "C" __attribute__((used, visibility("default"))) int air_init() {
     MMgc::GCHeap::EnterLockInit();
@@ -68,6 +81,8 @@ extern "C" __attribute__((used, visibility("default"))) int air_init() {
     MMgc::GCHeap::Init(conf);
     MMGC_ENTER_RETURN(0);   // EnterFrame: MMgc's per-thread context (GC::GC and GCAutoEnter read it)
     MMgc::GCConfig gcconf;
+    if (air_gc_mode) gcconf.mode = (MMgc::GCConfig::GCMode)air_gc_mode;
+    if (air_gc_drc >= 0) gcconf.drc = air_gc_drc != 0;
     g_gc = new MMgc::GC(MMgc::GCHeap::GetGCHeap(), gcconf);
     int ok = 0;
     {

@@ -30,10 +30,14 @@ if (x._initialize) x._initialize();
 const u32 = (g) => new Uint32Array(mem.buffer, g.value, 4);
 if (x.airjit_enabled && process.env.AIRJIT === '0') u32(x.airjit_enabled)[0] = 0;
 if (x.airjit_trace && process.env.AIRJIT_TRACE) u32(x.airjit_trace)[0] = +process.env.AIRJIT_TRACE;
+if (process.env.AIR_GC_MODE) new Int32Array(mem.buffer, x.air_gc_mode.value, 1)[0] = +process.env.AIR_GC_MODE;
+if (process.env.AIR_GC_DRC) new Int32Array(mem.buffer, x.air_gc_drc.value, 1)[0] = +process.env.AIR_GC_DRC;
 const ti = performance.now();
 const ok = x.air_init();
 console.log(`init ${ok ? 'ok' : 'FAILED'} ${(performance.now() - ti).toFixed(1)} ms (load ${(ti - t0).toFixed(1)} ms)`);
 if (!ok) process.exit(1);
+if (process.env.AIRJIT_ALL) { const t = performance.now(); const n = x.air_jit_all();
+  console.log(`jit all: ${n} builtin methods compiled in ${(performance.now() - t).toFixed(0)} ms [jit ${u32(x.airjit_stats).join(' ')} | wasm ${u32(x.airjit_wstats).join(' ')}]`); }
 for (const f of abcs) {
   const b = fs.readFileSync(f);
   const p = x.air_alloc(b.length);

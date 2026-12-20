@@ -84,3 +84,42 @@ typed('b_fnnum.abc',numfn,10000000,num=True)
 typed('t_fnexc.abc',thrower,41,exc=True)  # 42
 fnscript('t_fib.abc',fib,1,20)            # 6765
 fnscript('b_fib.abc',fib,1,27)            # 196418
+
+# builtin library methods written in AS3 (run JIT-compiled with AIRJIT_ALL=1)
+AS3NS='http://adobe.com/AS3/2006/builtin'
+def builtins(a,m):
+    B=lambda n: a.qname(n,AS3NS,0x08)
+    m.getlocal0().pushscope()
+    m.pushbyte(3).pushbyte(1).pushbyte(2).pushbyte(5).pushbyte(4).newarray(5).setlocal1()
+    m.getlocal1().callpropvoid(B('sort'),0)                         # [1,2,3,4,5]
+    m.getlocal1().callpropvoid(B('reverse'),0)                      # [5,4,3,2,1]
+    m.getlocal1().pushstring('-').callproperty(B('join'),1).setlocal2()      # "5-4-3-2-1"
+    m.getlocal2().pushstring('-').callproperty(B('split'),1).pushstring('+').callproperty(B('join'),1)  # "5+4+3+2+1"
+    m.pushstring('|').add()
+    m.getlocal1().pushbyte(2).callproperty(B('indexOf'),1).add()   # "...|3"
+    m.pushstring('|').add()
+    m.getlocal1().pushbyte(1).pushbyte(3).callproperty(B('slice'),2).pushstring(',').callproperty(B('join'),1).add()  # "|4,3"
+    m.pushstring('|').add()
+    m.pushstring('Hello World').pushstring('o').callproperty(B('lastIndexOf'),1).add()   # "|7"
+    m.returnvalue()
+script('t_builtins.abc',builtins)   # 5+4+3+2+1|3|4,3|7
+
+# GC under load from JIT code: build a 300k-long chain of arrays held only by a local, then walk it
+def gcchain(a,m):
+    pop=a.qname('pop',AS3NS,0x08)
+    m.getlocal0().pushscope().pushnull().setlocal2().pushbyte(0).setlocal3().jump('c1')
+    m.L('b1').label().getlocal3().getlocal2().newarray(2).setlocal2().inclocal_i(3)
+    m.L('c1').getlocal3().getlocal1().iflt('b1')
+    m.pushbyte(0).setlocal(4).jump('c2')
+    m.L('b2').label().getlocal2().callproperty(pop,0).setlocal(5).getlocal(4).getlocal2().callproperty(pop,0).add().setlocal(4).getlocal(5).setlocal2()
+    m.L('c2').getlocal2().iftrue('b2').getlocal(4).returnvalue()
+def untyped_fn(name,body,arg):
+    a=Abc(); f=Asm(a); body(a,f); tint=a.qname('int')
+    fi=a.method(f.code(),nparams=1,max_stack=10,locals_=10,scope=(1,3),ptypes=[tint])
+    m=Asm(a); fn=a.qname(name.split('.')[0])
+    m.getlocal0().pushscope().getglobalscope().newfunction(fi).setslot(1)
+    m.getlex(fn).pushnull().pushint(arg).call(1).returnvalue()
+    idx=a.method(m.code(),max_stack=10,locals_=10,scope=(0,2)); a.scripts.append((idx,[(fn,1)]))
+    a.write(os.path.join(out,name)); print(name)
+untyped_fn('t_gcchain.abc',gcchain,300000)   # 44999850000
+untyped_fn('b_gcchain.abc',gcchain,3000000)  # 4499998500000

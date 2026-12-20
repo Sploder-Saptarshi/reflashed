@@ -38,6 +38,9 @@ void native_main(int *sp) {
     stack_top = (uintptr_t)sp;
     for (void (**f)(void) = __init_array_start; f < __init_array_end; f++) (*f)();   /* static constructors */
     int argc = sp[0]; char **argv = (char**)(sp + 1);
+    extern int air_gc_mode;
+    for (char **e = argv + argc + 1; *e; e++)   /* AIR_GC_MODE=<n>: GC mode for testing (see host.cpp) */
+        { const char *k = *e, *p = "AIR_GC_MODE="; while (*p && *k == *p) k++, p++; if (!*p) air_gc_mode = *k - 48; }
     double t = host_now(); int ok = air_init(); puts_(ok ? "init ok " : "init FAILED "); putn(host_now() - t); puts_(" ms\n");
     if (!ok) host_abort(1);
     for (int i = 1; i < argc; i++) {
