@@ -194,6 +194,7 @@ try {
   console.log(`ran ${runMs} ms, ${frames} frame callbacks`);
 } catch (e) {
   console.log(`stopped in ${phase}: ${e.message}`);
+  if (e instanceof WebAssembly.RuntimeError) { console.log('last messages:'); try { x.objc_debug_last(); } catch {} }
   if (process.env.STACK) console.log(e.stack.split('\n').slice(0, 30).join('\n'));
 }
 if (missing.size) console.log('missing functions called:', [...missing.keys()].join(' '));

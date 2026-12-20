@@ -114,6 +114,26 @@ const char *fw_utf8(id s);                   // UTF-8 owned by s (or an autorele
 // Signatures for messages sent to `id` across the framework (an undeclared method would be assumed to return id,
 // which is the wrong ABI for structs, doubles and 64-bit integers).
 @interface NSObject (FWSignatures)
++ (id)dictionaryWithObject:(id)o forKey:(id)k; - (NSInteger)code; - (id)initWithLongLong:(long long)v;
+- (id)initWithObjects:(id)o, ...; - (id)initWithObjectsAndKeys:(id)o, ...;
+- (void)connection:(id)c didFailWithError:(id)e; - (void)connection:(id)c didReceiveData:(id)d; - (void)connection:(id)c didReceiveResponse:(id)r; - (void)connectionDidFinishLoading:(id)c;
++ (id)arrayWithContentsOfFile:(id)p; + (id)currentRunLoop; + (id)data; + (id)dataWithBytesNoCopy:(void *)b length:(NSUInteger)n freeWhenDone:(BOOL)f;
++ (id)date; + (id)dateWithTimeIntervalSinceNow:(double)t; + (id)defaultManager; + (id)dictionaryWithObjectsAndKeys:(id)o, ...;
++ (id)errorWithDomain:(id)d code:(NSInteger)c userInfo:(id)u; + (id)fileURLWithPath:(id)p; + (id)imageWithCGImage:(void *)i scale:(CGFloat)s orientation:(NSInteger)o;
++ (id)mainScreen; + (id)stringWithFileSystemRepresentation:(const char *)p length:(NSUInteger)n; + (id)whitespaceCharacterSet;
+- (void *)CGImage;
+- (void)URLSession:(id)s dataTask:(id)t didReceiveData:(id)d; - (void)URLSession:(id)s dataTask:(id)t didReceiveResponse:(id)r completionHandler:(void (^)(NSInteger))h;
+- (void)URLSession:(id)s task:(id)t didCompleteWithError:(id)e;
+- (void)addObserver:(id)o selector:(SEL)s name:(id)n object:(id)obj; - (void)removeObserver:(id)o; - (void)postNotificationName:(id)n object:(id)o userInfo:(id)u;
+- (void)alertView:(id)a clickedButtonAtIndex:(NSInteger)i; - (void)alertView:(id)a didDismissWithButtonIndex:(NSInteger)i;
+- (void)appendData:(id)d; - (void)setArray:(id)a;
+- (BOOL)application:(id)a didFinishLaunchingWithOptions:(id)o; - (BOOL)application:(id)a willFinishLaunchingWithOptions:(id)o;
+- (void)applicationDidBecomeActive:(id)a; - (void)applicationDidFinishLaunching:(id)a;
+- (NSComparisonResult)caseInsensitiveCompare:(id)s; - (id)componentsJoinedByString:(id)s;
+- (BOOL)createDirectoryAtPath:(id)p withIntermediateDirectories:(BOOL)i attributes:(id)a error:(id *)e;
+- (id)initWithObjects:(const id *)o count:(NSUInteger)n; - (id)initWithObjects:(const id *)o forKeys:(const id *)k count:(NSUInteger)n;
+- (id)lowercaseString; - (id)pathExtension; - (id)pathForResource:(id)r ofType:(id)t; - (id)scheme;
+- (id)stringByAppendingFormat:(id)f, ...; - (id)stringByTrimmingCharactersInSet:(id)s;
 - (CGPoint)convertPoint:(CGPoint)p fromView:(id)v;
 - (CGPoint)convertPoint:(CGPoint)p toView:(id)v;
 - (CGRect)convertRect:(CGRect)r fromView:(id)v;

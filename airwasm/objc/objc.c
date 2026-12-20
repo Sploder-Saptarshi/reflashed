@@ -191,7 +191,16 @@ static void initialize(Class c) {
 }
 
 // a nil receiver never reaches the IMP: the call site selects its zero-returning function instead
-IMP objc_msg_lookup(id obj, SEL sel) { return obj ? lookup(*(Class *)obj, sel) : 0; }
+int snprintf(char *, unsigned long, const char *, ...); const char *sel_getName(SEL s); const char *class_getName(Class c);
+static Class dbg_cls[8]; static SEL dbg_sel[8]; static unsigned dbg_n;   // last lookups, for objc_debug_last
+IMP objc_msg_lookup(id obj, SEL sel) { if (obj) { dbg_cls[dbg_n & 7] = *(Class *)obj; dbg_sel[dbg_n++ & 7] = sel; } return obj ? lookup(*(Class *)obj, sel) : 0; }
+void objc_debug_last(void) {   // the host calls this after a trap to say which messages were sent last
+  char b[256];
+  for (unsigned i = dbg_n > 8 ? dbg_n - 8 : 0; i < dbg_n; i++) {
+    int n = snprintf(b, sizeof b, "  [%s %s]", dbg_cls[i & 7] ? class_getName(dbg_cls[i & 7]) : "?", sel_getName(dbg_sel[i & 7]));
+    host_log(b, n);
+  }
+}
 IMP objc_msg_lookup_super2(struct objc_super *sup, SEL sel) {
   Class c = sup->cls->superclass;
   if (!c) return 0;
