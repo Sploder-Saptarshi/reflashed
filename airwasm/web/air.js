@@ -25,9 +25,35 @@
     const screen0 = place();
     player.dpr = dpr;
     const m2d = document.createElement('canvas').getContext('2d');
+    // device fonts: the player reads TrueType tables (CGFontCopyTableForTag) by family or PostScript name; the page
+    // has no access to the system's font files, so each name maps to one of the Liberation fonts in fonts/ (SIL OFL,
+    // the metrics of Arial, Times New Roman and Courier New), loaded on first use (a synchronous request: the player
+    // asks in the middle of laying out text)
+    const fontCache = new Map(), fontFiles = new Map();
+    const fontTables = (name) => {
+      if (fontCache.has(name)) return fontCache.get(name);
+      const n = name.toLowerCase(), bold = /bold|black|heavy|semibold|demi/.test(n), italic = /italic|oblique/.test(n);
+      const fam = /courier|mono|typewriter|consol|menlo|monaco|lucida console/.test(n) ? 'Mono' : (/times|serif|georgia|garamond|palatino|cambria|book|roman/.test(n) && !/sans/.test(n)) ? 'Serif' : 'Sans';
+      const file = `fonts/Liberation${fam}-${bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular'}.ttf`;
+      let t = fontFiles.get(file);
+      if (!t) {
+        t = new Map();
+        try {
+          const r = new XMLHttpRequest(); r.open('GET', file, false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send();
+          if (r.status === 200) {
+            const s = r.responseText, b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255;
+            const d = new DataView(b.buffer), num = d.getUint16(4);
+            for (let i = 0; i < num; i++) { const e = 12 + i * 16, off = d.getUint32(e + 8), len = d.getUint32(e + 12); t.set(d.getUint32(e), b.subarray(off, off + len)); }
+          }
+        } catch (e) { log('font ' + file + ': ' + e.message); }
+        fontFiles.set(file, t);
+      }
+      if (q.has('fontlog')) log(`font ${name} -> ${file}`);
+      fontCache.set(name, t); return t;
+    };
     const host = player.host = makeAIRHost({
       gl, canvas, sigs: { ...sigs, ...extra }, makeGLES2, makeAIRGL, log, screen: screen0,
-      textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
+      fontTables, textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: player, flashVars: q.get('flashvars') || '', lcTrace: q.has('lctrace'), trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
       openURL: (u) => window.open(u, '_blank'),
       saveFile: (name, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = name; a.click(); },

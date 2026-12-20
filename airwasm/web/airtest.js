@@ -25,7 +25,7 @@ const srv = http.createServer((q, r) => {
 (async () => {
   await new Promise((r) => srv.listen(0, r));
   const base = `http://localhost:${srv.address().port}`;
-  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=60000'] });
+  const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=' + (process.env.STACKSIZE || 60000)] });
   const pg = await (await br.newContext()).newPage();
   pg.on('console', (m) => { if (process.env.LOG || /^EIREPORT|^LCREPORT/.test(m.text())) console.log('[page] ' + m.text()); });
   if (process.env.INIT) await pg.addInitScript({ path: process.env.INIT });   // INIT=file.js: page script run first (tools/tests/eitest_init.js)
@@ -54,6 +54,7 @@ const srv = http.createServer((q, r) => {
     if (process.env.CLICK) { const [cx, cy, b] = process.env.CLICK.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); }
     if (process.env.DRAG) { const [x1, y1, x2, y2] = process.env.DRAG.split(',').map(Number); await pg.mouse.move(bb.x + x1, bb.y + y1); await pg.mouse.down(); await pg.mouse.move(bb.x + x2, bb.y + y2, { steps: 8 }); await pg.mouse.up(); }
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
+    if (process.env.MOVE) console.log('cursor:', await pg.evaluate(() => document.getElementById('stage').style.cursor));
   }
   let px = null, st = null;
   while (Date.now() - t0 < (+process.env.WAIT || 20000)) {

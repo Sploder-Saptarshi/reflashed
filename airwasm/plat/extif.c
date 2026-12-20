@@ -77,6 +77,16 @@ _Bool _ZN10coreplayer4View14RightMouseDownEiii(void *view, int x, int y, int n);
 _Bool _ZN10coreplayer4View12RightMouseUpEiii(void *view, int x, int y, int n);
 _Bool _ZN10coreplayer4View15MiddleMouseDownEiii(void *view, int x, int y, int n);
 _Bool _ZN10coreplayer4View13MiddleMouseUpEiii(void *view, int x, int y, int n);
+/* the cursor for what is under the mouse now (hand over buttons and links, I-beam over text): AIR for iOS never asks,
+   having no cursor, so it is worked out after every mouse event (plat/cursor.c shows it) */
+int _ZN10coreplayer4View15CalculateCursorEv(void *view);
+void host_cursor(int type);
+static int last_cursor = -1;
+static void update_cursor(void) {
+    void *v = entered_view; if (!v) return;
+    int c = _ZN10coreplayer4View15CalculateCursorEv(v);
+    if (c != last_cursor) { last_cursor = c; host_cursor(c); }
+}
 struct mouse { int type, x, y, buttons; };
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
@@ -90,6 +100,7 @@ static void do_mouse(void *p) {
     case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, 1); break;
     case 6: _ZN10coreplayer4View13MiddleMouseUpEiii(v, m->x, m->y, 1); break;
     }
+    update_cursor();
 }
 /* exported: type 0 move, 1 left down, 2 left up, 3/4 right down/up, 5/6 middle down/up; buttons = held buttons (bit 0 left) */
 int air_mouse(int type, int x, int y, int buttons) {

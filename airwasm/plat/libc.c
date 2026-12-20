@@ -69,12 +69,19 @@ int rand(void) {   // Darwin libc: x = 16807 * x mod (2^31 - 1), seed 0 treated 
 }
 
 // ---- math
-double ldexp(double x, int e) { return __builtin_ldexp(x, e); }
-double scalbn(double x, int e) { return __builtin_ldexp(x, e); }
+// (wasm has no instruction for these, so clang turns __builtin_ldexp / __builtin_round into calls to the libc
+// function itself: they are written out here)
+double scalbn(double x, int e) {   // x * 2^e in steps that stay normal, as musl does
+  union { double d; unsigned long long u; } p;
+  if (e > 1023) { x *= 0x1p1023; e -= 1023; if (e > 1023) { x *= 0x1p1023; e -= 1023; if (e > 1023) e = 1023; } }
+  else if (e < -1022) { x *= 0x1p-1022 * 0x1p53; e += 1022 - 53; if (e < -1022) { x *= 0x1p-1022 * 0x1p53; e += 1022 - 53; if (e < -1022) e = -1022; } }
+  p.u = (unsigned long long)(0x3ff + e) << 52; return x * p.d;
+}
+double ldexp(double x, int e) { return scalbn(x, e); }
 long lrint(double x) { return (long)__builtin_rint(x); }
 long lrintf(float x) { return (long)__builtin_rintf(x); }
-float roundf(float x) { return __builtin_roundf(x); }
-double round(double x) { return __builtin_round(x); }
+float roundf(float x) { float t = __builtin_truncf(x); if (__builtin_fabsf(x - t) >= 0.5f) t += __builtin_copysignf(1.0f, x); return t; }   // halves away from 0
+double round(double x) { double t = __builtin_trunc(x); if (__builtin_fabs(x - t) >= 0.5) t += __builtin_copysign(1.0, x); return t; }
 double exp2(double x) { return m_pow(2, x); }
 float exp2f(float x) { return (float)m_pow(2, x); }
 float expf(float x) { return (float)m_exp(x); }

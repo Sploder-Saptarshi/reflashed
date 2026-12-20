@@ -122,6 +122,7 @@
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
+    const glyphs = typeof makeGlyphs !== 'undefined' ? makeGlyphs(fontTables) : (typeof require !== 'undefined' ? (() => { try { return require('./airglyphs.js').makeGlyphs(fontTables); } catch (e) { return null; } })() : null);
     // ---- ExternalInterface (airwasm/plat/extif.c): Flash's XML <-> JavaScript values
     const xmlEsc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
     const xmlUnesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -234,7 +235,11 @@
       // fonts: TrueType tables by family name; glyph drawing for CGContext text (device text drawn through CoreGraphics)
       host_font_tags: (f, out, max) => { const t = fontTables(str(f)); const tags = [...t.keys()].slice(0, max); new Uint32Array(mem.buffer, out, tags.length).set(tags); return tags.length; },
       host_font_table: (f, tag, outp) => { const b = fontTables(str(f)).get(tag >>> 0); if (!b) return 0; new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length; },
-      host_glyphs: () => {},
+      host_glyphs: (f, size, g, xyp, n, mp, r, gg, b, a, px, w, h, stride) => {
+        if (!glyphs) return;
+        const buf = mem.buffer;
+        glyphs.draw(mem, str(f), size, new Uint16Array(buf, g, n).slice(), new Float32Array(buf, xyp, 2 * n).slice(), new Float32Array(buf, mp, 4).slice(), [r, gg, b, a], px, w, h, stride);
+      },
       // HTTP over fetch: each request runs async; the wasm side polls state, headers and body bytes
       host_http_start: (m, u, h, body, len) => {
         const id = ++httpId, r = { state: 0, status: 0, url: str(u), headers: '', chunks: [], len: -1, err: 0 };
@@ -317,6 +322,8 @@
       },
       host_lc_ticks: () => Math.floor(Date.now() * 0.06) >>> 0,
       host_ei_result: (p, n) => { u8().set(enc.encode(eiResult).subarray(0, n), p); },
+      // the mouse cursor (plat/cursor.c): WindowCursorType -> CSS
+      host_cursor: (t) => { if (o.canvas) o.canvas.style.cursor = { 2: 'pointer', 3: 'grab', 4: 'text', 6: 'none' }[t] || 'default'; },
       host_ei_object_id: (p, n) => { const id = o.objectId ?? (o.canvas && o.canvas.id) ?? ''; if (!id) return 0; putStr(p, n, id); return Math.min(enc.encode(id).length, n - 1); },
       host_ei_add_callback: (p, n) => eiAddCallback(dec.decode(u8().slice(p, p + n))),
       // OpenGL ES on the page's WebGL2 context

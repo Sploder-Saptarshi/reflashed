@@ -223,13 +223,24 @@ id CGFontCreateWithFontName(id name) { FWCGFont *f = [[FWCGFont alloc] init]; f-
 id CGFontRetain(id f) { return [f retain]; }
 void CGFontRelease(id f) { [f release]; }
 id CGFontCopyTableForTag(FWCGFont *f, unsigned tag) { void *b = 0; int n = host_font_table(fw_utf8(f->_name), tag, &b); return n > 0 ? [[NSData alloc] initWithBytesNoCopy:b length:n freeWhenDone:YES] : nil; }
+// CGFontCopyTableTags: a CFArray whose values are the tags themselves (no objects), as Quartz returns it; AIR's font
+// source (CTS_FCM_FontSource_CocoaTouch) compares each value with 'glyf' / 'CFF ' to accept the font
+@interface FWRawArray : NSObject { @public unsigned _n; unsigned _v[64]; } @end
+@implementation FWRawArray
+- (NSUInteger)count { return _n; }
+- (id)objectAtIndex:(NSUInteger)i { return i < _n ? (id)(unsigned long)_v[i] : nil; }
+@end
 id CGFontCopyTableTags(FWCGFont *f) {
-  unsigned tags[64]; int n = host_font_tags(fw_utf8(f->_name), tags, 64);
-  id a = [[NSMutableArray alloc] init]; for (int i = 0; i < n; i++) [a addObject:[NSNumber numberWithUnsignedInt:tags[i]]]; return a;
+  FWRawArray *a = [[FWRawArray alloc] init]; int n = host_font_tags(fw_utf8(f->_name), a->_v, 64);
+  a->_n = n > 0 ? (unsigned)n : 0; return a;
 }
 id CGFontCopyFullName(FWCGFont *f) { return [f->_name retain]; }
 id CGFontCopyPostScriptName(FWCGFont *f) { return [f->_name retain]; }
-int CGFontGetUnitsPerEm(FWCGFont *f) { (void)f; return 2048; }
+int CGFontGetUnitsPerEm(FWCGFont *f) {   // 'head' unitsPerEm (2048 when the host has no tables)
+  void *b = 0; int n = host_font_table(fw_utf8(f->_name), 0x68656164, &b); int u = 2048;
+  if (n >= 20) { unsigned char *h = b; u = h[18] << 8 | h[19]; if (!u) u = 2048; }
+  free(b); return u;
+}
 void CGContextSetFont(cgctx *c, id f) { [f retain]; [c->g.font release]; c->g.font = f; }
 void CGContextSetFontSize(cgctx *c, CGFloat s) { c->g.fontSize = s; }
 void CGContextSetCharacterSpacing(cgctx *c, CGFloat s) { c->g.charSpacing = s; }
