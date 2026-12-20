@@ -1,0 +1,15 @@
+# Calls of the lifted FP35 code that go to AIR, to the MMgc bridge (airwasm/plat/mmgc/fp35gc.cpp) or nowhere,
+# instead of lifting FP35's own copy. Rows as fp35lift takes them: kind key armv7 value witness note.
+# MMgc internals: FP35's out-of-line copies carry debug checks and touch GC structures by FP35's layout.
+call	_ZN4MMgc8RCObject12IncrementRefEv	-	void (ptr)	-	MMgc bridge
+call	_ZN4MMgc8RCObject12DecrementRefEv	-	void (ptr)	-	MMgc bridge
+call	_ZN4MMgc2GC11GetActiveGCEv	-	ptr ()	-	MMgc bridge
+call	_ZN4MMgc2GC17IsPointerToGCPageEPKv	-	i1 (ptr, ptr)	-	MMgc bridge
+call	_ZN4MMgc17GCFinalizedObjectnwEmPNS_2GCEPNS_17GCExactDummyClassE	ptr (i32, ptr, ptr)	ptr (i64, ptr, ptr)	-	MMgc bridge
+call	_ZN4MMgc18DeleteTaggedScalarEPv	-	void (ptr)	-	MMgc bridge
+call	_ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi	-	void (ptr, i1, i32)	-	MMgc bridge
+call	_ZnwmN4MMgc15NewDummyOperandENS_15FixedMallocOptsE	ptr (i32, i32, i32)	ptr (i64, i32, i32)	-	avmplus GCGlobalNew (built with the JIT)
+# FP35 debug checks that AIR's release build does not have
+call	_ZN4MMgc18VerifyTaggedScalarEPv	-	nop	-	debug check
+call	_ZN7avmplus13CallStackNode11sampleCheckEv	-	nop	-	the sampler: AIR builds without it
+call	_ZN7avmplus13_AvmAssertMsgEiPKc	-	trap	-	a failed FP35 debug assert

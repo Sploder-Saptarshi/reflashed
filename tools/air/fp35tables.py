@@ -147,6 +147,10 @@ def spilled(ins):
 # ---- field rows -------------------------------------------------------------------------------------------------
 TEMPL = re.compile(r'^(MMgc::GCAPI::GCRef|MMgc::GCMember|MMgc::GCTraceableBase::GCMember|MMgc::GCRoot::GCMember|MMgc::GCWeakRefMember)<(.+)>$')
 
+def mangle(n):
+    # the start of an Itanium nested name for a plain (non-template) qualified class name
+    return '_ZN' + ''.join('%d%s' % (len(x), x) for x in n.split('::'))
+
 def struct_of(t, known):
     m = TEMPL.match(t)
     base = m.group(1) if m else re.sub(r'<.*>$', '', t)
@@ -218,6 +222,9 @@ def main():
                  ('_Z12mpi_debugstrPKc', 'a failed FP35 debug assert')):
         add('call', k, '-', 'trap', '-', n)
     add('call', '__chkstk_darwin', '-', 'probe', '-', 'stack probe')
+    for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fp35', 'calls.tsv')):
+        if l.startswith('#') or not l.strip(): continue
+        p = l.rstrip('\n').split('\t'); add(p[0], p[1], p[2], p[3], p[4], p[5])
     add('data', '__stack_chk_guard', '-', 'word', '-', 'stack protector guard')
     for r in open(ROOTS).read().split():
         if r in air_def: add('lift', r, '-', '-', '-', 'AVM1: AIR has a stub')
@@ -280,6 +287,38 @@ def main():
             if best is None or cand[0] < best[0]: best = cand
         if not best: return None
         return (best[1], best[2], best[3], 'fieldmatch')
+    def base_row(ty, want, fn):
+        # ty is passed where its base class want is expected: in AIR's struct, element 0 is (or starts with) want
+        c = struct_of(ty, known)
+        if not c: return None
+        for mod, d in tdefs.items():
+            e = walk(d, c, [0]) if c in d else None
+            if not e or not e.startswith('%') or e.endswith('*'): continue
+            t, ok = e, False
+            for _ in range(8):
+                if not t.startswith('%') or t.endswith('*'): break
+                if cxx(canon(t.lstrip('%').strip('"'))) == want: ok = True; break
+                t = walk(d, t.lstrip('%').strip('"'), [0]) or ''
+            if not ok: return None
+            # every level down to want needs its row, each witnessed by an FP35 function that uses it as its base:
+            # this one for the first, the constructor of each inner class (which calls its base's) for the rest
+            lv, t = [], c
+            while True:
+                e2 = walk(d, t, [0]) or ''
+                if not e2.startswith('%') or e2.endswith('*'): break
+                lv.append((t, e2.lstrip('%').strip('"')))
+                if cxx(canon(e2.lstrip('%').strip('"'))) == want: break
+                t = e2.lstrip('%').strip('"')
+            out = []
+            for i, (t, e2) in enumerate(lv):
+                ct, ce = canon(t), canon(e2)
+                w = fn if i == 0 else next((f for f in fp.funcs if re.match(re.escape(mangle(cxx(ct))) + r'C2E', f)), None)
+                g = [x for x in geps.get(ct, []) if x[0] == '0'] or geps.get(ct, [])
+                if not w or not g: return None
+                pth, o, gm, af, ex = g[0]
+                out.append((cxx(ct), ('%s:0' % ct, 'obj:' + cxx(ce), '%s %s:%s%s' % (w, gm, af, '' if pth == '0' else '~'), 'base class ' + cxx(ce))))
+            return out
+        return None
     for (ty, off), fn in sorted(fixfn.items()):   # struct layouts that changed between AIR 32 and FP 35
         row = field_row(ty, off, 0, False, fn)
         if row: add('field', '%s+0x%04x' % (ty, off), *row)
@@ -322,7 +361,11 @@ def main():
                 if row: added += add('field', '%s+0x%04x' % (ty, off), *row)
                 else: unresolved[(ty, off)] += 1
                 continue
-            m = re.search(r'^fp35lift: (\S+): \S+ \S+ [^:]*: passes a pointer to (.+?) to \S+, whose parameter \d+ is a ', l)
+            m = re.search(r'^fp35lift: (\S+): \S+ \S+ [^:]*: passes a pointer to (.+?) to \S+, whose parameter \d+ is a (.+)\*$', l)
+            if m and (m.group(2), 0) not in fixes and not TEMPL.match(m.group(3)):
+                for t, row in base_row(m.group(2), m.group(3), m.group(1)) or []:
+                    if (t, 0) not in fixes: added += add('field', '%s+0x0000' % t, *row)
+                continue
             if m and (m.group(2), 0) in fixes:
                 k = '%s+0x0000' % m.group(2)
                 if (k, m.group(1)) not in fixtried and ('field', k) not in rows:

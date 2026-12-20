@@ -1,0 +1,29 @@
+// The MMgc calls of the code lifted from Flash Player 35 (tools/air/fp35tables.py, fp35lift). FP35 compiled
+// MMgc's inline functions out of line, with debug checks; AIR inlined them, so they exist in no AIR module.
+// Lifting FP35's copies would run FP35's debug GC code on AIR's heap, so the lifted code calls these instead: the
+// same avmplus inline functions, compiled against AIR's configuration (hcc.sh) so that they work on AIR's GC.
+// Each is defined as fp35mm__<FP35 name>; the build drops the prefix (player/build.sh), so that the lifted code's
+// calls, which carry FP35's mangled names (size_t is `unsigned long`, an `m`), land here.
+#include "MMgc.h"
+
+using namespace MMgc;
+
+extern "C" {
+
+void fp35mm___ZN4MMgc8RCObject12IncrementRefEv(RCObject *o) { o->IncrementRef(); }
+void fp35mm___ZN4MMgc8RCObject12DecrementRefEv(RCObject *o) { o->DecrementRef(); }
+
+GC *fp35mm___ZN4MMgc2GC11GetActiveGCEv() { return GC::GetActiveGC(); }
+bool fp35mm___ZN4MMgc2GC17IsPointerToGCPageEPKv(GC *gc, const void *item) { return gc->IsPointerToGCPage(item); }
+
+// GCFinalizedObject::operator new(size_t, GC*, GCExactFlag): an exactly traced, finalized object
+void *fp35mm___ZN4MMgc17GCFinalizedObjectnwEmPNS_2GCEPNS_17GCExactDummyClassE(size_t size, GC *gc, GCExactFlag f) {
+  return GCFinalizedObject::operator new(size, gc, f);
+}
+
+void fp35mm___ZN4MMgc18DeleteTaggedScalarEPv(void *p) { DeleteTaggedScalar(p); }
+void fp35mm___ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi(void *p, bool primitive, int partition) {
+  DeleteTaggedArrayWithHeaderChecked(p, primitive, partition);
+}
+
+}
