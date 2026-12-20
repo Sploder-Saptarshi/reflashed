@@ -29,7 +29,7 @@
     player.ready = true;
     const loop = () => {
       try { host.frame(); player.frames++; requestAnimationFrame(loop); }
-      catch (e) { player.error = e.message; log('stopped: ' + e.message); host.lastMessages(); }
+      catch (e) { player.error = e.message; log('stopped: ' + e.message); if (q.get('stack') && e.stack) log(e.stack.split('\n').slice(0, 24).join('\n')); host.lastMessages(); }
     };
     const held = new Set();   // auto-repeat sends no extra downs, as on the desktop player
     addEventListener('keydown', (e) => { if (e.metaKey) return; if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });

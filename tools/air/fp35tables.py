@@ -370,8 +370,12 @@ def main():
         if (kind, key) not in rows and (kind, key) not in skip: rows[(kind, key)] = (armv7, value, witness, note); return True
         return False
     for k, n in (('__stack_chk_fail', 'noreturn'), ('__clang_call_terminate', 'noreturn'), ('_Unwind_Resume', 'unwinding: AIR builds without exceptions'),
-                 ('_Z12mpi_debugstrPKc', 'a failed FP35 debug assert')):
+                 ):
         add('call', k, '-', 'trap', '-', n)
+    # the Debugger's assert message: logged, and the code goes on, as in FP35 (airwasm/plat/avm1.c)
+    add('call', '_Z12mpi_debugstrPKc', '-', 'void (ptr)', '-', 'a failed FP35 debug assert: logged')
+    if os.environ.get('FP35_SOFT_CHECKS'):   # diagnosis only: report a failed stack check instead of stopping
+        rows.pop(('call', '__stack_chk_fail'), None); add('call', '__stack_chk_fail', '-', 'void ()', '-', 'diagnosis: logged')
     add('call', '__chkstk_darwin', '-', 'probe', '-', 'stack probe')
     for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fp35', 'calls.tsv')):
         if l.startswith('#') or not l.strip(): continue
@@ -616,7 +620,7 @@ def main():
         c = struct_of(ty, known)
         if c in allocs: mod, af, _ = allocs[c][0]; add('sizeof', ty, c, size, '%s %s:%s' % (fn, mod, af), 'layout_fixes: ' + ev)
         else: print('layout_fixes: no AIR alloca of %s' % ty)
-    fixtried = set(); tried_w = set()
+    fixtried = set(); tried_w = set(); deferred = {}
     for rnd in range(ROUNDS):
         write(rows, tsv)
         r = subprocess.run([LIFT, MACHO, BC7, out, tsv, '--prefix', PREFIX], capture_output=True, text=True)
@@ -625,6 +629,10 @@ def main():
         if r.returncode == 0: print('round %d: lifted. %s' % (rnd, r.stdout.strip()[:200])); return
         probs = [l for l in log.split('\n') if l.startswith('fp35lift: ')]
         added = 0
+        # a vtable row whose witness cannot type the call yet: held back until the rows it needs are in
+        m = re.search(r'^fp35lift: \S+?: (\S+): FP35 witness \S+ does not read the vtable pointer', log, re.M)
+        if m and ('vtable', m.group(1)) in rows:
+            deferred[('vtable', m.group(1))] = rows.pop(('vtable', m.group(1))); print('round %d: holding back the vtable row of %s' % (rnd, m.group(1))); continue
         # a resolution failure (a sizeof or field row the witnesses do not bear out): drop that row, keep it out
         m = re.search(r'^fp35lift: \S+?: (\S+?): (?:FP35|AIR) witness', log, re.M) or re.search(r'^fp35lift: \S+?: (\S+?): (?:write the key|bad|an absent|.* is no member|.* is not one scalar|.* is no member object)', log, re.M)
         if m:
@@ -705,6 +713,9 @@ def main():
                         mod, af, _ = allocs[c][0]
                         added += add('sizeof', ty, c, str(a64[c]['size']), '%s %s:%s' % (fn, mod, af), 'arm64 size from AIR\'s arm64 slice'); break
                 continue
+        if not added and deferred:   # nothing more to add: the held-back rows go in again
+            for k, v in list(deferred.items()): rows[k] = v; del deferred[k]; added += 1
+            if rnd > ROUNDS - 3: added = 0
         print('round %d: %d problems, %d rows added (%d rows), %d field rows unresolved' % (rnd, len(probs), added, len(rows), len(unresolved)))
         if not added: break
     c = collections.Counter(re.sub(r'0x[0-9a-f]+|-?\d+|_Z\w+', 'N', l.split(': ', 3)[-1]) for l in open(os.path.join(WORK, 'fp35lift.log')) if l.startswith('fp35lift: '))
