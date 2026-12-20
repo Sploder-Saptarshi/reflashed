@@ -385,7 +385,7 @@ struct Gen {
             for (uint32_t k = 0; k < nins; k++) {
                 if (blockOf[k] >= 0) b = blockOf[k];
                 blk[k] = b; callsBefore[k] = nc; spillOff[k] = -1;
-                if (ins[k]->isCall() && !ins[k]->callInfo()->_isPure) nc++;
+                if (ins[k]->isCall()) nc++;   // "pure" helpers allocate too (string concat, number boxing)
             }
             callsBefore[nins] = nc;
             uint32_t base = frameSize;

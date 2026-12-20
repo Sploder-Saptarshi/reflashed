@@ -309,3 +309,9 @@ node airwasm/run.mjs $W/airj.wasm /tmp/abct/b_fnloop.abc   # env: AIRJIT=0 (inte
                                                            # allocation), AIRJIT_DUMP=x.wasm (save a rejected module)
 python3 -I tools/air/jitlayoutdiff.py /tmp/force_i.dump /tmp/force_jit.dump   # layouts: interpreter vs JIT headers
 ```
+```bash
+# Haxe-built JIT tests (apt-get install haxe): each tests/*.hx has class Main { static function run():String }
+airwasm/tests/run.sh $W/airj.wasm                 # JIT off vs on must match; GREEDY=1 adds a run with GC at every allocation
+# Haxe ABC loads in the bare VM after tools/air/abcrebase.py points flash.* classes at Object (no player classes yet);
+# Haxe features that need flash.Boot's player side (throw, {a:1} literals, Bool/UInt to String) fail in both modes.
+```

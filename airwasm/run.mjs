@@ -12,9 +12,12 @@ const env = {
   m_sin: Math.sin, m_cos: Math.cos, m_tan: Math.tan, m_asin: Math.asin, m_acos: Math.acos, m_atan: Math.atan,
   host_jit_compile: (p, n) => {   // one JIT-compiled method: instantiate it and put it in the table
     try {
-      const m = new WebAssembly.Module(new Uint8Array(mem.buffer, p, n).slice());
+      const bytes = new Uint8Array(mem.buffer, p, n).slice();
+      const m = new WebAssembly.Module(bytes);
       const f = new WebAssembly.Instance(m, { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports.f;
-      const t = x.__indirect_function_table, i = t.grow(1); t.set(i, f); return i;
+      const t = x.__indirect_function_table, i = t.grow(1); t.set(i, f);
+      if (process.env.AIRJIT_SAVE) fs.writeFileSync(`${process.env.AIRJIT_SAVE}/${i}.wasm`, bytes);
+      return i;
     } catch (e) {
       console.log('jit: wasm rejected:', e.message);
       if (process.env.AIRJIT_DUMP) fs.writeFileSync(process.env.AIRJIT_DUMP, new Uint8Array(mem.buffer, p, n));
