@@ -1389,3 +1389,51 @@ Timings (node 22, ms, 3 runs; functions are JIT-compiled, script bodies stay in 
 | 3M-array chain (GC) | 2240-2450 | 1660-1880 |
 
 Next: JIT fast paths for late-bound calls (fib), then the browser host (step 3).
+
+## Session 63: whole AIR runtime retargeted; arm64 grafts; Objective-C on wasm (step 3, in progress)
+
+**Full retarget.** All 1133 interpreter-library modules go through `tools/air/retarget.sh`; 1132 build (only
+`sqlite3_all` crashes llc, not needed yet). ARM inline asm is handled by `tools/air/AsmFix.cpp` (pass
+`arm-asm-fix`): common snippets (ftosis, 16.16 smull, pkhbt pixel expand, vmov nops, int-length sqrt) become IR.
+
+**arm64 slice instead of porting asm.** `libRuntimeInterpreter.arm-air.a` is fat: armv7 + arm64. The arm64
+bitcode has inline asm in one place only (`CTPlayer::ComputeStackBase`, a `mov sp` read); armv7 has it in 30
+modules / 523 sites. Extracted to `$W/a64/bc` with `tools/air/extract.sh` (16 modules have no bitcode in either
+slice: hand-written asm). `tools/air/A64Graft.h` (inside AsmFix.so, used when `$W/a64/bc` exists):
+- a function whose asm AsmFix can't port, or that calls/stores an asm-only routine (`tools/air/asmonly.txt`),
+  gets its arm64 body. Named structs map by name (numbered template / anon names by position inside their
+  parent); clang's explicit LP64 padding fields (i8 / [N x i8] in packed structs) are lined up and GEP field
+  indices renumbered; i64 loads/stores of 32-bit (long/size_t) fields narrowed; calls cast to the armv7
+  callee's signature; libc functions only the arm64 code declares get 32-bit long/size_t; any GEP still on an
+  unmatched arm64 struct rejects the graft (stays a trap).
+- `gUseNEON` (raster.cpp's runtime switch) is pinned to 0 and the branches folded, so NEON-only asm is dead.
+- Result: 0 reachable traps. Grafted: 17 rasterizer functions (Blt*, DrawRGBSlab*, gradients, CompositeSlab,
+  color map...), MatrixTransformPoint, the VP6/Spark codec dispatch (UtilMachineSpecificConfig, AddIn8x8RefBlock,
+  InvDctFixedPointIntra, VP6_ReadTokensPredictA_MB), InitializeBlitLUT. `ClipPackedShorts` is asm in both
+  slices: C version in `airwasm/plat/codec.c`. Byte-offset GEPs flagged "review" were all pixel-pointer steps.
+
+**Linking the player.** Like Apple's linker with `-ObjC`: the 66 modules with Objective-C are linked whole,
+everything else comes from an archive (`llvm-ar` of `wa/*.o`, minus MMgcPortMac/MacPortUtils, which port.cpp
+replaces) only when referenced; root is `main` (main.m: `UIApplicationMain(..., @"CTApplication")`). That pulls a
+consistent subset with no duplicates (rt.c's VM-build stand-ins are now weak). Undefined: 532 functions, 234 data
+symbols: Objective-C classes 89 + metaclasses 12, CF 150, GL ES 104, CoreGraphics 55, AV/Audio 48, sqlite 32,
+Security 28, libc/POSIX ~120, C++ library ~26.
+
+**Objective-C on wasm (decision).** AIR's iOS shell (app controller, stage view, window, text input, audio,
+camera...) is 64 Objective-C modules. Instead of rewriting them, they run as they are on a small runtime, and
+Apple's frameworks are re-implemented for the browser (Foundation/UIKit/CF subset), so the most AIR code stays.
+- `tools/air/ObjcLower.cpp` (pass `objc-lower`, in retarget.sh): `objc_msgSend[Super2][_stret]` ->
+  `objc_msg_lookup[_super2](recv, sel)` + indirect call with the call site's own signature (nil receiver selects
+  a per-signature zero-returning function); selector strings become `linkonce_odr "objc.sel.<name>"` so a
+  selector has one address across modules; class/category lists go to `objc_register_module` from a ctor.
+- `airwasm/objc/objc.c`: class realization (non-fragile ivar slide when our superclass is bigger than Apple's),
+  categories (pending until the class is realized), +initialize/+load, per-class method cache, selector
+  registry (string fallback for run-time selectors), retain counts in a side table, property accessors, blocks.
+- Framework classes will be Objective-C compiled with clang for armv7-apple-ios (same ABI as AIR's) and sent
+  through retarget.sh. 597 selectors are sent by AIR code and implemented by no AIR class: that is the framework
+  surface.
+
+**AVM1.** AIR keeps AVM1's object model (ScriptAtom, ScriptObject 109 methods), ActionContext and many opcode
+helpers (ActionGetUrl, ActionSetMember, ActionEnumerate...), but `CorePlayer::HandleDoActions` only clears the
+queue (dispatch loop removed) and no AS2 built-in library was found. Plan stays: AVM1 content on the Flash 32
+build; an AVM1 port into AIR is a later, separate piece.

@@ -315,3 +315,19 @@ airwasm/tests/run.sh $W/airj.wasm                 # JIT off vs on must match; GR
 # Haxe ABC loads in the bare VM after tools/air/abcrebase.py points flash.* classes at Object (no player classes yet);
 # Haxe features that need flash.Boot's player side (throw, {a:1} literals, Bool/UInt to String) fail in both modes.
 ```
+
+## Session 63: full retarget, arm64 grafts, Objective-C runtime
+```bash
+W=/home/user/dl/air/w
+# arm64 slice (fat archive) -> $W/a64/bc; retarget.sh picks it up automatically (AIR_A64 overrides the dir)
+llvm-lipo-18 $SDK/lib/aot/lib/libRuntimeInterpreter.arm-air.a -thin arm64 -output $W/a64/lib.a
+mkdir -p $W/a64/o && (cd $W/a64/o && llvm-ar-18 x ../lib.a) && tools/air/extract.sh $W/a64/o $W/a64/bc
+# pass plugins
+for p in AsmFix ObjcLower; do clang++-18 -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/$p.cpp -o tools/air/$p.so; done
+# all modules -> $W/wa (log per module: grafts, traps, objc-lower counts)
+ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/retarget.sh {} $W/wa
+grep -h "trap id" $W/wa/*.log      # should list only *_NEON functions and CTPlayer::ComputeStackBase
+# player link (archive semantics; ObjC modules forced in)
+llvm-ar-18 rcs $W/pl/libair.a $(ls $W/wa/*.o | grep -v "sqlite3_all\|/MMgcPortMac.o\|/MacPortUtils.o")
+clang --target=wasm32 -O2 -ffreestanding -nostdlib -fno-builtin-malloc -c airwasm/objc/objc.c -o $W/pl/objc.o
+```
