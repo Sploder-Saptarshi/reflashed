@@ -986,3 +986,31 @@ Other:
 
 Ranked next levers: (1) lazy-flag specialisation in the lifter (static cc_op per block, fused compare+branch) for the integer rasterizer functions, needs a lifter change + full recompile; (2) direct wasm->wasm calls between translated JIT functions (skip jit_call/call_ind, ~5-8 % on AS3-heavy content); (3) bulk-memory (`-mbulk-memory`) so copies become memory.copy, then retry rep movs; (4) LIR->wasm JIT only after (2).
 - Follow-up (same session): CPU flags were measured before touching the lifter: after direct branches the five hottest rasterizer functions keep only 0-14 `select`s each (clang folds cc_op per branch now), so no flag rewrite. Stack-slot promotion prototype (ebp-relative 32-bit slots that never escape and cannot alias esp-relative args became C locals, written back before every call for MMgc's conservative scan): applied to f_0847dc90, f_0847ba0c, f_084824f0, f_08470f40, removing most of their local-variable memory ops (e.g. f_0847dc90 94 -> 30, the rest are [ebp+8]/[ebp+12] args); render.swf 16.3 -> 15.6-16.2 fps, i.e. no gain, so it was reverted and the tool not kept. Stack memory traffic is not the bottleneck; most hot functions are not regpromo'd and the remaining time is the rasterizer's own work.
+
+## Session 57: native baseline (original Pepper Flash, same shims)
+tools/native/pp/pphost runs the original i386 libpepflashplayer.so (32.0.0.403, the binary pp.elf comes from) headless with the same PPB shim the WASM build uses
+(runtime/ppb_shim.c compiled with -m32 against tools/native/pp/rt.h). Each PPB function pointer is a 16-byte stub (push fake address; jmp nat_common); nat_common hands
+the caller's stack to nat_ppb_entry, which copies return address + 23 argument words to a per-thread scratch stack, runs rt_ppb_call under one global mutex and returns
+eax/edx/st0, popping the hidden struct-return pointer when the handler did. call_ind drops the mutex and calls the real function (asm nat_callfn restores esp, so
+callee-pops is fine). Interposed in the executable (-rdynamic): read/write/close/lseek64/fdopen/__fxstat64 (shim VFS fds, like libc_shim's imp_*), system()
+(Flash runs `echo NOT SANDBOXED`; refusing it keeps the native run on the same SANDBOXED path as WASM, whose libc has no shell), open() for /etc/adobe/mm[s].cfg ($MMS_CFG/$MM_CFG),
+time/gettimeofday/clock_gettime(REALTIME) shifted to 2020-12-01 and pthread_cond_timedwait@GLIBC_2.3.2 shifted back (EOL switch: "EnableWhitelist blocks", Session 6
+notes; without it HandleDocumentLoad returns 0 and only 2 frames appear). mm.cfg ErrorReportingEnable=1 is what showed the EnableWhitelist line natively.
+Graphics3D: PPB_Graphics3D must exist (Flash's InitializeModule fails without it), so rt_ppb_set_no3d(1) makes Create fail and Flash draws through Graphics2D;
+the WASM build does the same with `&g2d=1`. Device fonts are not drawn natively (host_font returns 0). Natively AS3JIT=0 in mms.cfg is ignored (jitbench 220 ms either way).
+
+Measured (same machine, 4 cores, Chromium 158 headless with TurboFan `JSFLAGS=""`, WASM jit=1; native default mms.cfg):
+| | native | WASM g2d=1 | WASM GPU |
+|---|---|---|---|
+| render.swf 640x480 fps | 33.8 (CPU 99%) | 16.9 (renderer 105%) | 18.2 |
+| render frame time mean / SD | 29.5 / 2.5 ms | 59.6 / 4.2 ms | 55.2 / 5.1 ms |
+| perf.swf fps, SD, CPU | 60.0, 0.6 ms, 8% | 60.1, 2.4 ms, 42% | 60.1, 1.0 ms, 38% |
+| jitbench until green (from init) | 220 ms | ~1260 ms (Liftoff-only: ~1670) | - |
+| Sonic movie 20 s: fps, p50, CPU | 16.5, 47 ms, 24% | 16.4, 44 ms, 59% | 16.3, 44 ms, 54% |
+| memory | RSS 22-45 MB (peak 37-51) | renderer 430-600 MB (peak 800-940) | same |
+WASM numbers are the whole Chromium renderer (page JS, compositor, module wire bytes ~176 MB) and the native ones the plugin process only; a real browser with
+native Pepper Flash adds its own renderer + plugin process (~100+ MB). Sonic's frame pattern (p50 ~45 ms, one 2.35 s pause) is the same in both: it is the content.
+So: pure rasterizer work is ~2x native per frame; AS3/JIT-heavy startup ~5.5x; light content keeps full speed at ~2.5-5x the CPU.
+
+Harness: pptest PERF prints `perfcpu:` (busiest renderer's utime+stime over the window) and sdMs; `PERFSEQ=1` measures after SEQ; player.js records swapT and a
+`green` mark (centre pixel) for Graphics2D presents; UNTIL/px read the 2D canvas when there is no GL. Native SEQ (h/p/c/w/s, stage coordinates) mirrors pptest's.

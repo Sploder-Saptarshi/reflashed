@@ -156,6 +156,7 @@ class FlashPlayer {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     const img = this.ctx.createImageData(w, h), o = img.data;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = px[y * 1024 + x], i = (y * w + x) * 4; o[i] = (v >> 16) & 255; o[i + 1] = (v >> 8) & 255; o[i + 2] = v & 255; o[i + 3] = 255; }
+    if (!this.marks || !this.marks.green) { const c = px[(h >> 1) * 1024 + (w >> 1)]; if (((c >> 8) & 255) > 150 && ((c >> 16) & 255) < 60 && (c & 255) < 60) this.mark('green'); }   // centre pixel green (corpus/jitbench pass), Session 57 timings
     this.ctx.putImageData(img, 0, 0); (this.swapT = this.swapT || []).push(performance.now()); this.frames++; this.canvas.dataset.frames = this.frames; if (this.frames === 1) this.canvas.dataset.first = Math.round(performance.now());
   }
   // ---- NPAPI sequence (same as run.js pluginMode) ----

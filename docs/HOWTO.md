@@ -224,3 +224,12 @@ Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THR
 - build.sh compiles chunks with `-fno-strict-aliasing`: a gen dir built before Session 56 needs one full recompile (`rm <gen>/chunk_*.o <gen>/dispatch.o`, then build.sh; ~9 min with JOBS=3, needs swap on a 16 GB machine only for gen.py).
 - pptest SEQ: `h:x,y` move, `p:x,y` move + 300 ms + press of PRESSMS (200) ms, `w:ms` wait, besides `c:`/`r:`/`m:`/`s:`; MEMLOG samples the whole run.
 - Test SWFs: memchurn.swf (allocation churn), render.swf (640x480 software-renderer benchmark: `JSFLAGS="" QS="&jit=1" WAIT=8000 PERF=10000 node web/pptest.js render.swf o.png`).
+
+## Session 57: native baseline host
+- Build: `tools/native/pp/build.sh` (needs gcc-multilib; output /home/user/work/native/pphost). Plugin: `PPSO=` (default /home/user/work/pp403/libpepflashplayer.so).
+- Run: `pphost <swf> [seconds] [w] [h]` prints `native: {fps, meanMs, sdMs, p50, p95, max, cpuPct, untilGreenMs, rssMB, peakMB, ...}`. Env: `WARM=s` (stats skip), `LOG=1`, `TRACE=1`
+  (every PPB call), `CBLOG=n` (shim->plugin calls), `SHOT=f.ppm`, `MEMLOG=ms`, `WMODE=`, `FAKE_DATE=0`, `MMS_CFG=`/`MM_CFG=` (files served as System/mms.cfg, mm.cfg),
+  `SEQ='h:x,y;p:x,y;w:ms;s:f.ppm'` (stage coords; stats start WARM s after the last step), `SEQDELAY=ms` (default 3000), `PRESSMS`.
+- Same path in the browser: `QS='&jit=1&g2d=1'` (Graphics3D refused, Graphics2D presents). Use `JSFLAGS=""` for TurboFan timings (pptest defaults to --liftoff-only).
+- Sonic movie (user SWF, not committed): native `SEQ='h:275,50;w:500;p:275,50;w:4000;h:280,260;w:500;p:280,260;w:14000;h:35,210;w:500;p:35,210;w:4000;h:275,285;w:500;p:275,285' WARM=1 pphost sonic.swf 50 550 400`;
+  WASM the same steps +8 px (page coords) with `TESTDIR=/home/user/work/user_swf PERFSEQ=1 PERF=20000`.
