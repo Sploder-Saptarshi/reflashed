@@ -116,10 +116,12 @@ double fw_tick(void) {
   while (timers && timers->at <= now && guard++ < 1000) {
     ftimer *t = timers; timers = t->next;
     id pool = fw_pool_push();
-    t->fn(t->ctx);
+    if (t->fn) t->fn(t->ctx);
     fw_pool_pop(pool);
     free(t);
   }
+  extern void fw_run_sources(void);
+  id pool = fw_pool_push(); fw_run_sources(); fw_pool_pop(pool);
   return timers ? timers->at : -1;
 }
 

@@ -1,0 +1,32 @@
+#!/bin/bash
+# build.sh <workdir>: link AIR's player (all retargeted modules in <workdir>/wa) with the Objective-C runtime,
+# the browser framework (objc/fw), the platform layer (plat/) and libc (rt/) into <workdir>/pl/air_player.wasm.
+# Like Apple's linker with -ObjC: modules with Objective-C are linked whole, the rest come from an archive when used.
+# Symbols nothing defines yet get generated stand-ins (stubgen.py): empty classes, zero data; functions are imports
+# that the host reports by name when called.
+set -e
+W=$1; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air; P=$W/pl; mkdir -p $P/fw $P/plat $P/gen
+CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -mnontrapping-fptoint -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
+bash $D/objc/build_fw.sh $P/fw > /dev/null
+for c in $D/plat/*.c; do clang $CF -c $c -o $P/plat/$(basename $c .c).o; done
+for c in $D/plat/*.cpp; do b=$(basename $c .cpp); $D/pcc.sh $c $P/plat/$b.bc && NOGCSPILL=1 AIRTOOLS=$T bash $T/retarget.sh $P/plat/$b.bc $P/plat; [ -f $P/plat/$b.fail ] && { cat $P/plat/$b.log; exit 1; }; done
+clang $CF -c $D/rt/rt.c -o $P/rt.o
+clang++ $CF -fno-exceptions -fno-rtti -c $D/rt/port.cpp -o $P/port.o
+[ -f $P/libair.a ] && [ -z "$REARCHIVE" ] || { rm -f $P/libair.a; llvm-ar-18 rcs $P/libair.a $(ls $W/wa/*.o | grep -v "sqlite3_all\|/MMgcPortMac.o\|/MacPortUtils.o"); }
+OBJC_MODS=$(for o in $W/wa/*.o; do llvm-nm-18 $o 2>/dev/null | grep -qE " (U|D|d) _?(objc_msg_lookup|OBJC_CLASS_)" && echo $o; done | grep -v "sqlite3_all")
+OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $OBJC_MODS"
+EXP="--export=main --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer"
+# 1. what is still missing
+rm -f $P/gen/*   # regenerated from what is missing now
+GENO=""
+wasm-ld -o $P/probe.wasm --no-entry --no-demangle $EXP --growable-table $OBJS $GENO $P/libair.a --error-limit=0 2> $P/undef.log || true
+wasm-ld -o $P/probe.wasm --no-entry $EXP --allow-undefined --growable-table $OBJS $GENO $P/libair.a 2> $P/probe.log || { grep -v ">>>\|mismatch" $P/probe.log | head; exit 1; }
+node -e "const m=new WebAssembly.Module(require('fs').readFileSync('$P/probe.wasm'));for(const i of WebAssembly.Module.imports(m))if(i.kind=='function')console.log(i.name)" > $P/funcs.txt
+python3 -I $D/player/stubgen.py $P/undef.log $P/funcs.txt $P/gen
+for m in $P/gen/*.m; do [ -f $m ] || continue; b=$(basename $m .m); $D/objc/occ.sh $m $P/gen/$b.bc && NOGCSPILL=1 AIRTOOLS=$T bash $T/retarget.sh $P/gen/$b.bc $P/gen; done
+for c in $P/gen/*.c; do [ -f $c ] || continue; clang $CF -c $c -o $P/gen/$(basename $c .c).o; done
+# 2. the player
+wasm-ld -o $P/air_player.wasm --no-entry $EXP --allow-undefined --growable-table -z stack-size=$((4*1024*1024)) \
+  --initial-memory=$((128*1024*1024)) --max-memory=$((2048*1024*1024)) $OBJS $(ls $P/gen/*.o) $P/libair.a 2> $P/link.log || { grep -v ">>>\|mismatch" $P/link.log | head; rm -f $P/air_player.wasm; exit 1; }
+grep -v "signature mismatch\|>>> defined" $P/link.log | head -5
+ls -la $P/air_player.wasm

@@ -110,3 +110,39 @@ const char *fw_utf8(id s);                   // UTF-8 owned by s (or an autorele
 - (id)initWithBytesNoCopy:(void *)b length:(NSUInteger)n freeWhenDone:(BOOL)f; @end
 @interface NSMutableData : NSData - (void *)mutableBytes; - (void)appendBytes:(const void *)b length:(NSUInteger)n; - (void)setLength:(NSUInteger)n; @end
 @interface NSData (FW) - (id)initWithBytes:(const void *)b length:(NSUInteger)n; - (id)initWithContentsOfFile:(id)p; @end
+
+// Signatures for messages sent to `id` across the framework (an undeclared method would be assumed to return id,
+// which is the wrong ABI for structs, doubles and 64-bit integers).
+@interface NSObject (FWSignatures)
+- (CGPoint)convertPoint:(CGPoint)p fromView:(id)v;
+- (CGPoint)convertPoint:(CGPoint)p toView:(id)v;
+- (CGRect)convertRect:(CGRect)r fromView:(id)v;
+- (CGRect)convertRect:(CGRect)r toView:(id)v;
+- (NSRange)rangeOfString:(id)s; - (NSRange)rangeOfString:(id)s options:(NSUInteger)o;
+- (NSRange)rangeOfCharacterFromSet:(id)s; - (NSRange)rangeValue;
+- (NSComparisonResult)compare:(id)o; - (NSComparisonResult)compare:(id)o options:(NSUInteger)opt; - (NSComparisonResult)compare:(id)o options:(NSUInteger)opt range:(NSRange)r;
+- (void)setString:(id)s; - (id)substringWithRange:(NSRange)r; - (const char *)cStringUsingEncoding:(NSUInteger)e;
+- (double)doubleValue; - (float)floatValue; - (long long)longLongValue; - (unsigned long long)unsignedLongLongValue;
+- (int)intValue; - (BOOL)boolValue; - (NSInteger)integerValue; - (NSUInteger)unsignedIntegerValue; - (unsigned)unsignedIntValue;
+- (const char *)objCType; - (const char *)UTF8String; - (NSUInteger)length; - (NSUInteger)count;
+- (double)timeIntervalSinceReferenceDate; - (double)timeIntervalSinceNow; - (double)timeIntervalSince1970;
+- (CGRect)CGRectValue; - (CGPoint)CGPointValue; - (CGSize)CGSizeValue;
+- (CGRect)bounds; - (CGRect)frame; - (CGPoint)center; - (CGFloat)scale;
+- (id)objectForKey:(id)k; - (void)setObject:(id)o forKey:(id)k; - (id)objectAtIndex:(NSUInteger)i; - (void)addObject:(id)o;
+- (BOOL)isEqualToString:(id)s; - (id)stringByAppendingString:(id)s; - (id)stringByAppendingPathComponent:(id)s;
+- (id)stringByAppendingPathExtension:(id)s; - (id)stringByDeletingLastPathComponent; - (id)lastPathComponent;
+- (id)stringByReplacingOccurrencesOfString:(id)a withString:(id)b; - (id)componentsSeparatedByString:(id)s;
+- (id)substringToIndex:(NSUInteger)i; - (id)substringFromIndex:(NSUInteger)i; - (id)stringByRemovingPercentEncoding;
+- (BOOL)hasPrefix:(id)p; - (BOOL)hasSuffix:(id)p; - (unichar)characterAtIndex:(NSUInteger)i;
+- (void)getCharacters:(unichar *)b range:(NSRange)r; - (id)pathComponents; - (id)path; - (id)absoluteString;
+- (const void *)bytes; - (BOOL)writeToFile:(id)p atomically:(BOOL)a; - (void)appendString:(id)s; - (void)appendFormat:(id)f, ...;
+- (id)allKeys; - (id)allValues; - (id)lastObject; - (void)removeObjectAtIndex:(NSUInteger)i; - (void)removeObjectIdenticalTo:(id)o;
+- (void)insertObject:(id)o atIndex:(NSUInteger)i; - (BOOL)containsObject:(id)o; - (void)removeObject:(id)o; - (void)removeLastObject;
+- (void)removeObjectForKey:(id)k; - (void)setObject:(id)o forKeyedSubscript:(id)k; - (void)removeAllObjects;
+- (void)addEntriesFromDictionary:(id)d; - (void)addObjectsFromArray:(id)a; - (BOOL)characterIsMember:(unichar)c;
+- (void)sortUsingFunction:(NSInteger (*)(id, id, void *))f context:(void *)c; - (void)sortUsingSelector:(SEL)s;
+- (NSUInteger)countByEnumeratingWithState:(void *)st objects:(id *)b count:(NSUInteger)n;
+- (id)initWithArray:(id)a; - (id)stringValue; - (id)nextObject; - (void)invalidate; - (void)schedule; - (void)fire;
+- (void)addTimer:(id)t forMode:(id)m; - (id)dataUsingEncoding:(NSUInteger)e; - (id)mutableCopy;
+- (void)replaceObjectAtIndex:(NSUInteger)i withObject:(id)o; - (NSUInteger)indexOfObject:(id)o; - (NSUInteger)indexOfObjectIdenticalTo:(id)o;
+@end

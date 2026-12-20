@@ -190,7 +190,8 @@ static void initialize(Class c) {
   if (i) ((void (*)(id, SEL))i)((id)c, s);
 }
 
-IMP objc_msg_lookup(id obj, SEL sel) { return lookup(*(Class *)obj, sel); }
+// a nil receiver never reaches the IMP: the call site selects its zero-returning function instead
+IMP objc_msg_lookup(id obj, SEL sel) { return obj ? lookup(*(Class *)obj, sel) : 0; }
 IMP objc_msg_lookup_super2(struct objc_super *sup, SEL sel) {
   Class c = sup->cls->superclass;
   if (!c) return 0;
@@ -403,3 +404,23 @@ void _Block_object_dispose(const void *obj, int flags) {
   default: break;
   }
 }
+
+// ---- ivars by name (nib outlet connections, KVC on plain ivars)
+typedef struct { int32_t *offset; const char *name, *type; uint32_t align_log2, size; } *Ivar;
+Ivar class_getInstanceVariable(Class c, const char *name) {
+  for (; c; c = c->superclass) {
+    realize(c);
+    ivar_list *l = c->ro->ivars; if (!l) continue;
+    for (uint32_t k = 0; k < l->count; k++) {
+      ivar_t *v = (ivar_t *)((char *)l->v + k * l->entsize);
+      if (!strcmp(v->name, name)) return (Ivar)v;
+    }
+  }
+  return 0;
+}
+ptrdiff_t ivar_getOffset(Ivar v) { return v && v->offset ? *v->offset : 0; }
+const char *ivar_getName(Ivar v) { return v ? v->name : 0; }
+const char *ivar_getTypeEncoding(Ivar v) { return v ? v->type : 0; }
+id object_getIvar(id o, Ivar v) { return o && v ? *(id *)((char *)o + *v->offset) : 0; }
+void object_setIvar(id o, Ivar v, id val) { if (o && v) *(id *)((char *)o + *v->offset) = val; }
+Ivar object_setInstanceVariable(id o, const char *name, void *val) { Ivar v = class_getInstanceVariable(*(Class *)o, name); object_setIvar(o, v, val); return v; }
