@@ -10,11 +10,11 @@ const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm', TMO =
 const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(R, 'tools/tests', u.slice(7));
-  if (u === '/gles2.js' || u === '/gles2_sigs.json' || u === '/swfsize.js') return path.join(R, 'web', u.slice(1));
+  if (/^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu\.(js|css)|vendor\/7css\/[\w.]+)$/.test(u)) return path.join(R, 'web', u.slice(1));
   if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.ttf': 'font/ttf', '.swf': 'application/x-shockwave-flash' };
 const srv = http.createServer((q, r) => {
   const f = map(decodeURIComponent(q.url.split('?')[0]));
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); });

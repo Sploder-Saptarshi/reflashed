@@ -63,6 +63,8 @@
       fontTables, textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: player, flashVars: q.get('flashvars') || '', lcTrace: q.has('lctrace'), trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
       openURL: (u) => window.open(u, '_blank'),
+      store: q.has('nostore') ? null : (() => { try { return window.localStorage; } catch (e) { return null; } })(),
+      storeKey: new URL(swfUrl, location.href).href.split(/[?#]/)[0],
       saveFile: (name, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = name; a.click(); },
     });
     const { instance } = await WebAssembly.instantiate(wasm, host.imports);
@@ -84,10 +86,51 @@
     // resolution, as on a Retina iPad, so the stage gets the full pixel size and draws sharp)
     const pos = (e) => { const r = canvas.getBoundingClientRect(), [w, h] = cssSize(); return [(e.clientX - r.left) * w * dpr / r.width, (e.clientY - r.top) * h * dpr / r.height]; };
     const BTN = { 0: [1, 2], 1: [5, 6], 2: [3, 4] };
-    canvas.addEventListener('pointerdown', (e) => { const b = BTN[e.button]; if (!b) return; canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); host.mouse(b[0], px, py, e.buttons); canvas.focus(); e.preventDefault(); });
+    canvas.addEventListener('pointerdown', (e) => {
+      const b = BTN[e.button]; if (!b) return; canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons);
+      const cx = e.clientX, cy = e.clientY;
+      host.mouse(b[0], px, py, e.buttons, e.button === 2 ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); canvas.focus(); e.preventDefault();
+    });
     canvas.addEventListener('pointermove', (e) => { const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
     canvas.addEventListener('pointerup', (e) => { const b = BTN[e.button]; if (!b) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Flash Player's context menu (web/ctxmenu.js draws it): the movie's own items first, then the built-in ones its
+    // ContextMenu leaves on (all of them when it has none), then Settings and About. Zoom, Quality, Play, Loop, Rewind,
+    // Forward and Back run in the player (plat/extif.c air_player_cmd); a custom item sends the movie its
+    // ContextMenuEvent.MENU_ITEM_SELECT.
+    const menuState = player.menuState = { zoom: 0, quality: q.get('quality') || 'high' };
+    const showMenu = async (m, cx, cy) => {
+      const CM = window.FlashContextMenu; if (!CM) return;
+      const items = [], bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
+      for (const c of m.items) { if (c.separator && items.length) items[items.length - 1].divider = true; items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
+      if (items.length) items[items.length - 1].divider = true;
+      const n0 = items.length;
+      if (bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: menuState.zoom > 0 }, { id: 'showAll', label: 'Show All', enabled: menuState.zoom !== 0, divider: true });
+      if (bi & 4) items.push({ id: 'q', label: 'Quality', divider: true, children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
+      if (frames > 1) {
+        if (bi & 8) items.push({ id: 'play', label: 'Play', check: true, checked: st.playing });
+        if (bi & 16) items.push({ id: 'loop', label: 'Loop', check: true, checked: st.loop });
+        if (items.length > n0 && (bi & 24)) items[items.length - 1].divider = true;
+        if (bi & 32) items.push({ id: 'rewind', label: 'Rewind' });
+        if (bi & 64) items.push({ id: 'forward', label: 'Forward' }, { id: 'back', label: 'Back' });
+        if (bi & 96) items[items.length - 1].divider = true;
+      }
+      items.push({ id: 'settings', label: 'Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
+      player.menu = items.map((i) => i.id);
+      const it = await CM.show(cx, cy, items);
+      canvas.dataset.menu = it ? it.id : 'cancel';
+      if (!it) return;
+      const id = it.id;
+      if (id.startsWith('item:')) host.cmd('item', +id.slice(5));
+      else if (id.startsWith('q:')) { menuState.quality = id.slice(2); host.cmd('quality', menuState.quality); }
+      else if (id === 'zoomIn') { menuState.zoom++; host.cmd('zoomIn'); }
+      else if (id === 'zoomOut') { menuState.zoom--; host.cmd('zoomOut'); }
+      else if (id === 'showAll') { menuState.zoom = 0; host.cmd('showAll'); }
+      else if (id === 'settings') { if (window.FlashSettings) window.FlashSettings.open(player); }
+      else if (id === 'about') { if (window.FlashSettings) window.FlashSettings.about(player); else alert('Flash WASM: Adobe AIR 32 runtime with Flash Player 35 AVM1, compiled to WebAssembly.'); }
+      else host.cmd(id);
+    };
+    player.menuAt = (cx, cy, m) => showMenu(m, cx, cy);
     canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
     if (q.has('fit')) addEventListener('resize', () => host.resize(...place()));
     player.resize = (w, h) => { sz[0] = w; sz[1] = h; host.resize(...place()); };   // tests: the element's new CSS size

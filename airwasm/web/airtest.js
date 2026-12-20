@@ -11,11 +11,11 @@ const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm';
 const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(process.env.TESTDIR || path.join(R, 'tools/tests'), u.slice(7));
-  if (u === '/gles2.js' || u === '/gles2_sigs.json' || u === '/swfsize.js') return path.join(R, 'web', u.slice(1));
+  if (/^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu\.(js|css)|vendor\/7css\/[\w.]+)$/.test(u)) return path.join(R, 'web', u.slice(1));
   if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.swf': 'application/x-shockwave-flash' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.swf': 'application/x-shockwave-flash', '.css': 'text/css', '.ttf': 'font/ttf' };
 const srv = http.createServer((q, r) => {
   // report?m=<text> (relative to the SWF): test SWFs that report results by loading a URL (tools/tests/hx/align.hx)
   if (/\/report\?/.test(q.url)) { console.log('REPORT: ' + new URLSearchParams(q.url.split('?')[1]).get('m')); r.writeHead(200); r.end('ok'); return; }
@@ -42,6 +42,11 @@ const srv = http.createServer((q, r) => {
   // CLICK=x,y[,right|middle] / DRAG=x1,y1,x2,y2 / MOVE=x,y: mouse input on the canvas (CSS pixels from its top left),
   // once the player has drawn a few frames; the pixel check then starts over (MOUSEWAIT ms later, default 1500)
   // RESIZE=w,h: once running, the player's element takes that CSS size (air.js player.resize)
+  // RELOAD=1: once running, reload the page (what the movie saved, SharedObjects, must come back)
+  if (process.env.RELOAD) {
+    await pg.waitForFunction(() => window.player && window.player.frames > 10, null, { timeout: 30000 });
+    await pg.waitForTimeout(1500); console.log('reload'); await pg.reload();
+  }
   if (process.env.RESIZE) {
     await pg.waitForFunction(() => window.player && window.player.frames > 10, null, { timeout: 30000 });
     const [rw, rh] = process.env.RESIZE.split(',').map(Number); await pg.evaluate(([w, h]) => window.player.resize(w, h), [rw, rh]); await pg.waitForTimeout(1000);
@@ -54,6 +59,15 @@ const srv = http.createServer((q, r) => {
     if (process.env.CLICK) { const [cx, cy, b] = process.env.CLICK.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); }
     if (process.env.DRAG) { const [x1, y1, x2, y2] = process.env.DRAG.split(',').map(Number); await pg.mouse.move(bb.x + x1, bb.y + y1); await pg.mouse.down(); await pg.mouse.move(bb.x + x2, bb.y + y2, { steps: 8 }); await pg.mouse.up(); }
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
+    // after a right CLICK: print the context menu's items; MENUPICK=<label> clicks the item with that text
+    if (process.env.CLICK && /right/.test(process.env.CLICK)) {
+      console.log('menu:', JSON.stringify(await pg.evaluate(() => { const m = document.getElementById('flash-ctxmenu'); return m ? [...m.querySelectorAll('li')].map((l) => (l.getAttribute('aria-disabled') ? '-' : '') + (l.querySelector(':scope > button, :scope > label') || l.firstChild).textContent + (l.querySelector(':scope > input:checked') ? '*' : '')) : null; })));
+      if (process.env.MENUPICK) {
+        await pg.evaluate((t) => { for (const l of document.querySelectorAll('#flash-ctxmenu li')) if (l.textContent === t) { (l.querySelector('button,label') || l).click(); return; } }, process.env.MENUPICK);
+        await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
+        console.log('menu pick:', await pg.evaluate(() => document.getElementById('stage').dataset.menu));
+      }
+    }
     if (process.env.MOVE) console.log('cursor:', await pg.evaluate(() => document.getElementById('stage').style.cursor));
   }
   let px = null, st = null;

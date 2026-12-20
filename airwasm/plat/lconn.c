@@ -41,14 +41,14 @@ static uintptr_t t_allow_insecure(void *e, int32_t argc, uint32_t *argv) { _ZN7a
 static const GprMethodProc thunks[10] = { t_close, t_connect, t_domain, t_send, t_get_client, t_set_client,
                                           t_get_peruser, t_set_peruser, t_allow, t_allow_insecure };
 
-extern const int air_cm_ids[29];               // ContextMenu family (ctxmenu.c)
-extern const GprMethodProc air_cm_thunks[29];
+extern const int air_cm_ids[31];               // ContextMenu family (ctxmenu.c)
+extern const GprMethodProc air_cm_thunks[31];
 void air_fillInMethods(void *ni, const NativeMethodInfo *table) {
-  static NativeMethodInfo lc[10 + 29 + 1];
+  static NativeMethodInfo lc[10 + 31 + 1];
   _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE(ni, table);
   for (int i = 0; i < 10; i++) { lc[i].thunker = lc[i].samplerThunker = thunks[i]; lc[i].method_id = air_lc_ids[i]; }
-  for (int i = 0; i < 29; i++) { lc[10 + i].thunker = lc[10 + i].samplerThunker = air_cm_thunks[i]; lc[10 + i].method_id = air_cm_ids[i]; }
-  lc[39].method_id = -1;
+  for (int i = 0; i < 31; i++) { lc[10 + i].thunker = lc[10 + i].samplerThunker = air_cm_thunks[i]; lc[10 + i].method_id = air_cm_ids[i]; }
+  lc[10 + 31].method_id = -1;
   _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE(ni, lc);
 }
 

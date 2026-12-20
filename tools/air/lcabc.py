@@ -43,7 +43,7 @@ out[cpos + 2] = 0x26   # pushfalse -> pushtrue
 # ---- ContextMenu family
 def klass(n):
     c = [c for c in inst if c['name'] == n]; assert len(c) == 1, n; return c[0]
-CM, CMI, BII, NMI = klass('ContextMenu'), klass('ContextMenuItem'), klass('ContextMenuBuiltInItems'), klass('NativeMenuItem')
+CM, CMI, BII, NMI, NM = klass('ContextMenu'), klass('ContextMenuItem'), klass('ContextMenuBuiltInItems'), klass('NativeMenuItem'), klass('NativeMenu')
 def trait(c, nm, k):
     t = [m for n, kk, m in c['traits'] if n == nm and kk == k]; assert len(t) == 1, (c['name'], nm, k); return t[0]
 # the order plat/ctxmenu.c's thunks expect
@@ -53,6 +53,8 @@ CM_ORDER = [(CM, 'builtInItems', 'getter'), (CM, 'builtInItems', 'setter'), (CM,
             (NMI, 'enabled', 'getter'), (NMI, 'enabled', 'setter')]
 for it in ['save', 'zoom', 'quality', 'play', 'loop', 'rewind', 'forwardAndBack', 'print']:
     CM_ORDER += [(BII, it, 'getter'), (BII, it, 'setter')]
+# the menu itself: InteractiveObject.onContextMenuEvent (AS3, on MouseEvent.CONTEXT_MENU) calls these two, stubs in AIR
+CM_ORDER += [(NM, 'dispatchContextMenuSelect', 'method'), (CM, 'display', 'method')]
 cm_ids = [trait(c, nm, k) for c, nm, k in CM_ORDER]
 assert all(methods[m]['flags'] & 0x20 == 0 and m in bodies for m in cm_ids), 'ContextMenu: already native?'
 for m in cm_ids: out[methods[m]['fpos']] |= 0x20

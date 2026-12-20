@@ -7,6 +7,7 @@
  * Page -> ActionScript: air_ei_callin(xml) enters the player (tools/air/keyevent.py mode 4) and hands the request to
  * ExternalInterfaceGlobalData::CallIn, which finds the callback that addCallback registered. */
 #include <stddef.h>
+#include <stdint.h>
 size_t strlen(const char *);
 
 int host_ei_callout(const char *xml, int n);     /* -> length of the result XML, kept by the host */
@@ -88,6 +89,16 @@ static void update_cursor(void) {
     if (c != last_cursor) { last_cursor = c; host_cursor(c); }
 }
 struct mouse { int type, x, y, buttons; };
+int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);
+_Bool air_orig_DispatchMouseEvent(void *o, void *type, _Bool b, _Bool c, double x, double y, void *rel, int d, int e, _Bool *f, _Bool g);
+static void *cm_watch; static int cm_seen;
+_Bool _ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb(
+    void *o, void *type, _Bool b, _Bool c, double x, double y, void *rel, int d, int e, _Bool *f, _Bool g) {
+    if (cm_watch && type == cm_watch) cm_seen = 1;
+    return air_orig_DispatchMouseEvent(o, type, b, c, x, y, rel, d, e, f, g);
+}
+/* after a right button press: 1 if Flash Player would open its context menu (see air_ctxmenu_items for the movie's) */
+int air_ctxmenu_wanted(void) { return cm_seen; }
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
@@ -95,7 +106,13 @@ static void do_mouse(void *p) {
     case 0: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, (m->buttons & 1) != 0, 0); break;
     case 1: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, 1, 0); _ZN10coreplayer4View9MouseDownEiii(v, m->x, m->y, 1); break;
     case 2: _ZN10coreplayer4View7MouseUpEiii(v, m->x, m->y, 1); break;
-    case 3: _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, 1); break;
+    case 3: {   /* note whether the click sends MouseEvent.CONTEXT_MENU (AIR skips it when the movie listens for rightMouseDown) */
+        void *cp = *(void **)((char *)v + 32);
+        cm_watch = (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), 54);
+        cm_seen = 0;
+        _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, 1);
+        cm_watch = NULL;
+        break; }
     case 4: _ZN10coreplayer4View12RightMouseUpEiii(v, m->x, m->y, 1); break;
     case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, 1); break;
     case 6: _ZN10coreplayer4View13MiddleMouseUpEiii(v, m->x, m->y, 1); break;
@@ -117,3 +134,41 @@ static void do_invalidate(void *p) {
     if (dl) _ZN11DisplayList10InvalidateEv(dl);
 }
 int air_invalidate(void) { return air_enter(do_invalidate, NULL); }
+
+/* ---- the context menu's built-in commands (Flash Player's Zoom In/Out, Show All, Quality, Play, Loop, Rewind,
+   Forward, Back): PlayerDebugger's handlers do the work (it sits inside CorePlayer at +68, armv7 layout) */
+void _ZN14PlayerDebugger8OnZoomInEv(void *); void _ZN14PlayerDebugger9OnZoomOutEv(void *); void _ZN14PlayerDebugger9OnZoom100Ev(void *);
+void _ZN14PlayerDebugger12OnTogglePlayEv(void *); void _ZN14PlayerDebugger12OnToggleLoopEv(void *); void _ZN14PlayerDebugger8OnRewindEv(void *);
+void _ZN10CorePlayer13SetQualityStrEPKc(void *cp, const char *q);
+void _ZN10CorePlayer9GotoFrameEi(void *cp, int f);
+int air_ctxmenu_select_item(int index);
+#define CP_PD 68
+#define CP_SPLAYER 428        /* ScriptPlayer* (its ScriptThread at offset 0) */
+#define ST_FLAGS 40           /* ScriptThread: bit 0 loop, bit 1 playing */
+static int cmd_code, cmd_res; static const char *cmd_arg;
+static void do_cmd(void *p) {
+    (void)p; void *v = entered_view; if (!v) return;
+    char *cp = *(char **)((char *)v + 32), *pd = cp + CP_PD;
+    char *st = *(char **)(cp + CP_SPLAYER);
+    cmd_res = 1;
+    switch (cmd_code) {
+    case 1: _ZN14PlayerDebugger8OnZoomInEv(pd); break;
+    case 2: _ZN14PlayerDebugger9OnZoomOutEv(pd); break;
+    case 3: _ZN14PlayerDebugger9OnZoom100Ev(pd); break;
+    case 4: _ZN14PlayerDebugger12OnTogglePlayEv(pd); break;
+    case 5: _ZN14PlayerDebugger12OnToggleLoopEv(pd); break;
+    case 6: _ZN14PlayerDebugger8OnRewindEv(pd); break;
+    case 7: if (cmd_arg) _ZN10CorePlayer13SetQualityStrEPKc(cp, cmd_arg); break;
+    case 8: case 9: if (st) { int f = *(int *)(st + 76) + (cmd_code == 8 ? 1 : -1); if (f >= 0) _ZN10CorePlayer9GotoFrameEi(cp, f); } break;
+    case 10: cmd_res = air_ctxmenu_select_item((int)(uintptr_t)cmd_arg); break;
+    case 11: cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0; break;
+    default: if (cmd_code >= 100 && cmd_code < 140 && st) cmd_res = *(int *)(st + (cmd_code - 100) * 4); break;
+    }
+}
+/* cmd 1 zoom in, 2 zoom out, 3 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
+   8 forward, 9 back, 10 run custom item (arg index), 11 -> state bits (bit 0 loop, bit 1 playing) */
+int air_player_cmd(int cmd, const char *arg) {
+    cmd_code = cmd; cmd_arg = arg; cmd_res = 0;
+    air_enter(do_cmd, NULL);
+    return cmd_res;
+}

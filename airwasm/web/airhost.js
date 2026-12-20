@@ -219,7 +219,10 @@
         const b = o.fetchSync ? o.fetchSync(str(p)) : null; if (!b) return -1;
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
-      host_vfs_changed: (p, what) => { if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${str(p)}`); },
+      host_vfs_changed: (p, what) => {
+        const path = str(p); if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${path}`);
+        if (!restoring && store && path.startsWith(HOME + '/') && !/^\/(tmp|Library\/Caches)\//.test(path.slice(HOME.length))) { dirty.set(path, what); }
+      },
       host_open_url: (p) => { const u = str(p); log('[openURL] ' + u); if (o.openURL) o.openURL(u); return 1; },
       host_set_status: () => {},
       host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
@@ -344,6 +347,36 @@
     const imports = { env: new Proxy(env, { get: (t, k) => t[k] || (t[k] = (...a) => { const n = String(k); missing.set(n, (missing.get(n) || 0) + 1); log(`[missing] ${n}(${a.join(', ')})`); if (o.soft) return 0; throw new Error('missing ' + n); }) }) };
 
     const BUNDLE = '/var/mobile/Containers/Bundle/Application/AIR/AIRApp.app';
+    // The app's home directory (SharedObjects, files the movie writes under Documents and Library) lasts between visits:
+    // o.store (a Storage, normally localStorage) keeps each file as base64 under "fwair:<o.storeKey>:<path in home>",
+    // written once per frame for the files that changed. o.storeKey scopes it, as Flash Player scopes SharedObjects to the
+    // SWF's domain and path. The Settings panel (airsettings.js) shows and clears it.
+    const HOME = '/var/mobile/Containers/Data/Application/AIR', store = o.store || null, prefix = 'fwair:' + (o.storeKey || '') + ':';
+    const dirty = new Map(); let restoring = false;
+    const b64 = (u) => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); };
+    const flushStore = () => {
+      if (!dirty.size) return;
+      for (const [path, what] of dirty) {
+        const k = prefix + path.slice(HOME.length);
+        try {
+          if (what === 2) { store.removeItem(k); continue; }
+          const pp = alloc(enc.encode(path + '\0')), sp = x.malloc(4), d = x.fw_vfs_data(pp, sp), n = new Int32Array(mem.buffer, sp, 1)[0];
+          x.free(pp); x.free(sp);
+          if (!d) store.removeItem(k); else { const v = b64(new Uint8Array(mem.buffer, d, n)); if (store.getItem(k) !== v) store.setItem(k, v); }
+        } catch (e) { log('[store] ' + e.message); }
+      }
+      dirty.clear();
+    };
+    const restoreStore = () => {
+      if (!store) return; restoring = true;
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i); if (!k || !k.startsWith(prefix)) continue;
+          const t = atob(store.getItem(k)), u = new Uint8Array(t.length); for (let j = 0; j < t.length; j++) u[j] = t.charCodeAt(j);
+          addFile(HOME + k.slice(prefix.length), u);
+        }
+      } finally { restoring = false; }
+    };
     const addFile = (p, bytes) => { const ptr = alloc(bytes); const pp = alloc(enc.encode(p + '\0')); x.fw_vfs_add_file(pp, ptr, bytes.length); x.free(pp); };
     // the bundle ADT makes for iOS: the SWF, META-INF/AIR/application.xml, and an Info.plist carrying the descriptor
     function bundle(swfName, swf, opts = {}) {
@@ -362,6 +395,7 @@
 <key>CTRequestedDisplayResolution</key><string>${(o.screen && o.screen[2] > 1) ? 'high' : 'standard'}</string><key>UIStatusBarHidden</key><true/><key>UILaunchStoryboardName</key><string>LaunchScreen</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
 </dict></plist>`));
       addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
+      restoreStore();
     }
     function attach(inst) {
       x = inst.exports; mem = x.memory;
@@ -389,10 +423,39 @@
     };
     // mouse: type 0 move, 1/2 left down/up, 3/4 right, 5/6 middle; x, y in drawing-buffer pixels (plat/extif.c air_mouse).
     // Moves in a row collapse to the last one; everything goes in order with the keys at the start of the next frame.
-    const mouse = (type, mx, my, buttons) => {
+    // A right press may take a callback: it gets null when the movie took the right button (Flash Player then shows
+    // no menu), else { builtins, items: [{ index, caption, separator, enabled }] } for the menu to show (the movie's
+    // ContextMenu, when the object under the mouse or one above it has one; builtins = bits of save zoom quality play
+    // loop rewind forwardAndBack print).
+    const mouse = (type, mx, my, buttons, onMenu) => {
       const l = keyQueue[keyQueue.length - 1];
       if (type === 0 && l && l[0] === 'm' && l[1] === 0) { l[2] = mx; l[3] = my; l[4] = buttons; return; }
-      keyQueue.push(['m', type, mx, my, buttons]);
+      keyQueue.push(['m', type, mx, my, buttons, onMenu]);
+    };
+    const readMenu = () => {
+      if (!x.air_ctxmenu_wanted || !x.air_ctxmenu_wanted()) return null;
+      const p = x.air_ctxmenu_items(), menu = { builtins: 255, items: [], custom: !!p };
+      if (!p) return menu;
+      const u8 = new Uint8Array(x.memory.buffer); let e = p; while (u8[e]) e++;
+      const lines = new TextDecoder().decode(u8.subarray(p, e)).split('\n');
+      menu.builtins = +lines[0].slice(1);
+      for (const ln of lines.slice(1)) {
+        if (!ln) continue; const [i, f, cap] = ln.split('\t');
+        if (+f & 4) menu.items.push({ index: +i, caption: cap || '', separator: !!(+f & 1), enabled: !!(+f & 2) });
+      }
+      return menu;
+    };
+    // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'showAll' 'play' 'loop' 'rewind'
+    // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; 'state' -> { loop, playing }
+    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11 };
+    const cmd = (name, arg) => {
+      if (!x.air_player_cmd) return 0;
+      const c = CMDS[name] || +name; let a = 0;
+      if (typeof arg === 'string') { const b = new TextEncoder().encode(arg + '\0'); a = x.malloc(b.length); new Uint8Array(x.memory.buffer).set(b, a); }
+      else if (typeof arg === 'number') a = arg;
+      const r = x.air_player_cmd(c, a);
+      if (typeof arg === 'string') x.free(a);
+      return name === 'state' ? { loop: !!(r & 1), playing: !!(r & 2) } : r;
     };
     // the player's element changed size: [CSS width, CSS height, devicePixelRatio] (objc/fw/UIKit.m fw_resize)
     const resize = (w, h, scale) => { keyQueue.push(['r', [w, h, scale || 1]]); };
@@ -401,12 +464,12 @@
         const e = keyQueue.shift();
         if (e[0] === 'k') { if (x.air_key) x.air_key(e[1], e[2], e[3]); }
         else if (e[0] === 'r') { o.screen = e[1]; if (x.fw_resize) x.fw_resize(); if (x.air_invalidate) x.air_invalidate(); }
-        else if (x.air_mouse) x.air_mouse(e[1], e[2] | 0, e[3] | 0, e[4]);
+        else if (x.air_mouse) { x.air_mouse(e[1], e[2] | 0, e[3] | 0, e[4]); if (e[5]) e[5](readMenu()); }
       }
-      x.fw_tick(); return x.fw_display_tick((performance.now() - t0) / 1000);
+      x.fw_tick(); const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, mouse, resize, lastMessages, missing, stats: () => airgl.stats, jitStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, mouse, resize, cmd, lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

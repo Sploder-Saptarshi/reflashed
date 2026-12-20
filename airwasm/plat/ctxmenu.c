@@ -8,7 +8,7 @@
 #include <stddef.h>
 
 typedef uintptr_t (*GprMethodProc)(void *env, int32_t argc, uint32_t *argv);
-extern const int air_cm_ids[29];   // generated (lcabc.py), in the order of thunks[] below
+extern const int air_cm_ids[31];   // generated (lcabc.py), in the order of thunks[] below
 
 void *_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(void *o);
 void _ZN7avmplus17ContextMenuObject16set_builtInItemsEPNS_29ContextMenuBuiltInItemsObjectE(void *o, void *b);
@@ -67,7 +67,95 @@ static uintptr_t t_en_set(void *e, int32_t argc, uint32_t *argv) { if (IS_CMI(TH
   static uintptr_t t_b##n##_set(void *e, int32_t argc, uint32_t *argv) { int i = bi_find(THIS, 1); if (argv[1]) bi[i].bits |= 1 << n; else bi[i].bits &= ~(1 << n); return UNDEF; }
 BIT(0) BIT(1) BIT(2) BIT(3) BIT(4) BIT(5) BIT(6) BIT(7)
 
-const GprMethodProc air_cm_thunks[29] = {
+
+// ---- the menu: on a right-click AIR's View dispatches MouseEvent.CONTEXT_MENU (unless the movie listens for
+// rightMouseDown); InteractiveObject.onContextMenuEvent, on the nearest object with a contextMenu, sets itself as the
+// menu's owner (CorePlayer+1652), then calls menu.dispatchContextMenuSelect(e) and menu.display(stage, x, y), which
+// land here. The page (web/air.js) then asks air_ctxmenu_items() for what to show, and air_ctxmenu_pick() runs an item.
+void *_ZNK7avmplus18PlayerScriptObject7splayerEv(void *o);
+int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);
+_Bool _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
+  void *o, void *type, _Bool bubbles, _Bool cancelable, void *owner, void *target);
+void _ZN10CorePlayer31SetCustomContextMenuMouseTargetEN4MMgc5GCAPI5GCRefIN7avmplus13DisplayObjectEEE(void *cp, void *t);
+void *_ZN10CorePlayer31GetCustomContextMenuMouseTargetEv(void *cp);
+void _ZN10CorePlayer13DoURLRequestsEb(void *cp, _Bool b);
+uint32_t _ZNK7avmplus11ArrayObject9getLengthEv(void *a);
+int _ZNK7avmplus11ArrayObject15getUintPropertyEj(void *a, uint32_t i);
+void *_ZN7avmplus12StUTF8StringC1EPNS_6StringE(void *st, void *s);   // (ARM C++ ABI: constructors and destructors return this)
+void *_ZN7avmplus12StUTF8StringD1Ev(void *st);
+#define CP_AVMCORE 60      // CorePlayer: PlayerAvmCore*
+#define CP_MENU_OWNER 1652 // CorePlayer: InteractiveObject* (InteractiveObject::_setContextMenuOwner)
+#define K_MENU_ITEM_SELECT 40
+#define K_MENU_SELECT 41
+#define EV_TARGET 20       // EventObject: target
+static void *cm_menu, *cm_core;   // the menu that asked to be shown, for the page to read; cleared once read
+static int cm_x, cm_y;
+static void *avmcore(void *cp) { return *(void **)((char *)cp + CP_AVMCORE); }
+static uintptr_t t_select(void *e, int32_t argc, uint32_t *argv) {   // NativeMenu.dispatchContextMenuSelect(event)
+  void *cp = _ZNK7avmplus18PlayerScriptObject7splayerEv(THIS), *ev = (void *)argv[1];
+  void *target = ev ? *(void **)((char *)ev + EV_TARGET) : NULL, *owner = *(void **)((char *)cp + CP_MENU_OWNER);
+  _ZN10CorePlayer31SetCustomContextMenuMouseTargetEN4MMgc5GCAPI5GCRefIN7avmplus13DisplayObjectEEE(cp, target);
+  if (owner && target)
+    _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
+      THIS, (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(avmcore(cp), K_MENU_SELECT), 0, 0, owner, target);
+  return UNDEF;
+}
+static uintptr_t t_display(void *e, int32_t argc, uint32_t *argv) {   // ContextMenu.display(stage, x, y)
+  cm_menu = THIS; cm_core = _ZNK7avmplus18PlayerScriptObject7splayerEv(THIS);
+  return UNDEF;
+}
+// the pending menu as text for the page: "B<builtin bits>\n" then "<index>\t<flags>\t<caption>\n" per custom item,
+// flags bit 0 separatorBefore, bit 1 enabled, bit 2 visible. NULL when no menu asked to be shown since the last call.
+static char cm_text[8192];
+static void *cm_shown, *cm_shown_core;
+const char *air_ctxmenu_items(void) {
+  void *m = cm_menu; cm_menu = NULL;
+  if (!m) return NULL;
+  cm_shown = m; cm_shown_core = cm_core;
+  int n = 0;
+  #define PUT(c) do { if (n < (int)sizeof cm_text - 1) cm_text[n++] = (c); } while (0)
+  unsigned bits = air_ctxmenu_builtins(_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(m));
+  PUT('B'); for (int d = 100; d; d /= 10) if (bits >= (unsigned)d || d == 1) PUT('0' + bits / d % 10); PUT('\n');
+  void *arr = *(void **)((char *)m + CM_CUSTOM);
+  uint32_t len = arr ? _ZNK7avmplus11ArrayObject9getLengthEv(arr) : 0;
+  for (uint32_t i = 0; i < len && i < 64; i++) {
+    int a = _ZNK7avmplus11ArrayObject15getUintPropertyEj(arr, i);
+    if ((a & 7) != 1 || a == 1) continue;
+    char *it = (char *)(uintptr_t)(a & ~7);
+    if (!IS_CMI(it)) continue;
+    void *cap = air_ctxmenu_caption(it);
+    if (i >= 10) PUT('0' + i / 10); PUT('0' + i % 10); PUT('\t');
+    PUT('0' + ((it[CMI_SEP] ? 1 : 0) | (it[CMI_ENABLED] ? 2 : 0) | (it[CMI_VISIBLE] ? 4 : 0))); PUT('\t');
+    if (cap) {
+      struct { char *p; int n; } st;
+      _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&st, cap);
+      for (int k = 0; k < st.n; k++) PUT(st.p[k] == '\n' || st.p[k] == '\t' ? ' ' : st.p[k]);
+      _ZN7avmplus12StUTF8StringD1Ev(&st);
+    }
+    PUT('\n');
+  }
+  cm_text[n] = 0;
+  return cm_text;
+}
+// run custom item <index> of the menu last read (MenuItemEventManagerAS3::DispatchSelectEvent's steps)
+int air_ctxmenu_select_item(int index) {
+  void *m = cm_shown, *cp = cm_shown_core;
+  if (!m || !cp) return 0;
+  void *arr = *(void **)((char *)m + CM_CUSTOM);
+  if (!arr || index < 0 || (uint32_t)index >= _ZNK7avmplus11ArrayObject9getLengthEv(arr)) return 0;
+  int a = _ZNK7avmplus11ArrayObject15getUintPropertyEj(arr, index);
+  if ((a & 7) != 1 || a == 1) return 0;
+  char *it = (char *)(uintptr_t)(a & ~7);
+  if (!IS_CMI(it) || !it[CMI_ENABLED]) return 0;
+  void *owner = *(void **)((char *)cp + CP_MENU_OWNER), *target = _ZN10CorePlayer31GetCustomContextMenuMouseTargetEv(cp);
+  if (!owner || !target) return 0;
+  _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
+    it, (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(avmcore(cp), K_MENU_ITEM_SELECT), 0, 0, owner, target);
+  _ZN10CorePlayer13DoURLRequestsEb(cp, 0);
+  return 1;
+}
+
+const GprMethodProc air_cm_thunks[31] = {
   t_bi_get, t_bi_set, t_ci_get, t_ci_set, t_hide, t_cap_get, t_cap_set, t_sep_get, t_sep_set, t_vis_get, t_vis_set, t_en_get, t_en_set,
   t_b0_get, t_b0_set, t_b1_get, t_b1_set, t_b2_get, t_b2_set, t_b3_get, t_b3_set, t_b4_get, t_b4_set, t_b5_get, t_b5_set,
-  t_b6_get, t_b6_set, t_b7_get, t_b7_set };
+  t_b6_get, t_b6_set, t_b7_get, t_b7_set, t_select, t_display };
