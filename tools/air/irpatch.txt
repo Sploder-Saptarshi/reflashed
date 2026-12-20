@@ -2,3 +2,14 @@
 # cocoa_urlstream: files over 64 KB are read on a TSafeThread (FileThreadMain); there are no threads here, so every
 # file takes the synchronous path (64 KB chunks on the main thread), which AIR already uses for small files
 cocoa_urlstream s/icmp sgt i64 (%[0-9]+), 65536$/icmp sgt i64 \1, 9223372036854775807/
+# PlayerAvmCore: the JIT hooks in right after the builtin pool exists (airjit_initBuiltinPool in airwasm/jit/airjit.cpp)
+PlayerAvmCore s/(call|invoke) void @_ZN7avmplus7AvmCore15initBuiltinPoolEi\(/\1 void @airjit_initBuiltinPool(/
+PlayerAvmCore $a declare void @airjit_initBuiltinPool(ptr, i32)
+PlayerAvmCore s/call void @_ZN7avmplus13PlayerAvmCore18_uncaughtExceptionEPNS_9ExceptionEP15SecurityContextPNS_14PlayerToplevelEP12ScriptPlayer\(/call void @airjit_uncaught(/
+PlayerAvmCore $a declare void @airjit_uncaught(ptr, ptr, ptr, ptr, ptr)
+AvmCore s/^define (.*)@_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPNS_6StringES4_S4_\(/define \1@airjit_throwErrorV_real(/
+AvmCore $a declare void @_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPNS_6StringES4_S4_(ptr, ptr, i32, ptr, ptr, ptr)
+# splayer: AIR requires configureBackBuffer's enableDepthAndStencil to match the descriptor's <depthAndStencil>;
+# browser Flash Player has no such rule, so CorePlayer::IsValidDepthStencil is airwasm/plat/libc.c's (always true)
+splayer s/^define (.*)@_ZNK10CorePlayer19IsValidDepthStencilEb\(/define \1@air_orig_IsValidDepthStencil(/
+splayer $a declare zeroext i1 @_ZNK10CorePlayer19IsValidDepthStencilEb(ptr, i1 zeroext)

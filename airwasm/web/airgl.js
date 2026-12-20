@@ -10,7 +10,7 @@
     const names = new Map();
     const nameOf = (p) => { let n = names.get(p); if (!n) { const m = new Uint8Array(getBuf()); let e = p, s = ''; while (m[e]) s += String.fromCharCode(m[e++]); names.set(p, n = s); } return n; };
     let drawable = null, presentFB = null, dw = 0, dh = 0;
-    const stats = { calls: 0, draws: 0, presents: 0 };
+    const stats = { calls: 0, draws: 0, presents: 0 }, verStr = {};
     const extTarget = (a) => (a === 0x1800 ? 0x8CE0 : a === 0x1801 ? 0x8D00 : a === 0x1802 ? 0x8D20 : a);   // GL_COLOR/DEPTH/STENCIL_EXT
     const fbSize = (target) => {   // size of a framebuffer's colour attachment
       const o = gl.getFramebufferAttachmentParameter(target, 0x8CE0, 0x8CD1), t = gl.getFramebufferAttachmentParameter(target, 0x8CE0, 0x8CD0);
@@ -95,6 +95,13 @@
     function call(np, argp) {
       stats.calls++;
       const name = nameOf(np), h = SP[name];
+      if (name === 'GetString') {   // an ES 3.0 device: AIR reads the major version from GL_VERSION (Stage3D's standard profiles need 3)
+        const k = dv().getUint32(argp + 4, true);
+        if (k === 0x1F02 || k === 0x8B8C) {
+          if (!verStr[k]) { const b = new TextEncoder().encode((k === 0x1F02 ? 'OpenGL ES 3.0 (WebGL 2.0)' : 'OpenGL ES GLSL ES 3.00') + '\0'); const p = alloc(b.length); new Uint8Array(getBuf(), p, b.length).set(b); verStr[k] = p; }
+          return verStr[k];
+        }
+      }
       if (stats.log && stats.log.length < 5000) { const D = dv(), n = (sigs[name]?.params.length || 0); const v = []; for (let i = 1; i <= n; i++) { const t = sigs[name].params[i - 1][0]; v.push(t === 'GLfloat' || t === 'GLclampf' ? +D.getFloat32(argp + 4 * i, true).toFixed(3) : D.getUint32(argp + 4 * i, true)); } stats.log.push(name + '(' + v.join(',') + ')'); }
       if (h) { const D = dv(), a = []; const n = (sigs[name]?.params.length || 0) + 1; for (let i = 0; i < n; i++) a.push(D.getUint32(argp + 4 * i, true)); const r = h(a); return r === undefined ? 0 : r >>> 0; }
       return es.call(name, argp);

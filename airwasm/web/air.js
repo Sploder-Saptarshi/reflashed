@@ -17,7 +17,7 @@
     const host = player.host = makeAIRHost({
       gl, canvas, sigs: { ...sigs, ...extra }, makeGLES2, makeAIRGL, log, screen: [canvas.width, canvas.height, 1],
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
-      trace: q.has('trace'), traceN: +q.get('tracen') || 3, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
+      trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
       openURL: (u) => window.open(u, '_blank'),
       saveFile: (name, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = name; a.click(); },
     });

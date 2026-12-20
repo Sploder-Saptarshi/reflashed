@@ -304,7 +304,7 @@ struct Gen {
             code.b(0x84); code.b(0xbf); break;
         default:
             fail("unsupported LIR opcode");
-            if (airjit_trace) printf("airjit: unsupported LIR opcode %d\n", (int)op);
+            if (airjit_trace & 3) printf("airjit: unsupported LIR opcode %d\n", (int)op);
             return;
         }
         set(i);
@@ -520,7 +520,7 @@ GprMethodProc airjit_assemble(Fragment* frag, MethodInfo* info, Allocator& alloc
         else airjit_wstats[3]++;
     } else {
         airjit_wstats[3]++;
-        if (airjit_trace) printf("airjit: back end declined %p: %s\n", (void*)info, g.why ? g.why : "?");
+        if (airjit_trace & 3) printf("airjit: back end declined %p: %s\n", (void*)info, g.why ? g.why : "?");
     }
     free(g.ins); free(g.loc); free(g.uses); free(g.blockOf); free(g.allocOff); free(g.spillOff);
     return result;

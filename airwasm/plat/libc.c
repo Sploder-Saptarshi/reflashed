@@ -179,3 +179,7 @@ void __cxa_throw(void *obj, void *type, void (*dtor)(void *)) { (void)type; (voi
 // trace-fn pass (tools/air/TraceFn.cpp): function entry log when a module is retargeted with AIR_TRACE set
 IMPORT("host_trace") void host_trace(const char *name);
 void air_trace(const char *name) { host_trace(name); }
+
+/* CorePlayer::IsValidDepthStencil(bool): any enableDepthAndStencil is accepted, as in the browser player (the
+   drawable always has depth and stencil: <depthAndStencil>true</depthAndStencil> in the bundle's descriptor) */
+_Bool _ZNK10CorePlayer19IsValidDepthStencilEb(void *self, _Bool want) { (void)self; (void)want; return 1; }

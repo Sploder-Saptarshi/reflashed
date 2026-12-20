@@ -96,6 +96,7 @@
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
+    const jitStats = { n: 0, rejected: 0 };
     const audio = new Map(); let audioIds = 0, actx;
     const audioCtx = () => { if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
     const audioNow = () => { const ac = audioCtx(); return ac && ac.state === 'running' ? ac.currentTime : performance.now() / 1000; };
@@ -185,6 +186,15 @@
       host_audio_run: (id, on) => { const s = audio.get(id); if (s) s.on = on; const ac = audioCtx(); if (on && ac && ac.state === 'suspended') ac.resume().catch(() => {}); },
       host_audio_volume: (id, v) => { const s = audio.get(id); if (s) { s.vol = v; if (s.gain) s.gain.gain.value = v; } },
       host_audio_close: (id) => { const s = audio.get(id); if (s && s.gain) s.gain.disconnect(); audio.delete(id); },
+      // the AS3 JIT (airwasm/jit): one compiled method is a small wasm module sharing memory, table, stack pointer and
+      // the longjmp tag; it goes into the table and its index is the method's entry point
+      host_jit_compile: (p, n) => {
+        try {
+          const m = new WebAssembly.Module(new Uint8Array(mem.buffer, p, n).slice());
+          const f = new WebAssembly.Instance(m, { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports.f;
+          const t = x.__indirect_function_table, i = t.grow(1); t.set(i, f); jitStats.n++; return i;
+        } catch (e) { jitStats.rejected++; log('[jit] wasm rejected: ' + e.message); return 0; }
+      },
       // OpenGL ES on the page's WebGL2 context
       host_gl: (n, a) => airgl.call(n, a),
       host_gl_drawable: (w, h) => airgl.drawable(w, h),
@@ -205,7 +215,7 @@
       addFile(BUNDLE + '/' + swfName, swf);
       addFile(BUNDLE + '/META-INF/AIR/application.xml', enc.encode(`<?xml version="1.0" encoding="utf-8"?>
 <application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
-<initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow></application>`));
+<initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><depthAndStencil>true</depthAndStencil><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow></application>`));
       addFile(BUNDLE + '/Info.plist', enc.encode(`<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.example.airwasm</string><key>CFBundleExecutable</key><string>AIRApp</string><key>CFBundleName</key><string>AIRApp</string>
@@ -219,6 +229,7 @@
     }
     function attach(inst) {
       x = inst.exports; mem = x.memory;
+      if (o.jitTrace && x.airjit_trace) new Int32Array(mem.buffer, x.airjit_trace.value, 1)[0] = o.jitTrace;   // 4: print every error thrown
       airgl = o.makeAIRGL(o.gl, () => mem.buffer, o.sigs, (n) => x.malloc(n), o.makeGLES2, o.canvas);
       if (o.trace) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = +o.trace || 1;
       if (o.vfsTrace) new Int32Array(mem.buffer, x.fw_vfs_trace.value, 1)[0] = 1;
@@ -231,7 +242,7 @@
     // one turn of the run loop: timers and sources, then the display link
     const frame = () => { x.fw_tick(); return x.fw_display_tick((performance.now() - t0) / 1000); };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, lastMessages, missing, stats: () => airgl.stats };
+    return { env, imports, attach, bundle, addFile, boot, frame, lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);
