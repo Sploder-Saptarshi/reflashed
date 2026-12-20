@@ -38,9 +38,27 @@ static char *norm(const char *p) {   // collapse //, ., .. and a trailing slash
 }
 int fw_vfs_trace;   // set by the host: log each lookup of a path that does not exist
 void host_log(const char *s, int n);
+// A file the app's bundle does not have is fetched from the web, relative to the SWF's own URL (host_bundle_fetch:
+// a synchronous request), the way Flash Player in a page resolves a relative URL like "data.txt" against the movie.
+// Names the runtime itself probes for (config files, the launch screen) are not fetched, and each miss is fetched once.
+int host_bundle_fetch(const char *rel, unsigned char **data);   // length, or -1; *data malloc'ed
+static const char *const noFetch[] = { "mms.cfg", "oem.cfg", "telemetry.cfg", ".telemetry.cfg", "LaunchScreen.storyboardc", "Info.plist", "META-INF", "mimetype", "Default", "AppIcon", 0 };
+static char *missed[256]; static int nmissed;
+static node *make(const char *path, int dir);
+static node *fetch(const char *p) {
+  size_t bl = strlen(BUNDLE);
+  if (strncmp(p, BUNDLE "/", bl + 1) || !p[bl + 1]) return 0;
+  const char *rel = p + bl + 1;
+  for (int i = 0; noFetch[i]; i++) { size_t k = strlen(noFetch[i]); if (!strncmp(rel, noFetch[i], k) && (!rel[k] || rel[k] == '/' || rel[k] == '.')) return 0; }
+  for (int i = 0; i < nmissed; i++) if (!strcmp(missed[i], rel)) return 0;
+  unsigned char *d = 0; int n = host_bundle_fetch(rel, &d);
+  if (n < 0) { if (nmissed < 256) { size_t k = strlen(rel); missed[nmissed] = malloc(k + 1); memcpy(missed[nmissed++], rel, k + 1); } return 0; }
+  node *x = make(p, 0); x->data = d; x->size = x->cap = n; return x;
+}
 static node *find(const char *path) {
   char *p = norm(path); node *r = 0;
   for (node *x = tab[h(p)]; x; x = x->next) if (!strcmp(x->path, p)) { r = x; break; }
+  if (!r) r = fetch(p);
   if (!r && fw_vfs_trace) { char b[600]; int n = 0; const char *m = "[vfs] no such path: "; while (m[n]) { b[n] = m[n]; n++; } for (const char *q = path; *q && n < 590; q++) b[n++] = *q; host_log(b, n); }
   free(p); return r;
 }

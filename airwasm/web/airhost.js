@@ -214,6 +214,11 @@
       host_abort: (c) => { throw new Error('abort ' + c); },
       host_screen: (p) => { new Float32Array(mem.buffer, p, 3).set(o.screen || [1024, 768, 1]); },
       host_locale: (p, n) => putStr(p, n, (typeof navigator !== 'undefined' && navigator.language) || 'en-US'),
+      // a file the app bundle lacks, fetched relative to the SWF's URL (plat/vfs.c): o.fetchSync(rel) -> bytes or null
+      host_bundle_fetch: (p, outp) => {
+        const b = o.fetchSync ? o.fetchSync(str(p)) : null; if (!b) return -1;
+        new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
+      },
       host_vfs_changed: (p, what) => { if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${str(p)}`); },
       host_open_url: (p) => { const u = str(p); log('[openURL] ' + u); if (o.openURL) o.openURL(u); return 1; },
       host_set_status: () => {},

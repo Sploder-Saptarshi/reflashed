@@ -40,10 +40,10 @@ def parse(b):
     for _ in range(max(r.u30() - 1, 0)): k = r.u8(); nss.append((k, strs[r.u30()]))
     nssets = [None]
     for _ in range(max(r.u30() - 1, 0)): nssets.append([r.u30() for _ in range(r.u30())])
-    mns = [None]
+    mns = [None]; parse.mn_ns = {}
     for _ in range(max(r.u30() - 1, 0)):
         k = r.u8()
-        if k in (7, 13): ns = r.u30(); nm = r.u30(); mns.append(strs[nm])
+        if k in (7, 13): ns = r.u30(); nm = r.u30(); mns.append(strs[nm]); parse.mn_ns[len(mns) - 1] = nss[ns]
         elif k in (15, 16): mns.append(strs[r.u30()])
         elif k in (17, 18): mns.append('<rtqlate>')
         elif k in (9, 14): nm = r.u30(); r.u30(); mns.append(strs[nm])
@@ -59,10 +59,11 @@ def parse(b):
     for _ in range(r.u30()):
         r.u30()
         for _ in range(r.u30()): r.u30(); r.u30()
+    tmn = parse.trait_mn = {}   # trait name -> its multiname index (last one seen; see cmabc in lcabc.py)
     def traits():
-        out = []
+        out = []; parse.last_tmn = {}
         for _ in range(r.u30()):
-            nm = mns[r.u30()]; kb = r.u8(); k = kb & 15
+            mi = r.u30(); nm = mns[mi]; tmn[nm] = mi; parse.last_tmn[nm] = mi; kb = r.u8(); k = kb & 15
             if k in (0, 6): r.u30(); r.u30(); vi = r.u30(); (r.u8() if vi else 0); out.append((nm, 'slot', None))
             elif k in (1, 2, 3): r.u30(); m = r.u30(); out.append((nm, ['', 'method', 'getter', 'setter'][k], m))
             elif k == 4: r.u30(); r.u30(); out.append((nm, 'class', None))
@@ -72,16 +73,17 @@ def parse(b):
     inst = []
     nc = r.u30()
     for _ in range(nc):
-        nm = mns[r.u30()]; sup = mns[r.u30()]; fl = r.u8()
+        ci = r.u30(); nm = mns[ci]; tmn[nm] = ci; sup = mns[r.u30()]; fl = r.u8()
         if fl & 8: r.u30()
         [r.u30() for _ in range(r.u30())]
-        iinit = r.u30(); inst.append({'name': nm, 'super': sup, 'iinit': iinit, 'traits': traits()})
+        iinit = r.u30(); tr = traits(); inst.append({'name': nm, 'super': sup, 'iinit': iinit, 'traits': tr, 'tmn': parse.last_tmn, 'cmn': ci})
     for i in range(nc):
         inst[i]['cinit'] = r.u30(); inst[i]['ctraits'] = traits()
     for _ in range(r.u30()): r.u30(); traits()
-    bodies = {}; spans = {}; bstart = r.p; nb = r.u30(); bfirst = r.p
+    bodies = {}; spans = {}; parse.headers = {}; bstart = r.p; nb = r.u30(); bfirst = r.p
     for _ in range(nb):
-        b0 = r.p; m = r.u30(); r.u30(); r.u30(); r.u30(); r.u30(); n = r.u30(); cpos = r.p; code = r.b[r.p:r.p+n]; r.p += n
+        b0 = r.p; m = r.u30(); hdr = (r.u30(), r.u30(), r.u30(), r.u30()); n = r.u30(); cpos = r.p; code = r.b[r.p:r.p+n]; r.p += n
+        parse.headers[m] = hdr
         for _ in range(r.u30()): [r.u30() for _ in range(5)]
         traits(); bodies[m] = code; spans[m] = (b0, r.p, cpos)
     parse.layout = {'bstart': bstart, 'bfirst': bfirst, 'end': r.p, 'spans': spans}

@@ -53,6 +53,13 @@
     };
     const host = player.host = makeAIRHost({
       gl, canvas, sigs: { ...sigs, ...extra }, makeGLES2, makeAIRGL, log, screen: screen0,
+      fetchSync: (rel) => {   // a file next to the SWF that the movie loads by a relative URL (bytes, or null on 404)
+        try {
+          const r = new XMLHttpRequest(); r.open('GET', new URL(rel, new URL(swfUrl, location.href)).href, false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send();
+          if (r.status !== 200) return null;
+          const t = r.responseText, b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i) & 255; return b;
+        } catch (e) { return null; }
+      },
       fontTables, textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: player, flashVars: q.get('flashvars') || '', lcTrace: q.has('lctrace'), trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0, vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'),
       openURL: (u) => window.open(u, '_blank'),

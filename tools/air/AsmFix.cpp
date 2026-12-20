@@ -32,6 +32,64 @@ struct AsmFix : PassInfoMixin<AsmFix> {
     return R;
   }
 
+  // one llvm.arm.neon.* call -> equivalent IR (nullptr: not handled)
+  static Value *lowerNeon(CallInst *C) {
+    StringRef n = C->getCalledFunction()->getName().drop_front(strlen("llvm.arm.neon."));
+    StringRef op = n.split('.').first;
+    IRBuilder<> B(C);
+    Type *RT = C->getType();
+    auto arg = [&](unsigned i) { return C->getArgOperand(i); };
+    auto alignOf = [&](unsigned i) -> Align { if (auto *K = dyn_cast<ConstantInt>(arg(i))) if (K->getZExtValue()) return Align(K->getZExtValue()); return Align(1); };
+    if (op == "vld1") return B.CreateAlignedLoad(RT, arg(0), alignOf(1));
+    if (op == "vst1") { B.CreateAlignedStore(arg(1), arg(0), alignOf(2)); return UndefValue::get(RT); }
+    auto bin = [&](Intrinsic::ID id) { return B.CreateBinaryIntrinsic(id, arg(0), arg(1)); };
+    bool fp = RT->isVectorTy() && cast<VectorType>(RT)->getElementType()->isFloatingPointTy();
+    if (op == "vmaxs") return fp ? bin(Intrinsic::maximum) : bin(Intrinsic::smax);
+    if (op == "vmins") return fp ? bin(Intrinsic::minimum) : bin(Intrinsic::smin);
+    if (op == "vmaxu") return bin(Intrinsic::umax);
+    if (op == "vminu") return bin(Intrinsic::umin);
+    if (op == "vmulls" || op == "vmullu") {   // widening multiply
+      bool s = op == "vmulls";
+      Value *a = s ? B.CreateSExt(arg(0), RT) : B.CreateZExt(arg(0), RT), *b = s ? B.CreateSExt(arg(1), RT) : B.CreateZExt(arg(1), RT);
+      return B.CreateMul(a, b);
+    }
+    if (op == "vqdmulh") {   // saturating doubling multiply, high half: min((a*b) >> (bits-1), max)
+      auto *VT = cast<VectorType>(RT); unsigned bits = VT->getScalarSizeInBits();
+      Type *W = VectorType::get(B.getIntNTy(bits * 2), VT->getElementCount());
+      Value *p = B.CreateMul(B.CreateSExt(arg(0), W), B.CreateSExt(arg(1), W));
+      Value *h = B.CreateAShr(p, ConstantInt::get(W, bits - 1));
+      h = B.CreateBinaryIntrinsic(Intrinsic::smin, h, ConstantInt::get(W, (1ull << (bits - 1)) - 1));
+      return B.CreateTrunc(h, RT);
+    }
+    if (op == "vpadd") {   // pairwise add: [a0+a1, ..., b0+b1, ...]
+      auto *VT = cast<FixedVectorType>(RT); unsigned k = VT->getNumElements();
+      SmallVector<int, 16> ev, od; for (unsigned i = 0; i < k; i++) { ev.push_back(2 * i); od.push_back(2 * i + 1); }
+      Value *e = B.CreateShuffleVector(arg(0), arg(1), ev), *o = B.CreateShuffleVector(arg(0), arg(1), od);
+      return fp ? B.CreateFAdd(e, o) : B.CreateAdd(e, o);
+    }
+    if (op == "vrecpe" && fp) return B.CreateFDiv(ConstantFP::get(RT, 1.0), arg(0));
+    if (op == "vrsqrte" && fp) return B.CreateFDiv(ConstantFP::get(RT, 1.0), B.CreateUnaryIntrinsic(Intrinsic::sqrt, arg(0)));
+    if (op == "vshifts" || op == "vshiftu") {   // per-lane shift by a signed amount: left when >= 0, right otherwise
+      auto *VT = cast<VectorType>(RT); unsigned bits = VT->getScalarSizeInBits();
+      Value *a = arg(0), *s = arg(1);
+      Value *s8 = B.CreateSExt(B.CreateTrunc(s, VectorType::get(B.getInt8Ty(), VT->getElementCount())), RT);   // NEON uses the low byte
+      Value *neg = B.CreateICmpSLT(s8, ConstantInt::get(RT, 0));
+      Value *ls = B.CreateBinaryIntrinsic(Intrinsic::umin, s8, ConstantInt::get(RT, bits));   // (negative: huge, unused)
+      Value *l = B.CreateSelect(B.CreateICmpUGE(ls, ConstantInt::get(RT, bits)), ConstantInt::get(RT, 0), B.CreateShl(a, B.CreateBinaryIntrinsic(Intrinsic::umin, ls, ConstantInt::get(RT, bits - 1))));
+      Value *rs = B.CreateBinaryIntrinsic(Intrinsic::umin, B.CreateNeg(s8), ConstantInt::get(RT, bits - 1));
+      Value *r = op == "vshifts" ? B.CreateAShr(a, rs) : B.CreateSelect(B.CreateICmpUGE(B.CreateNeg(s8), ConstantInt::get(RT, bits)), ConstantInt::get(RT, 0), B.CreateLShr(a, rs));
+      return B.CreateSelect(neg, r, l);
+    }
+    if (op == "vrshiftn") {   // rounding shift right (by -shift, a constant splat) and narrow
+      auto *SV = dyn_cast<Constant>(arg(1)); if (!SV || !SV->getSplatValue()) return nullptr;
+      int64_t sh = -cast<ConstantInt>(SV->getSplatValue())->getSExtValue(); if (sh <= 0) return nullptr;
+      Type *WT = arg(0)->getType();
+      Value *r = B.CreateAShr(B.CreateAdd(arg(0), ConstantInt::get(WT, 1ull << (sh - 1))), ConstantInt::get(WT, sh));
+      return B.CreateTrunc(r, RT);
+    }
+    return nullptr;
+  }
+
   bool fix(CallInst *C) {
     auto *IA = cast<InlineAsm>(C->getCalledOperand());
     std::string s = squash(IA->getAsmString());
@@ -178,7 +236,17 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       IRBuilder<> B(BB); B.CreateCall(Trap, {B.getInt32(2)}); B.CreateUnreachable();
       nl++;
     }
-    // Functions using ARM NEON intrinsics (the *_NEON alternatives) become a trap as a whole.
+    // ARM NEON intrinsics become plain vector IR (which llc lowers to wasm SIMD128): loads and stores, min/max,
+    // widening and doubling-high multiplies, pairwise add, shifts, and the reciprocal (square root) estimates, which
+    // here are exact. A function with any other llvm.arm.* intrinsic still becomes a trap as a whole.
+    unsigned nneon = 0;
+    {
+      std::vector<CallInst *> nc;
+      for (Function &F : M) for (BasicBlock &BB : F) for (Instruction &I : BB) if (auto *C = dyn_cast<CallInst>(&I))
+        if (Function *G = C->getCalledFunction()) if (G->getName().starts_with("llvm.arm.neon.")) nc.push_back(C);
+      for (CallInst *C : nc) if (Value *V = lowerNeon(C)) { if (!C->getType()->isVoidTy()) C->replaceAllUsesWith(V); C->eraseFromParent(); nneon++; }
+    }
+    // Functions still using ARM NEON intrinsics become a trap as a whole.
     for (Function &F : M) {
       if (F.isDeclaration()) continue;
       bool neon = false;
@@ -193,8 +261,8 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       F.setLinkage(GlobalValue::ExternalLinkage);
       nfun++;
     }
-    if (nf || nl || nfun || ng) {
-      errs() << "arm-asm-fix: fixed=" << nf << " grafted=" << ng << " trapped=" << nl << " neon-functions=" << nfun;
+    if (nf || nl || nfun || ng || nneon) {
+      errs() << "arm-asm-fix: fixed=" << nf << " grafted=" << ng << " trapped=" << nl << " neon-lowered=" << nneon << " neon-functions=" << nfun;
       for (auto &P : left) errs() << " [" << P.first << " x" << P.second << "]";
       errs() << "\n";
     }
