@@ -1,6 +1,12 @@
 // Page side of the threads (no-JSPI) build: creates shared memory + workers, forwards input/audio/localStorage (docs/NOTES.md Sessions 29, 33). Used by web/pp_t.html and site/index.html.
 // Per-instance state lives in the object startThreaded() returns (several players per page, web/flashwasm.js); window.ppt mirrors the most recently started one (pp_t.html / pptest_t.js).
 window.ppt = { info: null, started: false, last: null, logs: [], ready: 0, probe() { return Promise.reject(new Error('no threaded player started')); } };
+// Session 56: compile flash.wasm in a short-lived worker and terminate it. Compiled on the (idle) page thread, the streaming compile left a
+// ~173 MB copy of the code section as garbage that the page isolate never collected (renderer ~1.05 GB vs ~0.7 GB); the module itself survives.
+const compileInWorker = (url) => new Promise((res, rej) => { const src = 'onmessage = async (e) => { try { postMessage(await WebAssembly.compileStreaming(fetch(e.data))); } catch (x) { postMessage(String(x && x.message || x)); } };';
+  const bu = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(bu); URL.revokeObjectURL(bu);
+  w.onmessage = (e) => { w.terminate(); if (e.data instanceof WebAssembly.Module) res(e.data); else rej(new Error('compile failed: ' + e.data)); }; w.onerror = (e) => { w.terminate(); rej(new Error('compile worker: ' + (e.message || 'error'))); };
+  w.postMessage(new URL(url, location.href).href); });
 const lsReply = (rb, str) => { const R = new Int32Array(rb, 0, 2), d = str === null ? null : new TextEncoder().encode(str); if (d && d.length > rb.byteLength - 8) { R[1] = -1; } else if (d) { new Uint8Array(rb, 8).set(d); R[1] = d.length; } else R[1] = -1; Atomics.store(R, 0, 1); Atomics.notify(R, 0); };
 // ExternalInterface ExecuteScript from the worker (Session 52): eval in the page's global scope, answer JSON {t,r} with t = PP_Var-ish type code of pp.js eiOp (0 undefined, 1 null, 2 bool, 3 int, 4 double (r as string), 5 string, 6 exception)
 const eiRun = (script) => { let r, t = 0; try { r = (0, eval)(script); } catch (e) { r = String(e && e.message || e); t = 6; }
@@ -67,7 +73,7 @@ window.startThreaded = async (o) => {   // o: { canvas, swf: ArrayBuffer, name, 
   if (!o.fitCss) { o.canvas.style.width = I.view.w + 'px'; o.canvas.style.height = I.view.h + 'px'; }
   I.host = mk(); attachInput(o.canvas, I); window.ppt = I;
   const memory = new WebAssembly.Memory({ initial: +(P.get('mem') || 4096), maximum: +(P.get('maxmem') || 32768), shared: true }), sync = new SharedArrayBuffer(4096), prof = P.has('prof') ? new SharedArrayBuffer(1 << 24) : null, jit = P.get('jit') === '1' ? new SharedArrayBuffer(256 << 20) : null;   // maximum = the link's --max-memory
-  const module = await WebAssembly.compileStreaming(fetch(o.wasm)), off = o.canvas.transferControlToOffscreen(), menuCell = new Int32Array(new SharedArrayBuffer(16)), common = { menu: menuCell.buffer, memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
+  const module = await compileInWorker(o.wasm), off = o.canvas.transferControlToOffscreen(), menuCell = new Int32Array(new SharedArrayBuffer(16)), common = { menu: menuCell.buffer, memory, module, sync, prof, jit, base: o.base, origin: performance.timeOrigin, clkOff: Date.UTC(2020, 11, 1) - Date.now() };
   I.host.postMessage({ type: 'init', role: 0, ...common });
   for (let k = 1; k <= N; k++) mk().postMessage({ type: 'init', role: k, ...common });
   addEventListener('pagehide', () => I.host.postMessage({ type: 'bye' })); I.host.postMessage({ type: 'start', eiId: I.eiId, canvas: off, swf: o.swf, name: o.name, params: o.params || {}, swfBase: o.swfBase || '', view: I.view }, [off, o.swf]); return I; };
