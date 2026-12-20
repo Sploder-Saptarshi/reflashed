@@ -18,7 +18,9 @@ OBJC_MODS=$(for o in $W/wa/*.o; do llvm-nm-18 $o 2>/dev/null | grep -qE " (U|D|d
 # keyboard input: a copy of CTPlayer::PostKeyboardEvent that can send a key's down and up separately (tools/air/keyevent.py)
 mkdir -p $P/key && python3 -I $T/keyevent.py $W/bc7/CTPlayer.bc $P/key/airkey.ll && llvm-as-18 $P/key/airkey.ll -o $P/key/airkey.bc && AIRTOOLS=$T bash $T/retarget.sh $P/key/airkey.bc $P/key
 [ -f $P/key/airkey.fail ] && { cat $P/key/airkey.log; exit 1; }
-OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $OBJC_MODS"
+# LocalConnection: avmglue's ABC with the stub class's methods made native (tools/air/lcabc.py, airwasm/plat/lconn.c)
+mkdir -p $P/lc && llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o $P/lc/pac.ll && python3 -I $T/lcabc.py $P/lc/pac.ll $P/lc/avmglue_abc.c && clang $CF -c $P/lc/avmglue_abc.c -o $P/lc/avmglue_abc.o && rm $P/lc/pac.ll
+OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $OBJC_MODS"
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj; NOJIT=1 leaves it out and AIR's interpreter runs everything)
 JITO=""; [ -z "$NOJIT" ] && [ -d $W/wj ] && JITO="$(ls $W/wj/*.o)"; OBJS="$OBJS $JITO"
 EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_ei_callin --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace"

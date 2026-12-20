@@ -24,3 +24,8 @@ CTPlayer $a declare ptr @_ZN8CTPlayer6EvalJSEPKc(ptr, ptr)
 CTPlayer $a declare void @_ZN8CTPlayer11AddCallbackEPKc(ptr, ptr)
 ExternalInterfaceObject s/^define (.*)@_ZN17ExternalInterface13get__objectIDEP10CorePlayerb\(/define \1@air_orig_ei_objectID(/
 ExternalInterfaceObject $a declare ptr @_ZN17ExternalInterface13get__objectIDEP10CorePlayerb(ptr, i1 zeroext)
+# LocalConnection (airwasm/plat/lconn.c): avmglue's ABC is replaced by lcabc.py's copy, where LocalConnection's stub
+# methods are native, and the native method table AIR fills is extended with their thunks
+PlayerAvmCore s/^@_ZN7avmplus8NativeID16avmglue_abc_dataE = (local_unnamed_addr )?constant/@air_orig_avmglue_abc = internal \1constant/
+PlayerAvmCore $a @_ZN7avmplus8NativeID16avmglue_abc_dataE = external constant [358932 x i8]
+PlayerAvmCore s/@_ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE\(/@air_fillInMethods(/
