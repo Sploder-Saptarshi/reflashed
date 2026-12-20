@@ -69,13 +69,24 @@ def load_typed_fields():
 # ---- FP35 facts -------------------------------------------------------------------------------------------------
 class FP35:
     def __init__(s, dis):
-        s.funcs = {}; cur = None
+        s.funcs = {}; s.addr = {}; cur = None
         for l in open(dis):
             if l.endswith(':\n') and not l.startswith(' ') and not l[0].isdigit():
                 n = l[:-2]; cur = n[1:] if n.startswith('_') else n; s.funcs[cur] = []; continue
             if cur is None: continue
             p = l.rstrip('\n').split('\t')
-            if len(p) >= 2 and p[0].endswith(':'): s.funcs[cur].append((p[1].strip(), p[2].split(' ;')[0].strip() if len(p) > 2 else ''))
+            if len(p) >= 2 and p[0].endswith(':'):
+                s.funcs[cur].append((p[1].strip(), p[2].split(' ;')[0].strip() if len(p) > 2 else ''))
+                s.addr.setdefault(cur, []).append(int(p[0][:-1], 16))
+
+    def call_before(s, n, at):
+        # the function the last bl before address at (within 8 instructions) calls
+        ins, ad = s.funcs.get(n, []), s.addr.get(n, [])
+        if at not in ad: return None
+        i = ad.index(at)
+        for j in range(i, max(-1, i - 8), -1):
+            if ins[j][0] == 'bl' and ins[j][1].startswith('_'): return ins[j][1][1:]
+        return None
 
     def ret_kind(s, n):
         ins = s.funcs.get(n, [])
@@ -91,7 +102,8 @@ class FP35:
                 if d == 'w0': k = 'i1' if op2 == 'and' and a2.endswith('#0x1') else 'b' if op2 in ('ldrb', 'ldurb') else 'w'; break
                 if d == 'd0': k = 'double'; break
                 if d == 's0': k = 'float'; break
-                if op2 in ('bl', 'blr'): k = 'call'; break
+                if op2 == 'bl': k = ('call', a2.strip()[1:]); break
+                if op2 == 'blr': k = 'call'; break
             kinds.add(k)
         return kinds
 
@@ -119,7 +131,8 @@ def fn_type(n, dm, fp):
     for a in args:
         if a.strip() == '...': return None
         t, at = llvm_param(a); params.append(t); armv.append(at or t)
-    rk = fp.ret_kind(n); rk.discard(None)
+    rk = resolved_ret(n, fp, 0)
+    if None in rk: rk = set()
     if not rk or rk == {'call'}: rt = 'void'
     elif rk <= {'x', 'call'}: rt = 'ptr'
     elif rk <= {'i1', 'call'}: rt = 'i1'
@@ -130,6 +143,54 @@ def fn_type(n, dm, fp):
     else: rt = 'i32'
     t = '%s (%s)' % (rt, ', '.join(params)); a = '%s (%s)' % (rt, ', '.join(armv))
     return t, (a if a != t else '-')
+
+_air_ret = None
+def air_ret(n):
+    # the return type of an AIR function, from the define/declare lines of its modules
+    global _air_ret
+    if _air_ret is None:
+        _air_ret = {}
+        for f in os.listdir(os.path.join(W, 'types')):
+            for l in open(os.path.join(W, 'types', f), encoding='latin-1'):
+                if not l.startswith(('define', 'declare')): continue
+                m = re.match(r'^(?:define|declare)\b(.*?) @"?([^"(]+)"?\(', l)
+                if not m: continue
+                t = m.group(1).split()[-1] if m.group(1).split() else ''
+                if m.group(2) not in _air_ret: _air_ret[m.group(2)] = t
+    return _air_ret.get(n)
+
+def resolved_ret(n, fp, depth):
+    # what n returns, a callee's result returned as is resolved through the callee
+    out = set()
+    for k in fp.ret_kind(n):
+        if not isinstance(k, tuple): out.add(k); continue
+        callee = k[1]
+        t = air_ret(callee)
+        if t is not None:
+            out.add(None if t == 'void' else 'x' if t.endswith('*') or t == 'ptr' else 'i1' if t == 'i1' else 'b' if t == 'i8'
+                    else 'double' if t == 'double' else 'float' if t == 'float' else 'w')
+        elif callee in fp.funcs and depth < 6:
+            r = resolved_ret(callee, fp, depth + 1)
+            out |= r if r else {None}
+        else: out.add('call')
+    return out
+
+def gcref_result(n, fp, depth):
+    # the GCRef<T> type an FP35 function returns by value: the last GCRef it constructs, or what the function whose
+    # result it returns returns
+    ts = [a.strip()[1:] for op, a in fp.funcs.get(n, []) if op == 'bl']
+    for t in reversed(ts):
+        d = F.demangle_all([t])[0]
+        m = re.match(r'^(MMgc::GCAPI::GCRef<.+>)::GCRef\(', d)
+        if m: return m.group(1)
+        m = re.match(r'^MMgc::GCAPI::(GCRef<.+>) MMgc::\w+::GetThisRef<', d)
+        if m: return 'MMgc::GCAPI::' + m.group(1)
+    k = fp.ret_kind(n)
+    for x in k:
+        if isinstance(x, tuple) and depth < 4:
+            r = gcref_result(x[1], fp, depth + 1)
+            if r: return r
+    return None
 
 def spilled(ins):
     seen = set()
@@ -372,6 +433,12 @@ def main():
                     fixtried.add((k, m.group(1))); fixfn[(m.group(2), 0)] = m.group(1)
                     row = field_row(m.group(2), 0, 0, False, m.group(1))
                     if row: added += add('field', k, *row)
+                continue
+            m = re.search(r'^fp35lift: (\S+): 0x([0-9a-f]+) .*: x0 is read whole, but only its low 32 bits are defined', l)
+            if m:
+                callee = fp.call_before(m.group(1), int(m.group(2), 16))
+                t = callee and gcref_result(callee, fp, 0)
+                if t: added += add('result', callee, '-', t, '-', 'returns a one-pointer object by value')
                 continue
             m = re.search(r'^fp35lift: (\S+): .*the frame object at -?\d+ is a (.+), which no sizeof row describes', l)
             if m and TEMPL.match(m.group(2)):
