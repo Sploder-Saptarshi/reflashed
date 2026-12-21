@@ -137,7 +137,7 @@
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
       async probe(x, y) { const i = this.instance; if (!i) return null;
         const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); }
-      destroy() { const i = this.instance; this.instance = null; if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
+      destroy() { const i = this.instance; this.instance = null; const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, FlashWasmPlayer);
   }
