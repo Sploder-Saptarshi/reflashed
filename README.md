@@ -1,10 +1,19 @@
 # flash-wasm-recomp
 
-Static recompilation of Adobe Flash Player (x86-32 binaries from shockpkg/packages) to WebAssembly.
+Flash content on WebAssembly, built from Adobe AIR 32's own runtime bitcode.
 
-- `tools/lifter.py`, `tools/simd.py`: x86 -> C lifter (integer, x87, MMX/SSE)
-- `tools/gen.py`: function discovery and chunked C emission
-- `runtime/rt.h`: CPU state, lazy flags, SIMD and FPU helpers
+AIR SDK 32.0.0.116 ships its iOS runtime as static libraries with embedded LLVM bitcode (armv7). This project
+retargets that bitcode to wasm32 (layouts frozen to armv7 offsets, ARM asm and NEON lowered, Objective-C run on a
+small wasm runtime), re-implements the Apple frameworks it calls over browser APIs, adds AVM1 (AS1/AS2) lifted
+from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles methods to wasm.
 
-## Extra entry points
-`tools/extra_entries.txt` lists indirect-call targets found at run time (call_ind_miss). `gen.py` reads it as extra seeds on a full generation, and `gen.py --add ADDR` (used by `tools/iter.sh`) appends to it, so a regeneration reproduces the on-demand lifted set. Commit changes to it.
+- `airwasm/`: the player (host, platform layer, Objective-C runtime and frameworks, JIT, web pages)
+- `tools/air/`: the retarget passes (FreezeLayout, AsmFix, ObjcLower, GcSpill) and the analysis/lift tools
+- `web/`: `<flash-wasm-player>` polyfill (`flashwasm.js`), GL ES -> WebGL (`gles2.js`), context menu
+- `site/`: the deployable site (`tools/make_site.sh` fills `assets/` and `js/`)
+- `docs/HOWTO.md`: every command; `docs/NOTES.md`: the lab notebook; `STATUS.md`: one line per session
+
+Nothing from Adobe's SDK or Flash Player is committed; see docs/HOWTO.md (Session 69) for rebuilding.
+
+The earlier engine, a static x86 -> C -> wasm recompilation of Flash Player 32's PPAPI plugin, was removed in
+Session 70; it is at commit 008201f (the last commit with it).

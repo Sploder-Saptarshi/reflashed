@@ -9,3 +9,4 @@ tools/air/GcSpill.so
 tools/air/AsmFix.so
 tools/air/ObjcLower.so
 tools/air/TraceFn.so
+site/js/

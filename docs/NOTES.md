@@ -1735,3 +1735,24 @@ AIR's definitions from `wa/` when the VM-only `wi/` set is absent.
 MP3, video264.swf H.264 + AAC, Session 12); the AIR player does not (Sorenson: Buffer.Full, no picture, time
 stays 0; H.264: NetStream.Play.Failed, since AIR iOS decodes H.264 with VideoToolbox, not implemented). Neither
 has camera, microphone or sockets.
+
+## Session 70: Flash Player 32 engine removed
+
+The user chose to remove the Flash 32 build (x86 PPAPI recompilation) now and fix video in the AIR build later.
+Its last commit is 008201f (a `last-flash32` tag could not be pushed from this environment: the git proxy refuses
+tag pushes and the REST ref API). Removed: build.sh, runtime/, host/, tools/gen.py, lifter.py, simd*.py and the
+post-lift patchers, tools/native/, tools/jitsurvey/, tools/corpus.js and the FP32 release/link scripts, web/pp*.js,
+player.js, jit.js, test.js, pptest*.js, the site's FP32 copies.
+
+- `web/flashwasm.js`: the AIR engine only (no JSPI/threads/backend choice; `config.engine`/`backend` are gone, `jit`
+  stays). `callbacks` lists the ExternalInterface callbacks the SWF added (airhost.js now records them on the target
+  and fires `flashwasm-callback`).
+- `tools/make_site.sh`: AIR-only site (`site/js/` and `site/assets/` are generated, no longer committed).
+- `web/eltest.js`: serves the site layout from the source tree with the AIR player; eltest.html all checks pass with
+  `?test=1` (probes need preserveDrawingBuffer). The echo check compares objects with sorted keys (AIR enumerates
+  AS3 object properties in its own hash order).
+- README.md and CLAUDE.md describe the AIR engine.
+Corpus 41/41 (AS2 4/4) with the JIT.
+
+Known gaps carried over: video (Sorenson: no picture; H.264: AIR iOS used VideoToolbox), camera/microphone,
+sockets, AS2 onMouseWheel scroll targets.

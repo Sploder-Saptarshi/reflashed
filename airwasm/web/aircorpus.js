@@ -1,5 +1,5 @@
 // AIR player corpus runner: every SWF in tools/tests/corpus (or the names given), each in its own page, same verdicts
-// as tools/corpus.js: pass = stage pixel (160,120) is (0,204,0); FAIL(code) = (204,code,err); TRAP = the page stopped
+// as the old Flash 32 corpus runner: pass = stage pixel (160,120) is (0,204,0); FAIL(code) = (204,code,err); TRAP = the page stopped
 // with an error; HANG = no verdict before TMO. AS2 movies (as2_*) run on the AVM1 lifted from Flash Player 35 and count like the rest.
 //   NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/aircorpus.js [names...]
 //   env: WASM=<air_player.wasm> TMO=ms (30000) PAR=n (3) OUT=/tmp/aircorpus.json

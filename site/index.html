@@ -1,10 +1,10 @@
 <!doctype html>
-<meta charset="utf-8"><title>Flash Player 32 on WebAssembly</title>
+<meta charset="utf-8"><title>Flash on WebAssembly</title>
 <body style="font-family:sans-serif;margin:8px">
 <p><input type="file" id="pick" accept=".swf"> or drop a .swf anywhere on this page. <span id="status"></span></p>
 <div id="host"></div>
 <pre id="log" style="max-height:8em;overflow:auto"></pre>
-<!-- The viewer is a client of the embeddable polyfill (flashwasm.js, see demo.html and docs/HOWTO.md): one code path for backend choice (JSPI default; threads+JIT when JSPI is missing and the page is cross-origin isolated, or ?threads=1; ?jspi=1 forces JSPI; ?jit=1 JSPI JIT, ?jit=0 no JIT in threads), loading, input, menu, cursors. -->
+<!-- The viewer is a client of the embeddable polyfill (flashwasm.js, see demo.html and docs/HOWTO.md): the AIR engine, JIT on (?jit=0 for the interpreter only). -->
 <script>window.FlashWasm = { config: { autoplay: 'on' } };   // the user just picked the file: no click-to-play</script>
 <script src="flashwasm.js"></script>
 <script>
@@ -15,8 +15,8 @@ async function run(bytes, name) {
   if (pl) { st.textContent = 'A player is already running in this page: reload it (F5) and pick the next SWF.'; return; }
   pl = FlashWasm.createPlayer(); pl.style.cssText = 'border:0;outline:1px solid #888';   // no size: the player takes the SWF's stage size (header), like the projector
    pl.onLog = log;
-  pl.addEventListener('flashwasm-state', (e) => { const d = e.detail; st.textContent = d.state === 'running' ? 'Running ' + name + (pl.backend === 'threads' ? ' (threads build + JIT)' : '') : d.state === 'error' ? 'Error: ' + d.message : 'Loading player (10 MB download + compile, can take several seconds)...';
-    if (d.state === 'running') { if (pl.instance.pp) window.player = pl.instance.pp; log('started\n'); } if (d.state === 'error') log('ERR ' + d.message + '\n'); });
+  pl.addEventListener('flashwasm-state', (e) => { const d = e.detail; st.textContent = d.state === 'running' ? 'Running ' + name : d.state === 'error' ? 'Error: ' + d.message : 'Loading player (10 MB download + compile, can take several seconds)...';
+    if (d.state === 'running') { if (pl.instance.player) window.player = pl.instance.player; log('started\n'); } if (d.state === 'error') log('ERR ' + d.message + '\n'); });
   window.flashPlayer = pl; document.getElementById('host').appendChild(pl);
   try { await pl.load({ bytes, name }); } catch (e) { /* shown in the status */ }
 }

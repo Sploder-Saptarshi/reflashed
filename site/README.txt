@@ -1,43 +1,34 @@
-Flash Player 32 running as WebAssembly - local SWF viewer
-=========================================================
+Flash on WebAssembly (AIR 32 engine) - local SWF viewer
+=======================================================
 
 Run
 ---
   cd flash-wasm-site            (the unzipped folder)
   python3 serve.py 8080
-  open http://localhost:8080/   (use http://localhost:8080/?jit=1 for the JIT)
+  open http://localhost:8080/          (viewer: pick or drop a .swf)
+       http://localhost:8080/demo.html (embedding demo: <object>/<embed> markup)
 
-Pick a .swf with the file chooser or drag-drop it onto the page. One SWF per page load:
-to play another, reload the page (F5) and pick again. Optional: ?swf=URL loads a SWF
-from a URL (same-origin, or CORS-enabled). Python 3 standard library only.
-First load downloads ~10 MB (brotli) and compiles a 168 MB wasm: expect several seconds
-to a minute, and ~1+ GB RAM. It must be served over http://localhost (not file://).
+It must be served over http (not file://). serve.py (Python 3 standard library only) sends the .wasm
+with Content-Type application/wasm and the brotli file (assets/air_player.wasm.br) with
+Content-Encoding: br. Another server works if it does the same for assets/air_player.wasm.
 
-Browser requirements
---------------------
-Desktop Chrome/Edge 137+ or Firefox 153+ (verified: Firefox 155.0 on Linux). The wasm needs
-JSPI (WebAssembly JS Promise Integration: Chrome 137, Firefox 153), wasm tail calls (Chrome 112,
-Firefox 121) and WebGL2. Safari is not supported (no JSPI).
-Firefox 152 and older: open about:config and set javascript.options.wasm_js_promise_integration = true
-(JSPI is behind that pref there); Firefox older than 121 lacks tail calls and cannot run it.
-The page shows a message instead of loading when WebAssembly.Suspending is missing.
-Hardware GL is fine; headless/no-GPU needs software GL (headless Firefox on Linux needs a display,
-e.g. xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" so that Mesa llvmpipe provides WebGL2).
-If an older Chrome fails with "WebAssembly.Suspending is not a constructor", update it or enable
-chrome://flags/#enable-experimental-webassembly-jspi.
-The author's tests ran Chromium headless with:
-  --js-flags="--liftoff-only --wasm-stack-switching-stack-size=131072 --stack-size=60000"
-  --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist
-None of these flags were needed in the verified run (stock Playwright Chromium, software GL); if a deeply recursive SWF
-overflows the stack, start Chrome with --js-flags="--stack-size=60000 --wasm-stack-switching-stack-size=131072".
+One SWF per page load: reload (F5) to play another. ?swf=URL loads a SWF from a URL (same-origin or
+CORS-enabled). First load downloads about 2.6 MB (12 MB wasm).
 
+Engine
+------
+The player is Adobe AIR 32's runtime (32.0.0.116) retargeted to WebAssembly, with AVM1 (AS1/AS2) lifted
+from Flash Player 35 and an ActionScript 3 JIT that compiles methods to wasm. The JIT is on; add
+?jit=0 to the page address to run AS3 in the interpreter only (for debugging).
 
-Embedding (flashwasm.js, like Ruffle's polyfill)
-------------------------------------------------
-Add  <script src="flashwasm.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element, also ones added
-later by script (swfobject), is replaced by a <flash-wasm-player> that plays the SWF; nothing happens if real Flash is installed.
-Optional config before the tag: window.FlashWasm = { config: { polyfills:true, autoplay:'auto'|'on'|'off', publicPath:'dir/',
-backend:'auto'|'jspi'|'threads', spoofPlugin:true } }. publicPath = the directory that holds js/ and assets/ (default: the folder of
-flashwasm.js). Several players per page work (JSPI: shared compiled module, own memory each; threads: own workers each); every
-player is a 320x240 Flash stage scaled to the element. Autoplay 'auto' shows a click-to-play overlay when audio cannot start.
-Cross-origin SWFs need CORS; threads mode needs a cross-origin-isolated page and same-origin assets (serve.py sends the headers).
+Needs WebGL2 and WebAssembly SIMD, exception handling and tail calls: current desktop Chrome, Edge or
+Firefox. No JSPI or cross-origin isolation needed.
+
+Known gaps: video (NetStream/Video) does not play; camera and microphone have no devices; sockets do not
+connect; AS2 onMouseWheel gets no scroll target.
+
+Embedding (flashwasm.js)
+------------------------
+Add  <script src="flashwasm.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element,
+also ones added later by script (swfobject), becomes a <flash-wasm-player>. Optional config before the tag:
+window.FlashWasm = { config: { autoplay: 'auto'|'on'|'off', publicPath: 'dir/', jit: true|false, spoofPlugin: true } }.

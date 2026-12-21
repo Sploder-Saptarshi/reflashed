@@ -1,14 +1,14 @@
-// flashwasm.js - drop-in polyfill: Adobe Flash Player 32 as WebAssembly, like Ruffle's web polyfill. One tag:  <script src="https://host/flashwasm.js"></script>
+// flashwasm.js - drop-in polyfill: Flash content on WebAssembly (Adobe AIR 32's runtime retargeted to wasm), like Ruffle's web polyfill. One tag:  <script src="https://host/flashwasm.js"></script>
 // It finds <object>/<embed> Flash content (also added later), replaces each with a <flash-wasm-player> element and plays the SWF. It does nothing when real Flash is installed.
-// Config (before the script tag): window.FlashWasm = { config: { polyfills: true, autoplay: 'auto'|'on'|'off', publicPath: 'https://host/dir/', spoofPlugin: true, backend: 'auto'|'jspi'|'threads', engine: 'auto'|'air'|'fp32', ... } }
-// engine 'air': the AIR 32 runtime build (assets/air_player.wasm, gl_extra.json, fonts/; js/air/*.js): no JSPI or threads needed; 'auto' uses it when the Flash 32 build cannot run.
-// Assets are located relative to this script (document.currentScript) or config.publicPath:  <publicPath>js/*.js  <publicPath>assets/{flash.wasm,flash_t.wasm,pp.elf,pp.json,got.json,gles2_sigs.json}[.br]. See docs/HOWTO.md.
+// Config (before the script tag): window.FlashWasm = { config: { polyfills: true, autoplay: 'auto'|'on'|'off', publicPath: 'https://host/dir/', spoofPlugin: true, jit: true|false, verbose: false } }
+// The engine is the AIR 32 runtime build (assets/air_player.wasm, gles2_sigs.json, gl_extra.json, fonts/; js/air/*.js). It needs WebGL2 and wasm SIMD/exceptions, not JSPI or threads. ?jit=0 or config.jit=false: AS3 in the interpreter only.
+// Assets are located relative to this script (document.currentScript) or config.publicPath:  <publicPath>js/*.js  <publicPath>assets/*[.br]. See docs/HOWTO.md. (The Flash Player 32 engine was removed in Session 70: commit 008201f.)
 (function () {
   'use strict';
   if (window.FlashWasm && window.FlashWasm.__loaded) return;
   const FW = window.FlashWasm = window.FlashWasm || {};
   const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'flash-wasm-player', VW = 320, VH = 240;   // VW x VH: placeholder box until the SWF header is read (then: SWF size, or the embed's width/height)
-  const DEFAULTS = { polyfills: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, backend: 'auto', engine: 'auto', jit: null, verbose: false, preloadRuntime: true };
+  const DEFAULTS = { polyfills: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, jit: null, verbose: false, preloadRuntime: true };
   FW.config = Object.assign({}, DEFAULTS, FW.config || {});
   FW.__loaded = true; FW.version = '0.1.0'; FW.players = []; FW.TAG = TAG;
   const cfg = () => FW.config;
@@ -28,35 +28,18 @@
     Object.defineProperty(navigator, 'plugins', { configurable: true, get: () => wrap(Object.getPrototypeOf(navigator).__lookupGetter__('plugins').call(navigator), 'plugins', pl, 'Shockwave Flash') });
     Object.defineProperty(navigator, 'mimeTypes', { configurable: true, get: () => wrap(Object.getPrototypeOf(navigator).__lookupGetter__('mimeTypes').call(navigator), 'mimeTypes', mt, MIME) }); } catch (_) {} }
 
-  // ---- backend (same rule as the old index.html): JSPI default; threads when JSPI is missing and the page is cross-origin isolated, or forced (?threads=1 / config.backend)
-  // engine 'air' (config.engine / ?engine=air / backend 'air'): the AIR 32 runtime build (assets/air_player.wasm), which
-  // needs neither JSPI nor threads, so it is also what a browser with neither gets ('auto')
-  function pickBackend() {
-    const Q = new URLSearchParams(location.search), hasJspi = typeof WebAssembly !== 'undefined' && WebAssembly.Suspending && WebAssembly.promising;
-    if (cfg().engine === 'air' || cfg().backend === 'air' || Q.get('engine') === 'air') return 'air';
-    const iso = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated && typeof OffscreenCanvas !== 'undefined', b = cfg().backend;
-    const wantT = b === 'threads' || (b === 'auto' && Q.get('threads') === '1' && Q.get('jspi') !== '1'), wantJ = b === 'jspi' || (b === 'auto' && Q.get('jspi') === '1');
-    if (iso && (wantT || (!hasJspi && !wantJ))) return 'threads'; if (hasJspi) return 'jspi';
-    if (cfg().engine !== 'fp32') return 'air';
-    throw new Error('This browser lacks WebAssembly JSPI (Chrome/Edge 137+, Firefox 153+) and the page is not cross-origin isolated (SharedArrayBuffer needs Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp).');
-  }
-
   // ---- runtime loading (memoised per backend)
   const loaded = {};
   const once = (k, f) => loaded[k] || (loaded[k] = f().catch((e) => { delete loaded[k]; throw e; }));
   const script = (u) => once('s:' + u, () => new Promise((ok, no) => { const e = document.createElement('script'); e.src = u; e.onload = ok; e.onerror = () => no(new Error('cannot load ' + u)); document.head.appendChild(e); }));
   const css = (u) => once('c:' + u, () => new Promise((ok) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.onload = l.onerror = ok; document.head.appendChild(l); }));
-  function runtime(backend) { return once('rt:' + backend, async () => { css(JS('vendor/7css/7.scoped.css')); await script(JS('ctxmenu.js'));
-    if (backend === 'threads') { await script(JS('pp_t_host.js')); return; }
-    if (backend === 'air') { for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); return; }
-    for (const n of ['gles2.js', 'player.js', 'jit.js', 'pp.js']) await script(JS(n)); }); }
+  function runtime() { return once('rt', async () => { css(JS('vendor/7css/7.scoped.css')); await script(JS('ctxmenu.js'));
+    for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); }); }
   const sizeLib = () => script(JS('swfsize.js'));   // SwfSize.parse(bytes): FrameSize from the SWF header
-  // JSPI backend: one compiled module shared by every player on the page (instances still get their own memory/state); streaming compile needs the server to send the .br as Content-Encoding (serve.py does)
-  // AIR engine: the compiled module and the GL signature tables, shared by every player on the page
-  const airModule = () => once('airwasm', async () => { const r = await fetch(AS('air_player.wasm')); if (!r.ok) throw new Error('air_player.wasm: HTTP ' + r.status + (cfg().engine === 'air' ? '' : ' (the AIR engine is used because this browser lacks WebAssembly JSPI and the page is not cross-origin isolated)'));
+  // the compiled module and the GL signature tables, shared by every player on the page
+  const airModule = () => once('airwasm', async () => { const r = await fetch(AS('air_player.wasm')); if (!r.ok) throw new Error('air_player.wasm: HTTP ' + r.status);
     return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS('air_player.wasm'))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); });
   const airSigs = () => once('airsigs', async () => { const [a, b] = await Promise.all([fetch(AS('gles2_sigs.json')).then((r) => r.json()), fetch(AS('gl_extra.json')).then((r) => r.json())]); return { ...a, ...b }; });
-  const sharedModule = () => once('wasm', async () => { const r = await fetch(AS('flash.wasm')); if (!r.ok) throw new Error('flash.wasm: HTTP ' + r.status); return WebAssembly.compileStreaming(r); });
   let chain = Promise.resolve();   // players start one after another (each instance needs ~hundreds of MB while starting)
   const serial = (f) => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
   const canAutoplay = () => { try { if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true; const c = new (window.AudioContext || window.webkitAudioContext)(), ok = c.state === 'running'; c.close(); return ok; } catch (_) { return true; } };
@@ -91,19 +74,17 @@
         // Session 54: no letterbox workaround. Flash itself starts with stage.align "" (centred, like native); the "TL" seen in Haxe test SWFs came from flash.Boot (it sets align = "TOP_LEFT" when empty).
         if (this.canvas) { this.canvas.style.width = ''; this.canvas.style.height = ''; }
         return { w, h, dpr: window.devicePixelRatio || 1 }; }
-      _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.pp) i.pp.setView(v.w, v.h, v.dpr); else if (i && i.handle) i.handle.setView(v.w, v.h, v.dpr); else if (i && i.player) i.player.resize(); this.dispatchEvent(new CustomEvent('flashwasm-resize', { detail: v })); }
+      _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.player) i.player.resize(); this.dispatchEvent(new CustomEvent('flashwasm-resize', { detail: v })); }
       // ---- JavaScript API (Session 49). Events: flashwasm-state (detail.state), 'loadedmetadata' (SWF header read: .metadata), 'ready' (player running), 'flashwasm-callback' (AS3 addCallback seen, detail.name), 'flashwasm-resize'.
       // ExternalInterface callbacks registered by the SWF appear as methods of this element (el.myCallback(args) -> return value); callExternal(name, ...args) calls any of them by name.
       get readyState() { return { idle: 0, loading: 1, ready: 2, starting: 3, running: 4, error: -1 }[this.state] ?? 0; }   // 0 idle, 1 loading, 2 loaded (waiting for click), 3 starting, 4 running, -1 error
       get metadata() { return this.swfSize || null; }
       get isPlaying() { return this.state === 'running' && !this._paused; }
-      get volume() { return this._vol; } set volume(v) { v = Math.max(0, Math.min(1, +v)); if (v !== v) return; this._vol = v; const i = this.instance; if (i && i.pp) i.pp.volume = v; else if (i && i.handle && i.handle.setVolume) i.handle.setVolume(v); this.dispatchEvent(new CustomEvent('volumechange')); }
-      pause() { this._paused = true; const i = this.instance; if (i && i.player) i.player.pause(); else if (i && i.pp) i.pp.pause(); else if (i && i.handle && i.handle.pause) i.handle.pause(); this.dispatchEvent(new CustomEvent('pause')); }
-      resume() { this._paused = false; const i = this.instance; if (i && i.player) i.player.resume(); else if (i && i.pp) i.pp.resume(); else if (i && i.handle && i.handle.resume) i.handle.resume(); this.dispatchEvent(new CustomEvent('playing')); }
-      callExternal(name, ...args) { const i = this.instance; if (i && i.handle && i.handle.callExternal) return i.handle.callExternal(name, args);   // threads: Promise
-        if (i && i.player) { if (typeof this[name] !== 'function') throw new Error('no ExternalInterface callback ' + name); return this[name](...args); }
-        if (!i || !i.pp) throw new Error('player not running (or backend without ExternalInterface)'); return i.pp.callExternal(name, args); }
-      get callbacks() { const i = this.instance; if (i && i.handle && i.handle.eiCbs) return [...i.handle.eiCbs]; return i && i.pp && i.pp.eiCbs ? [...i.pp.eiCbs] : []; }
+      get volume() { return this._vol; } set volume(v) { v = Math.max(0, Math.min(1, +v)); if (v !== v) return; this._vol = v; const i = this.instance; if (i && i.player && i.player.setVolume) i.player.setVolume(v); this.dispatchEvent(new CustomEvent('volumechange')); }
+      pause() { this._paused = true; const i = this.instance; if (i && i.player) i.player.pause(); this.dispatchEvent(new CustomEvent('pause')); }
+      resume() { this._paused = false; const i = this.instance; if (i && i.player) i.player.resume(); this.dispatchEvent(new CustomEvent('playing')); }
+      callExternal(name, ...args) { if (!this.instance) throw new Error('player not running'); if (typeof this[name] !== 'function') throw new Error('no ExternalInterface callback ' + name); return this[name](...args); }
+      get callbacks() { return this.__eiCbs ? [...this.__eiCbs] : []; }   // ExternalInterface callbacks the SWF registered (addCallback)
       _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('flashwasm-state', { detail: Object.assign({ state, message }, extra) })); if (state === 'running') { this.dispatchEvent(new CustomEvent('ready')); this.dispatchEvent(new CustomEvent('playing')); if (this._paused) this.pause(); } }
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
@@ -115,7 +96,7 @@
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
         Object.assign(this.params, opts.params || {}); if (opts.swfBase) this.swfBase = opts.swfBase; this._fit();
         try {
-          this._set('loading', 'runtime'); this.backend = pickBackend(); this._progress('Loading Flash player...', 0.05); const rt = runtime(this.backend); rt.catch(() => {});
+          this._set('loading', 'runtime'); this.backend = 'air'; this._progress('Loading Flash player...', 0.05); const rt = runtime(); rt.catch(() => {});
           let bytes, name; if (src && src.bytes) { bytes = src.bytes; name = src.name || 'movie.swf'; this.swfUrl = null; } else {
             const u = new URL(src, location.href); this.swfUrl = u.href; name = (u.pathname.split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_'); if (!/\.swf$/i.test(name)) name += '.swf';
             if (u.search && !/(^|&)flashvars=/.test(u.search.slice(1))) { const q = u.search.slice(1); this.params.flashvars = this.params.flashvars ? this.params.flashvars + '&' + q : q; }   // Flash sees URL query vars in loaderInfo.parameters
@@ -141,25 +122,18 @@
         for (const k of Object.keys(params)) if (k.startsWith('__')) delete params[k];   // host-only keys are not forwarded to the guest (scale/salign ARE: Flash scales inside the view)
         const view = this._view() || { w: VW, h: VH, dpr: window.devicePixelRatio || 1 }; this._lastView = view;
         const Q = new URLSearchParams(location.search);
-        if (this.backend === 'threads') {
-          const buf = bytes.slice().buffer, search = '?threads=8&jit=' + ((cfg().jit === false || Q.get('jit') === '0') ? '0' : '1') + '&' + location.search.slice(1).replace(/(^|&)(jit|threads|jspi)=[^&]*/g, '');
-          let up; const started = new Promise((ok) => { up = ok; }), h = await startThreaded({ canvas: c, swf: buf, name, worker: JS('pp_worker.js'), wasm: AS('flash_t.wasm'), base: AS(''), search, params, swfBase: this.swfBase, view, fitCss: true, eiElement: this, onlog: (s) => this._log(s), onstarted: () => up() }); await started;
-          this.instance = { backend: 'threads', handle: h, canvas: c }; if (this._vol !== 1 && h.setVolume) h.setVolume(this._vol); this._fit(); return; }
-        if (this.backend === 'air') {
+        {
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
             jit: !(cfg().jit === false || Q.get('jit') === '0'), test: Q.has('test'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
-          this.instance = { backend: 'air', player, canvas: c }; this._fit(); return; }
-        const pp = new PepperPlayer(c, { base: AS(''), elfName: 'pp.elf', jsonName: 'pp.json', wmode: 'direct', log: (s) => this._log(s) });
-        pp.eiElement = this; pp.volume = this._vol; pp.wasmModule = await sharedModule(); pp.params = params; pp.swfBase = this.swfBase; pp.onTrace = (t) => this._trace(t); pp.view = view; pp.fitCss = true; await pp.load(); pp.attach && pp.attach(); await pp.startPP(bytes, name);
-        this.instance = { backend: 'jspi', pp, canvas: c }; this._fit();
+          this.instance = { backend: 'air', player, canvas: c }; if (this._vol !== 1 && player.setVolume) player.setVolume(this._vol); this._fit(); }
       }
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
-      async probe(x, y) { const i = this.instance; if (!i) return null; if (i.backend === 'threads') return (await i.handle.probe(x, y)).px;
-        if (i.backend === 'air') { const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } try { const g = i.pp.gl, a = new Uint8Array(4), cv = i.pp.canvas; if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); } catch (_) { return null; } }
-      destroy() { const i = this.instance; this.instance = null; if (i) { try { if (i.backend === 'air') i.player.stop(); else if (i.backend === 'threads') i.handle.terminate(); else { i.pp.running = false; if (i.pp.lcBC) { i.pp.lcBC.close(); i.pp.lcBC = null; } } } catch (_) {} } this._set('idle'); this._overlay(null); }
+      async probe(x, y) { const i = this.instance; if (!i) return null;
+        const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); }
+      destroy() { const i = this.instance; this.instance = null; if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, FlashWasmPlayer);
   }
@@ -197,7 +171,7 @@
   // ---- activation
   if (!FW.deactivated) {
     if (cfg().spoofPlugin !== false) spoofPlugin();
-    if (cfg().preloadRuntime !== false) { try { const b = pickBackend(); if (b === 'jspi') { css(JS('vendor/7css/7.scoped.css')); } } catch (_) {} }
+    if (cfg().preloadRuntime !== false) css(JS('vendor/7css/7.scoped.css'));
     let t = 0; const later = () => { clearTimeout(t); t = setTimeout(() => scan(), 10); };
     const go = () => { scan(); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (/^(object|embed)$/.test(n.localName) || n.querySelector('object,embed'))) { later(); return; } }).observe(document.documentElement, { childList: true, subtree: true }); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true }); else go();

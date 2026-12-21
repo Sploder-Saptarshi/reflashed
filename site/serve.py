@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Static server for the Flash-on-WASM site.  Usage: python3 serve.py [port]   (default 8080)
-Any file X missing on disk but present as X.br is served with Content-Encoding: br (wasm 10 MB instead of 168 MB)."""
+Any file X missing on disk but present as X.br is served with Content-Encoding: br (wasm 2.6 MB instead of 12 MB)."""
 import http.server, os, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 TYPES = {'.html': 'text/html', '.css': 'text/css', '.txt': 'text/plain', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
-         '.swf': 'application/x-shockwave-flash', '.elf': 'application/octet-stream'}
+         '.swf': 'application/x-shockwave-flash'}
 
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=ROOT, **k)

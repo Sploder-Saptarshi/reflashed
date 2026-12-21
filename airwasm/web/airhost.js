@@ -187,6 +187,8 @@
     };
     const eiAddCallback = (name) => {
       const t = o.eiTarget; if (!t) return;
+      (t.__eiCbs || (t.__eiCbs = new Set())).add(name);   // <flash-wasm-player>.callbacks
+      if (t.dispatchEvent && typeof CustomEvent !== 'undefined') t.dispatchEvent(new CustomEvent('flashwasm-callback', { detail: { name } }));
       t[name] = (...args) => {
         const req = '<invoke name="' + xmlEsc(name) + '" returntype="xml"><arguments>' + args.map((a) => toXML(a)).join('') + '</arguments></invoke>';
         const p = alloc(enc.encode(req + '\0')); let r;

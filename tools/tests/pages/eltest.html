@@ -23,7 +23,8 @@ const sl = (ms) => new Promise((r) => setTimeout(r, ms));
     await sl(1500);
     chk('callbacks list', p.callbacks.includes('echo') && p.callbacks.includes('add'), p.callbacks);
     const ad = await p.callExternal('add', 2, 3); chk('callExternal add', ad === 5, ad);   // threads backend: callExternal and element methods return Promises (await works for both builds)
-    const o = { a: [1, 'x', true, null], n: 2.5 }; const ec = await p.callExternal('echo', o); chk('callExternal echo', JSON.stringify(ec) === JSON.stringify(o), ec);
+    const o = { a: [1, 'x', true, null], n: 2.5 }; const ec = await p.callExternal('echo', o); const canon = (v) => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((n) => [n, x[n]])) : x);   // AS3 object key order is the engine's hash order
+    chk('callExternal echo', canon(ec) === canon(o), ec);
     const he = await p.hello(); chk('element.hello()', he === 'hello from AS3', he);
     chk('element.add()', (await p.add(10, 20)) === 30);
     chk('element.ready()', (await p.ready()) === true);

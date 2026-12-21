@@ -6,8 +6,8 @@
 <h3>flashwasm.js demo</h3>
 <p>1. &lt;object&gt; with an &lt;embed&gt; fallback (classic markup), flashvars + bgcolor:</p>
 <object id="obj1" classid="clsid:D27CDB6E-AE6D-11cf-96B8-444553540000" width="320" height="240">
-  <param name="movie" value="assets/st3d.swf"><param name="flashvars" value="a=1&amp;b=two"><param name="bgcolor" value="#336699"><param name="allowScriptAccess" value="sameDomain">
-  <embed name="obj1" src="assets/st3d.swf" width="320" height="240" type="application/x-shockwave-flash" flashvars="a=1&amp;b=two" bgcolor="#336699">
+  <param name="movie" value="assets/st3dtri60.swf"><param name="flashvars" value="a=1&amp;b=two"><param name="bgcolor" value="#336699"><param name="allowScriptAccess" value="sameDomain">
+  <embed name="obj1" src="assets/st3dtri60.swf" width="320" height="240" type="application/x-shockwave-flash" flashvars="a=1&amp;b=two" bgcolor="#336699">
 </object>
 <p>2. SWFObject style: &lt;object&gt; inside &lt;object&gt;, size in %:</p>
 <div style="width:400px">
@@ -17,10 +17,10 @@
 </object>
 </div>
 <p>3. Bare &lt;embed&gt;:</p>
-<embed id="emb3" src="assets/st3d.swf" width="240" height="180" quality="high">
+<embed id="emb3" src="assets/st3dtri60.swf" width="240" height="180" quality="high">
 <p>4. Added later by script (like swfobject.embedSWF):</p>
 <div id="slot"></div>
 <script>
-setTimeout(() => { const o = document.createElement('object'); o.id = 'dyn4'; o.setAttribute('type', 'application/x-shockwave-flash'); o.setAttribute('data', 'assets/st3d.swf'); o.setAttribute('width', '320'); o.setAttribute('height', '240');
+setTimeout(() => { const o = document.createElement('object'); o.id = 'dyn4'; o.setAttribute('type', 'application/x-shockwave-flash'); o.setAttribute('data', 'assets/st3dtri60.swf'); o.setAttribute('width', '320'); o.setAttribute('height', '240');
   const p = document.createElement('param'); p.name = 'flashvars'; p.value = 'dyn=1'; o.appendChild(p); document.getElementById('slot').appendChild(o); }, 500);
 </script>

@@ -1,5 +1,10 @@
 # HOWTO
 
+**Session 70: the Flash Player 32 engine was removed.** Only the AIR engine is left (Sessions 59 and later; Session
+69 rebuilds it from scratch; Session 70 below). The Flash 32 sections (up to Session 58) are kept as a record: their
+scripts (build.sh, runtime/, tools/gen.py and the patchers, web/pp*.js, tools/corpus.js, tools/native ...) are at
+commit 008201f, the last commit with them (`git checkout 008201f -- <path>`).
+
 Paths: repo `/home/user/flash-wasm-recomp`, lifted C + wasm in `/home/user/work/gen32p` (G), rebased ELF
 `/home/user/work/fp32/fp32.elf` (E, base 0x8000000) with `fp32.json`, original plugin
 `/home/user/work/fp32/npapi/libflashplayer.so`.
@@ -458,3 +463,13 @@ NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwa
 - The JIT is always linked (NOJIT=1 to leave it out); pages turn it off with `?jit=0`.
 - JIT debugging of "function signature mismatch": record the target and `ci->_typesig` before each indirect call in
   wasmback.cpp (store into spare airjit_wstats slots), read them from the page, map the table index to a name.
+
+## Session 70: AIR only
+
+```bash
+# the site (AIR engine only): needs the release player from airwasm/player/release.sh
+bash tools/make_site.sh /tmp/flash-wasm-site.zip      # unzip, then: python3 serve.py 8080 in flash-wasm-site/
+# <flash-wasm-player> API tests (web/eltest.js serves the site layout from the source tree; AIRW / WASM pick the player)
+QS='?test=1' node web/eltest.js                       # every check ok (test=1: preserveDrawingBuffer for the probes)
+PAGE=lcpage QS='?test=1' node web/eltest.js
+```
