@@ -57,7 +57,8 @@ const srv = http.createServer((q, r) => {
     const bb = await pg.locator('#stage').boundingBox();
     if (process.env.MOVE) { const [mx, my] = process.env.MOVE.split(',').map(Number); await pg.mouse.move(bb.x + mx, bb.y + my, { steps: 4 }); }
     if (process.env.WHEEL) { const [wx, wy, wd] = process.env.WHEEL.split(',').map(Number); await pg.mouse.move(bb.x + wx, bb.y + wy); await pg.mouse.wheel(0, wd); }   // WHEEL=x,y,deltaY (100 = a notch down)
-    if (process.env.CLICK) { const [cx, cy, b] = process.env.CLICK.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); }
+    // CLICK may list several clicks, 'x,y[,button][,waitms];...' (each wait before the next click, default 3000)
+    if (process.env.CLICK) for (const c of process.env.CLICK.split(';')) { const [cx, cy, b, w] = c.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); await pg.waitForTimeout(+w || 0); }
     if (process.env.DRAG) { const [x1, y1, x2, y2] = process.env.DRAG.split(',').map(Number); await pg.mouse.move(bb.x + x1, bb.y + y1); await pg.mouse.down(); await pg.mouse.move(bb.x + x2, bb.y + y2, { steps: 8 }); await pg.mouse.up(); }
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
     // after a right CLICK: print the context menu's items; MENUPICK=<label> clicks the item with that text

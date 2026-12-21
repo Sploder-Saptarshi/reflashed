@@ -295,6 +295,12 @@ __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure* type, int id, Stri
     if (airjit_trace & 4) {
         StUTF8String s1(a1 ? a1 : kEmptyString), s2(a2 ? a2 : kEmptyString), s3(a3 ? a3 : kEmptyString);
         printf("[as3] throw %d [%s] [%s] [%s]\n", id, s1.c_str(), s2.c_str(), s3.c_str());
+        int k = 0;   // the ActionScript methods on the stack (innermost first)
+        for (MethodFrame* f = currentMethodFrame; f && k < 8; f = f->next, k++) {
+            MethodEnv* e = f->env(); if (!e) continue;
+            Stringp n = e->method->getMethodName(); StUTF8String u(n ? n : kEmptyString);
+            printf("[as3]   at %s\n", u.c_str());
+        }
     }
     airjit_throwErrorV_real(this, type, id, a1, a2, a3);
 }

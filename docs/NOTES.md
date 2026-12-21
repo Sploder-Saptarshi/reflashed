@@ -2006,3 +2006,21 @@ and three picks 400 ms apart: one player each time, the last one running.
 
 Gates: corpus 45/45 (AS2 4/4) with the JIT, with jit=0 and on the no-tail-call player; st3dtri60 [64,65,127,255] and
 eitest 14/14 on both; AVM1 smoke 7/7; element tests 24/24 (both players); lcpage 4/4.
+
+## Session 77: bug compatibility by SWF version (algorithmcrew_109 #2109)
+
+algorithmcrew_109.swf (SWF 10, Sploder's Algorithm Crew) threw an uncaught ArgumentError #2109 when a mission
+started: its setter `state` calls gotoAndStop(_state) on a clip whose current frame label differs, here with an empty
+label on a clip without scene data. MovieClipObject::gotoFrame (same code in FP35) then throws #2109 only when the
+current BugCompatibility has its first PlayerBugCompatibility bit (SWF 11 and up); Flash Player ignores the goto for
+SWF 9 and 10. AIR's Runtime::initCommon gives the main movie's ScriptPlayer InitBugCompatibility(34), the latest
+(AIR application content); Flash Player derives it from the SWF version (ScriptPlayer::SwfBugCompatibility,
+CalcBugCompatibilityVersion: SWF 9 -> 0, n -> n - 9). irpatch.txt points initCommon's two calls (call or invoke:
+lowerinvoke runs first) at plat/sandbox.c's air_init_bugcompat, which leaves it unset, so the lazy path uses the
+SWF's version. The game now plays (Mission Alpha, No Locks).
+
+Debugging: the throw trace (`&jittrace=4`) now also prints the ActionScript methods on the stack (MethodFrame chain,
+innermost first); airtest.js CLICK takes several clicks, `x,y[,button][,waitms];...`. tools/abcd (not committed):
+a small ABC disassembler was enough to read the obfuscated setter.
+
+Gates: corpus 45/45 (AS2 4/4); st3dtri60 [64,65,127,255]; eitest 14/14.
