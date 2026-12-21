@@ -1953,3 +1953,56 @@ Gates: corpus 45/45 (AS2 4/4) with the JIT, with jit=0 and on the no-tail-call p
 eitest 14/14 on both; AVM1 smoke 7/7; element tests 24/24 (both players); lcpage 4/4; creator5_b15 / b21, isaac,
 smbz, dojo, isle run as before.
 
+
+## Session 76: Settings panel inside the movie, 3D bitmap speed, loading another SWF
+
+**Settings panel.** The panel (FP35's settings movie in a second player) was a fixed-position box over the page at the
+canvas's place: it did not move or scroll with the element and left the movie as it was. FP35 (dbg_a64.s):
+SettingsManager::CanDisplay centres the 215 x 138 panel (times the scaling factor) in the View's client rect, the whole
+player area, not the stage rect, and returns false when that area is smaller than the panel; DoLayout gives the
+settings layer the inverse camera matrix, so the panel is 1:1 whatever the movie's scale mode. No dimming and no
+freeze in the native code (IsPlayerUIActive only lets the settings movie's actions run at once; IsSettingsUIUp is used
+for full screen), and the settings SWF has no full-size shape: the dimming the user remembers is drawn by us.
+airsettings.js now puts `#flash-settings` inside the player (the canvas's parent: the element's shadow root, or the
+test page's box, made position:relative), covering the canvas with rgba(0,0,0,.5), the panel centred at
+floor((w - 215) / 2), floor((h - 138) / 2) and kept there by a ResizeObserver. Pointer, wheel and key events stop at
+the overlay (a click on the dimmed movie gives the panel the focus back), the context menu is off there, and
+airplayer.js's modal check looks for the panel in the canvas's root node (it was document-only, so it never saw a
+panel inside a shadow root). A player area smaller than 215 x 138 opens no panel, and a storage request is answered
+"deny", as CanDisplay makes Flash Player do. The movie keeps running behind the panel, as in Flash Player.
+Checked at 550x400 showall, 800x300 noscale, 300x600 exactfit, 215x138 noborder (panel fills it), 200x150 (none).
+
+**3D bitmaps (3d rainbow is so awesome 3.swf, 1080x1080, four fl.motion 3D planes).** 68% of a frame was
+CRaster::Blt32Perspective, running the plain C path: about 2.9 million blitted pixels a frame (the planes' cached
+bitmaps are 2115 px wide and about 70% transparent; Flash Player blits the same spans) at 11 ns a pixel.
+- retarget.sh exported AIR_NEON=1 after the first opt run, where AsmFix reads it, so every retarget since Session 68
+  pinned gUseNEON to 0 and no rasterizer NEON path ran. The export now comes first; raster, bmpfilters, geom,
+  jdcolor, jidctint and mcbmpcache are the modules with gUseNEON (retargeted). That alone: 45-47 -> 27-30 ms a frame.
+- airwasm/plat/raster3d.c replaces Blt32Perspective for the smooth, non-repeating case (irpatch renames raster.bc's
+  to air_orig_Blt32Perspective, which still does the rest): four pixels at a time (one f32x4 divide, nearest, trunc,
+  clamp, offsets), two pixels' 2 x 2 source blocks per bilinear step in i16x8 (top/bottom exact in 16 bits, the
+  vertical mix in i32x4 extmul), and a pixel pair whose source pixels are all 0 gives 0 without the arithmetic. Against
+  the C path (a side-by-side check over 377 million pixels): 0.1% of channels differ, by at most 8 of 255, from
+  stepping x, y, w by 4 dx per lane instead of one add a pixel; the stored-back stepper matches. Microbenchmark:
+  4.4-4.8 ns a pixel (1-wide SIMD 7.4); in the movie Blt32Perspective's share at 2x went from 65 to 49 ms a frame.
+
+| rainbow, busy ms a frame (Chromium, SwiftShader) | devicePixelRatio 1 | 2 (2160 x 2160 drawing buffer) |
+|---|---|---|
+| before (C path) | 45-47 | (not measured; ~4x the pixels) |
+| NEON paths on | 27-30 | 94 |
+| + raster3d.c | 28-31 | 81-95 |
+
+At devicePixelRatio 1 the movie now keeps its 24 fps; on a 2x screen the player draws four times the pixels (AIR's
+high display resolution) and runs at 10-12 fps. Left: FillRect and BuildLinearGradientSlab (the planes' bitmaps are
+redrawn every frame), Composite3dSlab, texSubImage2D.
+
+**Loading another SWF.** site/index.html refused a second pick ("reload the page"). Now a pick (or drop) destroys the
+running element and makes a new one; a movie replaced while it loads is destroyed when its load returns, and the
+file input is cleared so the same file can be picked again. player.stop() now ends the instance for good: input
+listeners, the host's AudioContext (closed, so queued sound stops at once; host.close()) and the WebGL context
+(WEBGL_lose_context, so a page that loads many movies stays under the browser's live-context limit); the element's
+destroy() also removes an open Settings panel. Checked: five picks in a row (dojo, rainbow, hover, st3dtri60 twice)
+and three picks 400 ms apart: one player each time, the last one running.
+
+Gates: corpus 45/45 (AS2 4/4) with the JIT, with jit=0 and on the no-tail-call player; st3dtri60 [64,65,127,255] and
+eitest 14/14 on both; AVM1 smoke 7/7; element tests 24/24 (both players); lcpage 4/4.

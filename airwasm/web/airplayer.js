@@ -95,8 +95,9 @@
     // ---- input
     const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };
     const held = new Set(), keys = o.keys || window;   // auto-repeat sends no extra downs, as on the desktop player
-    // the Settings panel is modal: while it is up, only its own player gets keys
-    const modal = () => { const m = document.getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
+    // the Settings panel is modal: while it is up, only its own player gets keys (it sits beside the canvas, in the
+    // element's shadow root under <flash-wasm-player>)
+    const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
     on(keys, 'keydown', (e) => { if (e.metaKey || modal()) return; if (e.keyCode) host.keyState(e.keyCode, true); if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
     on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
     on(window, 'blur', () => { host.keyState(null, false); for (const k of held) host.key(false, k); held.clear(); });
@@ -161,7 +162,14 @@
     player.cmd = (n, a) => host.cmd(n, a);
     canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
     player.resize = () => host.resize(...place());   // after the stage's CSS size (o.size()) changed
-    player.stop = () => { player.running = false; player.stopped = true; for (const f of player._off || []) f(); player._off = []; };
+    // stop for good: input, sound and the WebGL context go (a page that loads movie after movie keeps under the
+    // browser's limit of live contexts); the instance is freed when nothing references the player any more
+    player.stop = () => {
+      if (player.stopped) return;
+      player.running = false; player.stopped = true; for (const f of player._off || []) f(); player._off = [];
+      try { host.close(); } catch (e) { /* closed */ }
+      try { const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* gone */ }
+    };
     player.pause = () => { player.running = false; };   // the movie stands still (timers and sound included) until resume()
     player.resume = () => { if (player.stopped || player.running) return; player.running = true; requestAnimationFrame(loop); };
     requestAnimationFrame(loop);

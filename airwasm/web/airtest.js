@@ -2,7 +2,7 @@
 // Prints the stage pixel at PX (default 160,120 from the top left) once frames run (st3d.swf: [26,153,51,255]).
 // Env: WASM=<air_player.wasm> (default /home/user/dl/air/w/pl/air_player.wasm), TESTDIR=<dir with SWFs>,
 //      WAIT=ms (default 20000), QS=extra query (e.g. &trace=1, &flashvars=role%3Drecv), LOG=1 (print the page log),
-//      PAGE2=<swf>&<query> (a second player in another tab).
+//      PAGE2=<swf>&<query> (a second player in another tab), DPR=n (devicePixelRatio of the page).
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const R = path.join(__dirname, '../..'), swf = process.argv[2] || 'st3d.swf', out = process.argv[3];
@@ -26,7 +26,7 @@ const srv = http.createServer((q, r) => {
   await new Promise((r) => srv.listen(0, r));
   const base = `http://localhost:${srv.address().port}`;
   const br = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--stack-size=' + (process.env.STACKSIZE || 60000)] });
-  const pg = await (await br.newContext()).newPage();
+  const pg = await (await br.newContext(process.env.DPR ? { deviceScaleFactor: +process.env.DPR } : {})).newPage();
   pg.on('console', (m) => { if (process.env.LOG || /^EIREPORT|^LCREPORT/.test(m.text())) console.log('[page] ' + m.text()); });
   if (process.env.INIT) await pg.addInitScript({ path: process.env.INIT });   // INIT=file.js: page script run first (tools/tests/eitest_init.js)
   pg.on('pageerror', (e) => console.log('[pageerror] ' + e.message));

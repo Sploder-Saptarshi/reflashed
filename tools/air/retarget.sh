@@ -5,6 +5,9 @@
 # 32-bit values live across calls into the stack frame so MMgc's conservative scan sees them (NOGCSPILL=1: off).
 in=$1; out=$2; b=$(basename "$in" .bc); T=${AIRTOOLS:-$(dirname "$0")}
 rm -f "$out/$b.fail"
+# AIR_NEON (default 1): the NEON paths AsmFix can lower run as wasm SIMD128 (0: plain C paths only, see AsmFix.cpp).
+# Exported before the first opt run, where AsmFix reads it (Session 76: it was set after, so every retarget pinned the C paths)
+export AIR_NEON=${AIR_NEON-1}
 # arm64-slice bitcode next to bc7/ (a64/bc): functions whose ARM asm AsmFix has no port for are taken from it
 export AIR_ASMONLY=${AIR_ASMONLY:-$T/asmonly.txt}
 [ -n "$AIR_A64" ] || { a="$(dirname "$in")/../a64/bc"; [ -d "$a" ] && export AIR_A64=$(cd "$a" && pwd); }
@@ -14,8 +17,6 @@ grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do
   sed -i -E "s/^define (dso_local )?([^@]*)@($pre[^(]*)\(/define weak \2@\3(/; s/^@($pre[^ ]*) = (internal |private )?/@\1 = weak /" "$out/$b.f.ll"; done
 grep -E "^$b " $T/irpatch.txt 2>/dev/null | while read -r m expr; do sed -i -E "$expr" "$out/$b.f.ll"; done
 if [ "$b" = Interpreter ]; then python3 -I $T/interpsplit.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && opt-18 -passes=simplifycfg "$out/$b.s.ll" -S -o "$out/$b.f.ll" && rm "$out/$b.s.ll"; fi
-# AIR_NEON (default 1): the NEON paths AsmFix can lower run as wasm SIMD128 (0: plain C paths only, see AsmFix.cpp)
-export AIR_NEON=${AIR_NEON-1}
 AIR_OPT=${AIR_OPT-O2}
 # AIR_OPT (default O2; empty: off; O3): optimise again for wasm32 (Apple built the bitcode -Os for armv7): optsize/minsize off, then
 # LLVM's pipeline with the wasm cost model, so loops vectorise to SIMD128 and inlining follows wasm's costs

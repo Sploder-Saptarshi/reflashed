@@ -534,3 +534,18 @@ python3 -I tools/air/apidiff.py --plan /tmp/abcdata.ll /tmp/pac.ll /home/user/wo
 QS='&jit=0' node airwasm/web/aircorpus.js
 ```
 
+
+## Session 76: Settings panel, 3D bitmap speed, loading another SWF
+
+```bash
+# AIR_NEON now reaches AsmFix (retarget.sh exports it first); the modules with NEON paths:
+for m in raster bmpfilters geom jdcolor jidctint mcbmpcache; do echo $W/bc7/$m.bc; done | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/retarget.sh {} $W/wa
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
+# frame cost and a profile; DPR=2 runs the page at devicePixelRatio 2 (airtest.js)
+TESTDIR=<dir> WARM=8000 PERF=8000 [DPR=2] [PROF=/tmp/x.cpuprofile] node airwasm/web/airtest.js rainbow.swf o.png
+python3 -I tools/cpuprof.py /tmp/x.cpuprofile
+# a C function of an AIR module replaced from airwasm/plat: rename it in irpatch.txt (define -> air_orig_X, plus a
+# declare of the original name), write the original name in a plat/*.c file, retarget the module, build
+# Settings panel: right-click > Settings... on <flash-wasm-player> at several sizes (the panel sits in the shadow root)
+# Loading another SWF: site/index.html, pick files one after another with page.setInputFiles('#pick', f)
+```

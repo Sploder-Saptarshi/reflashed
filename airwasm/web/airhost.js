@@ -202,8 +202,8 @@
     // tabs of the same origin exchange changes over a BroadcastChannel. A player's block is refreshed from the master
     // when it takes the LC lock, and its changes (bytes that differ from what it read) go back when it lets go.
     const lc = lcShared(); let lcBase = null; if (o.lcTrace) log('[lc] start, master ' + (lc.seg ? 'present' : 'none'));
-    const audio = new Map(); let audioIds = 0, actx;
-    const audioCtx = () => { if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
+    const audio = new Map(); let audioIds = 0, actx, closed = false;
+    const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
     // the sound clock: the AudioContext's while it runs, the page's while it is suspended (no user gesture yet). When it
     // switches, every stream's end time moves to the new clock's now: otherwise sound queued on the page clock (seconds
     // since the page opened) would count as still ahead on the AudioContext's clock (seconds since it started)
@@ -508,7 +508,9 @@
       x.fw_tick(); const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, mouse, resize, cmd, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
+    // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
+    const close = () => { closed = true; if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

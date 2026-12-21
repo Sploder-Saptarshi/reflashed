@@ -69,13 +69,25 @@
     const so = player && player.startOpts; if (!so || !window.AIRPlayer) return false;
     const url = new URL('settings.swf', so.assets || location.href).href, bytes = await settingsSwf(url); if (!bytes) return false;
     close();
-    const r = player.canvas.getBoundingClientRect(), W = 215, H = 138;
+    const cv = player.canvas, box = cv.parentNode, r = cv.getBoundingClientRect(), W = 215, H = 138;
+    // SettingsManager::CanDisplay: the panel only opens when the player's area holds it whole (a request is refused)
+    if (r.width < W || r.height < H) { if (req) req.answer(false); return 'small'; }
     const w = document.createElement('div'); w.id = 'flash-settings';
-    w.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:2147483646`;
-    const c = document.createElement('canvas'); c.tabIndex = 0;
-    c.style.cssText = `position:absolute;outline:none;left:${Math.round((r.width - W) / 2)}px;top:${Math.round((r.height - H) / 2)}px`;
+    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+    w.style.cssText = `position:absolute;left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${r.width}px;height:${r.height}px;z-index:2147483646;` +
+      'overflow:hidden;background:rgba(0,0,0,.5);line-height:0';
+    const c = document.createElement('canvas'); c.tabIndex = 0; c.style.cssText = 'position:absolute;outline:none';
+    // centred in the player's area at 1:1 whatever the movie's scale mode (SettingsManager::DoLayout); follows its size
+    const place = () => { const b = cv.getBoundingClientRect();
+      Object.assign(w.style, { left: cv.offsetLeft + 'px', top: cv.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
+      c.style.left = Math.floor((b.width - W) / 2) + 'px'; c.style.top = Math.floor((b.height - H) / 2) + 'px'; };
+    place(); const ro = window.ResizeObserver ? new ResizeObserver(place) : null; if (ro) ro.observe(cv);
     w.appendChild(c); w.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.body.appendChild(w); open_ = w; w.remove = ((rm) => () => { closeSwf(); rm.call(w); })(w.remove);
+    // the movie behind is dimmed and gets no input until the panel closes: clicks and keys stay with the panel
+    for (const t of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'wheel', 'touchstart', 'touchend'])
+      w.addEventListener(t, (e) => { e.stopPropagation(); if (e.target === w && (t === 'pointerdown' || t === 'mousedown')) { e.preventDefault(); c.focus(); } }, { passive: false });
+    for (const t of ['keydown', 'keyup', 'keypress']) w.addEventListener(t, (e) => e.stopPropagation());
+    box.appendChild(w); open_ = w; w.remove = ((rm) => () => { if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
     const swfUrl = so.swfUrl || location.href, host = hostOf(swfUrl), [n] = used(host);
     const kneed = req ? Math.ceil(req.need / 1024) : 0;
     const fv = new URLSearchParams({ is_Mode: req ? '1' : '0', is_domain: host, is_url: swfUrl,
@@ -103,13 +115,13 @@
   }
 
   async function open(player, tab) {
-    if (await openSwf(player)) return;
+    if (await openSwf(player)) return;   // true, or 'small': the player's area is smaller than the panel, nothing opens
     openHtml(player, tab);
   }
   // a movie's flush() needs more room than its site may keep: Flash Player's storage request, answered once
   async function requestStorage(player, req) {
     if (pending) { req.answer(false); return; }
-    if (await openSwf(player, req)) return;
+    if (await openSwf(player, req)) return;   // 'small': refused, as Flash Player can't show the request
     const host = hostOf((player && player.startOpts && player.startOpts.swfUrl) || location.href);
     const body = el(`<p><b class="fs-host"></b> is requesting permission to store information on your computer.</p>
 <p>Requested: up to <span class="fs-need"></span><br>Currently used: <span class="fs-used"></span></p>
