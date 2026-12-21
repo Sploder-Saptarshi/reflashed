@@ -51,6 +51,15 @@ void* airjit_newIfaceSite(MethodInfo* m)
     return s;
 }
 
+// JIT calls to a method that returns a Number (CodegenLIR, AIRWASM_JIT): a new MethodEnv's entry is
+// BaseExecMgr::delegateInvoke, which returns an Atom; in wasm an indirect call must match the callee's type,
+// so resolve the entry first (as delegateInvoke does), then call it as a Number-returning function.
+double airjit_dcall(MethodEnv* env, int32_t argc, uint32_t* ap)
+{
+    if (env->_implGPR == BaseExecMgr::delegateInvoke) env->_implGPR = env->method->_implGPR;
+    return (*env->_implFPR)(env, argc, ap);
+}
+
 // Find the receiver's implementation of interface method im: look the interface method's name up in the
 // interface's bindings, then the same name and namespace in the receiver's traits.
 MethodEnv* airjit_iface(VTable* vtable, void* site)

@@ -1697,3 +1697,41 @@ assets/air_player.wasm.br, gl_extra.json, fonts/ and js/air/.
 
 Gates: corpus 41/41 (AS2 4/4) with jit and with jit=0; st3dtri60 [64,65,127,255]; eitest 14/14; lctest got=1.
 Known gaps: AS2 onMouseWheel gets no scroll target; camera and microphone have no devices; sockets do not connect.
+
+## Session 69: AIR player rebuilt from scratch; two JIT fixes; release site
+
+The workspace was new (no SDK, bitcode or work dir), so the whole AIR player was rebuilt from the SDK zip
+(SHA-256 matched Session 59) and the user's FP35 Debugger upload, following HOWTO. Steps that HOWTO did not
+record are now in HOWTO's Session 69 section: the GC-safety list `nogc_full.txt` (gcgraph.py over the
+FreezeLayout/AsmFix/ObjcLower output of every module, with externals that call back into the engine treated as
+collecting), the inputs fp35tables.py reads (`/tmp/sym/all.tsv`, `$W/layout/map.json`, `$W/vtables/`), and the
+disassembly format fp35fields.py/fp35tables.py parse (`name:` headers, `addr:\top\targs` lines, `bl name`
+operands). With those, the FP35 field map came out exactly as in Session 66 (26,208 shared functions, 2,141
+classes, 9,686 fields) and fp35lift lifts HandleDoActions in 5 rounds (477 rows, 230 functions).
+Retarget: 1132/1133 modules (sqlite3_all still crashes llc; not linked); traps only in NEON-pinned functions.
+
+**JIT fixes (the clone of avmplus had edits the committed patch lacked).**
+- InvokerCompiler::assemble still called nanojit's Assembler (no back end here: the player failed at the first
+  compiled invoker with `missing _ZN7nanojit9AssemblerC1...`). With AIRWASM_JIT it now hands the fragment to
+  `airjit_assemble` like CodegenLIR does.
+- JIT calls to a method returning Number went through `env->_implFPR` with a `(i32,i32,i32)->f64` call_indirect,
+  but a new MethodEnv's entry is `BaseExecMgr::delegateInvoke`, which returns an Atom: "function signature
+  mismatch" (13 corpus movies trapped, video.swf too). Found by recording the indirect target and CallInfo
+  typesig before each JIT indirect call (temporary): target delegateInvoke, typesig 4684 = D(P,I,P). Now
+  CodegenLIR calls `airjit_dcall(env, argc, ap)` (airjit.cpp) for Number results, which resolves delegateInvoke
+  first, as delegateInvoke itself does, then calls the entry as Number-returning.
+Both are in `airwasm/avmplus-air32.patch` now. Corpus 41/41 (AS2 4/4) with the JIT; jit=0 still works.
+
+**Defaults.** The JIT, AIR_OPT=O2, AIR_NEON=1 (SIMD128), the interpreter split (interpsplit.py) and wasm-opt -O3
+were already the defaults; the page/element turn the JIT on unless `?jit=0` / `config.jit === false`. What was
+not: player/build.sh linked the JIT only if `$W/wj` existed, silently building an interpreter-only player
+otherwise. It now builds the JIT first when it is missing (NOJIT=1 still leaves it out). build_jit.sh takes
+AIR's definitions from `wa/` when the VM-only `wi/` set is absent.
+
+**Release.** air_player.opt.wasm 11.9 MB, 2.6 MB brotli. AIR-only site (index.html + demo.html with
+`engine: 'air'`, st3dtri60/hover test SWFs) checked in headless Chromium: viewer and all four demo players run.
+
+**Flash 32 vs AIR.** Before removing the Flash 32 build: Flash 32 plays NetStream video (video.swf Sorenson +
+MP3, video264.swf H.264 + AAC, Session 12); the AIR player does not (Sorenson: Buffer.Full, no picture, time
+stays 0; H.264: NetStream.Play.Failed, since AIR iOS decodes H.264 with VideoToolbox, not implemented). Neither
+has camera, microphone or sockets.

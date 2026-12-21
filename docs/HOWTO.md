@@ -422,3 +422,39 @@ TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node airwasm/web/airtest.js sm64
 # the element with the AIR engine: window.FlashWasm = { config: { engine: 'air' } } or ?engine=air;
 # AIR_WASM=$W/pl/air_player.opt.wasm tools/make_site.sh adds it to the site
 ```
+
+## Session 69: rebuilding the AIR player in a new workspace
+
+```bash
+REPO=/home/user/flash-wasm-recomp W=/home/user/dl/air/w FP35=/home/user/work/fp35lift
+apt-get install -y llvm-18-dev llvm-14 binaryen && python3 -m pip install brotli     # llvm-dis-14: typed-pointer IR
+curl -LO https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip      # sha256 0a1fc18e...d28c (Session 59)
+unzip AIRSDK_Compiler.zip lib/aot/lib/libRuntimeInterpreter.arm-air.a -d sdk; L=sdk/lib/aot/lib/libRuntimeInterpreter.arm-air.a
+for p in FreezeLayout AsmFix ObjcLower GcSpill TraceFn LayoutDump FieldUse; do clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/$p.cpp -o tools/air/$p.so; done
+llvm-lipo-18 $L -thin armv7 -output $W/interp7.a && mkdir -p $W/i7o && (cd $W/i7o && llvm-ar-18 x ../interp7.a) && tools/air/extract.sh $W/i7o $W/bc7
+llvm-lipo-18 $L -thin arm64 -output $W/a64/lib.a && mkdir -p $W/a64/o && (cd $W/a64/o && llvm-ar-18 x ../lib.a) && tools/air/extract.sh $W/a64/o $W/a64/bc
+# GC-safety list: gcgraph.py over the first retarget stage of every module (opt with arm-asm-fix,objc-lower,freeze-layout,
+# lowerinvoke,simplifycfg -> $W/ill_full/*.bc, as in retarget.sh); externals that call back into the engine
+# (CFRunLoopRun, AudioQueue*, qsort, bsearch, CFDictionaryApplyFunction, CFRelease, UIApplicationMain, atexit, __cxa_*) left
+# out of --safe-ext so their callers count as collecting
+python3 -I tools/air/gcgraph.py $W/nogc_full.txt $W/ill_full --safe-ext safeext.txt
+ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/retarget.sh {} $W/wa   # ~10 min, 4 cores
+# avmplus for the JIT (Session 61), then the FP35 AVM1 lift (user's Flash Player 35.0.0.60 Debugger.app, arm64 slice)
+llvm-objdump-18 --arch=arm64 -d --no-show-raw-insn --section=__text $FP35/fp35dbg_arm64 > $FP35/dbg_a64.s
+#   then rewrite it to the format the parsers read: "<sym>:" headers without address -> "sym:"; "  addr:  \top\targs" -> "addr:\top\targs";
+#   "bl\t0x... <sym>" (no +offset) -> "bl\tsym"
+# $W/layout/{v7,a64}, $W/fielduse, $W/types as in Session 66; FP35 fields in two rounds:
+python3 -I tools/air/fp35fields.py $FP35/dbg_a64.s $W/layout $FP35/fp35fields.json && python3 -I tools/air/fieldmatch.py $W/fielduse $FP35/fp35fields.json $FP35/fieldmap.json
+python3 -I tools/air/fp35fields.py $FP35/dbg_a64.s $W/layout $FP35/fp35fields2.json --types $W/types --fieldmap $FP35/fieldmap.json
+python3 -I tools/air/fieldmatch.py $W/fielduse $FP35/fp35fields2.json $FP35/fieldmap2.json        # 2,141 classes, 9,686 fields
+# fp35tables.py also reads: /tmp/sym/all.tsv (module<TAB>D|W<TAB>symbol without the Mach-O "_", from llvm-nm of bc7),
+# $W/layout/map.json (tools/air/layoutmap.py $W/layout $W/layout/map.json), $W/vtables/<module>.txt (the @_ZTV lines of llvm-dis-14)
+echo _ZN10CorePlayer15HandleDoActionsEb > $FP35/roots0.txt
+(cd $FP35 && python3 -I $REPO/tools/air/fp35tables.py ./fp35lift fp35dbg_arm64 $W/bc7 . roots0.txt 30)   # 230 functions
+mkdir -p $W/fp35 && cp $FP35/fp35.bc $W/fp35/ && python3 -I tools/air/fp35global.py $FP35/fp35dbg_arm64 $W/fp35/global.swf
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W      # builds the JIT first if $W/wj is empty
+NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/aircorpus.js      # 41/41
+```
+- The JIT is always linked (NOJIT=1 to leave it out); pages turn it off with `?jit=0`.
+- JIT debugging of "function signature mismatch": record the target and `ci->_typesig` before each indirect call in
+  wasmback.cpp (store into spare airjit_wstats slots), read them from the page, map the table index to a name.

@@ -200,7 +200,7 @@ index 3315f63..d9dc547 100644
  
  
 diff --git a/core/CodegenLIR.cpp b/core/CodegenLIR.cpp
-index 2fd7909..6304f2d 100644
+index 2fd7909..75c0a56 100644
 --- a/core/CodegenLIR.cpp
 +++ b/core/CodegenLIR.cpp
 @@ -220,7 +220,11 @@ namespace avmplus
@@ -216,7 +216,7 @@ index 2fd7909..6304f2d 100644
      #  define SETJMP ((uintptr_t)_setjmp3)
      #elif defined AVMPLUS_MAC_CARBON
      #  define SETJMP setjmpAddress
-@@ -231,6 +235,17 @@ namespace avmplus
+@@ -231,6 +235,22 @@ namespace avmplus
  
  // include this outside any namespace to appease Eclipse CDT indigo C++ indexer.
  #include "../core/jit-calls.h"
@@ -229,12 +229,17 @@ index 2fd7909..6304f2d 100644
 +    // LIR -> wasm back end (airwasm/jit/wasmback.cpp); returns a function-table index or NULL.
 +    GprMethodProc airjit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +    FUNCTION(FUNCADDR(airjit_iface), SIG2(P,P,P), airjit_iface)
++    // a call to a method that returns a Number: the MethodEnv's entry can still be BaseExecMgr::delegateInvoke,
++    // which returns an Atom, so the call goes through this helper, which resolves it first (a wasm call_indirect
++    // must match the callee's type exactly)
++    double airjit_dcall(MethodEnv* env, int32_t argc, uint32_t* ap);
++    FUNCTION(FUNCADDR(airjit_dcall), SIG3(D,P,I,P), airjit_dcall)
 +}
 +#endif
  
  namespace avmplus
  {
-@@ -5125,6 +5140,11 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5125,6 +5145,11 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
          }
          case OP_callinterface:
          {
@@ -246,7 +251,7 @@ index 2fd7909..6304f2d 100644
              // method_id is pointer to interface method name (multiname)
              uint32_t index = ImtHolder::hashIID(method_id);
              LIns* vtable = loadVTable(obj, objType);
-@@ -5132,6 +5152,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5132,6 +5157,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
              method = loadIns(LIR_ldp, offsetof(VTable, imt.entries) + index * sizeof(ImtThunkEnv*), vtable, ACCSET_OTHER, LOAD_CONST);
              // We don't need to blind method_id, as it is a MethodInfo* pointer, not a method index.
              iid = InsConstPtr((void*)method_id);
@@ -254,7 +259,20 @@ index 2fd7909..6304f2d 100644
              break;
          }
          case OP_construct:
-@@ -5526,7 +5547,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5251,6 +5277,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+                 fid = FUNCTIONID(acalli);
+                 break;
+             }
++#ifdef AIRWASM_JIT
++            if (rbt == BUILTIN_number) {
++                (void)target;
++                out = callIns(FUNCTIONID(airjit_dcall), 3, method, InsConst(argc, /*tainted*/true), apAddr);
++            } else
++#endif
+             // It is doubtful that a tainted 'argc' can be usefully exploited due to the
+             // density of surrounding code not under attacker control, but we expect
+             // the values to be small enough that we'll not blind them anyhow, so why
+@@ -5526,7 +5558,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
          LIns* cmp = binaryIns(LIR_geui, index, arrayLen);
  #ifdef VMCFG_VECTOR_SMASH_PROTECTION
          LIns* arrayData = loadIns(LIR_ldp, int32_t(arrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL);
@@ -263,7 +281,7 @@ index 2fd7909..6304f2d 100644
  		LIns* testCookie = binaryIns(LIR_xori, arrayLen, sessionSecret);
  		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(cookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
  		LIns* cksumCmp = binaryIns(LIR_eqi, testCookie, arrayCookie);
-@@ -5611,7 +5632,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5611,7 +5643,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
  
  #ifdef VMCFG_VECTOR_SMASH_PROTECTION
          LIns* arrayData = loadIns(LIR_ldp, int32_t(denseArrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL );
@@ -272,7 +290,7 @@ index 2fd7909..6304f2d 100644
  		LIns* testCookie = binaryIns(LIR_xori, arraySimpleLen, sessionSecret);
  		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(denseArrayCookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
  		LIns* cksumCmp = binaryIns(LIR_eqi, testCookie, arrayCookie);
-@@ -5896,7 +5917,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5896,7 +5928,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
  		// We are placing a lot of code between the suspendCSE()/resumeCSE() pair, however, and potentially giving up some
  		// CSE optimization.  Profile to see if it would be better to hoist the loads and ALU ops above the suspendCSE.
  		// Possibly hoist just the load of the session secret, as this load is eligible for CSE and likely to benefit.
@@ -281,7 +299,7 @@ index 2fd7909..6304f2d 100644
  		LIns* testCookie = binaryIns(LIR_xori, arrayLen, sessionSecret);
          LIns* arrayData = loadIns(LIR_ldp, int32_t(arrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL);
  		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(cookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
-@@ -9159,6 +9180,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -9159,6 +9191,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
              log = pool->isVerbose(VB_jit,info) ? log : &sink;
          )
  
@@ -294,7 +312,7 @@ index 2fd7909..6304f2d 100644
          Assembler *assm = new (*lir_alloc) Assembler(mgr->codeAlloc, mgr->allocator, *lir_alloc, log, core->config.njconfig);
          #ifdef VMCFG_VTUNE
          assm->vtuneHandle = vtuneInit(info->getMethodName());
-@@ -9211,6 +9238,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -9211,6 +9249,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
          }
          #endif /* VMCFG_VTUNE */
          return code;
@@ -314,6 +332,35 @@ index 90e119c..4a2f9ac 100644
          // the actual memory object (can be NULL)
          GCMember<ByteArrayObject>       GC_POINTER(  m_globalMemoryProviderObject);
          // note that m_baseCount is actually the number of bases, plus one:
+diff --git a/core/InvokerCompiler.cpp b/core/InvokerCompiler.cpp
+index 501f918..1cadc95 100644
+--- a/core/InvokerCompiler.cpp
++++ b/core/InvokerCompiler.cpp
+@@ -239,8 +239,16 @@ namespace avmplus
+         }
+     }
+ 
++#ifdef AIRWASM_JIT
++    // LIR -> wasm back end (airwasm/jit/wasmback.cpp); returns a function-table index or NULL.
++    GprMethodProc airjit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
++#endif
++
+     void* InvokerCompiler::assemble()
+     {
++#ifdef AIRWASM_JIT
++        return (void*)airjit_assemble(frag, method, *lir_alloc);
++#else
+         CodeMgr* codeMgr = method->pool()->codeMgr;
+ 
+         verbose_only(if (pool->isVerbose(LC_Liveness, method)) {
+@@ -287,6 +295,7 @@ namespace avmplus
+         } else {
+             return NULL;
+         }
++#endif
+     }
+ 
+     void InvokerCompiler::call_method(LIns* env_param, LIns* argc_param)
 diff --git a/core/MethodClosure.h b/core/MethodClosure.h
 index 973798e..1a6ad33 100644
 --- a/core/MethodClosure.h

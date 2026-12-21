@@ -40,8 +40,9 @@ if [ -f $W/fp35/fp35.bc ]; then
   fi
 fi
 OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
-# the AS3 JIT (jit/build_jit.sh -> <workdir>/wj; NOJIT=1 leaves it out and AIR's interpreter runs everything)
-JITO=""; [ -z "$NOJIT" ] && [ -d $W/wj ] && JITO="$(ls $W/wj/*.o)"; OBJS="$OBJS $JITO"
+# the AS3 JIT (jit/build_jit.sh -> <workdir>/wj), always linked in: built here first when it is missing. NOJIT=1 leaves
+# it out (AIR's interpreter runs everything); a player with the JIT can also turn it off per page with ?jit=0
+JITO=""; if [ -z "$NOJIT" ]; then ls $W/wj/*.o > /dev/null 2>&1 || bash $D/jit/build_jit.sh $W; JITO="$(ls $W/wj/*.o)"; fi; OBJS="$OBJS $JITO"
 EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_mouse --export=fw_resize --export=air_invalidate --export=air_ctxmenu_wanted --export=air_ctxmenu_items --export=air_player_cmd --export=air_ei_callin --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace"
 # 1. what is still missing
 rm -f $P/gen/*   # regenerated from what is missing now
