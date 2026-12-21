@@ -497,3 +497,13 @@ wasm-dis $W/v_nt/pl/air_player.opt.wasm | grep -c return_call               # 0
 ```
 - After changing a source, rebuild both players. Switching retarget flags by hand: delete `$W/pl/fw/*.o` (only
   rebuilt when the .m changes).
+
+## Session 73: sandbox and loaderInfo.url
+
+```bash
+# after changing tools/air/irpatch.txt: retarget the modules it names in both players
+for m in SecurityContext SystemSecurityGlue LoaderInfoGlue; do GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/$m.bc $W/wa; done
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
+node airwasm/web/aircorpus.js sec_sandbox       # sandboxType remote, allowDomain works, loaderInfo.url http
+# a site-locked SWF as if served from its own site: Chromium --host-resolver-rules='MAP www.example.com:80 127.0.0.1:<port>'
+```

@@ -44,12 +44,12 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
 ```bash
 W=/home/user/dl/air/w; export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
 REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W
-node airwasm/web/aircorpus.js                                   # corpus, must be 41/41 (AS2 4/4)
+node airwasm/web/aircorpus.js                                   # corpus, must be 42/42 (AS2 4/4)
 cd airwasm/web && node airtest.js st3dtri60.swf out.png         # px [64,65,127,255]
 bash tools/make_site.sh                                         # AIR-only site zip
 ```
 
-Gates before committing player or host changes: corpus 41/41 with the JIT (and a few with `QS='&jit=0'`),
+Gates before committing player or host changes: corpus 42/42 with the JIT (and a few with `QS='&jit=0'`),
 st3dtri60 pixel, eitest 14/14 (`INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js eitest.swf`).
 
 ## Known gaps

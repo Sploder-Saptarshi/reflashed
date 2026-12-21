@@ -1818,3 +1818,30 @@ Gates: corpus 41/41 (JIT and `jit=0`), st3dtri60 px [64,65,127,255], eitest 14/1
 - **Safari 14** ("WebAssembly.Module doesn't parse ... invalid section"): paused at the user's request. Safari 14
   has no wasm exceptions (15.2), SIMD (16.4), bulk memory or non-trapping conversions (15); a player for it needs
   setjmp/longjmp through JS instead of wasm exceptions, no SIMD, and a JIT without try/catch. Known gap.
+
+## Session 73: movies in the "remote" sandbox, loaderInfo.url as on the web
+
+creator5_b15.swf (Sploder's Physics Puzzle Maker) stopped with `uncaught SecurityError: Error #3207` at
+`Security.allowDomain`. AIR packages our movie as the app's own SWF (app:/<name>), so it ran in AIR's
+"application" realm, where SystemSecurityGlue's allowDomain / allowInsecureDomain throw #3207 (the only two
+throw sites of 3207 in the runtime) and Security.sandboxType reads "application".
+
+- First try: `SecurityContextTable::GetRealmForURL` mapped app:/ (UrlResolution kind 5) to realm 0, "remote".
+  It worked, but the realm also picks the SecurityDecisionCallout (GetDomainForURL: realm 5 ->
+  ApplicationFileSecurityDecisionCallout, 1-3 LocalFile, 4 ApolloRuntime, 0 none), and with none SharedObjects moved
+  from `Library/Application Support/com.example.airwasm/Local Store/#SharedObjects/` to
+  `Documents/#SharedObjects/<random>/app:/<swf>/`: every existing save would have vanished. Dropped.
+- Kept: the realm stays "application" inside the runtime (storage, LocalConnection names, load permissions as
+  before); what the movie sees is the remote sandbox. irpatches: SecurityDomain::GetRealmName's switch table names
+  realm 5 "remote" (SecurityContext module), and the two realm-5 tests in SystemSecurityGlue compare with -1, so
+  allowDomain / allowInsecureDomain return normally. Realm names: 0 remote, 1 localWithFile, 2 localWithNetwork,
+  3 localTrusted, 5 application.
+- `loaderInfo.url` / `loaderURL` said app:/<name>; sitelocks compare them with their sites. airwasm/plat/sandbox.c
+  wraps AIR's two getters (renamed by irpatch, LoaderInfoGlue) and turns app:/ into the web address
+  (airhost.js `host_map_url`: the page's SWF URL for the main movie, other files relative to it). Relative loads
+  still resolve against app:/ inside the runtime and go through the VFS (fetchSync next to the SWF), as before.
+- creator5: no error; served as www.sploder.com (Chromium `--host-resolver-rules`) its sitelock passes and the
+  editor opens. From another host it shows its own "Sitelock activated." screen, as Flash Player would.
+- New corpus test `sec_sandbox` (sandboxType "remote", allowDomain / allowInsecureDomain / loadPolicyFile don't
+  throw, loaderInfo.url is http). SharedObject path unchanged (sharedobj with `&verbose=1`).
+- variant.sh also retargets the modules irpatch.txt / weaken.txt name when those lists changed.

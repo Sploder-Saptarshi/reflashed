@@ -228,6 +228,13 @@
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
       host_key_down: (c) => (keysDown.has(c) ? 1 : 0),
+      // app:/<name> (the movie in AIR's app bundle) -> its web address: o.swfUrl for the main movie (o.swfName), other
+      // files relative to it (plat/sandbox.c: loaderInfo.url / loaderURL)
+      host_map_url: (p, n, out, cap) => {
+        const u = dec.decode(u8().slice(p, p + n)), rest = decodeURI(u.replace(/^app:\/+/, ''));
+        let r = u; try { r = !o.swfUrl ? u : rest === o.swfName ? o.swfUrl : new URL(rest, o.swfUrl).href; } catch (e) { r = u; }
+        const b = enc.encode(r); if (b.length < cap) { u8().set(b, out); u8()[out + b.length] = 0; } return b.length;
+      },
       host_av_privacy: () => ({ allow: 1, deny: 2 })[o.privacy ? o.privacy() : ''] || 0,
       host_vfs_changed: (p, what) => {
         const path = str(p); if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${path}`);

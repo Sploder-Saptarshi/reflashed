@@ -72,6 +72,7 @@
       openURL: o.openURL || ((u) => window.open(u, '_blank')),
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
+      swfUrl, swfName: name,   // loaderInfo.url: the address the SWF came from, as in the browser player (plat/sandbox.c)
       storeLimit: o.storeLimit || (() => (window.FlashSettings ? window.FlashSettings.limitBytes() : -1)),
       privacy: () => (window.FlashSettings ? window.FlashSettings.get().privacy : 'ask'),
       saveFile: (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click(); },

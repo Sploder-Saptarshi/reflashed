@@ -48,3 +48,15 @@ OSXMiniThreads $a declare void @_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPK
 # took the right button for itself)
 EventDispatcherGlue s/^define (.*)@_ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb\(/define \1@air_orig_DispatchMouseEvent(/
 EventDispatcherGlue $a declare zeroext i1 @_ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb(ptr, ptr, i1 zeroext, i1 zeroext, double, double, [1 x i32], i32, i32, ptr, i1 zeroext)
+# Security sandbox: AIR runs app:/ content (our movies are packaged as the app's SWF) in its "application" realm.
+# The realm stays (it keeps AIR's storage folder for SharedObjects, LocalConnection names and load permissions), but
+# what the movie can see of it is the browser Flash Player's "remote" sandbox of a web-hosted SWF:
+# Security.sandboxType reads "remote" (realm 5's name in SecurityDomain::GetRealmName's table is "remote"), and
+# Security.allowDomain / allowInsecureDomain don't throw #3207 (their only two realm-5 tests, SystemSecurityGlue)
+SecurityContext s/^(@switch\.table\._ZN14SecurityDomain12GetRealmNameEv = .*), ptr @\.str\.4 \}>/\1, ptr @.str }>/
+SystemSecurityGlue s/icmp eq i32 (%[0-9]+), 5$/icmp eq i32 \1, -1/
+# LoaderInfoGlue: loaderInfo.url / loaderURL give the movie's web address instead of app:/<name> (airwasm/plat/sandbox.c)
+LoaderInfoGlue s/^define (.*)@_ZN7avmplus16LoaderInfoObject7get_urlEv\(/define \1@air_orig_get_url(/
+LoaderInfoGlue s/^define (.*)@_ZN7avmplus16LoaderInfoObject13get_loaderURLEv\(/define \1@air_orig_get_loaderURL(/
+LoaderInfoGlue $a declare ptr @_ZN7avmplus16LoaderInfoObject7get_urlEv(ptr)
+LoaderInfoGlue $a declare ptr @_ZN7avmplus16LoaderInfoObject13get_loaderURLEv(ptr)
