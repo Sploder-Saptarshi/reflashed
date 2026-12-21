@@ -1845,3 +1845,5 @@ throw sites of 3207 in the runtime) and Security.sandboxType reads "application"
 - New corpus test `sec_sandbox` (sandboxType "remote", allowDomain / allowInsecureDomain / loadPolicyFile don't
   throw, loaderInfo.url is http). SharedObject path unchanged (sharedobj with `&verbose=1`).
 - variant.sh also retargets the modules irpatch.txt / weaken.txt name when those lists changed.
+- site/serve.py: browsers offer `Content-Encoding: br` only over https or to localhost, so a plain-http host name
+  got HTTP 406 for the player; serve.py now unpacks the .br itself when Python has the brotli module.

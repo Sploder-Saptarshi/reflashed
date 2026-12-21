@@ -13,7 +13,14 @@ class H(http.server.SimpleHTTPRequestHandler):
         path = self.translate_path(self.path.split('?', 1)[0])
         if not os.path.exists(path) and os.path.exists(path + '.br'):
             if 'br' not in self.headers.get('Accept-Encoding', ''):
-                self.send_error(406, 'browser must accept Content-Encoding: br'); return None
+                # browsers only offer br over https or to localhost: unpack it here when Python has brotli
+                try: import brotli, io
+                except ImportError: self.send_error(406, 'browser must accept Content-Encoding: br (or: pip install brotli)'); return None
+                d = brotli.decompress(open(path + '.br', 'rb').read())
+                self.send_response(200)
+                for k, v in (('Content-Type', self.guess_type(path)), ('Content-Length', str(len(d))), ('Vary', 'Accept-Encoding')):
+                    self.send_header(k, v)
+                self.end_headers(); return io.BytesIO(d)
             f = open(path + '.br', 'rb'); n = os.fstat(f.fileno()).st_size
             self.send_response(200)
             for k, v in (('Content-Type', self.guess_type(path)), ('Content-Encoding', 'br'), ('Content-Length', str(n)), ('Vary', 'Accept-Encoding')):
