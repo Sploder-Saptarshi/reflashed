@@ -1,7 +1,7 @@
 // flashwasm.js - drop-in polyfill: Flash content on WebAssembly (Adobe AIR 32's runtime retargeted to wasm), like Ruffle's web polyfill. One tag:  <script src="https://host/flashwasm.js"></script>
 // It finds <object>/<embed> Flash content (also added later), replaces each with a <flash-wasm-player> element and plays the SWF. It does nothing when real Flash is installed.
 // Config (before the script tag): window.FlashWasm = { config: { polyfills: true, autoplay: 'auto'|'on'|'off', publicPath: 'https://host/dir/', spoofPlugin: true, jit: true|false, verbose: false } }
-// The engine is the AIR 32 runtime build (assets/air_player.wasm, gles2_sigs.json, gl_extra.json, fonts/; js/air/*.js). It needs WebGL2 and wasm SIMD/exceptions, not JSPI or threads. ?jit=0 or config.jit=false: AS3 in the interpreter only.
+// The engine is the AIR 32 runtime build (assets/air_player.wasm, gles2_sigs.json, gl_extra.json, fonts/; js/air/*.js). It needs WebGL2 and wasm SIMD/exceptions (air_player_nt.wasm where wasm tail calls are missing), not JSPI or threads. ?jit=0 or config.jit=false: AS3 in the interpreter only.
 // Assets are located relative to this script (document.currentScript) or config.publicPath:  <publicPath>js/*.js  <publicPath>assets/*[.br]. See docs/HOWTO.md. (The Flash Player 32 engine was removed in Session 70: commit 008201f.)
 (function () {
   'use strict';
@@ -37,8 +37,12 @@
     for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); }); }
   const sizeLib = () => script(JS('swfsize.js'));   // SwfSize.parse(bytes): FrameSize from the SWF header
   // the compiled module and the GL signature tables, shared by every player on the page
-  const airModule = () => once('airwasm', async () => { const r = await fetch(AS('air_player.wasm')); if (!r.ok) throw new Error('air_player.wasm: HTTP ' + r.status);
-    return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS('air_player.wasm'))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); });
+  // two builds: air_player.wasm uses wasm tail calls (Chrome 112+, Firefox 121+, Safari 18.2+); air_player_nt.wasm has
+  // none (Firefox 115-120, Safari 16.4-18.1; about 6-10% slower). A one-function module with return_call tells them apart.
+  const tailCalls = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 6, 1, 4, 0, 18, 0, 11])); } catch (e) { return false; } };
+  const airWasmName = () => (tailCalls() ? 'air_player.wasm' : 'air_player_nt.wasm');
+  const airModule = () => once('airwasm', async () => { const n = airWasmName(), r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);
+    return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS(n))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); });
   const airSigs = () => once('airsigs', async () => { const [a, b] = await Promise.all([fetch(AS('gles2_sigs.json')).then((r) => r.json()), fetch(AS('gl_extra.json')).then((r) => r.json())]); return { ...a, ...b }; });
   let chain = Promise.resolve();   // players start one after another (each instance needs ~hundreds of MB while starting)
   const serial = (f) => { const p = chain.then(f); chain = p.catch(() => {}); return p; };

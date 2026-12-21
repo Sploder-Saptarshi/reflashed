@@ -24,5 +24,7 @@ if [ -n "$AIR_OPT" ]; then
   opt-18 -mtriple=wasm32-unknown-unknown -mattr=+simd128,+bulk-memory,+nontrapping-fptoint,+sign-ext --data-layout="e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" -passes="default<$AIR_OPT>" "$out/$b.f.ll" -S -o "$out/$b.o2.ll" 2>>"$out/$b.log" && mv "$out/$b.o2.ll" "$out/$b.f.ll" || { echo opt2 > "$out/$b.fail"; exit; }
 fi
 [ -n "$NOGCSPILL" ] || { GCSPILL_SAFE=${GCSPILL_SAFE:-} opt-18 -load-pass-plugin=$T/GcSpill.so -passes=gc-spill "$out/$b.f.ll" -S -o "$out/$b.g.ll" 2>>"$out/$b.log" && mv "$out/$b.g.ll" "$out/$b.f.ll" || { echo gcspill > "$out/$b.fail"; exit; }; }
-llc-18 -O2 -mattr=+simd128,+bulk-memory,+tail-call,+exception-handling,+nontrapping-fptoint,+sign-ext -exception-model=wasm -wasm-enable-sjlj -filetype=obj "$out/$b.f.ll" -o "$out/$b.o" 2>>"$out/$b.log" || { echo llc > "$out/$b.fail"; }
+# tail calls (return_call) unless AIR_TAILCALL=0: Firefox before 121 (115 ESR) and Safari before 18.2 reject them (player/variant.sh nt)
+TC=; [ "${AIR_TAILCALL:-1}" = 1 ] && TC=+tail-call,
+llc-18 -O2 -mattr=+simd128,+bulk-memory,$TC+exception-handling,+nontrapping-fptoint,+sign-ext -exception-model=wasm -wasm-enable-sjlj -filetype=obj "$out/$b.f.ll" -o "$out/$b.o" 2>>"$out/$b.log" || { echo llc > "$out/$b.fail"; }
 grep -v 'not a recognized feature' "$out/$b.log" > "$out/$b.log2"; mv "$out/$b.log2" "$out/$b.log"; [ -n "$KEEPLL" ] || rm -f "$out/$b.f.ll"

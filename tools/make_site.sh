@@ -8,6 +8,10 @@ AIR_WASM="${AIR_WASM:-/home/user/dl/air/w/pl/air_player.opt.wasm}"
 [ -f "$AIR_WASM" ] || { echo "no $AIR_WASM (build it with airwasm/player/build.sh + release.sh)"; exit 1; }
 rm -rf "$R/site/assets" "$R/site/js"; mkdir -p "$R/site/assets/fonts" "$R/site/js/air" "$R/site/js/vendor/7css" "$R/site/js/vendor/fonts"
 python3 -I -c "import brotli,sys; open(sys.argv[2],'wb').write(brotli.compress(open(sys.argv[1],'rb').read(), quality=11, lgwin=24))" "$AIR_WASM" "$R/site/assets/air_player.wasm.br"
+# the player without wasm tail calls (airwasm/player/variant.sh nt) for browsers that lack them (Firefox 115-120)
+AIR_WASM_NT="${AIR_WASM_NT:-$(dirname "$AIR_WASM")/../v_nt/pl/air_player.opt.wasm}"
+if [ -f "$AIR_WASM_NT" ]; then python3 -I -c "import brotli,sys; open(sys.argv[2],'wb').write(brotli.compress(open(sys.argv[1],'rb').read(), quality=11, lgwin=24))" "$AIR_WASM_NT" "$R/site/assets/air_player_nt.wasm.br"
+else echo "note: no $AIR_WASM_NT, browsers without wasm tail calls (Firefox 115) can't load the player"; fi
 cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$R/site/assets/"; cp "$R"/airwasm/web/fonts/* "$R/site/assets/fonts/"
 cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$R/site/js/"
 cp "$R"/web/vendor/7css/* "$R/site/js/vendor/7css/"; cp "$R"/web/vendor/fonts/* "$R/site/js/vendor/fonts/"

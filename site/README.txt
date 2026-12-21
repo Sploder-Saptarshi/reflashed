@@ -21,8 +21,8 @@ The player is Adobe AIR 32's runtime (32.0.0.116) retargeted to WebAssembly, wit
 from Flash Player 35 and an ActionScript 3 JIT that compiles methods to wasm. The JIT is on; add
 ?jit=0 to the page address to run AS3 in the interpreter only (for debugging).
 
-Needs WebGL2 and WebAssembly SIMD, exception handling and tail calls: current desktop Chrome, Edge or
-Firefox. No JSPI or cross-origin isolation needed.
+Needs WebGL2 and WebAssembly SIMD and exception handling: Chrome/Edge 95+, Firefox 115+ (Firefox before 121 gets
+air_player_nt.wasm, a build without wasm tail calls, about 6-10% slower), Safari 16.4+. Safari 14-16.3: not yet. No JSPI or cross-origin isolation needed.
 
 Known gaps: video (NetStream/Video) does not play; camera and microphone have no devices; sockets do not
 connect; AS2 onMouseWheel gets no scroll target.

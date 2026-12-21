@@ -1788,3 +1788,33 @@ Four user reports, each fixed in the AIR build.
   at 10 s: one 10.6 s gap before, none after).
 
 Gates: corpus 41/41 (JIT and `jit=0`), st3dtri60 px [64,65,127,255], eitest 14/14, eltest all ok.
+
+## Session 72: isle.swf (huge JIT method), NSSet members, Firefox 115 (no wasm tail calls)
+
+- **isle.swf** (a 440 MB CrossBridge/FlasCC game, 554 MB uncompressed): the browser rejected one JIT module
+  ("local count too large"): wasmback.cpp gave every LIR value its own wasm local and V8 allows 50,000 per function.
+  The method then ran in AIR's interpreter, with two stalls of 2.4-3.2 s before the LEGO logo. Now `assignLocals`
+  shares locals between values whose live ranges don't overlap (LIR is SSA in program order; a value lives from its
+  definition to its last use, stretched to the source of every back edge whose label it is live across, and to the
+  end when it is live across the setjmp resume point); allocp values keep their own local (the prologue sets them).
+  A method that still needs more than 49,000 locals, or a body over 7.6 MB, stays in the interpreter without being
+  sent to the browser. isle: 0 rejected, stalls 1.7-1.9 s and 1.2 s, LEGO logo at 20.5-22.5 s instead of 25-26 s
+  (headless SwiftShader).
+- **`[unimpl] InterruptionListener copyWithZone:`**: our NSSet stored members as dictionary keys, which copies them;
+  NSSet only retains. AIR's CTAudioSessionManager keeps its InterruptionListener objects (not NSCopying) in an
+  NSMutableSet. FWDict has `fwRetainKeys` now; NSSet's dictionary retains its keys.
+- **Firefox 115 ESR** ("wasm validation error: unrecognized opcode: 13 0", i.e. return_call_indirect): llc had
+  `+tail-call`, so LLVM turned tail calls into return_call (5,542 in the release build; 9,030 before wasm-opt).
+  Firefox has wasm tail calls from 121, Safari from 18.2. Everything else the release uses is in Firefox 115
+  (checked with `wasm-opt --detect-features` and a scan for newer opcodes): SIMD128, bulk memory, legacy wasm
+  exceptions, non-trapping float-to-int, sign extension, mutable globals. The JIT's modules use none of the newer ones.
+  Without tail calls the render benchmark drops from 36.2 to 32.7-34.0 presents/s (6-10%), so there are two players:
+  `air_player.wasm` (tail calls, the default) and `air_player_nt.wasm` (`airwasm/player/variant.sh $W nt`: its own
+  wa/ wj/ pl/ in `$W/v_nt`, `AIR_TAILCALL=0` for retarget.sh and release.sh). flashwasm.js validates a
+  26-byte module with one return_call and loads the nt player when the browser rejects it. The objc framework
+  objects (pl/fw) are only rebuilt when their sources change: delete them when switching flags.
+  Tested: corpus, triangle, eitest and eltest with both players; eltest with `NOTAIL=1` (the probe fails, as in
+  Firefox 115) loads the nt player. No real Firefox 115 here (the download host is blocked from this environment).
+- **Safari 14** ("WebAssembly.Module doesn't parse ... invalid section"): paused at the user's request. Safari 14
+  has no wasm exceptions (15.2), SIMD (16.4), bulk memory or non-trapping conversions (15); a player for it needs
+  setjmp/longjmp through JS instead of wasm exceptions, no SIMD, and a JIT without try/catch. Known gap.

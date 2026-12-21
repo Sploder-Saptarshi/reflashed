@@ -484,3 +484,16 @@ python3 -I tools/air/fp35settings.py /home/user/work/fp35lift/fp35dbg_arm64 $W/f
 ```
 - Sound-clock test: a suspended AudioContext resumed after 10 s must not leave a gap in presents (dojo-style movies
   with stream sound); compare the `presents` counter in `host.stats()` frame to frame.
+
+## Session 72: two players (tail calls / none)
+
+```bash
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W   # air_player.wasm: tail calls
+bash airwasm/player/variant.sh $W nt          # $W/v_nt/pl/air_player.opt.wasm: no tail calls (Firefox 115-120, Safari 16.4-18.1)
+bash tools/make_site.sh out.zip               # ships both (AIR_WASM, AIR_WASM_NT); flashwasm.js picks by WebAssembly.validate
+WASM=$W/v_nt/pl/air_player.wasm node airwasm/web/aircorpus.js                # corpus on the nt player
+NOTAIL=1 WASM=/nonexistent QS='?test=1' node web/eltest.js                   # the polyfill must pick air_player_nt.wasm
+wasm-dis $W/v_nt/pl/air_player.opt.wasm | grep -c return_call               # 0
+```
+- After changing a source, rebuild both players. Switching retarget flags by hand: delete `$W/pl/fw/*.o` (only
+  rebuilt when the .m changes).

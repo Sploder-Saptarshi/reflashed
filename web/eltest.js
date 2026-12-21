@@ -7,6 +7,7 @@ const R = path.join(__dirname, '..'), W = process.env.AIRW || '/home/user/dl/air
 const map = (u) => { if (u === '/flashwasm.js') return path.join(__dirname, 'flashwasm.js');
   if (u.startsWith('/js/air/')) return path.join(R, 'airwasm/web', u.slice(8)); if (u.startsWith('/js/')) return path.join(__dirname, u.slice(4));
   if (u.startsWith('/assets/')) { const n = u.slice(8); if (n === 'air_player.wasm') return process.env.WASM || path.join(W, 'pl/air_player.wasm');
+    if (n === 'air_player_nt.wasm') return process.env.WASM_NT || path.join(W, 'v_nt/pl/air_player.wasm');
     if (n === 'gles2_sigs.json') return path.join(__dirname, n); if (n === 'gl_extra.json') return path.join(R, 'airwasm/plat', n); if (n.startsWith('fonts/')) return path.join(R, 'airwasm/web', n); return null; }
   if (u.startsWith('/tests/')) return path.join(R, 'tools/tests', u.slice(7)); if (u.startsWith('/pages/')) return path.join(R, 'tools/tests/pages', u.slice(7)); return null; };
 const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
@@ -15,7 +16,10 @@ const srv = http.createServer((q, r) => { if (/\/report\?/.test(q.url)) { consol
   await new Promise((r) => srv.listen(0, r)); const base = `http://localhost:${srv.address().port}`, page = process.env.PAGE || 'eltest';
   const br = await (process.env.BROWSER === 'firefox' ? firefox.launch({ firefoxUserPrefs: { 'javascript.options.wasm_js_promise_integration': true, 'webgl.force-enabled': true, 'webgl.enable-webgl2': true } })
     : chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--js-flags=--stack-size=60000', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }));
-  const ctx = await br.newContext(); const pg = await ctx.newPage(); const T00 = Date.now(); pg.on('console', (m) => console.log('[page ' + (Date.now() - T00) + ']', m.text().slice(0, 400))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
+  const ctx = await br.newContext();
+  // NOTAIL=1: act like a browser without wasm tail calls (Firefox 115): the polyfill's probe fails, so it loads air_player_nt.wasm
+  if (process.env.NOTAIL) await ctx.addInitScript(() => { const v = WebAssembly.validate; WebAssembly.validate = (b) => (b && b.length === 26 && b[23] === 18 ? false : v(b)); });
+  const pg = await ctx.newPage(); const T00 = Date.now(); pg.on('console', (m) => console.log('[page ' + (Date.now() - T00) + ']', m.text().slice(0, 400))); pg.on('pageerror', (e) => console.log('[pageerror]', e.message));
   await pg.goto(`${base}/pages/${page}.html${process.env.QS || ''}`);
   // PAGES='lcrole.html?role=recv,lcrole.html?role=send': extra tabs of the same browser context (BroadcastChannel is shared), opened 1 s apart; results printed per tab
   const extra = []; for (const u of (process.env.PAGES || '').split(',').filter(Boolean)) { await pg.waitForTimeout(1000); const p2 = await ctx.newPage(); p2.on('console', (m) => { if (/EIREPORT|CHK|RenameFile.*settings.sxx/.test(m.text())) console.log('[tab ' + u + ' ' + (Date.now() - T00) + ']', m.text().slice(0, 300)); }); await p2.goto(`${base}/pages/${u}`); extra.push([u, p2]); }
