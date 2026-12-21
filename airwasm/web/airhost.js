@@ -204,7 +204,13 @@
     const lc = lcShared(); let lcBase = null; if (o.lcTrace) log('[lc] start, master ' + (lc.seg ? 'present' : 'none'));
     const audio = new Map(); let audioIds = 0, actx;
     const audioCtx = () => { if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
-    const audioNow = () => { const ac = audioCtx(); return ac && ac.state === 'running' ? ac.currentTime : performance.now() / 1000; };
+    // the sound clock: the AudioContext's while it runs, the page's while it is suspended (no user gesture yet). When it
+    // switches, every stream's end time moves to the new clock's now: otherwise sound queued on the page clock (seconds
+    // since the page opened) would count as still ahead on the AudioContext's clock (seconds since it started)
+    let clockRunning = null;
+    const audioNow = () => { const ac = audioCtx(), run = !!ac && ac.state === 'running', now = run ? ac.currentTime : performance.now() / 1000;
+      if (run !== clockRunning) { if (clockRunning !== null) for (const s of audio.values()) s.end = now; clockRunning = run; }
+      return now; };
     const env = {
       host_log: (p, n) => log('[NSLog] ' + dec.decode(u8().slice(p, p + n))),
       host_write: (fd, p, n) => (o.out || ((f, s) => log(s)))(fd, dec.decode(u8().slice(p, p + n))),
@@ -221,6 +227,7 @@
         const b = o.fetchSync ? o.fetchSync(str(p)) : null; if (!b) return -1;
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
+      host_key_down: (c) => (keysDown.has(c) ? 1 : 0),
       host_av_privacy: () => ({ allow: 1, deny: 2 })[o.privacy ? o.privacy() : ''] || 0,
       host_vfs_changed: (p, what) => {
         const path = str(p); if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${path}`);
@@ -428,7 +435,8 @@
       PageUp: 16, PageDown: 17, End: 4, Home: 3, ArrowLeft: 1, ArrowUp: 14, ArrowRight: 2, ArrowDown: 15, Insert: 5, Delete: 6, Clear: 7,
       Meta: 56, ContextMenu: 58 };
     for (let i = 1; i <= 15; i++) KEYS['F' + i] = 40 + i;
-    const keyQueue = [];
+    const keyQueue = [], keysDown = new Set();   // keysDown: key codes held now (Key.isDown, plat/keystate.c)
+    const keyState = (code, down) => { if (down) keysDown.add(code); else if (code === null) keysDown.clear(); else keysDown.delete(code); };
     const key = (down, k) => {   // k: a KeyboardEvent's key; returns false when the key has no Flash mapping
       let code = KEYS[k], special = 1;
       if (code === undefined) { if (k.length !== 1 || k.charCodeAt(0) < 33 || k.charCodeAt(0) > 126) return false; code = k.charCodeAt(0); special = 0; }
@@ -482,7 +490,7 @@
       x.fw_tick(); const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, mouse, resize, cmd, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, mouse, resize, cmd, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

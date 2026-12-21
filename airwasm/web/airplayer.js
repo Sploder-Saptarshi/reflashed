@@ -12,7 +12,7 @@
 //   o.flashVars, o.quality ('low'|'medium'|'high'), o.jit (false: interpreter only), o.store (Storage or null),
 //   o.keys          element whose key events go to the movie (default window), o.log(s), o.verbose, o.trace...
 //   o.eiTarget      object ExternalInterface callbacks are added to (default the player object); o.objectId its id
-//   o.menu          false: no context menu
+//   o.menu          false: no context menu      o.openURL(u) where navigateToURL/getURL go      o.storeLimit() bytes (-1 none)
 // player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), menuAt(), cmd(name, arg), dpr }
 (function (root) {
   const fetchSyncBytes = (url) => {
@@ -48,7 +48,8 @@
 
   async function start(canvas, o) {
     const log = o.log || ((s) => console.log(s));
-    const player = Object.assign(o.player || {}, { canvas, frames: 0, busyMs: 0, ready: false, error: null, running: true });   // o.player: an object to fill (tests watch it before start returns)
+    const player = Object.assign(o.player || {}, { canvas, frames: 0, busyMs: 0, ready: false, error: null, running: true });
+    player.startOpts = o;   // the Settings panel (airsettings.js) starts its own player with the same module and tables   // o.player: an object to fill (tests watch it before start returns)
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: !!o.test });
     if (!gl) throw new Error('WebGL2 is not available');
     player.gl = gl;
@@ -71,7 +72,7 @@
       openURL: o.openURL || ((u) => window.open(u, '_blank')),
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
-      storeLimit: () => (window.FlashSettings ? window.FlashSettings.limitBytes() : -1),
+      storeLimit: o.storeLimit || (() => (window.FlashSettings ? window.FlashSettings.limitBytes() : -1)),
       privacy: () => (window.FlashSettings ? window.FlashSettings.get().privacy : 'ask'),
       saveFile: (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click(); },
     });
@@ -90,9 +91,11 @@
     // ---- input
     const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };
     const held = new Set(), keys = o.keys || window;   // auto-repeat sends no extra downs, as on the desktop player
-    on(keys, 'keydown', (e) => { if (e.metaKey || document.getElementById('flash-settings')) return; if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
-    on(keys, 'keyup', (e) => { if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
-    on(window, 'blur', () => { for (const k of held) host.key(false, k); held.clear(); });
+    // the Settings panel is modal: while it is up, only its own player gets keys
+    const modal = () => { const m = document.getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
+    on(keys, 'keydown', (e) => { if (e.metaKey || modal()) return; if (e.keyCode) host.keyState(e.keyCode, true); if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
+    on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
+    on(window, 'blur', () => { host.keyState(null, false); for (const k of held) host.key(false, k); held.clear(); });
     // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS (view coordinates
     // are drawing-buffer pixels: with devicePixelRatio > 1 the app runs at AIR's "high" display resolution, as on a
     // Retina iPad, so the stage gets the full pixel size and draws sharp)

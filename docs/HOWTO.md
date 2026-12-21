@@ -473,3 +473,14 @@ bash tools/make_site.sh /tmp/flash-wasm-site.zip      # unzip, then: python3 ser
 QS='?test=1' node web/eltest.js                       # every check ok (test=1: preserveDrawingBuffer for the probes)
 PAGE=lcpage QS='?test=1' node web/eltest.js
 ```
+
+## Session 71: Settings movie
+
+```bash
+# FP35's own Settings movie (Adobe data: work directory only); make_site.sh copies it into site/assets/
+python3 -I tools/air/fp35settings.py /home/user/work/fp35lift/fp35dbg_arm64 $W/fp35/settings.swf
+# after changing tools/air/fp35/calls.tsv or plat/mmgc: regenerate the FP35 tables (Session 67), copy fp35.bc to $W/fp35,
+# then REARCHIVE=1 bash airwasm/player/build.sh $W. After changing weaken.txt: retarget the module named there first.
+```
+- Sound-clock test: a suspended AudioContext resumed after 10 s must not leave a gap in presents (dojo-style movies
+  with stream sound); compare the `presents` counter in `host.stats()` frame to frame.

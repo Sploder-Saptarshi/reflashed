@@ -43,3 +43,11 @@ extern "C" double fp35mm___ZNK10ScriptAtom9GetNumberEv(const ScriptAtom *a) {
   if ((d & 7) == 0 || (d & ~7) == 0) return (double)(d >> 3);
   return *(const double *)(unsigned long)(d & ~7);
 }
+
+// FunctionScriptObject::SetRegisterParameters: see tools/air/fp35/calls.tsv. The record came from FP35's mmfx_new
+// (FixedMalloc); AIR's destructor frees its arrays, DeleteTaggedScalar the record itself.
+extern "C" void *_ZN19DebugRegisterRecordD1Ev(void *);
+extern "C" void fp35mm___ZN20FunctionScriptObject21SetRegisterParametersEP19DebugRegisterRecord(void *self, void *rec) {
+  (void)self;
+  if (rec) { _ZN19DebugRegisterRecordD1Ev(rec); DeleteTaggedScalar(rec); }
+}

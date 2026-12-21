@@ -252,7 +252,10 @@ static void glyphs(cgctx *c, const unsigned short *g, const CGPoint *pos, size_t
   for (size_t i = 0; i < n; i++) { CGPoint p = CGPointApplyAffineTransform(pos[i], c->g.textMatrix); p = CGPointApplyAffineTransform(p, c->g.ctm); xy[2 * i] = p.x; xy[2 * i + 1] = c->h - p.y; }
   CGAffineTransform t = CGAffineTransformConcat(c->g.textMatrix, c->g.ctm);
   float m[6] = {t.a, t.b, t.c, t.d, 0, 0};
-  host_glyphs(c->g.font ? fw_utf8(((FWCGFont *)c->g.font)->_name) : "Helvetica", c->g.fontSize, g, xy, (int)n, m, c->g.fill[0], c->g.fill[1], c->g.fill[2], c->g.fill[3], c->px, c->w, c->h, c->stride);
+  // a context made with kCGBitmapByteOrder32Little (AIR's text bitmaps: BGRA in memory) gets the colour with red and blue
+  // swapped, since host_glyphs writes R, G, B, A in byte order
+  int bgr = (c->info & 0x7000) == 0x2000;
+  host_glyphs(c->g.font ? fw_utf8(((FWCGFont *)c->g.font)->_name) : "Helvetica", c->g.fontSize, g, xy, (int)n, m, c->g.fill[bgr ? 2 : 0], c->g.fill[1], c->g.fill[bgr ? 0 : 2], c->g.fill[3], c->px, c->w, c->h, c->stride);
   free(xy);
 }
 void CGContextShowGlyphsAtPositions(cgctx *c, const unsigned short *g, const CGPoint *pos, size_t n) { glyphs(c, g, pos, n); }

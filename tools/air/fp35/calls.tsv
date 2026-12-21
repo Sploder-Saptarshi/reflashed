@@ -40,3 +40,8 @@ result	_ZN12ScriptObject9GetThreadEv	-	MMgc::GCAPI::GCRef<ScriptThread>	-	the ob
 # ScriptAtom::GetNumber reads a boxed double through the atom's untagged bits, which the lifter cannot type: the bridge
 # reads it as AIR 32's own CorePlayer::ToNumber does (tag 0 or a null box: an int in the upper bits; else a double)
 call	_ZNK10ScriptAtom9GetNumberEv	-	double (ptr)	-	MMgc bridge
+# AS2 functions with registers (DefineFunction2): FP35's Debugger build keeps the registers' names in a
+# DebugRegisterRecord it allocates with FixedMalloc (mmfx_new), which AIR's ~FunctionScriptObject would hand to free()
+# (memory corruption, then a crash in the first garbage collection). The names only serve the debugger: the bridge
+# destroys the record (AIR's destructor, FixedMalloc's delete) and keeps none.
+call	_ZN20FunctionScriptObject21SetRegisterParametersEP19DebugRegisterRecord	-	void (ptr, ptr)	-	MMgc bridge: the record is dropped

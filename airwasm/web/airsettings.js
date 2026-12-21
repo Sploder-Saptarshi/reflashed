@@ -47,7 +47,50 @@
   }
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
 
-  function open(player, tab) {
+  // Flash Player's own Settings panel: the settings movie built into Flash Player 35 (tools/air/fp35settings.py ->
+  // assets/settings.swf, Adobe's data, built per workspace) played by a second AIR player on a 215 x 138 canvas centred
+  // over the movie, as SettingsManager::ShowSettings shows it (a modal layer: the movie gets no input meanwhile).
+  // The movie keeps its choices in its own SharedObjects and answers through AlertResponse (fp35settings.py's
+  // wrapper reports it as a flashwasm-settings.invalid URL): 'klimit' (local storage limit), 'ok' (Close).
+  const KLIM = [0, 10, 100, 1000, 10000, -1];   // LIMITS in KB, as the movie's klimit
+  const swfCache = new Map();
+  const settingsSwf = (url) => { if (!swfCache.has(url)) swfCache.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)); return swfCache.get(url); };
+  let swfPlayer = null;
+  function closeSwf() { if (swfPlayer) { try { swfPlayer.stop(); } catch (e) { /* stopped */ } swfPlayer = null; } }
+  async function openSwf(player) {
+    const so = player && player.startOpts; if (!so || !window.AIRPlayer) return false;
+    const url = new URL('settings.swf', so.assets || location.href).href, bytes = await settingsSwf(url); if (!bytes) return false;
+    close();
+    const r = player.canvas.getBoundingClientRect(), W = 215, H = 138;
+    const w = document.createElement('div'); w.id = 'flash-settings';
+    w.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:2147483646`;
+    const c = document.createElement('canvas'); c.tabIndex = 0;
+    c.style.cssText = `position:absolute;outline:none;left:${Math.round((r.width - W) / 2)}px;top:${Math.round((r.height - H) / 2)}px`;
+    w.appendChild(c); w.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.body.appendChild(w); open_ = w; w.remove = ((rm) => () => { closeSwf(); rm.call(w); })(w.remove);
+    const [n] = used(), s = get();
+    const fv = new URLSearchParams({ is_Mode: '0', is_domain: location.hostname || 'localhost', is_url: location.href,
+      is_kcurrent: String(Math.ceil(n / 1024)), is_klimit: String(KLIM[s.limit]) }).toString();
+    const respond = (u) => {
+      const m = /^http:\/\/flashwasm-settings\.invalid\/([^?]*)\??(.*)$/.exec(u); if (!m) return;
+      const q = new URLSearchParams(m[2]), what = decodeURIComponent(m[1]);
+      if (what === 'ok') { close(); return; }
+      if (what === 'klimit' && q.get('klimit') !== '') { const k = Number(q.get('klimit')); let i = KLIM.indexOf(k);
+        if (i < 0) i = k < 0 ? KLIM.length - 1 : KLIM.findIndex((x) => x >= k); if (i < 0) i = KLIM.length - 1; set(Object.assign(get(), { limit: i })); }
+    };
+    try {
+      swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfUrl: url, name: 'settings.swf',
+        size: () => [W, H], flashVars: fv, eiTarget: {}, objectId: '', keys: c, menu: false, openURL: respond, log: () => {}, storeLimit: () => -1, onError: () => close() }));
+      if (open_ !== w) closeSwf(); else c.focus();
+    } catch (e) { close(); return false; }
+    return true;
+  }
+
+  async function open(player, tab) {
+    if (await openSwf(player)) return;
+    openHtml(player, tab);
+  }
+  function openHtml(player, tab) {
     const s = get(), host = location.host || 'this computer';
     const body = el(`<menu role="tablist" aria-label="Flash Player Settings"><button role="tab" aria-controls="fs-privacy">Privacy</button><button role="tab" aria-controls="fs-storage">Local Storage</button></menu>
 <article role="tabpanel" id="fs-privacy"><p>Allow <b class="fs-host"></b> to use your camera and microphone?</p>
@@ -86,5 +129,5 @@
     body.querySelector('.fs-ok').addEventListener('click', close);
     dialog('About Flash WASM', body, 360, player);
   }
-  window.FlashSettings = { open, about, close, get, set, limitBytes, used, clear };
+  window.FlashSettings = { open, openHtml, about, close, get, set, limitBytes, used, clear };
 })();

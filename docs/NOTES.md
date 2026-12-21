@@ -1756,3 +1756,35 @@ Corpus 41/41 (AS2 4/4) with the JIT.
 
 Known gaps carried over: video (Sorenson: no picture; H.264: AIR iOS used VideoToolbox), camera/microphone,
 sockets, AS2 onMouseWheel scroll targets.
+
+## Session 71: Settings movie, Key.isDown, a GC crash, a sound-clock freeze
+
+Four user reports, each fixed in the AIR build.
+
+- **Settings panel 1:1.** The HTML panel (airsettings.js openHtml) was a look-alike. FP35 carries its own Settings
+  movie (a CWS v6 SWF, 215x138) inside the binary; `tools/air/fp35settings.py` copies it to `$W/fp35/settings.swf`
+  and puts one DoAction in front of frame 1 standing in for SettingsManager: `inputState` from FlashVars `is_*`,
+  `CheckVisibility` (without it the movie ignores clicks), `System.security.escapeDomain` (without it the domain
+  line is empty), and a 50 ms poll that reports a set `AlertResponse` as `getURL("http://flashwasm-settings.invalid/
+  <answer>?...")`. airsettings.js `openSwf` plays it in a second AIRPlayer over the movie (overlay `#flash-settings`,
+  keys go only to it while it is up, `openURL` takes the answers: `ok` closes, `klimit` sets the storage limit);
+  the HTML panel stays as the fallback when settings.swf is absent. make_site.sh copies it into site/assets.
+- **Text colour.** CoreGraphics glyphs() drew red and blue swapped into BGRA contexts (`(info & 0x7000) == 0x2000`):
+  the settings movie's blue text was orange. Fixed in airwasm/objc/fw/CoreGraphics.m.
+- **SMBZ spacebar (Key.isDown).** AIR iOS stubs `CTPlayer::IsKeyDown` to return false (no hardware keyboard), so AS2
+  `Key.isDown` was never true. `airwasm/plat/keystate.c` overrides it (weaken.txt) with `host_key_down`, a set of
+  held key codes that airplayer.js keeps from keydown/keyup (cleared on blur). SMBZ now continues on space.
+- **Binding of Isaac "memory error".** The lifted FP35 DefineFunction2 hands `FunctionScriptObject::
+  SetRegisterParameters` a `DebugRegisterRecord` allocated by FP35's FixedMalloc; AIR's destructor later frees it with
+  free(), which trapped (out of bounds in free() from ~FunctionScriptObject during GC finalisation). The call now goes
+  to an MMgc-bridge function (calls.tsv, fp35gc.cpp) that destroys the record and frees it the FP35 way, so AIR
+  never holds it (AIR only uses it for the debugger). Isaac plays to character select, memory ~200 MB.
+- **Dance animation freezes until Play is toggled.** The sound clock: airhost.js uses the page clock while the
+  AudioContext is suspended (Chrome: until the first click) and the AudioContext clock once it runs. Stream sound
+  queued on the page clock (seconds since the page opened) then counted as seconds "ahead" on the AudioContext's clock
+  (seconds since it started), so the player stopped feeding sound and the stream-synced timeline stood still for as
+  long as the page had been open before the click. Toggling Play rebuilt the streams. Fix: when the clock source
+  changes, every stream's end time moves to the new clock's now. Reproduced with dojo.swf (suspended context resumed
+  at 10 s: one 10.6 s gap before, none after).
+
+Gates: corpus 41/41 (JIT and `jit=0`), st3dtri60 px [64,65,127,255], eitest 14/14, eltest all ok.
