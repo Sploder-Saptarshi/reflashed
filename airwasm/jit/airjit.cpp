@@ -293,8 +293,8 @@ extern "C" void airjit_throwErrorV_real(AvmCore*, ClassClosure*, int, String*, S
 __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure* type, int id, String* a1, String* a2, String* a3)
 {
     if (airjit_trace & 4) {
-        StUTF8String s1(a1 ? a1 : kEmptyString), s2(a2 ? a2 : kEmptyString);
-        printf("[as3] throw %d %s %s\n", id, s1.c_str(), s2.c_str());
+        StUTF8String s1(a1 ? a1 : kEmptyString), s2(a2 ? a2 : kEmptyString), s3(a3 ? a3 : kEmptyString);
+        printf("[as3] throw %d [%s] [%s] [%s]\n", id, s1.c_str(), s2.c_str(), s3.c_str());
     }
     airjit_throwErrorV_real(this, type, id, a1, a2, a3);
 }

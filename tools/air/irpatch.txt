@@ -27,7 +27,11 @@ ExternalInterfaceObject $a declare ptr @_ZN17ExternalInterface13get__objectIDEP1
 # LocalConnection (airwasm/plat/lconn.c): avmglue's ABC is replaced by lcabc.py's copy, where LocalConnection's stub
 # methods are native, and the native method table AIR fills is extended with their thunks
 PlayerAvmCore s/^@_ZN7avmplus8NativeID16avmglue_abc_dataE = (local_unnamed_addr )?constant/@air_orig_avmglue_abc = internal \1constant/
-PlayerAvmCore $a @_ZN7avmplus8NativeID16avmglue_abc_dataE = external constant [358932 x i8]
+PlayerAvmCore $a @_ZN7avmplus8NativeID16avmglue_abc_dataE = external constant [363028 x i8]
+# tools/air/airapi.py (run by lcabc.py) adds names and one method (ContextMenuBuiltInItems.clone) to that copy, which
+# lcabc.py pads to the original's size + 4096: the length and method count AIR gives avmglue's NativeInitializer follow
+PlayerAvmCore s/ptr @_ZN7avmplus8NativeID16avmglue_abc_dataE, i32 358932, i32 5571, i32 522\)/ptr @_ZN7avmplus8NativeID16avmglue_abc_dataE, i32 363028, i32 5572, i32 522)/
+PlayerAvmCore s/^(@_ZN7avmplus8NativeID18avmglue_abc_lengthE = .*constant i32) 358932,/\1 363028,/
 PlayerAvmCore s/@_ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE\(/@air_fillInMethods(/
 # LocalConnection between players: the lock wrappers in airwasm/plat/lconn.c sync the LC block with the host
 OSXLocalConnection s/^define (.*)@_ZN25OsXLocalConnectionManager7LcdLockEv\(/define \1@air_orig_LcdLock(/
@@ -71,3 +75,17 @@ sharedobject /^define .*@air_orig_UpdateClient\(/,/^}/ s/^(  %[0-9]+ = phi i32 \
 sharedobject /^define .*@air_orig_UpdateClient\(/,/^}/ s/^  (%[0-9]+) = icmp sgt i32 (%[0-9]+), (%[0-9]+)$/  call void @air_so_need(i32 \2, i32 \3)\n  \1 = icmp sgt i32 \2, \3/
 sharedobject $a declare i32 @_ZN12SharedObject12UpdateClientEbdb(ptr, i1 zeroext, double, i1 zeroext)
 sharedobject $a declare void @air_so_need(i32, i32)
+# Runtime / CTContentPlayer: AIR runs the app's main SWF in the player's own domain (ScriptPlayer+1500, its DomainEnv,
+# set to the builtins code context's); Flash Player gives the main movie an application domain of its own, a child of
+# the system domain, which PlayerAvmCore::GetToplevel has already made. airwasm/plat/sandbox.c keeps that one.
+Runtime /i32 1500$/,+3 s/call void @_ZN4MMgc2GC12WriteBarrierEPKvS2_\(/call void @air_root_domainenv(/
+Runtime $a declare void @air_root_domainenv(ptr, ptr)
+CTContentPlayer /i32 1500$/,+3 s/call void @_ZN4MMgc2GC12WriteBarrierEPKvS2_\(/call void @air_root_domainenv(/
+CTContentPlayer $a declare void @air_root_domainenv(ptr, ptr)
+# PlayerAvmCore: the ActionScript API web movies see. AIR's VM runs the AIR series of API versions, where a movie
+# (AIR_3_3 for a SWF 16) also sees every AIR-only name (flash.filesystem.File, NativeApplication, URLRequest.userAgent,
+# ...); Flash Player runs the FP series, where those names are VM_INTERNAL. The core is made with the FP series and
+# getDefaultAPI (renamed; airwasm/plat/sandbox.c) gives the FP version Flash Player picks for the movie's SWF version.
+PlayerAvmCore s/call ptr @_ZN7avmplus7AvmCoreC2EPN4MMgc2GCENS_16ApiVersionSeriesE\((ptr %[0-9]+), (ptr %[0-9]+), i32 0\)/call ptr @_ZN7avmplus7AvmCoreC2EPN4MMgc2GCENS_16ApiVersionSeriesE(\1, \2, i32 1)/
+PlayerAvmCore s/^define (.*)@_ZN7avmplus13PlayerAvmCore13getDefaultAPIEv\(/define \1@air_orig_getDefaultAPI(/
+PlayerAvmCore $a declare i32 @_ZN7avmplus13PlayerAvmCore13getDefaultAPIEv(ptr)

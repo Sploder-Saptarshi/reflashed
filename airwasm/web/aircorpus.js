@@ -2,7 +2,7 @@
 // as the old Flash 32 corpus runner: pass = stage pixel (160,120) is (0,204,0); FAIL(code) = (204,code,err); TRAP = the page stopped
 // with an error; HANG = no verdict before TMO. AS2 movies (as2_*) run on the AVM1 lifted from Flash Player 35 and count like the rest.
 //   NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/aircorpus.js [names...]
-//   env: WASM=<air_player.wasm> TMO=ms (30000) PAR=n (3) OUT=/tmp/aircorpus.json
+//   env: WASM=<air_player.wasm> TMO=ms (30000) PAR=n (3) OUT=/tmp/aircorpus.json QS=&jit=0 (appended to the page URL)
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const R = path.join(__dirname, '../..'), CD = path.join(R, 'tools/tests/corpus');
@@ -24,7 +24,7 @@ async function runOne(br, base, name) {
   const ctx = await br.newContext(), pg = await ctx.newPage(), logs = [];
   pg.on('console', (m) => logs.push(m.text())); pg.on('pageerror', (e) => { res.error = e.message.slice(0, 200); });
   try {
-    await pg.goto(`${base}/air.html?swf=/tests/corpus/${name}.swf&test=1&log=0`);
+    await pg.goto(`${base}/air.html?swf=/tests/corpus/${name}.swf&test=1&log=0${process.env.QS || ""}`);
     while (Date.now() - t0 < TMO) {
       await pg.waitForTimeout(400);
       const st = await pg.evaluate(() => {

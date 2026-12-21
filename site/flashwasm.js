@@ -95,13 +95,13 @@
       _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[flashwasm]', e); }
       _trace(t) { this.dispatchEvent(new CustomEvent('flashwasm-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF
       _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[trace\] ([\s\S]*)/.exec(s); if (m) this._trace(m[1]); if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
-      // load(src): src = URL string (resolved against the page) or { bytes: Uint8Array, name }. Honours autoplay config: may wait for a click.
+      // load(src): src = URL string (resolved against the page) or { bytes: Uint8Array, name, url? } (url: where the bytes came from: loaderInfo.url, SharedObject folder). Honours autoplay config: may wait for a click.
       async load(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
         Object.assign(this.params, opts.params || {}); if (opts.swfBase) this.swfBase = opts.swfBase; this._fit();
         try {
           this._set('loading', 'runtime'); this.backend = 'air'; this._progress('Loading Flash player...', 0.05); const rt = runtime(); rt.catch(() => {});
-          let bytes, name; if (src && src.bytes) { bytes = src.bytes; name = src.name || 'movie.swf'; this.swfUrl = null; } else {
+          let bytes, name; if (src && src.bytes) { bytes = src.bytes; name = src.name || 'movie.swf'; this.swfUrl = src.url ? new URL(src.url, location.href).href : null; } else {
             const u = new URL(src, location.href); this.swfUrl = u.href; name = (u.pathname.split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_'); if (!/\.swf$/i.test(name)) name += '.swf';
             if (u.search && !/(^|&)flashvars=/.test(u.search.slice(1))) { const q = u.search.slice(1); this.params.flashvars = this.params.flashvars ? this.params.flashvars + '&' + q : q; }   // Flash sees URL query vars in loaderInfo.parameters
             this._set('loading', 'swf'); this._progress('Loading ' + name + '...', 0.1); const r = await fetch(u.href); if (!r.ok) throw new Error(u.pathname + ': HTTP ' + r.status);

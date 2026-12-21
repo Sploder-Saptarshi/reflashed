@@ -518,3 +518,19 @@ node airwasm/web/aircorpus.js so_rules sharedobj          # Flash Player's Share
 # where saves go: QS='&verbose=1' LOG=1 node airtest.js x.swf | grep '\[vfs\] write'   (Documents/#SharedObjects/<random>/<host>/<path>/)
 # a storage request by hand: the site, a movie that flushes > 100 KB, then Allow / Deny in the Settings movie
 ```
+
+## Session 75: application domains, Flash Player's API
+
+```bash
+# after changing irpatch.txt (Runtime, CTContentPlayer, PlayerAvmCore): retarget those modules, then both players
+for m in Runtime CTContentPlayer PlayerAvmCore; do echo $W/bc7/$m.bc; done | GCSPILL_SAFE=$W/nogc_full.txt xargs -P3 -I{} bash tools/air/retarget.sh {} $W/wa
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
+node airwasm/web/aircorpus.js app_domain api_surface
+# the API diff: AIR (AbcData / PlayerAvmCore IR) against FP35 (Mach-O) at a SWF version; --plan prints airapi.py's tables
+llvm-dis-18 $W/bc7/AbcData.bc -o /tmp/abcdata.ll; llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o /tmp/pac.ll
+python3 -I tools/air/apidiff.py /tmp/abcdata.ll /tmp/pac.ll /home/user/work/fp35lift/fp35dbg_arm64 --swf 32
+python3 -I tools/air/apidiff.py --plan /tmp/abcdata.ll /tmp/pac.ll /home/user/work/fp35lift/fp35dbg_arm64
+# the corpus without the JIT
+QS='&jit=0' node airwasm/web/aircorpus.js
+```
+

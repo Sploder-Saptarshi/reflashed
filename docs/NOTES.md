@@ -1892,3 +1892,64 @@ Still differs: the Settings panel keeps the limits in the page's localStorage pe
 Flash Player's `#SharedObjects/<random>/macromedia.com/support/flashplayer/sys/` files; saves are per browser
 origin (localStorage), where Flash Player's are per computer; "Never ask again" in the Local Storage tab is not
 tied to the request.
+
+## Session 75: application domains and the API web movies see (creator5_b21)
+
+creator5_b21.swf stopped at "VerifyError: Error #1053" then "ReferenceError: Error #1065". The user then asked for
+the whole built-in API to be compared with Flash Player's, so that every SWF sees what it would in the browser.
+
+- **The movie's own domain.** The editor loads an embedded haxe SWF (its texture generator) with
+  `LoaderContext(false, new ApplicationDomain())`. That SWF defines `flash.Boot` (with an instance `init`) and `haxe
+  extends flash.Boot` overriding `init`; the editor itself has a different `flash.Boot`. In Flash Player the loaded SWF
+  is a sibling of the editor's domain (both children of the system domain), so it gets its own Boot. AIR's runtime
+  sets the main SWF's DomainEnv (ScriptPlayer+1500) to the player builtins' own (Runtime::initCommon and
+  runtime::playContent), so the editor's classes went into the domain flash.* lives in, every new ApplicationDomain
+  inherited them, and `haxe` overrode a Boot without `init`: #1053, then #1065 for the movie's document class.
+  Found with temporary wrappers around Domain::newDomain / DomainEnv::newDomainEnv / DomainMgr::addNamedTraits /
+  AvmCore::prepareActionBlock (the main movie's pool had the player pool's domain). Fix: irpatch renames those two
+  writes to `air_root_domainenv` (plat/sandbox.c), which keeps the domain PlayerAvmCore::GetToplevel has already made
+  (the security domain's, a child of the player domain) and gives it to the content player.
+  ApplicationDomain.currentDomain now holds the movie's classes (getQualifiedDefinitionNames was empty before).
+  currentDomain.parentDomain is still null (AIR's get_parentDomain hides a toplevel's root domain; FP35's code is the
+  same). New corpus test `app_domain` (assets/adchild.swf from assets/adchild.hx). The Physics Puzzle Maker opens
+  with its textures.
+- **API versions.** avmplus marks a name with the API version that introduced it (a U+E000+660+v character at the end
+  of its namespace URI); a movie sees names up to its own version, in its series. AIR's core runs the AIR series
+  (AvmCore(gc, kApiVersionSeries_AIR)) and gives a SWF 16 movie AIR_3_3, which also sees every AIR-only name: a web
+  movie could see flash.filesystem.File, SQLConnection, StageWebView, URLRequest.userAgent... Flash Player runs the FP
+  series, where AIR-only versions become VM_INTERNAL. irpatch makes PlayerAvmCore's core FP-series and renames
+  `getDefaultAPI`; plat/sandbox.c turns AIR's version into its FP twin (kApiVersionSeriesTransfer: SWF_16 for
+  AIR_3_3), as Flash Player's getDefaultAPI picks from the SWF version (FP35: SWF 10 -> 7, 11 -> 10, n -> 2n-12).
+  AIR 32's table: 77 versions, latest AIR 75, latest FP 74, 76 VM_INTERNAL. The FP series is 0, 2, 5, 7, 10, then the
+  even versions from 12.
+- **The diff.** tools/air/apidiff.py reads the builtin and avmglue ABC from AIR's IR (AbcData, PlayerAvmCore) and from
+  the FP35 Mach-O (symbols avmglue_abc_data / _length) and compares classes, functions, constants and every public
+  member (kind, final/override, signature with defaults, slot types, getter/setter) at a SWF version (`--swf 32`).
+  Before: 126 AIR-only names, 163 FP-only. With the FP series alone: 26 AIR-only classes still visible (unversioned in
+  AIR's ABC: NativeApplication, NativeWindow, HTMLLoader, URLRequestDefaults, XMLSignatureValidator, ...) and ~70
+  members (MouseEvent.clickCount/commandKey/controlKey, Socket.remoteAddress..., Event.CLOSING..., FocusEvent.direction,
+  Capabilities.languages, DRM extras), plus names Flash Player versions differently (System.disposeXML FP 10.1,
+  MouseEvent.RIGHT_CLICK SWF 15, SecureSocket SWF 13, VideoTexture).
+- **airapi.py** (run by lcabc.py on its copy of avmglue's ABC) gives those names AIR_1_0's marker (hidden, and a
+  subclass may define the same name without #1053) or Flash Player's marker; tables from `apidiff.py --plan`. It adds
+  ContextMenuBuiltInItems.clone (an AS3 body: a new instance with the eight flags), so avmglue has one method more:
+  irpatch gives AIR's NativeInitializer 5572 methods and 363028 bytes (lcabc pads to the original + 4096). Left alone:
+  NativeMenu / NativeMenuItem and their members (ContextMenu's bases: renaming them made ContextMenu's overrides
+  illegal, #1053 numItems), the ContextMenu family's AIR overrides (items, numItems...; ContextMenu is final in Flash
+  Player, so no movie can clash), names newer than AIR 32's VM knows (> 735).
+- LocalConnection.isPerUser (asked for) was already there (FP_10_0_32): the first diff counted the FP series as the
+  even versions and missed it.
+- After: no AIR-only name visible at any SWF version. FP-only left: TVSDK / Primetime (135, com.adobe.tvsdk.*), the AV*
+  streaming classes (flash.media.AV*, AVLoader, flash.events.AV*, avSendToURL), DRMMetadataEvent, StageVideo.
+  attachAVStream, AuthorizedFeatures.enable*, NetStream.resetDRMVouchers. Still different: constructors keep AIR's
+  extra optional arguments (MouseEvent, KeyboardEvent...), Context3D.drawToBitmapData its two extra optional ones,
+  InteractiveObject.contextMenu is typed NativeMenu (Flash Player: ContextMenu), ContextMenu/ContextMenuItem are not
+  final.
+- New corpus test `api_surface` (SWF 16: File/NativeApplication/Worker hidden, a MouseEvent subclass with its own
+  clickCount, a Socket subclass with its own remoteAddress, ContextMenuBuiltInItems.clone, System.disposeXML).
+  aircorpus.js takes QS (e.g. `QS='&jit=0'`). The JIT's throw trace (`&jittrace=4`) prints the third argument too.
+
+Gates: corpus 45/45 (AS2 4/4) with the JIT, with jit=0 and on the no-tail-call player; st3dtri60 [64,65,127,255] and
+eitest 14/14 on both; AVM1 smoke 7/7; element tests 24/24 (both players); lcpage 4/4; creator5_b15 / b21, isaac,
+smbz, dojo, isle run as before.
+

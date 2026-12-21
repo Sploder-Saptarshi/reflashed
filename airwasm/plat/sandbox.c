@@ -50,3 +50,35 @@ int _ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19Securit
   }
   return air_orig_GetContextForURLCore(t, url, a, b, c, opt, sp, d, dl, e);
 }
+
+// The main movie's application domain. AIR sets the main SWF's DomainEnv (ScriptPlayer+1500) to the player's own, so
+// its classes join flash.*'s domain and every ApplicationDomain made later (new ApplicationDomain(), a Loader's
+// LoaderContext) inherits them: a loaded SWF that defines a class of the same name gets the main movie's instead
+// (creator5_b21: VerifyError #1053, illegal override). Flash Player gives the main movie a domain of its own, a child
+// of the system domain. PlayerAvmCore::GetToplevel has already made one (the security domain's, which
+// ApplicationDomain.currentDomain returns) when Runtime::initCommon would replace it on the runtime's root player:
+// that one is kept, and runtime::playContent's player, the one the movie runs in, gets it too (both writes go through
+// here: tools/air/irpatch.txt, Runtime / CTContentPlayer).
+void _ZN4MMgc2GC12WriteBarrierEPKvS2_(const void *addr, const void *value);
+static void *root_env;
+void air_root_domainenv(void **slot, void *env) {
+  if (*slot) { if (!root_env) root_env = *slot; return; }
+  _ZN4MMgc2GC12WriteBarrierEPKvS2_(slot, root_env ? root_env : env);
+}
+
+// ActionScript API versions (tools/air/irpatch.txt, PlayerAvmCore). AIR's CorePlayer keeps the movie's version in the
+// AIR series (AIR_3_3 for a SWF 16 movie). Its Flash Player twin is the FP version whose AIR equivalent it is
+// (kApiVersionSeriesTransfer[f][0] == v: SWF_16 for AIR_3_3), or else the newest FP version before it. The VM's own
+// version (VM_INTERNAL, the last) stays as it is.
+extern const int _ZN7avmplus25kApiVersionSeriesTransferE[][2];
+extern const unsigned _ZN7avmplus27kApiVersionSeriesMembershipE[];
+int air_orig_getDefaultAPI(void *core);
+int _ZN7avmplus13PlayerAvmCore13getDefaultAPIEv(void *core) {
+  int v = air_orig_getDefaultAPI(core), f;
+  if (!(_ZN7avmplus27kApiVersionSeriesMembershipE[v] & 1) || (_ZN7avmplus27kApiVersionSeriesMembershipE[v] & 2)) return v;
+  for (f = v; f > 0; f--)
+    if ((_ZN7avmplus27kApiVersionSeriesMembershipE[f] & 2) && _ZN7avmplus25kApiVersionSeriesTransferE[f][0] == v) return f;
+  for (f = v; f > 0; f--)
+    if (_ZN7avmplus27kApiVersionSeriesMembershipE[f] & 2) return f;
+  return 0;
+}
