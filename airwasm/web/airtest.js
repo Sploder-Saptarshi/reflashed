@@ -59,6 +59,7 @@ const srv = http.createServer((q, r) => {
     if (process.env.WHEEL) { const [wx, wy, wd] = process.env.WHEEL.split(',').map(Number); await pg.mouse.move(bb.x + wx, bb.y + wy); await pg.mouse.wheel(0, wd); }   // WHEEL=x,y,deltaY (100 = a notch down)
     // CLICK may list several clicks, 'x,y[,button][,waitms];...' (each wait before the next click, default 3000)
     if (process.env.CLICK) for (const c of process.env.CLICK.split(';')) { const [cx, cy, b, w] = c.split(','); await pg.mouse.click(bb.x + +cx, bb.y + +cy, { button: b || 'left' }); await pg.waitForTimeout(+w || 0); }
+    if (process.env.TYPE) { await pg.keyboard.type(process.env.TYPE, { delay: 120 }); await pg.waitForTimeout(500); }   // TYPE=text: typed after the clicks
     if (process.env.DRAG) { const [x1, y1, x2, y2] = process.env.DRAG.split(',').map(Number); await pg.mouse.move(bb.x + x1, bb.y + y1); await pg.mouse.down(); await pg.mouse.move(bb.x + x2, bb.y + y2, { steps: 8 }); await pg.mouse.up(); }
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
     // after a right CLICK: print the context menu's items; MENUPICK=<label> clicks the item with that text

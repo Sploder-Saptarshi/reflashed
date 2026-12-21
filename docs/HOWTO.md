@@ -560,3 +560,10 @@ REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W
 TESTDIR=<dir> MOUSEAT=6000 CLICK='240,183,left,6000;150,230,left,8000;355,378,left,0' MOUSEWAIT=20000 WAIT=45000 \
   LOG=1 QS='&jittrace=4' node airwasm/web/airtest.js algorithmcrew_109.swf o.png
 ```
+
+## Session 78: typing into an input field in a test
+
+```bash
+TESTDIR=<dir> MOUSEAT=20000 CLICK='275,242,left,4000;273,335,left,4000;300,150,left,1500' TYPE='Bob' WAIT=60000 SETTLE=500 \
+  node airwasm/web/airtest.js stick-rpg.swf o.png
+```

@@ -2024,3 +2024,12 @@ innermost first); airtest.js CLICK takes several clicks, `x,y[,button][,waitms];
 a small ABC disassembler was enough to read the obfuscated setter.
 
 Gates: corpus 45/45 (AS2 4/4); st3dtri60 [64,65,127,255]; eitest 14/14.
+
+## Session 78: input text fields (stick-rpg)
+
+Clicking an input TextField (stick-rpg's name field) stopped the player: AIR's TextEditController
+(CTTextEditController, the iOS soft-keyboard editor) puts a UITextField or UITextView over the field, and our UIKit
+had neither (stubgen's placeholder answered alloc only). UIKit2.m now has both (UITextView a subclass of UITextField)
+as UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is
+needed: the browser's keys reach the Flash text field through air_key (CTPlayer::PostKeyboardEvent), as on the
+desktop player. airtest.js: TYPE=text types after the clicks. Gates: corpus 45/45.
