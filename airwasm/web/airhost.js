@@ -228,6 +228,16 @@
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
       host_key_down: (c) => (keysDown.has(c) ? 1 : 0),
+      // SharedObject storage (plat/sostore.c): the site's limit in bytes (-2: none) for a movie URL, Flash Player's 100 KB
+      // when the page has no setting; a flush() over it asks the user (o.storageRequest), who answers air_storage_answer
+      host_storage_limit: (p, n) => { const u = dec.decode(u8().slice(p, p + n)); const v = o.storageLimit ? o.storageLimit(u) : 100 * 1024; return v < 0 ? -2 : v; },
+      host_storage_request: (id, p, n, need, used) => {
+        const url = dec.decode(u8().slice(p, p + n)); let done = false;
+        const answer = (ok) => { if (done) return; done = true; setTimeout(() => { try { x.air_storage_answer(id, ok ? 1 : 0); } catch (e) { log('[store] ' + e.message); } }, 0); };
+        if (verbose) log(`[store] ${url} asks for ${need} bytes (${used} used)`);
+        if (o.storageRequest) o.storageRequest({ url, need, used, answer }); else answer(false);
+        return 0;
+      },
       // app:/<name> (the movie in AIR's app bundle) -> its web address: o.swfUrl for the main movie (o.swfName), other
       // files relative to it (plat/sandbox.c: loaderInfo.url / loaderURL)
       host_map_url: (p, n, out, cap) => {
@@ -368,18 +378,18 @@
     // o.store (a Storage, normally localStorage) keeps each file as base64 under "fwair:<o.storeKey>:<path in home>",
     // written once per frame for the files that changed. o.storeKey scopes it, as Flash Player scopes SharedObjects to the
     // SWF's domain and path. The Settings panel (airsettings.js) shows and clears it.
-    const HOME = '/var/mobile/Containers/Data/Application/AIR', store = o.store || null, prefix = 'fwair:' + (o.storeKey || '') + ':';
+    // SharedObjects (Documents/#SharedObjects/<random>/<site>/<path>/<name>.sol, Flash Player's layout) are kept for
+    // every movie on the page's origin under "fwair:so:<path in home>", so movies of one site share them through
+    // localPath as in Flash Player; the app's other files stay per movie under "fwair:<o.storeKey>:<path in home>".
+    const HOME = '/var/mobile/Containers/Data/Application/AIR', store = o.store || null, prefix = 'fwair:' + (o.storeKey || '') + ':', soPrefix = 'fwair:so:';
+    const keyOf = (rel) => (rel.startsWith('/Documents/#SharedObjects/') ? soPrefix : prefix) + rel;
     const dirty = new Map(); let restoring = false;
     const b64 = (u) => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); };
-    // o.storeLimit() -> bytes the site may keep (-1 no limit, 0 none: the Settings panel's Local Storage choice); over
-    // it, the files stay in this session only, as Flash Player keeps a SharedObject the user would not let it store
+    // (the site's storage limit is the runtime's: SharedObject's own checks, plat/sostore.c)
     const flushStore = () => {
       if (!dirty.size) return;
-      const limit = o.storeLimit ? o.storeLimit() : -1;
-      let total = 0;
-      if (limit >= 0) for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(prefix)) total += store.getItem(k).length; }
       for (const [path, what] of dirty) {
-        const k = prefix + path.slice(HOME.length);
+        const k = keyOf(path.slice(HOME.length));
         try {
           if (what === 2) { store.removeItem(k); continue; }
           const pp = alloc(enc.encode(path + '\0')), sp = x.malloc(4), d = x.fw_vfs_data(pp, sp), n = new Int32Array(mem.buffer, sp, 1)[0];
@@ -387,7 +397,6 @@
           if (!d) { store.removeItem(k); continue; }
           const v = b64(new Uint8Array(mem.buffer, d, n)), was = store.getItem(k);
           if (was === v) continue;
-          if (limit >= 0) { const t = total - (was ? was.length : 0) + v.length; if (t * 3 / 4 > limit) { log(`[store] over the ${limit}-byte limit: ${k}`); continue; } total = t; }
           store.setItem(k, v);
         } catch (e) { log('[store] ' + e.message); }
       }
@@ -397,9 +406,11 @@
       if (!store) return; restoring = true;
       try {
         for (let i = 0; i < store.length; i++) {
-          const k = store.key(i); if (!k || !k.startsWith(prefix)) continue;
+          const k = store.key(i); if (!k) continue;
+          const rel = k.startsWith(soPrefix) ? k.slice(soPrefix.length) : k.startsWith(prefix) ? k.slice(prefix.length) : null;
+          if (rel === null || keyOf(rel) !== k) continue;
           const t = atob(store.getItem(k)), u = new Uint8Array(t.length); for (let j = 0; j < t.length; j++) u[j] = t.charCodeAt(j);
-          addFile(HOME + k.slice(prefix.length), u);
+          addFile(HOME + rel, u);
         }
       } finally { restoring = false; }
     };

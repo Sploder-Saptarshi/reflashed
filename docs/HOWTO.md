@@ -507,3 +507,14 @@ REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W
 node airwasm/web/aircorpus.js sec_sandbox       # sandboxType remote, allowDomain works, loaderInfo.url http
 # a site-locked SWF as if served from its own site: Chromium --host-resolver-rules='MAP www.example.com:80 127.0.0.1:<port>'
 ```
+
+## Session 74: SharedObjects
+
+```bash
+# after changing irpatch.txt / weaken.txt (sharedobject, privacyui, SecurityContext): retarget those modules, then both players
+for m in sharedobject privacyui SecurityContext; do GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/$m.bc $W/wa; done
+REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
+node airwasm/web/aircorpus.js so_rules sharedobj          # Flash Player's SharedObject rules
+# where saves go: QS='&verbose=1' LOG=1 node airtest.js x.swf | grep '\[vfs\] write'   (Documents/#SharedObjects/<random>/<host>/<path>/)
+# a storage request by hand: the site, a movie that flushes > 100 KB, then Allow / Deny in the Settings movie
+```

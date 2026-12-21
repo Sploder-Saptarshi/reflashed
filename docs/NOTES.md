@@ -1847,3 +1847,48 @@ throw sites of 3207 in the runtime) and Security.sandboxType reads "application"
 - variant.sh also retargets the modules irpatch.txt / weaken.txt name when those lists changed.
 - site/serve.py: browsers offer `Content-Encoding: br` only over https or to localhost, so a plain-http host name
   got HTTP 406 for the player; serve.py now unpacks the .br itself when Python has the brotli module.
+
+## Session 74: SharedObjects as in the browser Flash Player
+
+The user asked for Flash Player's SharedObject behaviour exactly, without keeping the saves of the earlier builds.
+AIR runs Flash Player's own SharedObject code (sharedobject module: ResolvePersistentStore, UpdateClient,
+DiskUsageCallback, the .sol writer); what differed was the movie's address, the storage limit and the request.
+
+- **Address.** Every security context gets its URL in `SecurityContextTable::GetContextForURLCore`; airwasm/plat/
+  sandbox.c (irpatch rename) changes an app:/ URL in place to the web address it stands for (`host_map_url`). The
+  movie is then a web page's SWF in every respect: realm "remote" (no SecurityDecisionCallout), its site and path,
+  relative URLs and policy files against the real address, loaderInfo.url from the context. The Session 73 patches
+  (realm 5 named "remote", allowDomain's realm-5 test) now only matter for content that stays app:/: the Settings
+  movie, which airsettings.js starts with `appSandbox: true` (in the remote realm its buttons ignore clicks: its
+  nativeVisibleCheck wants the player-UI context). Ordinary AS2 mouse input works in the remote realm (tested).
+- **Folder.** Flash Player's layout from the real URL: `Documents/#SharedObjects/<random>/<host>/<swf path>/<name>.sol`
+  (`#localhost` for localhost, as Flash Player's code does), `localPath` a prefix of the SWF's path ("/" shares a
+  site's saves), secure SharedObjects only for https SWFs, bad names / foreign paths / secure on http throw #2134.
+  airhost.js keeps everything under `#SharedObjects` for the whole page origin (`fwair:so:<path>`), so movies of one
+  site share saves through localPath; the app's other files stay per movie (`fwair:<swf url>:<path>`).
+- **Limit.** AIR's `SettingsManager::GetDiskUsageLimit` (privacyui) always said -2 (no limit). plat/sostore.c
+  replaces it (weaken.txt): the page's Local Storage setting for the movie's host, 100 KB by default (Flash Player's),
+  -2 for unlimited (`host_storage_limit` -> `FlashSettings.limitBytes(url)`, per host now). The host store layer no
+  longer enforces a limit of its own.
+- **Pending.** AIR's `UpdateClient` returns 0 when the data does not fit (Flash Player's request step was taken out).
+  irpatch: that case returns -1 (DispatchProc then answers "pending", already in AIR's code), and `air_so_need`
+  records the bytes needed and free. sostore.c gives the SharedObject a request id (offset 168, the field
+  `SharedObjectList::DiskUsageCallback` matches) and asks the page (`host_storage_request`); the answer
+  (`air_storage_answer`) calls Flash Player's DiskUsageCallback, which flushes and sends netStatus
+  `SharedObject.Flush.Success` (status) or `SharedObject.Flush.Failed` (error). Offsets: SharedObject+4 CorePlayer,
+  CorePlayer+2328 SharedObjectList.
+- **The request.** airsettings.js `requestStorage` plays the Settings movie with inputState.Mode 1 (its pop_storage
+  frame: "Allow <host> to store information on your computer?"). Allow calls `pop_changeKlimit(-2)` ("what was asked
+  for") and Deny only answers 'ok', so 'ok' with klimit -2 is Allow; the movie runs without remembered settings for a
+  request (`store: null`). Allow sets the host's limit to the first level that holds the request. Without
+  settings.swf an HTML dialog asks. Test pages (air.html `?test`) answer at once (`&storage=allow`, otherwise deny).
+- **.sol format** unchanged from Flash Player's writer: `00 BF <len> 'TCSO' 00 04 00 00 00 00 <name> 00 00 00 03`
+  then AMF3 entries (checked byte by byte on a small save).
+- site/index.html passes `?swf=` movies with their URL (`load({ bytes, name, url })`), so they get their real
+  folder; dropped files keep the page's address.
+- New corpus test `so_rules` (flushed, localPath "/", #2134 cases, pending + Flush.Failed). Corpus 43/43.
+
+Still differs: the Settings panel keeps the limits in the page's localStorage per page origin and host, not in
+Flash Player's `#SharedObjects/<random>/macromedia.com/support/flashplayer/sys/` files; saves are per browser
+origin (localStorage), where Flash Player's are per computer; "Never ask again" in the Local Storage tab is not
+tied to the request.

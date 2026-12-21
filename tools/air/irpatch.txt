@@ -55,8 +55,19 @@ EventDispatcherGlue $a declare zeroext i1 @_ZN7avmplus21EventDispatcherObject18D
 # Security.allowDomain / allowInsecureDomain don't throw #3207 (their only two realm-5 tests, SystemSecurityGlue)
 SecurityContext s/^(@switch\.table\._ZN14SecurityDomain12GetRealmNameEv = .*), ptr @\.str\.4 \}>/\1, ptr @.str }>/
 SystemSecurityGlue s/icmp eq i32 (%[0-9]+), 5$/icmp eq i32 \1, -1/
+# SecurityContext: every security context's URL goes through airwasm/plat/sandbox.c (app:/ -> the web address)
+SecurityContext s/^define (.*)@_ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb\(/define \1@air_orig_GetContextForURLCore(/
+SecurityContext $a declare i32 @_ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb(ptr, ptr, i32, i1 zeroext, i1 zeroext, i32, [1 x i32], i1 zeroext, [1 x i32], i1 zeroext)
 # LoaderInfoGlue: loaderInfo.url / loaderURL give the movie's web address instead of app:/<name> (airwasm/plat/sandbox.c)
 LoaderInfoGlue s/^define (.*)@_ZN7avmplus16LoaderInfoObject7get_urlEv\(/define \1@air_orig_get_url(/
 LoaderInfoGlue s/^define (.*)@_ZN7avmplus16LoaderInfoObject13get_loaderURLEv\(/define \1@air_orig_get_loaderURL(/
 LoaderInfoGlue $a declare ptr @_ZN7avmplus16LoaderInfoObject7get_urlEv(ptr)
 LoaderInfoGlue $a declare ptr @_ZN7avmplus16LoaderInfoObject13get_loaderURLEv(ptr)
+# sharedobject: a flush() that needs more room than the site's limit is "pending" and asks the user, as in Flash
+# Player (airwasm/plat/sostore.c): UpdateClient's no-room result becomes -1, and the bytes needed and free go to
+# air_so_need before the test
+sharedobject s/^define (.*)@_ZN12SharedObject12UpdateClientEbdb\(/define \1@air_orig_UpdateClient(/
+sharedobject /^define .*@air_orig_UpdateClient\(/,/^}/ s/^(  %[0-9]+ = phi i32 \[ 1, %[0-9]+ \], )\[ 0, (%[0-9]+) \](, \[ 0, %[0-9]+ \], \[ 0, %[0-9]+ \])$/\1[ -1, \2 ]\3/
+sharedobject /^define .*@air_orig_UpdateClient\(/,/^}/ s/^  (%[0-9]+) = icmp sgt i32 (%[0-9]+), (%[0-9]+)$/  call void @air_so_need(i32 \2, i32 \3)\n  \1 = icmp sgt i32 \2, \3/
+sharedobject $a declare i32 @_ZN12SharedObject12UpdateClientEbdb(ptr, i1 zeroext, double, i1 zeroext)
+sharedobject $a declare void @air_so_need(i32, i32)

@@ -22,6 +22,8 @@
       stack: q.get('stack') ? +q.get('stack') || 1 : 0, trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0,
       lcTrace: q.has('lctrace'), vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'), fontLog: q.has('fontlog'), glLog: q.has('gllog'),
       store: q.has('nostore') ? null : undefined,
+      // test pages answer a SharedObject storage request at once: ?storage=allow, otherwise deny (no Settings panel)
+      storageRequest: q.has('test') ? (r) => r.answer(q.get('storage') === 'allow') : undefined,
     });
     if (q.has('fit')) addEventListener('resize', () => player.resize());
     const resize = player.resize;

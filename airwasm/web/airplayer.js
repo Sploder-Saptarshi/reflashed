@@ -12,7 +12,9 @@
 //   o.flashVars, o.quality ('low'|'medium'|'high'), o.jit (false: interpreter only), o.store (Storage or null),
 //   o.keys          element whose key events go to the movie (default window), o.log(s), o.verbose, o.trace...
 //   o.eiTarget      object ExternalInterface callbacks are added to (default the player object); o.objectId its id
-//   o.menu          false: no context menu      o.openURL(u) where navigateToURL/getURL go      o.storeLimit() bytes (-1 none)
+//   o.menu          false: no context menu      o.openURL(u) where navigateToURL/getURL go
+//   o.storageLimit(url) bytes a movie's site may keep in SharedObjects (-1 none; default: the Settings panel's, 100 KB)
+//   o.storageRequest({url, need, used, answer(ok)}) a flush() needs more room (default: the Settings panel asks the user)
 // player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), menuAt(), cmd(name, arg), dpr }
 (function (root) {
   const fetchSyncBytes = (url) => {
@@ -72,8 +74,9 @@
       openURL: o.openURL || ((u) => window.open(u, '_blank')),
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
-      swfUrl, swfName: name,   // loaderInfo.url: the address the SWF came from, as in the browser player (plat/sandbox.c)
-      storeLimit: o.storeLimit || (() => (window.FlashSettings ? window.FlashSettings.limitBytes() : -1)),
+      swfUrl: o.appSandbox ? undefined : swfUrl, swfName: name,   // the movie's web address (plat/sandbox.c); o.appSandbox: keep AIR's app:/ (the Settings movie)
+      storageLimit: o.storageLimit || ((u) => (window.FlashSettings ? window.FlashSettings.limitBytes(u) : 100 * 1024)),
+      storageRequest: o.storageRequest || ((r) => { if (window.FlashSettings && window.FlashSettings.requestStorage) window.FlashSettings.requestStorage(player, r); else r.answer(false); }),
       privacy: () => (window.FlashSettings ? window.FlashSettings.get().privacy : 'ask'),
       saveFile: (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click(); },
     });
