@@ -139,7 +139,7 @@ static NSInteger selcmp(id a, id b, void *s) { return ((NSInteger (*)(id, SEL, i
 @end
 
 // ---- dictionaries: open-addressing hash, insertion order kept for enumeration
-@interface FWDict : NSMutableDictionary { @public id *_k, *_v; NSUInteger _n, _cap; int *_slot; NSUInteger _smask; unsigned long _mut; } @end
+@interface FWDict : NSMutableDictionary { @public id *_k, *_v; NSUInteger _n, _cap; int *_slot; NSUInteger _smask; unsigned long _mut; BOOL _retainKeys; } - (id)fwRetainKeys; @end
 static Class dictClass(void) { static Class c; if (!c) c = objc_lookUpClass("FWDict"); return c; }
 
 @implementation NSDictionary
@@ -201,6 +201,8 @@ static long findKey(FWDict *d, id k) {
   while (d->_slot[h] != -1) { int i = d->_slot[h]; if (i >= 0 && (d->_k[i] == k || [d->_k[i] isEqual:k])) return i; h = (h + 1) & d->_smask; }
   return -1;
 }
+// sets keep their members as keys: retained, not copied (NSSet only retains; members need not be NSCopying)
+- (id)fwRetainKeys { _retainKeys = YES; return self; }
 - (void)dealloc { for (NSUInteger i = 0; i < _n; i++) { [_k[i] release]; [_v[i] release]; } free(_k); free(_v); free(_slot); [super dealloc]; }
 - (NSUInteger)count { return _n; }
 - (id)objectForKey:(id)k { if (!k) return nil; long i = findKey(self, k); return i < 0 ? nil : _v[i]; }
@@ -209,7 +211,7 @@ static long findKey(FWDict *d, id k) {
   long i = findKey(self, k);
   if (i >= 0) { [o retain]; [_v[i] release]; _v[i] = o; _mut++; return; }
   if (_n == _cap) { _cap = _cap ? _cap * 2 : 8; _k = realloc(_k, _cap * sizeof(id)); _v = realloc(_v, _cap * sizeof(id)); }
-  _k[_n] = [k copy]; _v[_n] = [o retain]; _n++; _mut++;
+  _k[_n] = _retainKeys ? [k retain] : [k copy]; _v[_n] = [o retain]; _n++; _mut++;
   if (!_slot || _n * 2 > _smask) rehash(self);
   else { NSUInteger h = [_k[_n - 1] hash] & _smask; while (_slot[h] >= 0) h = (h + 1) & _smask; _slot[h] = (int)(_n - 1); }
 }
@@ -237,7 +239,7 @@ static long findKey(FWDict *d, id k) {
 @interface NSSet : NSObject { @public id _d; } @end
 @interface NSMutableSet : NSSet @end
 @implementation NSSet
-- (id)init { _d = [[NSMutableDictionary alloc] init]; return self; }
+- (id)init { _d = [[[NSMutableDictionary alloc] init] fwRetainKeys]; return self; }
 - (void)dealloc { [_d release]; [super dealloc]; }
 + (id)set { return [[[self alloc] init] autorelease]; }
 + (id)setWithArray:(id)a { NSSet *s = [self set]; for (id o in a) [s->_d setObject:o forKey:o]; return s; }

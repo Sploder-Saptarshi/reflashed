@@ -416,19 +416,107 @@ struct Gen {
             free(blk); free(callsBefore);
         }
 
-        // 3. locals: one per used (or effectful) value
-        firstI32 = L_FIXED_END;
-        for (uint32_t k = 0; k < nins; k++) { LIns* i = ins[k]; if (i->isI() && !i->isImmI()) nI32++; else if (i->isD() && !i->isImmD()) nF64++; }
-        uint32_t li = firstI32, ld = firstI32 + nI32;
-        firstF64 = ld;
-        for (uint32_t k = 0; k < nins; k++) {
-            LIns* i = ins[k];
-            if (i->isI() && !i->isImmI()) loc[k] = (int32_t)li++;
-            else if (i->isD() && !i->isImmD()) loc[k] = (int32_t)ld++;
-            else if (!i->isV() && !i->isImmAny()) fail("64-bit or float LIR value");
-        }
+        // 3. locals, shared between values whose live ranges do not overlap. One local per value overflowed V8's
+        // limit of 50,000 locals per function on very large methods (FlasCC/CrossBridge code), and the browser
+        // rejected the module. LIR is SSA in program order, so a value lives from its definition to its last use,
+        // stretched over every loop it is live into (a back edge from j to a label at l <= j keeps a value defined
+        // before l and used at or after l alive until j), and over the setjmp resume point (to the end).
+        assignLocals();
         if (setjmpPos >= 0) loc[setjmpPos] = L_SJRES;
         return ok;
+    }
+
+    bool needsLocal(uint32_t k) {
+        LIns* i = ins[k];
+        if ((int)k == setjmpPos || i->isImmAny()) return false;
+        if (i->isop(LIR_allocp)) return uses[k] > 0;
+        if (uses[k] > 0) return true;
+        return hasEffect(i) && !i->isCall();   // effectful non-calls (addjovi..) read their own result
+    }
+
+    void assignLocals() {
+        int32_t* last = (int32_t*)malloc(nins * 4);
+        for (uint32_t k = 0; k < nins; k++) last[k] = (int32_t)k;
+        // last use of every value; loop edges (from, to-label)
+        uint32_t ecap = 64, ne = 0; int32_t* el = (int32_t*)malloc(ecap * 4); int32_t* ej = (int32_t*)malloc(ecap * 4);
+        #define EDGE(L, J) do { if ((L) <= (J)) { if (ne == ecap) { ecap *= 2; el = (int32_t*)realloc(el, ecap * 4); ej = (int32_t*)realloc(ej, ecap * 4); } el[ne] = (L); ej[ne] = (J); ne++; } } while (0)
+        for (uint32_t k = 0; k < nins; k++) {
+            LIns* i = ins[k];
+            LOpcode op = i->opcode();
+            if (i->isCall()) { for (uint32_t a = 0; a < i->argc(); a++) { LIns* x = i->arg(a); if (!x->isImmAny()) last[pos(x)] = (int32_t)k; } }
+            else {
+                LIns* ops[3]; int nops = 0;
+                switch (repKinds[op]) {
+                case LRK_Op1: case LRK_Op1b: case LRK_Ld: case LRK_Jtbl: ops[nops++] = i->oprnd1(); break;
+                case LRK_Op2: case LRK_St: ops[nops++] = i->oprnd1(); ops[nops++] = i->oprnd2(); break;
+                case LRK_Op3: ops[nops++] = i->oprnd1(); ops[nops++] = i->oprnd2(); ops[nops++] = i->oprnd3(); break;
+                default: break;
+                }
+                if (op == LIR_jt || op == LIR_jf) { nops = 0; ops[nops++] = i->oprnd1(); }
+                for (int a = 0; a < nops; a++) if (ops[a] && !ops[a]->isImmAny()) { int32_t d = pos(ops[a]); if (last[d] < (int32_t)k) last[d] = (int32_t)k; }
+            }
+            switch (op) {
+            case LIR_j: case LIR_jt: case LIR_jf: case LIR_addjovi: case LIR_subjovi: case LIR_muljovi:
+                if (i->getTarget()) EDGE(pos(i->getTarget()), (int32_t)k);
+                break;
+            case LIR_jtbl:
+                for (uint32_t t = 0; t < i->getTableSize(); t++) if (i->getTarget(t)) EDGE(pos(i->getTarget(t)), (int32_t)k);
+                break;
+            default: break;
+            }
+        }
+        if (setjmpPos >= 0 && setjmpPos + 1 < (int)nins) EDGE(setjmpPos + 1, (int32_t)nins - 1);
+        #undef EDGE
+        // edges sorted by label, with a sparse table for the largest source over a run of labels
+        for (uint32_t a = 1; a < ne; a++) { int32_t l = el[a], j = ej[a]; uint32_t b = a; while (b > 0 && el[b - 1] > l) { el[b] = el[b - 1]; ej[b] = ej[b - 1]; b--; } el[b] = l; ej[b] = j; }
+        uint32_t lg = 1; while ((1u << lg) <= ne) lg++;
+        int32_t* sp = (int32_t*)malloc((size_t)lg * (ne ? ne : 1) * 4);
+        for (uint32_t a = 0; a < ne; a++) sp[a] = ej[a];
+        for (uint32_t r = 1; r < lg; r++) for (uint32_t a = 0; a + (1u << r) <= ne; a++) {
+            int32_t x = sp[(r - 1) * ne + a], y = sp[(r - 1) * ne + a + (1u << (r - 1))]; sp[r * ne + a] = x > y ? x : y; }
+        // labels in (d, u]: edges [lo, hi)
+        for (uint32_t k = 0; k < nins && ne; k++) {
+            if (!needsLocal(k)) continue;
+            int32_t d = (int32_t)k, u = last[k];
+            for (;;) {
+                uint32_t lo = 0, hi = ne;
+                { uint32_t a = 0, b = ne; while (a < b) { uint32_t m = (a + b) / 2; if (el[m] <= d) a = m + 1; else b = m; } lo = a; }
+                { uint32_t a = lo, b = ne; while (a < b) { uint32_t m = (a + b) / 2; if (el[m] <= u) a = m + 1; else b = m; } hi = a; }
+                if (lo >= hi) break;
+                uint32_t r = 0; while ((2u << r) <= hi - lo) r++;
+                int32_t x = sp[r * ne + lo], y = sp[r * ne + hi - (1u << r)], m = x > y ? x : y;
+                if (m <= u) break;
+                u = m;
+            }
+            last[k] = u;
+        }
+        free(sp); free(el); free(ej);
+        // linear scan: a local is free again after the last position of its value
+        int32_t* slot = (int32_t*)malloc(nins * 4);          // value -> slot number within its type
+        int32_t* nextEnd = (int32_t*)malloc(nins * 4);       // bucket chains by end position
+        int32_t* head = (int32_t*)malloc(nins * 4);
+        int32_t* freeI = (int32_t*)malloc(nins * 4); int32_t* freeD = (int32_t*)malloc(nins * 4);
+        uint32_t nfI = 0, nfD = 0;
+        for (uint32_t k = 0; k < nins; k++) { slot[k] = -1; head[k] = -1; }
+        // values the prologue sets (allocp) keep their local for the whole function
+        for (uint32_t k = 0; k < nins; k++) if (ins[k]->isop(LIR_allocp) && needsLocal(k)) slot[k] = (int32_t)nI32++;
+        for (uint32_t k = 0; k < nins; k++) {
+            if (k > 0) for (int32_t v = head[k - 1]; v >= 0; v = nextEnd[v]) { if (ins[v]->isD()) freeD[nfD++] = slot[v]; else freeI[nfI++] = slot[v]; }
+            LIns* i = ins[k];
+            if (i->isop(LIR_allocp) || !needsLocal(k)) {
+                if (!i->isV() && !i->isImmAny() && !i->isI() && !i->isD()) fail("64-bit or float LIR value");
+                continue;
+            }
+            if (i->isI()) slot[k] = nfI ? freeI[--nfI] : (int32_t)nI32++;
+            else if (i->isD()) slot[k] = nfD ? freeD[--nfD] : (int32_t)nF64++;
+            else { if (!i->isV()) fail("64-bit or float LIR value"); continue; }
+            int32_t e = last[k]; nextEnd[k] = head[e]; head[e] = (int32_t)k;
+        }
+        firstI32 = L_FIXED_END; firstF64 = firstI32 + nI32;
+        for (uint32_t k = 0; k < nins; k++) if (slot[k] >= 0) loc[k] = (int32_t)((ins[k]->isD() ? firstF64 : firstI32) + (uint32_t)slot[k]);
+        free(slot); free(nextEnd); free(head); free(freeI); free(freeD); free(last);
+        // V8 refuses functions with more than 50,000 locals: such a method stays with the interpreter
+        if (firstF64 + nF64 > 49000) fail("too many locals");
     }
 
     void body() {
@@ -467,6 +555,7 @@ struct Gen {
         code.b(0x0b);                                    // end loop
         code.b(0x00);                                    // unreachable (every path returned)
         code.b(0x0b);                                    // end function
+        if (code.n > 7600000) fail("function too large");   // V8's limit is 7,654,321 bytes per function body
     }
 
     void module(Buf& m) {
