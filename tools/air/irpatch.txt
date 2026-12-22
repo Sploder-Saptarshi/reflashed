@@ -132,3 +132,8 @@ ColorConverter s/^define (.*)@_Z22ConvertYUV12ToRGBASpanP16ColorConverter_tiiiiP
 ColorConverter s/^define (.*)@_Z18ConvertYUV12ToBGRAP16ColorConverter_tiiiiPKhS2_S2_P9SMImage_tl\(/define \1@air_orig_ConvertYUV12ToBGRA(/
 DecompressFrame /^define .*@_Z19H263DecompressFrame/,/^}/{/@_Z16GetLastFifoError/,/^}/{/ptr %0, i32 40$/{n;n;s/= load i32, ptr %[0-9]+.*/= call i32 @air_h263_post(ptr %0, ptr %12)/}}}
 DecompressFrame $a declare i32 @air_h263_post(ptr, ptr)
+# desktop Flash always draws software video straight from its YUV planes (CRaster::BltCodecto32) when the caller asks
+# for it; the size check is a mobile addition
+videocodec /^define .*@_ZN17VideoDecompressor17CheckUseCodecBlitEiiP7SObject\(/,/^}/{s/^  ret i1 .*/  ret i1 true/}
+raster s/^define (.*)@_ZN7CRaster12BltCodecto32ERK7BltInfoR6SPOINTiPj\(/define \1@air_orig_BltCodecto32(/
+raster $a declare void @_ZN7CRaster12BltCodecto32ERK7BltInfoR6SPOINTiPj(ptr, ptr, i32, ptr)
