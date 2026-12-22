@@ -1,5 +1,5 @@
 #!/bin/bash
-# build_all.sh: the whole player from nothing: tools, AIR SDK, avmplus, retarget, FP35 AVM1 lift, player, site zip.
+# build_all.sh: the whole player from nothing: tools, AIR SDK, avmplus, FFmpeg's decoders, retarget, FP35 AVM1 lift, player, site zip.
 #   bash tools/build_all.sh [--fp35 <Flash Player Debugger.app | its zip | the binary>] [--work <dir>] [--no-nt] [--no-apt]
 # --fp35   your copy of Flash Player 35's macOS standalone Debugger. It holds the AVM1 (AS1/AS2) code; without it the
 #          player is built with ActionScript 3 only. Only needed the first time (kept in <work>/fp35src).
@@ -28,12 +28,12 @@ step() { # step <name> <description>: runs the function <name> once; its output 
 SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
 apt_pkgs() {
   $SUDO apt-get update
-  $SUDO apt-get install -y git curl unzip clang lld llvm-18 llvm-18-dev llvm-14 clang-18 g++ binaryen python3 python3-pip
+  $SUDO apt-get install -y git curl unzip clang lld llvm-18 llvm-18-dev llvm-14 clang-18 g++ binaryen python3 python3-pip make wasi-libc libclang-rt-18-dev-wasm32
   command -v node || $SUDO apt-get install -y nodejs
   python3 -c 'import brotli' || $SUDO apt-get install -y python3-brotli
 }
 [ -z "$APT" ] || step apt_pkgs "installing packages"
-miss=; for c in git curl unzip clang clang++ wasm-ld opt-18 llc-18 llvm-config-18 llvm-lipo-18 llvm-dis-14 wasm-opt node python3; do command -v $c > /dev/null || miss="$miss $c"; done
+miss=; for c in git curl unzip make clang clang++ wasm-ld opt-18 llc-18 llvm-config-18 llvm-lipo-18 llvm-dis-14 wasm-opt node python3; do command -v $c > /dev/null || miss="$miss $c"; done
 [ -z "$miss" ] || { echo "missing tools:$miss"; exit 1; }
 clang --version | grep -q 'version 18' || { echo "clang must be version 18 (the bitcode tools are LLVM 18)"; exit 1; }
 python3 -I -c 'import brotli' || { echo "missing: python3 -m pip install brotli"; exit 1; }
@@ -57,7 +57,12 @@ unpack() { # both slices' bitcode
   llvm-lipo-18 $L -thin armv7 -output $B/7.a; (cd $B/o7 && llvm-ar-18 x ../7.a); bash $T/extract.sh $B/o7 $W/bc7
   llvm-lipo-18 $L -thin arm64 -output $B/64.a; (cd $B/o64 && llvm-ar-18 x ../64.a); bash $T/extract.sh $B/o64 $W/a64/bc
   rm -rf $B/o7 $B/o64 $B/7.a $B/64.a
-  [ $(ls $W/bc7/*.bc | wc -l) = 1133 ]
+  [ $(ls $W/bc7/*.bc | grep -vc '/vp6c.bc$') = 1133 ]
+}
+vp6c() { bash $T/vp6c.sh $W; [ -s $W/bc7/vp6c.bc ]; }
+ffmpeg() { # the H.264, AAC and MP3 decoders (LGPL)
+  [ -d $B/ffmpeg/.git ] || git clone -q --depth 1 -b n7.1.1 https://github.com/FFmpeg/FFmpeg $B/ffmpeg
+  git -C $B/ffmpeg checkout -q -f n7.1.1; bash $R/airwasm/player/build_ff.sh $B/ffmpeg $W
 }
 gcsafe() { # functions that can't reach a garbage collection (nogc_full.txt), so GcSpill can leave them alone
   mkdir -p $W/ill_full $W/nm
@@ -75,7 +80,7 @@ retarget() {
   mkdir -p $W/wa
   ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P$J -I{} bash $T/retarget.sh {} $W/wa
   bad=$(cd $W/wa; ls *.fail 2> /dev/null | grep -v '^sqlite3_all.fail$' || true); [ -z "$bad" ] || { echo "modules that failed: $bad"; exit 1; }
-  [ $(ls $W/wa/*.o | wc -l) = 1132 ]     # all but sqlite3_all, which the player does not use
+  [ $(ls $W/wa/*.o | wc -l) = 1133 ]     # with vp6c, all but sqlite3_all, which the player does not use
 }
 fp35app() { # the arm64 slice of the Debugger's binary
   s=$FP35; if [ -f "$s" ] && unzip -tq "$s" > /dev/null 2>&1; then rm -rf $F/app; mkdir $F/app; unzip -q "$s" -d $F/app; s=$F/app; fi
@@ -119,8 +124,10 @@ step sdk "downloading the AIR SDK (Adobe) and checking it"
 step avmplus "getting avmplus"
 step plugins "building the LLVM passes"
 step unpack "unpacking AIR's bitcode"
+step vp6c "taking VP6's C routines from the arm64 slice"
+step ffmpeg "building FFmpeg's H.264, AAC and MP3 decoders"
 step gcsafe "finding functions that never collect garbage"
-step retarget "retargeting 1133 modules to wasm (the long step)"
+step retarget "retargeting 1134 modules to wasm (the long step)"
 if [ -n "$FP35" ] && [ ! -f $F/fp35dbg_arm64 ]; then rm -f $B/done/{player,playernt}; fi   # added later: link again
 if [ -n "$FP35" ] || [ -f $F/fp35dbg_arm64 ]; then
   step fp35app "reading Flash Player 35"
