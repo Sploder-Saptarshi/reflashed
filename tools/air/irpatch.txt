@@ -318,3 +318,6 @@ geom $a declare void @_Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(ptr, p
 # sdisplay: a new level 0 root takes over the window's Stage (airwasm/plat/stageroot.c)
 sdisplay s/^define (.*)@_ZN11DisplayList10CreateRootEv\(/define \1@air_orig_CreateRoot(/
 sdisplay $a declare void @_ZN11DisplayList10CreateRootEv(ptr)
+# URLStreamGlue: signed Flex libraries (airwasm/plat/swz.c)
+URLStreamGlue s/^define (.*)@_ZN7avmplus13DataURLStream11StreamCloseEv\(/define \1@air_orig_DataURLStream_StreamClose(/
+URLStreamGlue $a declare void @_ZN7avmplus13DataURLStream11StreamCloseEv(ptr)
