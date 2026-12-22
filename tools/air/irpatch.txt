@@ -240,3 +240,56 @@ sobject $a declare void @air_destroy_focus(ptr)
 callbacks /^define .*@_ZN15NativeClipboardL12DispatchProcEP10NativeInfo\(/,/^}/s/(@_ZN10CorePlayer33DoesExecutionResultFromUserAction[A-Za-z0-9]*\(ptr %[0-9]+, \[1 x i32\]) %[0-9]+\)/\1 zeroinitializer)/
 CTViewClient s/^define (.*)@_ZN12CTViewClient10ClientRectEP5SRECT\(/define \1@air_orig_ClientRect(/
 CTViewClient $a declare void @_ZN12CTViewClient10ClientRectEP5SRECT(ptr, ptr)
+# Math's exp, pow, log, atan2, atan, asin, acos: plat/x87.c gives the digits Adobe's 32-bit player gives
+MathClass s/(call .*double) @(llvm\.)?exp(\.f64)?\(/\1 @air_x87_exp(/
+MathClass $a declare double @air_x87_exp(double)
+MathClass s/(call .*double) @(llvm\.)?log(\.f64)?\(/\1 @air_x87_log(/
+MathClass $a declare double @air_x87_log(double)
+MathClass s/(call .*double) @(llvm\.)?acos(\.f64)?\(/\1 @air_x87_acos(/
+MathClass $a declare double @air_x87_acos(double)
+MathClass s/(call .*double) @(llvm\.)?asin(\.f64)?\(/\1 @air_x87_asin(/
+MathClass $a declare double @air_x87_asin(double)
+MathClass s/(call .*double) @(llvm\.)?atan(\.f64)?\(/\1 @air_x87_atan(/
+MathClass $a declare double @air_x87_atan(double)
+MathClass s/(call .*double) @(llvm\.)?atan2(\.f64)?\(/\1 @air_x87_atan2(/
+MathClass $a declare double @air_x87_atan2(double, double)
+NumberClass s/(call .*double) @(llvm\.)?exp(\.f64)?\(/\1 @air_x87_exp(/
+NumberClass $a declare double @air_x87_exp(double)
+NumberClass s/(call .*double) @(llvm\.)?log(\.f64)?\(/\1 @air_x87_log(/
+NumberClass $a declare double @air_x87_log(double)
+NumberClass s/(call .*double) @(llvm\.)?acos(\.f64)?\(/\1 @air_x87_acos(/
+NumberClass $a declare double @air_x87_acos(double)
+NumberClass s/(call .*double) @(llvm\.)?asin(\.f64)?\(/\1 @air_x87_asin(/
+NumberClass $a declare double @air_x87_asin(double)
+NumberClass s/(call .*double) @(llvm\.)?atan(\.f64)?\(/\1 @air_x87_atan(/
+NumberClass $a declare double @air_x87_atan(double)
+NumberClass s/(call .*double) @(llvm\.)?atan2(\.f64)?\(/\1 @air_x87_atan2(/
+NumberClass $a declare double @air_x87_atan2(double, double)
+callbacks s/(call .*double) @(llvm\.)?exp(\.f64)?\(/\1 @air_x87_exp(/
+callbacks $a declare double @air_x87_exp(double)
+callbacks s/(call .*double) @(llvm\.)?log(\.f64)?\(/\1 @air_x87_log(/
+callbacks $a declare double @air_x87_log(double)
+callbacks s/(call .*double) @(llvm\.)?pow(\.f64)?\(/\1 @_ZN7avmplus9MathUtils3powEdd(/
+callbacks $a declare double @_ZN7avmplus9MathUtils3powEdd(double, double)
+callbacks s/(call .*double) @(llvm\.)?acos(\.f64)?\(/\1 @air_x87_acos(/
+callbacks $a declare double @air_x87_acos(double)
+callbacks s/(call .*double) @(llvm\.)?asin(\.f64)?\(/\1 @air_x87_asin(/
+callbacks $a declare double @air_x87_asin(double)
+callbacks s/(call .*double) @(llvm\.)?atan(\.f64)?\(/\1 @air_x87_atan(/
+callbacks $a declare double @air_x87_atan(double)
+callbacks s/(call .*double) @(llvm\.)?atan2(\.f64)?\(/\1 @air_x87_atan2(/
+callbacks $a declare double @air_x87_atan2(double, double)
+MathUtils s/(call .*double) @(llvm\.)?pow(\.f64)?\(/\1 @air_x87_pow(/
+MathUtils $a declare double @air_x87_pow(double, double)
+CodegenLIR s/(call .*double) @(llvm\.)?exp(\.f64)?\(/\1 @air_x87_exp(/
+CodegenLIR $a declare double @air_x87_exp(double)
+CodegenLIR s/(call .*double) @(llvm\.)?log(\.f64)?\(/\1 @air_x87_log(/
+CodegenLIR $a declare double @air_x87_log(double)
+CodegenLIR s/(call .*double) @(llvm\.)?acos(\.f64)?\(/\1 @air_x87_acos(/
+CodegenLIR $a declare double @air_x87_acos(double)
+CodegenLIR s/(call .*double) @(llvm\.)?asin(\.f64)?\(/\1 @air_x87_asin(/
+CodegenLIR $a declare double @air_x87_asin(double)
+CodegenLIR s/(call .*double) @(llvm\.)?atan(\.f64)?\(/\1 @air_x87_atan(/
+CodegenLIR $a declare double @air_x87_atan(double)
+CodegenLIR s/(call .*double) @(llvm\.)?atan2(\.f64)?\(/\1 @air_x87_atan2(/
+CodegenLIR $a declare double @air_x87_atan2(double, double)
