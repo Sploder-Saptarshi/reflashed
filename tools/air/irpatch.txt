@@ -293,3 +293,18 @@ CodegenLIR s/(call .*double) @(llvm\.)?atan(\.f64)?\(/\1 @air_x87_atan(/
 CodegenLIR $a declare double @air_x87_atan(double)
 CodegenLIR s/(call .*double) @(llvm\.)?atan2(\.f64)?\(/\1 @air_x87_atan2(/
 CodegenLIR $a declare double @air_x87_atan2(double, double)
+# Stage3D: requestContext3D("software") gets the same WebGL context as "auto" (plat/stage3d.c); AIR for iOS refuses it
+CTPlayer s/^define (.*)@_ZN8CTPlayer26CreateContext3DRenderStageEPN10coreplayer4ViewEN9Context3D11RenderStage10RenderModeENS4_7ProfileERbi\(/define \1@air_orig_CreateContext3DRenderStage(/
+CTPlayer $a declare ptr @_ZN8CTPlayer26CreateContext3DRenderStageEPN10coreplayer4ViewEN9Context3D11RenderStage10RenderModeENS4_7ProfileERbi(ptr, ptr, i32, i32, ptr, i32)
+# matrices with Adobe's 32-bit rounding (plat/geom.c)
+geom s/^define (.*)@_Z12MatrixConcatPK6MATRIXS1_PS_\(/define \1@air_orig_MatrixConcat(/
+geom $a declare void @_Z12MatrixConcatPK6MATRIXS1_PS_(ptr, ptr, ptr)
+geom s/^define (.*)@_Z16MatrixInvertTestPK6MATRIXPS_P10CorePlayer\(/define \1@air_orig_MatrixInvertTest(/
+geom $a declare zeroext i1 @_Z16MatrixInvertTestPK6MATRIXPS_P10CorePlayer(ptr, ptr, ptr)
+geom s/^define (.*)@_Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_\(/define \1@air_orig_MatrixTransformPoint(/
+geom $a declare void @_Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_(ptr, ptr, ptr)
+geom s/^define (.*)@_Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_\(/define \1@air_orig_MatrixDeltaTransformPoint(/
+geom $a declare void @_Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(ptr, ptr, ptr)
+# sdisplay: a new level 0 root takes over the window's Stage (airwasm/plat/stageroot.c)
+sdisplay s/^define (.*)@_ZN11DisplayList10CreateRootEv\(/define \1@air_orig_CreateRoot(/
+sdisplay $a declare void @_ZN11DisplayList10CreateRootEv(ptr)

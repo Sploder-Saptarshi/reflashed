@@ -14,3 +14,47 @@ void _ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SR
   if (obj && !o) _Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb(obj, r, 1, 0, 0);
   else air_orig_LocalToGlobalBoundingBox(cp, obj, r, b);
 }
+// Floating-point matrices as Adobe's 32-bit player computes them: x87 keeps the intermediate sums and products wide and rounds what it
+// stores, the sum before the conversion to twips too (AIR's ARM code rounds each step to float), so the last twip of a transformed point
+// agrees. The determinant is rounded to float.
+typedef struct { float a, b, c, d; int tx, ty, flags; } Mat;   // flags 1: a..d are floats; 0: 16.16
+typedef struct { int x, y; } Pt;
+static inline int rnd(float v) { return (int)__builtin_rintf(v); }   // out of range: 0x80000000, as x86 (retarget.sh)
+void air_orig_MatrixConcat(Mat *a, Mat *b, Mat *r);
+_Bool air_orig_MatrixInvertTest(const Mat *m, Mat *r, void *core);
+void air_orig_MatrixTransformPoint(const Mat *m, const Pt *p, Pt *r);
+void air_orig_MatrixDeltaTransformPoint(const Mat *m, const Pt *p, Pt *r);
+void _Z12MatrixConcatPK6MATRIXS1_PS_(Mat *p, Mat *q, Mat *r) {
+  if (p->flags != 1 || q->flags != 1) { air_orig_MatrixConcat(p, q, r); return; }   // also turns 16.16 into floats
+  double a = p->a, b = p->b, c = p->c, d = p->d, A = q->a, B = q->b, C = q->c, D = q->d, x = p->tx, y = p->ty;
+  if (b == 0 && c == 0 && B == 0 && C == 0) {
+    r->tx = rnd(x * A) + q->tx; r->ty = rnd(y * D) + q->ty;
+    r->a = a * A; r->b = r->c = 0; r->d = d * D;
+  } else {
+    r->tx = rnd(x * A + y * C) + q->tx; r->ty = rnd(y * D + x * B) + q->ty;
+    r->a = a * A + b * C; r->b = a * B + b * D; r->c = c * A + d * C; r->d = d * D + c * B;
+  }
+  r->flags = 1;
+}
+_Bool _Z16MatrixInvertTestPK6MATRIXPS_P10CorePlayer(const Mat *m, Mat *r, void *core) {
+  double a = m->a, b = m->b, c = m->c, d = m->d, x = m->tx, y = m->ty;
+  float det;
+  if (!(m->flags & 1) || (b == 0 && c == 0) || (det = a * d - b * c) == 0) return air_orig_MatrixInvertTest(m, r, core);
+  float A = d / det, B = -b / det, C = -c / det, D = a / det;
+  r->a = A; r->b = B; r->c = C; r->d = D;
+  r->tx = -rnd((double)A * x + (double)C * y); r->ty = -rnd((double)B * x + (double)D * y);
+  r->flags = 1;
+  return 1;
+}
+void _Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt *p, Pt *r) {
+  if (!(m->flags & 1)) { air_orig_MatrixTransformPoint(m, p, r); return; }
+  double x = p->x, y = p->y, a = m->a, b = m->b, c = m->c, d = m->d;
+  r->x = rnd(c == 0 ? a * x : a * x + c * y) + m->tx;
+  r->y = rnd(b == 0 ? d * y : b * x + d * y) + m->ty;
+}
+void _Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt *p, Pt *r) {
+  if (!(m->flags & 1)) { air_orig_MatrixDeltaTransformPoint(m, p, r); return; }
+  double x = p->x, y = p->y, a = m->a, b = m->b, c = m->c, d = m->d;
+  r->x = rnd(c == 0 ? a * x : a * x + c * y);
+  r->y = rnd(b == 0 ? d * y : b * x + d * y);
+}

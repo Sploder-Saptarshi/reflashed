@@ -131,3 +131,8 @@ int air_storage_usage(char *cp, int check) {
   _ZN16SharedObjectList15PurgeDomainDataEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc(*(void **)(cp + CP_SOLIST), ctx, 0);
   return _ZN12SharedObject25GetCurrentDomainDiskUsageEP10CorePlayerN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc16EDiskUsageMedium(cp, ctx, 0, 1);
 }
+// ActionScript workers need a thread of their own, which a page does not have. AIR says they are supported in movies of the newest SWF
+// versions; the worker would never start there, and content that asks isSupported could not take its other way.
+_Bool _ZNK10coreplayer18WorkerDomainCommon15IsSupportedImplEv(void *self) { (void)self; return 0; }
+_Bool _ZN7avmplus11WorkerClass15get_isSupportedEv(void *self) { (void)self; return 0; }
+int _ZN10coreplayer18WorkerDomainCommon16CreateWorkerImplEN4MMgc5GCAPI5GCRefIN7avmplus15ByteArrayObjectEEEb(void *self, int swf, _Bool priv) { (void)self; (void)swf; (void)priv; return 0; }
