@@ -331,3 +331,6 @@ StageProfile /^define .*StageMobileDevice27SetFullscreenSourceRectImpl/,/^}/s/ic
 # JPEG colours as Flash Player for Windows rounds them (airwasm/plat/jpegcolor.c)
 jdcolor s/store ptr @_ZL15ycc_rgb_convert[A-Za-z0-9_]*,/store ptr @air_ycc_rgb_convert,/
 jdcolor $a declare void @air_ycc_rgb_convert(ptr, ptr, i32, ptr, i32)
+# sobject: GetBoundingBox has the core from the object's display and gives off-stage 3D objects no size without it; Flash Player's GetDisplay never fails
+sobject /^define .*@_Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb\(/,/^}/s/^  (%[0-9]+) = phi ptr (\[ %[0-9]+, %[0-9]+ \], \[ null, %[0-9]+ \], \[ null, %[0-9]+ \], \[ null, %[0-9]+ \])$/  %aircore = phi ptr \2\n  \1 = call ptr @air_object_core(ptr %aircore, [1 x i32] %0)/
+sobject $a declare ptr @air_object_core(ptr, [1 x i32])

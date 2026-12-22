@@ -62,3 +62,12 @@ void _Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt 
   r->x = rnd(c == 0 ? a * x : a * x + c * y);
   r->y = rnd(b == 0 ? d * y : b * x + d * y);
 }
+// SObject::GetDisplay: an object under no stage belongs to the player's first display list in Flash Player, to none in AIR (which may have
+// several windows), so off-stage device text measured itself 20 times too small and mouseX/mouseY were always 0.
+// SObject: +152 its surface; Surface: +8 the display list; CorePlayer: +364 the main one.
+char *_ZNK7SObject13GetCorePlayerEv(int o);
+int _ZNK7SObject10GetDisplayEv(int o) {
+  int s = *(int *)(o + 152), d = s ? *(int *)(s + 8) : 0;
+  return d ? d : *(int *)(_ZNK7SObject13GetCorePlayerEv(o) + 364);
+}
+char *air_object_core(char *core, int o) { return core || !o ? core : _ZNK7SObject13GetCorePlayerEv(o); }

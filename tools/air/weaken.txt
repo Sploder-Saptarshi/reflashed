@@ -77,3 +77,4 @@ CTPlayer _ZN8CTPlayer13SetFullScreenE
 splayer _ZN10CorePlayer21GetFocusedDisplayListEv
 splayer _ZN10CorePlayer14GetFocusedViewEv
 splayer _ZN10CorePlayer17GetFocusedSObjectEv
+sobject _ZNK7SObject10GetDisplayEv
