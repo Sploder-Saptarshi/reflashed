@@ -10,7 +10,7 @@ size_t strlen(const char *); int strcmp(const char *, const char *); int strncmp
 char *strcpy(char *, const char *);
 double host_date(void);
 void host_write(int fd, const void *p, int n);
-void host_vfs_changed(const char *path, int what);   // persistence hook: 1 written, 2 removed
+void host_vfs_changed(const char *path, int what);   // persistence hook: 1 written, 2 removed, 3 complete (a temporary file renamed, FileReference.save at its end)
 int vsnprintf(char *, size_t, const char *, va_list);
 
 #define BUNDLE "/var/mobile/Containers/Bundle/Application/AIR/AIRApp.app"
@@ -93,13 +93,14 @@ static void init(void) { if (inited) return; inited = 1; make(HOME "/Documents",
 
 int fw_vfs_stat(const char *path, int *isdir, long *size) { init(); node *x = find(path); if (!x) return -1; *isdir = x->dir; *size = x->size; return 0; }
 int fw_vfs_times(const char *path, double *mtime, double *ctime) { init(); node *x = find(path); if (!x) return -1; *mtime = x->mtime; *ctime = x->ctime; return 0; }
+void fw_vfs_set_times(const char *path, double t) { node *x = find(path); if (x) x->mtime = x->ctime = t; }   // host: a file the user picked
 int fw_vfs_mkdir(const char *path) { init(); node *x = find(path); if (x) return x->dir ? 0 : -1; make(path, 1); return 0; }
 int fw_vfs_unlink(const char *path) { init(); node *x = find(path); if (!x) return -1; host_vfs_changed(x->path, 2); drop(x); return 0; }
 int fw_vfs_rename(const char *a, const char *b) {
   init(); node *x = find(a); if (!x) return -1;
   node *y = make(b, x->dir); if (y == x) return 0;
   free(y->data); y->data = x->data; y->size = x->size; y->cap = x->cap; y->held = x->held; x->data = 0;
-  host_vfs_changed(x->path, 2); host_vfs_changed(y->path, 1); drop(x); return 0;
+  host_vfs_changed(x->path, 2); host_vfs_changed(y->path, 1); host_vfs_changed(y->path, 3); drop(x); return 0;
 }
 int fw_vfs_list(const char *dir, char *out, int n) {
   init(); char *p = norm(dir); size_t pl = strlen(p); int total = 0, k = 0;

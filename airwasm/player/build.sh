@@ -39,7 +39,10 @@ if [ -f $W/fp35/fp35.bc ]; then
     clang $CF -c $P/fp35/globalswf.c -o $P/fp35/globalswf.o && FP35O="$FP35O $P/fp35/globalswf.o"
   fi
 fi
-OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
+# Pixel Bender: the bytecode loader of the Shader classes, which AIR for iOS leaves out
+mkdir -p $P/pb && $D/hcc.sh $D/plat/mmgc/pixelbender.cpp -Xclang -fno-access-control -O2 -emit-llvm -c -o $P/pb/pixelbender.bc && AIRTOOLS=$T bash $T/retarget.sh $P/pb/pixelbender.bc $P/pb || exit 1
+[ -f $P/pb/pixelbender.fail ] && { cat $P/pb/pixelbender.log; exit 1; }
+OBJS="$P/pb/pixelbender.o $P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj), always linked in: built here first when it is missing. NOJIT=1 leaves
 # it out (AIR's interpreter runs everything); a player with the JIT can also turn it off per page with ?jit=0
 JITO=""; if [ -z "$NOJIT" ]; then ls $W/wj/*.o > /dev/null 2>&1 || bash $D/jit/build_jit.sh $W; JITO="$(ls $W/wj/*.o)"; fi; OBJS="$OBJS $JITO"
@@ -47,7 +50,7 @@ JITO=""; if [ -z "$NOJIT" ]; then ls $W/wj/*.o > /dev/null 2>&1 || bash $D/jit/b
 FFA=""; [ -f $W/ff/libavcodec.a ] || { echo "no $W/ff/libavcodec.a: run airwasm/player/build_ff.sh <ffmpeg source> $W first"; exit 1; }
 for c in $D/ff/*.c; do clang-18 --target=wasm32-wasi ${WASI_SYSROOT:+--sysroot=$WASI_SYSROOT} -O2 -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -I$W/ff/include -c $c -o $W/ff/$(basename $c .c).o || exit 1; done
 FFA="$W/ff/libavcodec.a $W/ff/libavutil.a $W/ff/libffm.a $W/ff/libffrt.a"; for c in $D/ff/*.c; do OBJS="$OBJS $W/ff/$(basename $c .c).o"; done
-EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_focus --export=air_mouse --export=fw_resize --export=air_invalidate --export=air_ctxmenu_wanted --export=air_ctxmenu_edit --export=air_ctxmenu_items --export=air_player_cmd --export=air_ei_callin --export=air_storage_answer --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=air_coro_wake --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_add_held --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace --export=air_astrace"
+EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_focus --export=air_mouse --export=fw_resize --export=fw_vfs_set_times --export=fw_vfs_mkdir --export=air_invalidate --export=air_ctxmenu_wanted --export=air_ctxmenu_edit --export=air_ctxmenu_items --export=air_player_cmd --export=air_ei_callin --export=air_storage_answer --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=air_coro_wake --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_add_held --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace --export=air_astrace"
 # 1. what is still missing
 rm -f $P/gen/*   # regenerated from what is missing now
 GENO=""

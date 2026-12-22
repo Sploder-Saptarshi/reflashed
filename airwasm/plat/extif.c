@@ -165,10 +165,11 @@ int air_ctxmenu_edit(void) { return cm_edit; }
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
+    static int lx = -99999999, ly; int moved = m->x != lx || m->y != ly; lx = m->x; ly = m->y;   /* a click where the mouse already is brings no mouseMove */
     int clicks = m->type >= 1 && m->type <= 6 && m->buttons >> 8 ? m->buttons >> 8 : 1;
     switch (m->type) {
-    case 0: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, (m->buttons & 1) != 0, 0); break;
-    case 1: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, 1, 0); _ZN10coreplayer4View9MouseDownEiii(v, m->x, m->y, clicks); break;
+    case 0: if (moved) _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, (m->buttons & 1) != 0, 0); break;
+    case 1: if (moved) _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, 1, 0); _ZN10coreplayer4View9MouseDownEiii(v, m->x, m->y, clicks); break;
     case 2: _ZN10coreplayer4View7MouseUpEiii(v, m->x, m->y, clicks); break;
     case 3: {   /* note whether the click sends MouseEvent.CONTEXT_MENU (AIR skips it when the movie listens for rightMouseDown) */
         void *cp = *(void **)((char *)v + 32);
@@ -243,8 +244,11 @@ static void do_cmd(void *p) {
     }
 }
 /* cmd 1 zoom in, 2 zoom out, 3 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
-   8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 13 the site's storage in use (arg 1: its limit changed), 11 -> state bits (bit 0 loop, bit 1 playing) */
+   8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 13 the site's storage in use (arg 1: its limit changed),
+   14 what needs a user's action works without one (arg 1), as in Adobe's projector, 11 -> state bits (bit 0 loop, bit 1 playing) */
+int air_projector;   /* read in sandbox.c, before the movie's first script */
 int air_player_cmd(int cmd, const char *arg) {
+    if (cmd == 14) return air_projector = arg != 0;
     cmd_code = cmd; cmd_arg = arg; cmd_res = 0;
     air_enter(do_cmd, NULL);
     return cmd_res;

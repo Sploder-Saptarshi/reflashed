@@ -36,5 +36,20 @@ let bad = 0, n = 0;
   if (got !== want) { bad++; console.log('FAIL clipboard formats\n' + got); } else console.log('ok   clipboard formats as in Adobe\'s projector');
   for (const [key, ev] of [['Control+KeyC', 'copy'], ['Control+KeyX', 'cut'], ['Control+KeyA', 'selectAll'], ['Delete', ''], ['Control+Insert', ''], ['Shift+Delete', '']]) await step(key, () => k.press(key), ev);
   await step('paste', () => k.press('Control+KeyV'), 'paste air:text=t, paste air:html=<b>h</b>, paste air:rtf=r, paste mine=1, paste late=l1, paste late=l1, paste none=null, paste air:url=null, clone=true|false|1, pasted');
+  // input methods: the browser's own composition events, by the DevTools protocol (tools/tests/ime.swf)
+  out = [];  await pg.goto(`http://localhost:${srv.address().port}/page?test=1&swf=ime`); for (let i = 0; i < 100 && !out.includes('end'); i++) await pg.waitForTimeout(200);
+  const cdp = await pg.context().newCDPSession(pg);
+  const ime = async () => { await cdp.send('Input.imeSetComposition', { text: '\u306b', selectionStart: 1, selectionEnd: 1 }); await cdp.send('Input.imeSetComposition', { text: '\u306b\u307b', selectionStart: 2, selectionEnd: 2 }); await cdp.send('Input.insertText', { text: '\u65e5\u672c' }); };
+  await step('no text without a field', ime, '');
+  await step('a field takes the focus', click, 'focusIn'); await step('a key', press('KeyA'), 'down 65 97, input a, is a');
+  await step('input method', ime, 'input \u65e5, is a\u65e5, input \u672c, is a\u65e5\u672c');
+  await step('text without a key', () => k.insertText('\u00e4'), 'input \u00e4, is a\u65e5\u672c\u00e4');
+  await step('Backspace', press('Backspace'), 'down 8 8, is a\u65e5\u672c');
+  await step('another click in it', click, ''); await step('a key again', press('KeyB'), 'down 66 98, input b, is a\u65e5\u672cb');
+  await step('elsewhere in the movie', () => pg.mouse.click(at.x + 150, at.y + 50), 'focusOut'); await step('a key there', press('KeyC'), 'down 67 99'); await step('no text there', ime, '');
+  await step('back', click, 'focusIn'); await step('out of the movie', () => pg.focus('#other'), 'deactivate, focusOut');
+  // clicks count on the drawn shape only (tools/tests/hit.swf): in the circle, off its corner, in the square, 5 pixels off it
+  out = [];  await pg.goto(`http://localhost:${srv.address().port}/page?test=1&swf=hit`); for (let i = 0; i < 100 && !out.includes('end'); i++) await pg.waitForTimeout(200);
+  for (const [x, y, w] of [[50, 50, 'circle'], [25, 25, 'stage'], [140, 40, 'square'], [165, 40, 'stage'], [140, 65, 'stage']]) await step(`click at ${x},${y}`, () => pg.mouse.click(at.x + x, at.y + y), `hit ${w}`);
   console.log(bad ? `${bad} FAILED` : `all ${n} ok`); await br.close(); srv.close(); process.exit(bad ? 1 : 0);
 })();

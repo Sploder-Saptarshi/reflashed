@@ -9,6 +9,7 @@ const R = path.join(__dirname, '../..'), T = path.join(process.env.RUFFLE || '/h
 const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm', PAR = +process.env.PAR || 4;
 const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
+  if (u === '/ruffle.html' && process.env.PAGE) return process.env.PAGE;
   if (u.startsWith('/t/')) return path.join(T, path.normalize('/' + u.slice(3)));
   if (/^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu\.(js|css)|vendor\/7css\/[\w.]+)$/.test(u)) return path.join(R, 'web', u.slice(1));
   if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
@@ -51,6 +52,8 @@ function list() {
   })(T);
   return out;
 }
+// a form's boundary and the player's User-Agent are of no interest
+const canon = (s) => s.replace(/-{10,}[A-Za-z0-9]{20,40}(?=--|\\r|\r|\n|$)/gm, '----------BOUNDARY');
 const near = (a, b, x) => {   // approximations: numbers within epsilon / max_relative
   if (!x) return false; const A = a.split('\n'), B = b.split('\n'); if (A.length !== B.length) return false;
   const num = /[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, eps = Math.max(+x.epsilon || 0, 1e-15), rel = Math.max(+x.max_relative || 0, 1e-15);
@@ -70,8 +73,9 @@ const near = (a, b, x) => {   // approximations: numbers within epsilon / max_re
       const t = tests[i++];
       if (!pg || used >= 40) { if (pg) await pg.context().close().catch(() => {}); pg = await (await br.newContext()).newPage(); used = 0; await pg.goto(base + '/ruffle.html'); }
       used++;
-      const job = { url: t.url, ticks: t.ticks, expect: t.expect, size: t.size, input: t.input ? JSON.parse(fs.readFileSync(t.input, 'utf8')) : null, fps: t.tickRate ? 1000 / t.tickRate : fpsOf(fs.readFileSync(t.swf)), jit: process.env.JIT !== '0' };
+      const job = { url: t.url, fetchLog: t.fetchLog, ticks: t.ticks, expect: t.expect, size: t.size, input: t.input ? JSON.parse(fs.readFileSync(t.input, 'utf8')) : null, fps: t.tickRate ? 1000 / t.tickRate : fpsOf(fs.readFileSync(t.swf)), jit: process.env.JIT !== '0' };
       let r; try { r = await Promise.race([pg.evaluate((j) => run(j), job), new Promise((_, no) => setTimeout(() => no(new Error('hang')), +process.env.HANG || 90000))]); } catch (e) { r = { out: '', other: [], err: e.message.slice(0, 200), ms: 0 }; pg.context().close().catch(() => {}); pg = null; }
+      if (t.fetchLog) { r.out = canon(r.out); t.expect = canon(t.expect); }
       const v = r.out === t.expect || near(r.out, t.expect, t.approx) ? 'PASS' : r.err ? 'STOP' : strip(r.out) === strip(t.expect) || near(strip(r.out), strip(t.expect), t.approx) ? 'LOOSE' : 'FAIL';
       if (v === 'STOP' || r.err) used = 99;
       res.push({ name: t.name, v, err: r.err, ms: r.ms, known: t.known, air: t.air, input: !!t.input, fetchLog: t.fetchLog, pv: t.pv, ...(v === 'PASS' ? {} : { out: r.out.slice(0, 4e6), dir: t.dir, expect: t.expect.slice(0, 4e6), other: r.other }) });

@@ -61,8 +61,33 @@
     };
   };
 
+  const download = (n, b) => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
+  // FileReference's dialogs, as the browser has them: its own file picker; to save, its save dialog where there is one (Chromium,
+  // not inside another site's frame), or else the browser's download, which asks or not as the user has set it
+  async function fileDialog(q) {
+    if (navigator.userActivation && !navigator.userActivation.isActive) return null;   // the browser would not show one
+    if (q.kind === 'save') {
+      if (window.showSaveFilePicker) {
+        try {
+          const h = await window.showSaveFilePicker(q.name ? { suggestedName: q.name } : {});
+          return { name: h.name, write: async (b) => { const w = await h.createWritable(); await w.write(b); await w.close(); } };
+        } catch (e) { if (e.name === 'AbortError') return null; }
+      }
+      return { name: q.name || 'download', write: (b) => download(q.name || 'download', b) };
+    }
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = q.kind === 'multiple';
+    const ext = q.filters.flatMap((f) => f.extensions).map((e) => (/^\*(\.[^.*?\s]+)$/.exec(e) || [])[1]);   // "*.png"; "*.*" and the like: every file
+    if (ext.length && ext.every(Boolean)) i.accept = ext.join(',');
+    const files = await new Promise((ok) => { i.onchange = () => ok([...i.files]); i.oncancel = () => ok([]); i.click(); });
+    return Promise.all(files.map(async (f) => ({ name: f.name, date: f.lastModified, bytes: new Uint8Array(await f.arrayBuffer()) })));
+  }
+
   async function start(canvas, o) {
     const log = o.log || ((s) => console.log(s));
+    let textInput = () => {};   // a Flash text field got or lost the focus (below)
     const player = Object.assign(o.player || {}, { canvas, frames: 0, busyMs: 0, ready: false, error: null, running: true });
     player.startOpts = o;   // the Settings panel (airsettings.js) starts its own player with the same module and tables   // o.player: an object to fill (tests watch it before start returns)
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: !!o.test });
@@ -84,6 +109,7 @@
       fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
+      textInput: (on) => textInput(on),
       openURL: o.openURL || navigate,
       pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking][k] || '',
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
@@ -93,13 +119,14 @@
       storageRequest: o.storageRequest || ((r) => { if (window.FlashSettings && window.FlashSettings.requestStorage) window.FlashSettings.requestStorage(player, r); else r.answer(false); }),
       privacy: () => (window.FlashSettings ? window.FlashSettings.privacy(swfUrl) : 'ask'),
       showSettings: (panel) => { if (window.FlashSettings && !player.stopped) window.FlashSettings.show(player, panel); },   // Security.showSettings()
-      saveFile: (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click(); },
+      saveFile: download, fileDialog: o.fileDialog || fileDialog,
     });
     const inst = o.wasm instanceof WebAssembly.Module ? await WebAssembly.instantiate(o.wasm, host.imports) : (await WebAssembly.instantiate(o.wasm, host.imports)).instance;
     host.attach(inst);
     if (o.glLog) host.stats().log = [];
     host.bundle(name, swf);
     log('main -> ' + host.boot());
+    if (o.projector) host.cmd('projector', 1);   // file dialogs, clipboard… without a click, as in Adobe's projector (tests)
     player.ready = true;
     if (o.quality && o.quality !== 'high') host.cmd('quality', o.quality);
     const loop = () => {
@@ -118,21 +145,50 @@
     const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
     // while the context menu is open the movie keeps running but gets no keys or mouse events, as on the desktop player
     // (only the releases of what was already down)
+    const imeAt = (e) => { ime.style.left = e.clientX + 'px'; ime.style.top = e.clientY + 'px'; };   // the input method's window opens by the text
     let menuOpen = false; const buttons = new Set();
     const isMac = /^Mac/.test(navigator.platform || '');
+    // An input method (Chinese, Japanese, accents on a Mac) and a phone's keyboard only work on an editable element, so an
+    // invisible one takes the keyboard focus from the canvas while a Flash text field has the movie's (UITextField in
+    // objc/fw/UIKit2.m). Keys go to the movie from there too; only text that no key brought is read from it.
+    const ime = document.createElement('textarea'), refocus = () => (imeOn ? ime : canvas).focus({ preventScroll: true });
+    let imeOn = false;
+    ime.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1em;padding:0;border:0;outline:0;resize:none;opacity:0;font-size:16px;pointer-events:none;z-index:-1';
+    for (const a of ['autocapitalize', 'autocomplete', 'autocorrect']) ime.setAttribute(a, 'off'); ime.spellcheck = false; ime.tabIndex = -1; ime.setAttribute('aria-hidden', 'true');
+    const here = () => { const r = canvas.getRootNode(); return r.activeElement === canvas || r.activeElement === ime || (keys === window && (document.activeElement === document.body || !document.activeElement)); };
+    const imeReset = () => { ime.value = '  '; ime.setSelectionRange(2, 2); };   // something for a phone's Backspace to take
+    textInput = (on) => {
+      if (on === imeOn || player.stopped) return;
+      const mine = here(); imeOn = on;
+      if (on) { if (!ime.isConnected && canvas.parentNode) { canvas.parentNode.appendChild(ime); (player._off || (player._off = [])).push(() => ime.remove()); } imeReset(); }
+      if (mine) refocus();
+    };
+    const tap = (k) => { host.key(true, k, 0); host.key(false, k, 0); };
+    // Android's keyboards compose every word: show it as it is typed; an input method for the desktop shows its own window
+    const live = /Android/.test(navigator.userAgent); let shown = '';
+    const compose = (t) => { let i = 0; while (i < shown.length && shown[i] === t[i]) i++; for (let j = shown.length; j > i; j--) tap('Backspace'); host.text(t.slice(i)); shown = t; };
+    on(ime, 'compositionstart', () => { shown = ''; });
+    on(ime, 'compositionupdate', (e) => { if (live) compose(e.data || ''); });
+    on(ime, 'compositionend', (e) => { if (live) compose(e.data || ''); else if (e.data) host.text(e.data); shown = ''; setTimeout(imeReset); });
+    on(ime, 'input', (e) => {
+      if (e.isComposing || /Composition/.test(e.inputType)) return;
+      if (e.inputType === 'deleteContentBackward') tap('Backspace'); else if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) tap('Enter'); else if (e.data) host.text(e.data);
+      imeReset();
+    });
     const mods = (e) => (e.getModifierState && e.getModifierState('AltGraph') ? 0 : (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0)) | (e.shiftKey ? 1 : 0);
-    on(keys, 'keydown', (e) => { 
-      if (menuOpen || modal()) return;
+    const targets = keys === window ? [window] : [keys, ime], onKeys = (ev, f) => { for (const t of targets) on(t, ev, f); };
+    onKeys('keydown', (e) => {
+      if (menuOpen || modal() || e.isComposing) return;
       // the browser's own Paste must run (the text comes with its event); Command+A/C/V/X on a Mac are the player's Control
       const edit = /^[acvx]$/i.test(e.key), paste = (e.ctrlKey || e.metaKey) && /^v$/i.test(e.key);
       if (e.metaKey) { if (edit && isMac) { host.key(true, e.key, 2); host.key(false, e.key, 2); if (!paste) e.preventDefault(); } return; }
       if (e.keyCode) host.keyState(e.keyCode, true);
       if (e.getModifierState) for (const [c, n] of [[20, 'CapsLock'], [144, 'NumLock'], [145, 'ScrollLock']]) host.lockState(c, e.getModifierState(n));
       if (host.key(true, e.key, mods(e), e.location, e.keyCode)) held.set(phys(e), [e.key, e.location, e.keyCode]);
-      if (held.has(phys(e)) && !paste) e.preventDefault();
+      if (held.has(phys(e)) && !paste && !(e.key === 'Dead' && e.target === ime)) e.preventDefault();   // the input method goes on with a dead key
     });
-    on(keys === window ? document : keys, 'paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && !modal()) { host.setClipboard(t); e.preventDefault(); } });
-    on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); const h = held.get(phys(e)); if (h) { held.delete(phys(e)); if (!host.key(false, e.key, mods(e), h[1], e.keyCode || h[2])) host.key(false, h[0], mods(e), h[1], h[2]); e.preventDefault(); } });
+    for (const t of keys === window ? [document] : targets) on(t, 'paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && !modal()) { host.setClipboard(t); e.preventDefault(); } });
+    onKeys('keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); const h = held.get(phys(e)); if (h) { held.delete(phys(e)); if (!host.key(false, e.key, mods(e), h[1], e.keyCode || h[2])) host.key(false, h[0], mods(e), h[1], h[2]); e.preventDefault(); } });
     // the focus: the page's window has it when the movie takes the whole page's keys, else the movie's element. Losing it
     // releases what was held, and the movie hears deactivate and activate (many games pause on them); the player's own
     // menu and Settings panel do not count as elsewhere
@@ -141,7 +197,7 @@
       if (!now) { host.keyState(null, false); for (const h of held.values()) host.key(false, h[0], 0, h[1], h[2]); held.clear(); if (menuOpen || modal()) return; }
       if (now !== active) { active = now; host.focus(now); }
     };
-    on(keys, 'blur', () => focus(false)); on(keys, 'focus', () => focus(true));
+    onKeys('blur', (e) => { if (e.target === window || e.relatedTarget === null || (e.relatedTarget !== canvas && e.relatedTarget !== ime)) focus(false); }); onKeys('focus', () => focus(true));
     // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS (view coordinates
     // are drawing-buffer pixels: with devicePixelRatio > 1 the app runs at AIR's "high" display resolution, as on a
     // Retina iPad, so the stage gets the full pixel size and draws sharp)
@@ -156,7 +212,7 @@
     on(canvas, 'pointerdown', (e) => {
       const b = BTN[e.button]; if (!b || menuOpen) return; buttons.add(e.button); canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); press(e);
       const cx = e.clientX, cy = e.clientY;
-      host.mouse(b[0], px, py, e.buttons | click.n << 8, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); canvas.focus(); e.preventDefault();
+      host.mouse(b[0], px, py, e.buttons | click.n << 8, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); imeAt(e); refocus(); e.preventDefault();
     });
     on(canvas, 'pointermove', (e) => { if (menuOpen) return; const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
     on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b || !buttons.delete(e.button)) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons | (click.n || 1) << 8); e.preventDefault(); });
@@ -205,8 +261,8 @@
       else if (id.startsWith('q:')) { menuState.quality = id.slice(2); host.cmd('quality', menuState.quality); }
       else if (id === 'edit:2') {   // the system clipboard when the browser lets us read it, else what was last copied here
         try { if (sys) { const t = await navigator.clipboard.readText(); if (t) host.setClipboard(t); } } catch (e) { /* refused */ }
-        host.cmd('edit', 2); canvas.focus();
-      } else if (id.startsWith('edit:')) { host.cmd('edit', +id.slice(5)); canvas.focus(); }
+        host.cmd('edit', 2); refocus();
+      } else if (id.startsWith('edit:')) { host.cmd('edit', +id.slice(5)); refocus(); }
       else if (id === 'zoomIn') { menuState.zoom++; host.cmd('zoomIn'); }
       else if (id === 'zoomOut') { menuState.zoom--; host.cmd('zoomOut'); }
       else if (id === 'showAll' || id === 'zoom100') { menuState.zoom = 0; host.cmd('showAll'); }

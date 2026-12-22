@@ -154,7 +154,7 @@
     const putStr = (p, n, s) => { const b = enc.encode(s); const k = Math.min(b.length, n - 1); u8().set(b.subarray(0, k), p); u8()[p + k] = 0; };
     const alloc = (bytes) => { const q = x.malloc(bytes.length || 1); u8().set(bytes, q); return q; };
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
-    const held = [];
+    const held = [], saving = new Map(); let fileDialogs = 0;   // held: files whose bytes stay here; saving: the paths of FileReference.save and download
     const cursors = new Map(); let cursorTimer = 0;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
@@ -342,6 +342,25 @@
         const b = o.fetchSync ? o.fetchSync(str(p)) : null; if (!b) return -1;
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
+      // FileReference's dialogs (plat/filechooser.c): o.fileDialog({ kind: 'open' | 'multiple' | 'save', name, filters: [{ description, extensions }], title })
+      // -> a promise of [{ name, bytes, date }], of { name, write(bytes) } for 'save', or of null when the user cancels
+      host_file_dialog: (kind, np, tp) => {
+        const n = str(np), title = str(tp), dir = `/fileref/${++fileDialogs}`, clean = (s) => s.replace(/[\/\\\n]/g, '_') || '_';
+        const done = (paths) => { if (!x.air_file_dialog_done) return; x.air_file_dialog_done(paths ? alloc(enc.encode(paths.map((p) => p + '\n').join('') + '\0')) : 0); };
+        const q = { kind: ['open', 'save', 'multiple'][kind], name: kind === 1 ? n : '', title,
+          filters: kind === 1 ? [] : n.split('\n').filter(Boolean).map((l) => { const [description, e] = l.split('\t'); return { description, extensions: e.split(/[;,]/).map((x) => x.trim()).filter(Boolean) }; }) };
+        Promise.resolve(o.fileDialog ? o.fileDialog(q) : null).catch((e) => { log('[file] ' + e.message); return null; }).then((r) => {
+          if (!r || (kind !== 1 && !r.length)) return done(null);
+          const at = alloc(enc.encode(dir + '\0')); x.fw_vfs_mkdir(at); x.free(at);
+          if (kind === 1) { const path = `${dir}/${clean(r.name)}`; saving.set(path, r.write); return done([path]); }
+          done(r.map((f, i) => {
+            const path = r.findIndex((g) => g.name === f.name) === i ? `${dir}/${clean(f.name)}` : `${dir}/${i}/${clean(f.name)}`, pp = alloc(enc.encode(path + '\0'));
+            held.push(f.bytes); x.fw_vfs_add_held(pp, held.length, f.bytes.length); if (f.date) x.fw_vfs_set_times(pp, f.date); x.free(pp); return path;
+          }));
+        });
+        return 1;
+      },
+      host_text_input: (on) => { if (o.textInput) o.textInput(!!on); },
       host_key_down: (c) => (keysDown.has(c) ? 1 : 0),
       host_key_toggled: (c) => (keysOn.has(c) ? 1 : 0),
       // SharedObject storage (plat/sostore.c): the site's limit in bytes (-2: none, -1: the user denied it) for a movie URL, Flash Player's 100 KB
@@ -364,7 +383,8 @@
       },
       host_av_privacy: () => ({ allow: 1, deny: 2 })[o.privacy ? o.privacy() : ''] || 0,
       host_vfs_changed: (p, what) => {
-        const path = str(p); if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${path}`);
+        const path = str(p); if (verbose) log(`[vfs] ${['', 'write', 'remove', 'complete'][what]} ${path}`);
+        if (what === 3) { if (saving.has(path)) setTimeout(() => { const b = readFile(path); if (b) saving.get(path)(b); }, 0); return; }   // complete
         if (!restoring && store && path.startsWith(HOME + '/') && !/^\/(tmp|Library\/Caches)\//.test(path.slice(HOME.length))) { dirty.set(path, what); }
       },
       // getURL / navigateToURL (plat/navigate.c): the address, the target window, POST data or null, and its headers
@@ -566,16 +586,18 @@
     const dirty = new Map(); let restoring = false;
     const b64 = (u) => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); };
     // (the site's storage limit is the runtime's: SharedObject's own checks, plat/sostore.c)
+    const readFile = (path) => {
+      const pp = alloc(enc.encode(path + '\0')), sp = x.malloc(4), d = x.fw_vfs_data(pp, sp), n = new Int32Array(mem.buffer, sp, 1)[0]; x.free(pp); x.free(sp);
+      return d ? u8().slice(d, d + n) : null;
+    };
     const flushStore = () => {
       if (!dirty.size) return;
       for (const [path, what] of dirty) {
         const k = keyOf(path.slice(HOME.length));
         try {
           if (what === 2) { store.removeItem(k); continue; }
-          const pp = alloc(enc.encode(path + '\0')), sp = x.malloc(4), d = x.fw_vfs_data(pp, sp), n = new Int32Array(mem.buffer, sp, 1)[0];
-          x.free(pp); x.free(sp);
-          if (!d) { store.removeItem(k); continue; }
-          const v = b64(new Uint8Array(mem.buffer, d, n)), was = store.getItem(k);
+          const d = readFile(path); if (!d) { store.removeItem(k); continue; }
+          const v = b64(d), was = store.getItem(k);
           if (was === v) continue;
           store.setItem(k, v);
         } catch (e) { log('[store] ' + e.message); }
@@ -639,6 +661,8 @@
     const keyQueue = [], keysDown = new Set(), keysOn = new Set();   // keysDown: key codes held now (Key.isDown, plat/keystate.c); keysOn: Key.isToggled, which each press flips for every key, as Windows' GetKeyState
     // Firefox numbers these keys differently from Windows (and so from Flash)
     const VK = { 59: 186, 61: 187, 173: 189, 163: 222, 60: 226 };
+    // a dead key's own character: the page is not told, so the US layout's
+    const DEAD = { 186: ';:', 187: '=+', 188: ',<', 189: '-_', 190: '.>', 191: '/?', 192: '`~', 219: '[{', 220: '\\|', 221: ']}', 222: `'"`, 50: '2@', 54: '6^' };
     // it changes in order with the events (Windows' GetKeyState goes by the message queue too)
     const keyState = (code, down) => { keyQueue.push(['s', code, down]); };
     const setState = (code, down) => {
@@ -651,9 +675,13 @@
     const setLock = (code, on) => { if (on) keysOn.add(code); else keysOn.delete(code); };
     // the player got or lost the keyboard focus
     const focus = (on) => { keyQueue.push(['f', on ? 1 : 0]); };
+    // text that no key of its own typed (an input method, characters outside the BMP), as Windows' WM_CHAR: per UTF-16 unit
+    const text = (s, mods) => { for (let i = 0; i < s.length; i++) keyQueue.push(['k', s.charCodeAt(i), 0, 1 | 1 << 16 | (mods & 7) << 3]); };
     // k: a KeyboardEvent's key; mods: 1 Shift, 2 Control, 4 Alt; loc and vk: its location and keyCode (0 when not known);
     // returns false when the key has no Flash mapping
     const key = (down, k, mods, loc, vk) => {
+      if (/^[\ud800-\udbff][\udc00-\udfff]$/.test(k)) { if (down) text(k); return true; }
+      if (k === 'Dead') { const c = DEAD[vk = VK[vk] || vk]; if (!vk) return false; keyQueue.push(['k', c ? c.charCodeAt(mods & 1) : mods & 1 || vk < 65 ? vk : vk + 32, 0, (down ? 1 | 1 << 17 : 2) | (mods & 7) << 3 | vk << 8]); return true; }
       let code = KEYS[k], special = 1;
       if (code === undefined) { if (k.length !== 1 || k.charCodeAt(0) < 33) return false; code = k.charCodeAt(0); special = 0; }
       keyQueue.push(['k', code, special, (down ? 1 : 2) | (mods & 7) << 3 | (k === 'NumLock' ? 0 : loc & 3) << 6 | (special || !vk || vk > 254 || vk === 229 ? 0 : VK[vk] || vk) << 8]); return true;
@@ -685,7 +713,7 @@
     };
     // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'showAll' 'play' 'loop' 'rewind'
     // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; 'state' -> { loop, playing }
-    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13 };
+    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13, projector: 14 };
     const cmd = (name, arg) => {
       if (!x.air_player_cmd) return 0;
       const c = CMDS[name] || +name; let a = 0;
@@ -712,7 +740,7 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     const close = () => { closed = true; for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

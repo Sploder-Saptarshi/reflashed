@@ -6,6 +6,7 @@ int host_clipboard_get(char *buf, int n);       // UTF-8 text the page last saw 
 void host_clipboard_set(const char *utf8);
 int host_alert(const char *title, const char *msg, const char *buttons);   // buttons "\n"-separated; index pressed
 float host_text_width(const char *font, float size, const char *utf8);   // CSS font metrics
+void host_text_input(int on);
 void host_font_metrics(const char *font, float size, float *ascent_descent_line);
 @interface UIView : NSObject - (id)initWithFrame:(CGRect)f; @end
 @interface UIViewController : NSObject - (id)initWithNibName:(id)n bundle:(id)b; @end
@@ -283,6 +284,10 @@ static void finishLater(void (^done)(BOOL), id del, SEL stop, id ident, void *ct
 @implementation UITextField
 - (void)dealloc { [_text release]; [_font release]; [_color release]; [super dealloc]; }
 - (BOOL)canBecomeFirstResponder { return YES; }
+// a Flash text field takes text: the page needs an editable element of its own for input methods and phone keyboards
+// (airplayer.js textInput)
+- (BOOL)becomeFirstResponder { host_text_input(1); return [super becomeFirstResponder]; }
+- (BOOL)resignFirstResponder { extern id fw_first_responder; if (fw_first_responder == self) host_text_input(0); return [super resignFirstResponder]; }
 - (id)text { return _text ? _text : @""; }
 - (void)setText:(id)t { [t retain]; [_text release]; _text = t; _sel.location = [t length]; _sel.length = 0; }
 - (id)delegate { return _delegate; }

@@ -1962,7 +1962,8 @@ SettingsManager::CanDisplay centres the 215 x 138 panel (times the scaling facto
 player area, not the stage rect, and returns false when that area is smaller than the panel; DoLayout gives the
 settings layer the inverse camera matrix, so the panel is 1:1 whatever the movie's scale mode. No dimming and no
 freeze in the native code (IsPlayerUIActive only lets the settings movie's actions run at once; IsSettingsUIUp is used
-for full screen), and the settings SWF has no full-size shape: the dimming the user remembers is drawn by us.
+for full screen), and the settings SWF has no full-size shape: the dimming the user remembers is drawn by us
+(wrong, see Session 82: Flash Player does dim the movie).
 airsettings.js now puts `#flash-settings` inside the player (the canvas's parent: the element's shadow root, or the
 test page's box, made position:relative), covering the canvas with rgba(0,0,0,.5), the panel centred at
 floor((w - 215) / 2), floor((h - 138) / 2) and kept there by a ResizeObserver. Pointer, wheel and key events stop at
@@ -2156,3 +2157,60 @@ Page thread busy, 30 fps clips shown at 550 x 309, 4 cores without a GPU:
 |---|---|---|---|
 | 720p | 62% | 54% | 32% |
 | 1080p | 100%, 325 of 358 frames | 99%, 357 | 38%, 358 |
+
+## Session 82: AIR against Flash Player
+
+What AIR for iOS does otherwise than the desktop browser plug-in, found by comparing the built-in ActionScript of both
+(apidiff.py, bodydiff.py), by our own movies in Adobe's projectors (airdiff, clip, hit) and by Ruffle's 4,700 SWF tests
+(ruffle.js; their output.txt is Adobe's). AIR's side of each is replaced through weaken.txt, irpatch.txt, airwasm/plat and
+airstubs.py.
+
+**API** (desktop.c, airstubs.py). AIR leaves desktop classes out or stubs them: Capabilities, printing (a refused job as
+without a printer), System, User-Agent, cursors, no microphone, full `toString()` of every event. Clipboard has its AS3 bodies
+here: formats in the order they were set, deferred handlers, object references. The browser's rule for it is kept: writing
+needs a user action (#2191), reading only in a paste (#2179); Adobe's projector lets a movie write at any time.
+
+**A native class has no room for new slots**: the VM allocates sizeofInstance bytes. Clipboard's added slots first overlapped
+its C++ fields, then lay past its end. Its `avmglue_classEntries` entry and `createInstanceProc` had to grow (irpatch.txt, 60/48).
+
+**Settings panel** (airsettings.js): one record as SettingsManager keeps it, per-site limits, "Remember", the storage request,
+the tab last shown; Flash Player does dim the movie behind it. **Links and page security** (navigate.c, sandbox): #2051,
+#2060, #2137, #2146, #2149 by allowScriptAccess, allowNetworking and the sites of page and movie.
+
+**Keyboard and focus.** A touch device has no key state and is always active. Key.isDown, isToggled, activate/deactivate,
+keyLocation and the layout's key codes come from the page (keystate.c, keyevent.py). View::HandleKeyPress sends copy, cut,
+paste and selectAll to a focused object that is not a text field, never without a focus.
+- Text without a key (mode bit 16, Windows' WM_CHAR): input methods, characters outside the BMP one UTF-16 unit at a time.
+- A dead key (bit 17) has a keyDown and no text. The page is not told its character: the US layout's is used.
+- A browser only offers input methods and phone keyboards on an editable element. An invisible textarea has the page's focus
+  while a Flash text field has the movie's (UITextField becomeFirstResponder, airplayer.js `textInput`). Only on Android are
+  words shown while being composed. Tested with Chromium's composition events, not on a phone or a Mac.
+
+**Mouse.** AIR for phones takes a press near an object for one on it (ProximalHitInfo in DisplayList::HitButton, 40 times the
+display scale). Flash Player has no such thing: the radius is 0 now (irpatch.txt). A click where the mouse already is sends no
+mouseMove.
+
+**Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; irpatch.txt puts them back.
+
+**File dialogs** (plat/filechooser.c, vfs.c). iOS has none. FileReference's browse, load, save, download and upload use the
+page's: `fileDialog` in airplayer.js opens a file input or saves a download, and AIR's file threads run once it answers.
+Test: filetest.js. As with links, a movie from another site than its page needs `allowscriptaccess=always`.
+
+**Projector mode.** Ruffle's outputs come from the standalone player, which differs from a page in security and in what needs
+a user's click. `projector: true` (airplayer.js, `air_player_cmd(14)`) switches that; ruffle.html uses it, pages must not.
+It has to be set before the first frame (`air_init_bugcompat`).
+
+**Pixel Bender** (plat/mmgc/pixelbender.cpp). AIR for iOS keeps the shader interpreter (ssmir) and leaves the bytecode loader
+out, so Shader, ShaderFilter, ShaderJob, beginShaderFill and blendShader did nothing. The loader turns the bytecode into
+ssmir's opcodes and fills in ShaderData.
+- Words are big-endian; the 16 bit register and integer fields inside them are swapped.
+- Flash's own bugs are kept: `equal` on vectors compares with the first source component, `notEqual` on matrices has no result.
+- ShaderJob works on threads: ShaderJobManager::Thread is a coroutine now, or no job would ever run.
+- AIR scrambles ByteArray's buffer pointer, so avmplus's inline accessors to it (GetLength, get_length, GetReadableBuffer) crash.
+  Use the virtual reads and `Available()`. Also check with `nm` that such an object defines no weak copies of them: the linker
+  could take those for the whole player.
+
+**Tests that are not bugs here.** Ruffle's focus tests repeat a MouseMove at the same place, which the player ignores (ruffle.html
+moves one pixel on). edittext_hscroll runs on past the frame its output stops at.
+add, asnative, as_set_prop_flags, closure_scope, allow_networking_import_assets and edittext_restrict_events behave as in
+Adobe's Windows projector.

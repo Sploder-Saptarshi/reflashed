@@ -650,3 +650,32 @@ On by default where the browser has it. `?hwvideo=0` (or `FlashWasm.config.hwVid
 the browser's software decoder, for testing without a GPU. `player.host.videoStats` counts its streams and frames; the page log says
 "[video] back to FFmpeg: <reason>" when it gave up. A clone of FFmpeg patched before this session must be reset first
 (`git -C ffmpeg checkout .`), then `build_ff.sh` as above.
+
+## Session 82: AIR against Flash Player
+
+```bash
+export CHROME=/opt/pw-browsers/chromium
+node airwasm/web/keytest.js         # keys, focus, clipboard, input methods, hit areas (real browser events)
+node airwasm/web/settingstest.js    # the Settings panel
+node airwasm/web/filetest.js        # file dialogs: load, save, download, upload
+node airwasm/web/pagetest.js        # links, allowScriptAccess, allowNetworking (alone: it waits on timers)
+```
+
+Ruffle's SWF tests hold what Adobe's players print. They need a clone of github.com/ruffle-rs/ruffle outside this repository:
+
+```bash
+RUFFLE=~/ruffle OUT=/tmp/r.json node airwasm/web/ruffle.js 'avm2/focus'     # no filter: all of them, some 15 minutes
+```
+
+The built-in ActionScript of the two players, by name and by code (the binary is Flash Player 35's arm64 debugger):
+
+```bash
+python3 -I tools/air/apidiff.py <AbcData.ll> <PlayerAvmCore.ll> <FP35 binary>
+python3 -I tools/air/bodydiff.py $W/pl/lc/avmglue_abc.c <FP35 binary> avmglue
+```
+
+`tools/tests/airdiff.swf` and `clip.swf` print API behaviour; the `.txt` beside each is Adobe's projector's output (`drm` alone
+differs on purpose). The movie's `trace()` reaches the page as `flashwasm-trace` events with `FlashWasm.config.trace = true` or
+`?astrace` (off otherwise: release players do not trace).
+`<embed>`'s `allowScriptAccess` and `allowNetworking` work as in Flash: a SWF from another site than the page needs
+`allowScriptAccess="always"` for ExternalInterface, `javascript:` and `_self` links.

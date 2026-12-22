@@ -23,7 +23,9 @@ using namespace llvm;
 namespace {
 const char *const Threads[] = {"_ZN10FileStream10FileThreadEv", "_ZN9NetStream14DataFeedThreadEv",
   "_ZN10FlashVideo14AsyncAVDecoder17VideoDecodeThreadEv", "_ZN10FlashVideo14AsyncAVDecoder17AudioDecodeThreadEv",
-  "_ZN20VP6VideoDecompressor10threadFuncEPS_"};
+  "_ZN20VP6VideoDecompressor10threadFuncEPS_",
+  "_ZN13FileReference22RunLocalLoadThreadBodyEPv", "_ZN13FileReference22RunLocalSaveThreadBodyEPv",
+  "_ZN7avmplus16ShaderJobManager6ThreadEPNS0_10ThreadInfoE"};
 
 struct ThreadCoro : PassInfoMixin<ThreadCoro> {
   static bool sleeps(CallInst &K) {
