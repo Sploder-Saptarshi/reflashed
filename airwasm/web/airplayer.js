@@ -94,11 +94,14 @@
     };
     // ---- input
     const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };
-    const held = new Set(), keys = o.keys || window;   // auto-repeat sends no extra downs, as on the desktop player
+    const held = new Set(), keys = o.keys || window;   // auto-repeat sends more downs, as on the desktop player
     // the Settings panel is modal: while it is up, only its own player gets keys (it sits beside the canvas, in the
     // element's shadow root under <flash-wasm-player>)
     const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
-    on(keys, 'keydown', (e) => { if (e.metaKey || modal()) return; if (e.keyCode) host.keyState(e.keyCode, true); if (!held.has(e.key) && host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
+    // while the context menu is open the movie keeps running but gets no keys or mouse events, as on the desktop player
+    // (only the releases of what was already down)
+    let menuOpen = false; const buttons = new Set();
+    on(keys, 'keydown', (e) => { if (e.metaKey || menuOpen || modal()) return; if (e.keyCode) host.keyState(e.keyCode, true); if (host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
     on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
     on(window, 'blur', () => { host.keyState(null, false); for (const k of held) host.key(false, k); held.clear(); });
     // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS (view coordinates
@@ -107,17 +110,17 @@
     const pos = (e) => { const r = canvas.getBoundingClientRect(), [w, h] = o.size(); return [(e.clientX - r.left) * w * dpr / r.width, (e.clientY - r.top) * h * dpr / r.height]; };
     const BTN = { 0: [1, 2], 1: [5, 6], 2: [3, 4] };
     on(canvas, 'pointerdown', (e) => {
-      const b = BTN[e.button]; if (!b) return; canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons);
+      const b = BTN[e.button]; if (!b || menuOpen) return; buttons.add(e.button); canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons);
       const cx = e.clientX, cy = e.clientY;
       host.mouse(b[0], px, py, e.buttons, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); canvas.focus(); e.preventDefault();
     });
-    on(canvas, 'pointermove', (e) => { const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
-    on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
+    on(canvas, 'pointermove', (e) => { if (menuOpen) return; const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
+    on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b || !buttons.delete(e.button)) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
     on(canvas, 'contextmenu', (e) => e.preventDefault());
     // the wheel: Flash's delta is in lines, up positive (3 a notch, as on Windows); the page does not scroll under the movie
     let wheelAcc = 0;
     on(canvas, 'wheel', (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (menuOpen) return;
       wheelAcc += e.deltaMode === 1 ? -e.deltaY : e.deltaMode === 2 ? -e.deltaY * 30 : -e.deltaY / 33.3;
       const d = Math.trunc(wheelAcc); if (!d) return; wheelAcc -= d;
       const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); host.mouse(7, px, py, d);
@@ -145,7 +148,8 @@
       }
       items.push({ id: 'settings', label: 'Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
       player.menu = items.map((i) => i.id);
-      const it = await CM.show(cx, cy, items);
+      menuOpen = true;
+      const it = await CM.show(cx, cy, items).finally(() => { menuOpen = false; });
       canvas.dataset.menu = it ? it.id : 'cancel';
       if (!it) return;
       const id = it.id;

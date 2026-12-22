@@ -91,10 +91,14 @@ static void update_cursor(void) {
 struct mouse { int type, x, y, buttons; };
 int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);
 _Bool air_orig_DispatchMouseEvent(void *o, void *type, _Bool b, _Bool c, double x, double y, void *rel, int d, int e, _Bool *f, _Bool g);
-static void *cm_watch; static int cm_seen;
+_Bool _ZN7avmplus21EventDispatcherObject20HasAnyEventListenersEPNS_6StringEb(void *o, void *type, _Bool b);
+static void *cm_watch, *cm_down, *cm_click; static int cm_seen, cm_taken;
 _Bool _ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb(
     void *o, void *type, _Bool b, _Bool c, double x, double y, void *rel, int d, int e, _Bool *f, _Bool g) {
-    if (cm_watch && type == cm_watch) cm_seen = 1;
+    /* Flash Player's DispatchMouseEvent has one step AIR's lacks: a rightMouseDown whose path has a rightClick listener
+       counts as handled, so the movie gets the click and the player shows no menu */
+    if (cm_watch && type == cm_down && _ZN7avmplus21EventDispatcherObject20HasAnyEventListenersEPNS_6StringEb(o, cm_click, 0)) cm_taken = 1;
+    if (cm_watch && type == cm_watch) { if (cm_taken) return 0; cm_seen = 1; }
     return air_orig_DispatchMouseEvent(o, type, b, c, x, y, rel, d, e, f, g);
 }
 /* after a right button press: 1 if Flash Player would open its context menu (see air_ctxmenu_items for the movie's) */
@@ -151,8 +155,9 @@ static void do_mouse(void *p) {
     case 2: _ZN10coreplayer4View7MouseUpEiii(v, m->x, m->y, 1); break;
     case 3: {   /* note whether the click sends MouseEvent.CONTEXT_MENU (AIR skips it when the movie listens for rightMouseDown) */
         void *cp = *(void **)((char *)v + 32);
-        cm_watch = (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), 54);
-        cm_seen = 0;
+#define NAME(k) ((void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), k))
+        cm_watch = NAME(54); cm_down = NAME(49); cm_click = NAME(13);   /* contextMenu, rightMouseDown, rightClick */
+        cm_seen = cm_taken = 0;
         _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, 1);
         cm_watch = NULL;
         break; }
