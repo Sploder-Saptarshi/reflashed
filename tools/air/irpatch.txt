@@ -321,3 +321,10 @@ sdisplay $a declare void @_ZN11DisplayList10CreateRootEv(ptr)
 # URLStreamGlue: signed Flex libraries (airwasm/plat/swz.c)
 URLStreamGlue s/^define (.*)@_ZN7avmplus13DataURLStream11StreamCloseEv\(/define \1@air_orig_DataURLStream_StreamClose(/
 URLStreamGlue $a declare void @_ZN7avmplus13DataURLStream11StreamCloseEv(ptr)
+# splayer: fscommand (airwasm/plat/fullscreen.c). CorePlayer::GetURL drops requests for "FSCommand:"
+splayer s/@_Z11StripSchemePKcS0_\(ptr ([^,()]*), ptr [^,()]*@\.str\.272\)/@air_fscommand_url(ptr \1, ptr %0, ptr %1)/
+splayer $a declare ptr @air_fscommand_url(ptr, ptr, ptr)
+# iOS 8's status bar hides after a rotation to landscape, which here would mean full screen (plat/fullscreen.c)
+CTAIRStandaloneViewController /^define .*hideTheStatusBar:\]/,/^}/{/call void/d}
+# AIR on phones ignores Stage.fullScreenSourceRect for new movies; Flash Player never does
+StageProfile /^define .*StageMobileDevice27SetFullscreenSourceRectImpl/,/^}/s/icmp (samesign )?([su]lt) i32 (%[0-9]+), 17$/icmp \2 i32 \3, 2147483647/

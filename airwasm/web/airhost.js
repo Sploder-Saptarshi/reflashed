@@ -431,6 +431,8 @@
       },
       host_open_url: (p) => { const u = str(p); log('[openURL] ' + u); if (o.openURL) o.openURL(u); return 1; },
       host_set_status: () => {},
+      host_fullscreen: (on) => { isFull = !!on; if (o.fullscreen) o.fullscreen(!!on); },
+      host_fscommand: (n, a, projector) => { if (o.fscommand) o.fscommand(str(n), str(a), !!projector); },
       host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
       // the time zone as Windows describes it, for plat/timezone.c: [minute it was read, standard offset in minutes, then
       // the month, weekday, week (5: last) and minute of the day (old local time) daylight saving starts and ends]
@@ -685,7 +687,7 @@
 <key>CTInitialWindowContent</key><string>${swfName}</string><key>CTInitialWindowTitle</key><string>AIRApp</string>
 <key>CTNamespaceURI</key><string>http://ns.adobe.com/air/application/32.0</string><key>CTMaxSWFMajorVersion</key><integer>${ver}</integer>
 <key>CTAutoOrients</key><false/><key>CTAspectRatio</key><string>landscape</string><key>renderMode</key><string>${mode}</string>
-<key>CTRequestedDisplayResolution</key><string>${(o.screen && o.screen[2] > 1) ? 'high' : 'standard'}</string><key>UIStatusBarHidden</key><true/><key>UILaunchStoryboardName</key><string>LaunchScreen</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
+<key>CTRequestedDisplayResolution</key><string>${(o.screen && o.screen[2] > 1) ? 'high' : 'standard'}</string><key>UIStatusBarHidden</key><false/><key>UILaunchStoryboardName</key><string>LaunchScreen</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
 </dict></plist>`));
       addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
       restoreStore();
@@ -764,8 +766,9 @@
       return menu;
     };
     // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'showAll' 'play' 'loop' 'rewind'
-    // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; 'state' -> { loop, playing }
-    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13, projector: 14 };
+    // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; ['fullscreen', 0|2]; 'state' -> { loop, playing }
+    let isFull = false;
+    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13, fullscreen: 15 };
     const cmd = (name, arg) => {
       if (!x.air_player_cmd) return 0;
       const c = CMDS[name] || +name; let a = 0;
@@ -792,7 +795,7 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     const close = () => { closed = true; for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
+    return { fullscreen: () => isFull, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

@@ -4,11 +4,13 @@
 // movie's domain with the page's; FlashSecurity::URLRequestPermitted; the errors #2051, #2060, #2137, #2146), but AIR has
 // no page: CorePlayer::GetAbsolutePageURL answers "none", nothing sets the two HTML parameters, and links are
 // limited to a list of schemes per sandbox (none at all for the web: every navigateToURL threw #2193).
-int host_page_param(int which, char *buf, int n);   // 0 the page's address, 1 the top window's, 2 allowScriptAccess, 3 allowNetworking; its length, 0: none
+int host_page_param(int which, char *buf, int n);   // 0 the page's address, 1 the top window's, 2 allowScriptAccess, 3 allowNetworking, 4 allowFullScreen, 5 allowFullScreenInteractive, 6 "true" as a projector; its length, 0: none
 int host_navigate(const char *url, const char *window, const char *post, int postLen, const char *headers);
 void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);
 _Bool _ZN10CorePlayer23SetOutboundScriptAccessEPKc(void *cp, const char *s);
 _Bool _ZN10CorePlayer18SetAllowNetworkingEPKc(void *cp, const char *s);
+_Bool _ZN10CorePlayer18SetAllowFullScreenEPKc(void *cp, const char *s);
+_Bool _ZN10CorePlayer29SetAllowFullScreenInteractiveEPKc(void *cp, const char *s);
 int _ZNK10CorePlayer21CalcCorePlayerVersionEv(const void *cp);
 char *_Z22CreateURLAsEscapedMBCSPKci(const char *url, int version);
 void _ZN4MMgc12SystemDeleteEPv(void *p);   // CreateStr allocates with SystemNew
@@ -27,10 +29,16 @@ void _ZN10CorePlayer18GetAbsolutePageURLEPNS_9PageURL_tEPPc(void *cp, int *statu
 void _ZN10CorePlayer19GetTopWindowPageURLEPNS_9PageURL_tEPPc(void *cp, int *status, char **out) { (void)cp; page(1, status, out); }
 
 // the HTML parameters, set before the movie runs (flashvars.c, asked for the root movie's FlashVars)
+int air_projector;   // Adobe's projector rather than its plug-in (tests)
 void air_page_params(void *cp) {
   char b[32];
+  // what needs a user's action works without one: CoreGlobals' switch that CorePlayer::DoesExecutionResultFromUserAction looks at
+  if (host_page_param(6, b, sizeof b) > 0) { air_projector = 1; (*(char **)((char *)cp + 32))[227] = 1; }
   if (host_page_param(2, b, sizeof b) > 0) _ZN10CorePlayer23SetOutboundScriptAccessEPKc(cp, b);
   if (host_page_param(3, b, sizeof b) > 0) _ZN10CorePlayer18SetAllowNetworkingEPKc(cp, b);
+  // AIR allows both unless told otherwise
+  _ZN10CorePlayer18SetAllowFullScreenEPKc(cp, host_page_param(4, b, sizeof b) > 0 ? b : "false");
+  _ZN10CorePlayer29SetAllowFullScreenInteractiveEPKc(cp, host_page_param(5, b, sizeof b) > 0 ? b : "false");
 }
 
 // Flash Player's version of this check allows everything (the other checks still run)
@@ -39,6 +47,9 @@ _Bool _ZN10CorePlayer28StrictValidateURLForNavigateEPKcN4MMgc5GCAPI5GCRefI15Secu
 // PlatformPlayerBase::DoNavigateToURLImpl. AIR for iOS escaped the whole address for SWFs before version 15, "%" included
 // (%2D arrived as %252D), and dropped the target window, POST data and headers. Flash Player escapes only what is not ASCII.
 struct URLRequest { char pad[32]; char *url, *window, *post; int postLen; char *headers; };   // $W/layout: 32, 36, 40, 44, 48
+// CorePlayer::GetURL drops fscommands (irpatch.txt asks here instead): not NULL when it was one (fullscreen.c)
+int air_fscommand(void *cp, const char *url, const char *args);
+const char *air_fscommand_url(const char *url, void *cp, struct URLRequest *r) { return url && air_fscommand(cp, url, r->window) ? url : 0; }
 _Bool _ZN8CTPlayer19DoNavigateToURLImplEP10URLRequest(void *cp, struct URLRequest *r) {
   if (!r || !r->url) return 0;
   char *u = _Z22CreateURLAsEscapedMBCSPKci(r->url, _ZNK10CorePlayer21CalcCorePlayerVersionEv(cp));

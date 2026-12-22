@@ -87,10 +87,4 @@ int _ZN7avmplus13PlayerAvmCore13getDefaultAPIEv(void *core) {
 // latest BugCompatibility (34) for application content; Flash Player derives it from the SWF's version
 // (ScriptPlayer::SwfBugCompatibility -> CalcBugCompatibilityVersion, lazily). irpatch.txt points initCommon's two
 // calls here, so the lazy path runs. E.g. gotoAndStop("") on a label-less clip throws #2109 only for SWF 11 and up.
-extern int air_projector;
-void *_ZN7runtime10AIRRuntime10getRuntimeEv(void);
-void air_init_bugcompat(void *player, int version) {
-  (void)player; (void)version;
-  char *rt = _ZN7runtime10AIRRuntime10getRuntimeEv(), *cp = rt ? *(char **)(rt + 52) : 0;
-  if (cp && air_projector) cp[2903] = 1;   // CorePlayer::DoesExecutionResultFromUserAction: always, as in Adobe's projector (tests)
-}
+void air_init_bugcompat(void *player, int version) { (void)player; (void)version; }

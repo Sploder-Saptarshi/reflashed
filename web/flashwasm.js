@@ -130,7 +130,7 @@
         {
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
-            size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
+            size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, allowFullScreen: params.allowfullscreen, allowFullScreenInteractive: params.allowfullscreeninteractive, fullscreenElement: this, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
             jit: !(cfg().jit === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || cfg().hwVideo, test: Q.has('test'), asTrace: !!cfg().trace || Q.has('astrace'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
           this.instance = { backend: 'air', player, canvas: c }; if (this._vol !== 1 && player.setVolume) player.setVolume(this._vol); this._fit(); }
@@ -147,7 +147,7 @@
 
   // ---- finding Flash content
   const low = (s) => (s || '').trim().toLowerCase(), swfUrl = (u) => !!u && /\.swf(?:$|[?#])/i.test(u.trim());
-  const PNAMES = ['flashvars', 'bgcolor', 'allowscriptaccess', 'base', 'scale', 'salign', 'wmode', 'quality', 'menu', 'allowfullscreen', 'allownetworking', 'align'];
+  const PNAMES = ['flashvars', 'bgcolor', 'allowscriptaccess', 'base', 'scale', 'salign', 'wmode', 'quality', 'menu', 'allowfullscreen', 'allowfullscreeninteractive', 'allownetworking', 'align'];
   const kids = (el, sel) => [...el.children].filter((c) => c.matches(sel));
   function paramMap(el) { const m = {}; if (el.localName === 'embed') { for (const n of PNAMES.concat(['movie', 'src'])) if (el.hasAttribute(n)) m[n] = el.getAttribute(n); } else for (const p of kids(el, 'param')) { const n = low(p.getAttribute('name')); if (n && !(n in m)) m[n] = p.getAttribute('value') || ''; } return m; }
   const objUrl = (el) => { const m = paramMap(el); return el.localName === 'embed' ? el.getAttribute('src') : (m.movie || m.src || el.getAttribute('data') || null); };

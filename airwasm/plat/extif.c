@@ -243,6 +243,7 @@ int air_storage_usage(char *cp, int check);
 #define CP_SPLAYER 428        /* ScriptPlayer* (its ScriptThread at offset 0) */
 #define ST_FLAGS 40           /* ScriptThread: bit 0 loop, bit 1 playing */
 static int cmd_code, cmd_res; static const char *cmd_arg;
+void air_fullscreen(void *view, int arg);   /* fullscreen.c */
 static void do_cmd(void *p) {
     (void)p; void *v = entered_view; if (!v) return;
     char *cp = *(char **)((char *)v + 32), *pd = cp + CP_PD;
@@ -260,16 +261,15 @@ static void do_cmd(void *p) {
     case 10: cmd_res = air_ctxmenu_select_item((int)(uintptr_t)cmd_arg); break;
     case 12: { void *re = field(focus(*(void **)((char *)v + 36))); if (re) air_edit_do(re, (int)(uintptr_t)cmd_arg); break; }
     case 13: cmd_res = air_storage_usage(cp, (int)(uintptr_t)cmd_arg); break;
+    case 15: air_fullscreen(v, (int)(uintptr_t)cmd_arg); break;
     case 11: cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0; break;
     default: if (cmd_code >= 100 && cmd_code < 140 && st) cmd_res = *(int *)(st + (cmd_code - 100) * 4); break;
     }
 }
 /* cmd 1 zoom in, 2 zoom out, 3 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
    8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 13 the site's storage in use (arg 1: its limit changed),
-   14 what needs a user's action works without one (arg 1), as in Adobe's projector, 11 -> state bits (bit 0 loop, bit 1 playing) */
-int air_projector;   /* read in sandbox.c, before the movie's first script */
+   15 full screen (arg 0 the page left it, 2 its keyboard was allowed), 11 -> state bits (bit 0 loop, bit 1 playing) */
 int air_player_cmd(int cmd, const char *arg) {
-    if (cmd == 14) return air_projector = arg != 0;
     cmd_code = cmd; cmd_arg = arg; cmd_res = 0;
     air_enter(do_cmd, NULL);
     return cmd_res;

@@ -98,8 +98,23 @@
     // the drawing buffer is the stage's CSS size times the device pixel ratio, set once at the start: the player then
     // reallocates its drawable on resizes, and setting canvas.width again would clear the screen until the next frame
     const dpr = o.dpr || window.devicePixelRatio || 1;
-    let placed = false;
-    const place = () => { const [w, h] = o.size(); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; if (!placed) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); placed = true; } return [w, h, dpr]; };
+    let placed = false, fs = false;
+    const place = () => { const [w, h] = fs && !o.fullscreenElement ? [window.innerWidth, window.innerHeight] : o.size(); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; if (!placed) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); placed = true; } return [w, h, dpr]; };
+    // Stage.displayState (plat/fullscreen.c): the browser's full screen, on o.fullscreenElement (it then gives the size) or
+    // the canvas. The movie is in full screen at once; it is told when the browser refuses or the visitor leaves (Esc).
+    const fsTarget = o.fullscreenElement || canvas, fsNow = () => (fsTarget.getRootNode().fullscreenElement || document.fullscreenElement || document.webkitFullscreenElement) === fsTarget;
+    const fsLeft = () => { fs = false; if (player.running && !player.error) host.cmd('fullscreen', 0); if (!o.fullscreenElement) player.resize(); };
+    const fullscreen = (on) => {
+      if (o.projector) return;   // tests: nobody clicked
+      if (on) { const ask = fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen; Promise.resolve().then(() => { if (!ask) throw new Error('no full screen here'); return ask.call(fsTarget); })
+        .then(() => { if (!host.fullscreen()) return leave(); fs = true; host.cmd('fullscreen', 2); if (!o.fullscreenElement) player.resize(); }, (e) => { log('[fullscreen] ' + e.message); fsLeft(); }); } else leave();
+    };
+    const leave = () => { if (fsNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); };
+    // fscommand(name, args): the page's function <id>_DoFSCommand, as Flash Player does; the projector itself knows "quit"
+    const fscommand = (name, args, projector) => {
+      if (projector) { if (name.toLowerCase() === 'quit') player.quit = true; return; }
+      setTimeout(() => { const f = o.onFSCommand || (o.objectId && window[o.objectId + '_DoFSCommand']); if (typeof f === 'function') f(name, args); }, 0);
+    };
     const screen0 = place();
     player.dpr = dpr;
     const m2d = document.createElement('canvas').getContext('2d');
@@ -111,7 +126,8 @@
       eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
       textInput: (on) => textInput(on),
       openURL: o.openURL || navigate,
-      pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking][k] || '',
+      pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking, o.projector ? 'true' : o.allowFullScreen, o.projector ? 'true' : o.allowFullScreenInteractive, o.projector ? 'true' : ''][k] || '',
+      fullscreen: (on) => fullscreen(on), fscommand,
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
       swfUrl: o.appSandbox ? undefined : swfUrl, swfName: name,   // the movie's web address (plat/sandbox.c); o.appSandbox: keep AIR's app:/ (the Settings movie)
@@ -126,16 +142,16 @@
     if (o.glLog) host.stats().log = [];
     host.bundle(name, swf);
     log('main -> ' + host.boot());
-    if (o.projector) host.cmd('projector', 1);   // file dialogs, clipboard… without a click, as in Adobe's projector (tests)
     player.ready = true;
     if (o.quality && o.quality !== 'high') host.cmd('quality', o.quality);
     const loop = () => {
       if (!player.running) return;
-      try { const t = performance.now(); host.frame(); player.busyMs += performance.now() - t; player.frames++; requestAnimationFrame(loop); }
+      try { const t = performance.now(); host.frame(); player.busyMs += performance.now() - t; player.frames++; if (player.quit) player.stop(); else requestAnimationFrame(loop); }
       catch (e) { player.error = e.message; log('stopped: ' + e.message); if (o.stack && e.stack) log(e.stack.split('\n').slice(0, o.stack > 1 ? o.stack : 24).join('\n')); host.lastMessages(); if (o.onError) o.onError(e); }
     };
     // ---- input
     const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) on(document, ev, () => { if (fs && !fsNow()) fsLeft(); });
     const keys = o.keys || window;
     // the keys the movie was told are down: physical key -> [key, location, keyCode]. Matched by the physical key, since
     // the character can change while it is held (Shift let go first); auto-repeat sends more downs, as on the desktop player

@@ -96,4 +96,5 @@ const more = (r, t) => { const n = t.expect.split('\n').length, o = r.out.split(
   }));
   await br.close(); srv.close(); save();
   console.log(`${res.length} tests ` + JSON.stringify(res.reduce((a, r) => (a[r.v] = (a[r.v] || 0) + 1, a), {})));
+  process.exit(0);   // the hang timers would keep Node waiting
 })();

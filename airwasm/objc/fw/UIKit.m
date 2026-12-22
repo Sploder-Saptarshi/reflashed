@@ -4,6 +4,7 @@
 
 typedef struct { CGFloat r, g, b, a; } rgba;
 void host_screen(float *wh_scale);               // CSS width, height, devicePixelRatio of the player's element
+void host_fullscreen(int on);
 void host_set_status(const char *what, int v);    // status bar / idle timer hints (no-ops in a page)
 int host_open_url(const char *url);
 
@@ -12,6 +13,7 @@ int host_open_url(const char *url);
 @interface UIView : UIResponder {
   @public CALayer *_layer; id _subviews; UIView *_superview; id _bg; NSInteger _tag; NSUInteger _autoresize;
   BOOL _hidden, _userInteraction, _multiTouch, _opaqueV, _clips; CGAffineTransform _transform; id _gestures; CGFloat _alpha;
+  id _controller;   // the view controller whose view this is (the next responder)
 }
 - (id)initWithFrame:(CGRect)f; - (CGRect)frame; - (CGRect)bounds; - (void)setFrame:(CGRect)f; - (id)window; - (void)layoutSubviews; - (void)resizeSubviewsFrom:(CGSize)old;
 @end
@@ -186,7 +188,7 @@ static void autoresize(CGFloat *o, CGFloat *l, CGFloat sup, CGFloat d, NSUIntege
 - (id)subviews { return [[_subviews copy] autorelease]; }
 - (id)superview { return _superview; }
 - (id)window { UIView *v = self; while (v->_superview) v = v->_superview; return [v isKindOfClass:objc_lookUpClass("UIWindow")] ? v : nil; }
-- (id)nextResponder { return _superview; }
+- (id)nextResponder { return _controller ? _controller : _superview; }
 - (void)insertSubview:(UIView *)v atIndex:(NSInteger)i {
   if (!v) return;
   [v retain]; [v removeFromSuperview];
@@ -284,10 +286,10 @@ static void autoresize(CGFloat *o, CGFloat *l, CGFloat sup, CGFloat d, NSUIntege
 - (id)init { return [self initWithNibName:nil bundle:nil]; }
 - (id)initWithNibName:(id)n bundle:(id)b { (void)b; _nibName = [n copy]; return self; }
 - (id)initWithCoder:(id)c { (void)c; return [self init]; }
-- (void)dealloc { [_view release]; [_nibName release]; [_presented release]; [super dealloc]; }
+- (void)dealloc { if (_view) _view->_controller = nil; [_view release]; [_nibName release]; [_presented release]; [super dealloc]; }
 - (void)loadView { screen(); _view = [[UIView alloc] initWithFrame:R(0, 0, scr[0], scr[1])]; }
-- (id)view { if (!_view) { [self loadView]; [self viewDidLoad]; } return _view; }
-- (void)setView:(UIView *)v { [v retain]; [_view release]; _view = v; }
+- (id)view { if (!_view) { [self loadView]; if (_view) _view->_controller = self; [self viewDidLoad]; } return _view; }
+- (void)setView:(UIView *)v { [v retain]; if (_view) _view->_controller = nil; [_view release]; _view = v; if (v) v->_controller = self; }
 - (BOOL)isViewLoaded { return _view != nil; }
 - (void)viewDidLoad {}
 - (void)viewWillAppear:(BOOL)a { (void)a; }
@@ -375,9 +377,9 @@ id fw_app;
 - (void)setStatusBarOrientation:(NSInteger)o animated:(BOOL)a { (void)a; _sbOrient = o; }
 - (double)statusBarOrientationAnimationDuration { return 0.3; }
 - (CGRect)statusBarFrame { return R(0, 0, 0, 0); }
-- (BOOL)isStatusBarHidden { return YES; }
-- (void)setStatusBarHidden:(BOOL)h { _sbHidden = h; }
-- (void)setStatusBarHidden:(BOOL)h withAnimation:(NSInteger)a { (void)a; _sbHidden = h; }
+- (BOOL)isStatusBarHidden { return _sbHidden; }   // AIR's full screen (plat/fullscreen.c)
+- (void)setStatusBarHidden:(BOOL)h { [self setStatusBarHidden:h withAnimation:0]; }
+- (void)setStatusBarHidden:(BOOL)h withAnimation:(NSInteger)a { (void)a; if (_sbHidden != h) { _sbHidden = h; host_fullscreen(h); } }
 - (void)setStatusBarStyle:(NSInteger)s { (void)s; }
 - (BOOL)isIdleTimerDisabled { return _idle; }
 - (void)setIdleTimerDisabled:(BOOL)d { _idle = d; host_set_status("idle", d); }

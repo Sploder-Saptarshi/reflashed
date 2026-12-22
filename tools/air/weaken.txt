@@ -72,3 +72,5 @@ OSXDateTime _Z8LocalTZAd
 WorkerDomainProfile _ZNK10coreplayer18WorkerDomainCommon15IsSupportedImplEv
 WorkerDomainProfile _ZN10coreplayer18WorkerDomainCommon16CreateWorkerImplE
 WorkerGlue _ZN7avmplus11WorkerClass15get_isSupportedEv
+# full screen from ActionScript 2 (airwasm/plat/fullscreen.c)
+CTPlayer _ZN8CTPlayer13SetFullScreenE
