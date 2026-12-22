@@ -11,5 +11,10 @@ CF="--target=wasm32-wasi $RT -msimd128 -mbulk-memory -mnontrapping-fptoint -msig
   --disable-avformat --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-postproc \
   --disable-pthreads --disable-asm --disable-debug --disable-runtime-cpudetect --disable-iconv \
   --enable-decoder=h264,aac > configure.out 2>&1 || { tail -20 configure.out ffbuild/config.log; exit 1; }
-make -j$(nproc) libavcodec/libavcodec.a libavutil/libavutil.a > make.out 2>&1 || { grep -m5 "error" make.out; tail -5 make.out; exit 1; }
-cp libavcodec/libavcodec.a libavutil/libavutil.a $O; ls -l $O/*.a
+make -j$(nproc) libavcodec/libavcodec.a libavutil/libavutil.a > make.out 2>&1 && make install-headers DESTDIR= INCDIR=$O/include >> make.out 2>&1 || { grep -m5 "error" make.out; tail -5 make.out; exit 1; }
+cp libavcodec/libavcodec.a libavutil/libavutil.a $O
+# the maths functions the player's libc lacks, from wasi-libc, and clang's 128-bit helpers
+LC=$(clang-18 --target=wasm32-wasi $RT -print-file-name=libc.a); [ -f "$LC" ] || LC=/usr/lib/wasm32-wasi/libc.a
+RTB=$(clang-18 --target=wasm32-wasi -print-libgcc-file-name)
+mkdir -p $O/m; cd $O/m; llvm-ar-18 x $LC $(llvm-ar-18 t $LC | grep -xE "(__sindf|__cosdf|__expo2|__math_(divzero|invalid|oflow|uflow|xflow)f?|__rem_pio2f|__rem_pio2_large|cosf|sinf|cbrtf?|cosh|sinh|tanh|expm1|hypot|atanf|log2f|log2f_data|llrintf?)\.o")
+rm -f $O/libffm.a; llvm-ar-18 rcs $O/libffm.a *.o; cp $RTB $O/libffrt.a; ls -l $O/*.a

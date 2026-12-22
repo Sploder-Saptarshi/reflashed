@@ -43,18 +43,22 @@ OBJS="$P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/po
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj), always linked in: built here first when it is missing. NOJIT=1 leaves
 # it out (AIR's interpreter runs everything); a player with the JIT can also turn it off per page with ?jit=0
 JITO=""; if [ -z "$NOJIT" ]; then ls $W/wj/*.o > /dev/null 2>&1 || bash $D/jit/build_jit.sh $W; JITO="$(ls $W/wj/*.o)"; fi; OBJS="$OBJS $JITO"
+# H.264 and AAC: ff/airff.c over FFmpeg's decoders (player/build_ff.sh -> <workdir>/ff)
+FFA=""; [ -f $W/ff/libavcodec.a ] || { echo "no $W/ff/libavcodec.a: run airwasm/player/build_ff.sh <ffmpeg source> $W first"; exit 1; }
+for c in $D/ff/*.c; do clang-18 --target=wasm32-wasi ${WASI_SYSROOT:+--sysroot=$WASI_SYSROOT} -O2 -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -I$W/ff/include -c $c -o $W/ff/$(basename $c .c).o || exit 1; done
+FFA="$W/ff/libavcodec.a $W/ff/libavutil.a $W/ff/libffm.a $W/ff/libffrt.a"; OBJS="$OBJS $W/ff/airff.o $W/ff/ffrt.o"
 EXP="${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_mouse --export=fw_resize --export=air_invalidate --export=air_ctxmenu_wanted --export=air_ctxmenu_edit --export=air_ctxmenu_items --export=air_player_cmd --export=air_ei_callin --export=air_storage_answer --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_add_held --export=fw_vfs_data --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace"
 # 1. what is still missing
 rm -f $P/gen/*   # regenerated from what is missing now
 GENO=""
-wasm-ld -o $P/probe.wasm --no-entry --no-demangle $EXP --growable-table $OBJS $GENO $P/libair.a --error-limit=0 2> $P/undef.log || true
-wasm-ld -o $P/probe.wasm --no-entry $EXP --allow-undefined --growable-table $OBJS $GENO $P/libair.a 2> $P/probe.log || { grep -v ">>>\|mismatch" $P/probe.log | head; exit 1; }
+wasm-ld -o $P/probe.wasm --no-entry --no-demangle $EXP --growable-table $OBJS $GENO $P/libair.a $FFA --error-limit=0 2> $P/undef.log || true
+wasm-ld -o $P/probe.wasm --no-entry $EXP --allow-undefined --growable-table $OBJS $GENO $P/libair.a $FFA 2> $P/probe.log || { grep -v ">>>\|mismatch" $P/probe.log | head; exit 1; }
 node -e "const m=new WebAssembly.Module(require('fs').readFileSync('$P/probe.wasm'));for(const i of WebAssembly.Module.imports(m))if(i.kind=='function')console.log(i.name)" > $P/funcs.txt
 python3 -I $D/player/stubgen.py $P/undef.log $P/funcs.txt $P/gen
 for m in $P/gen/*.m; do [ -f $m ] || continue; b=$(basename $m .m); $D/objc/occ.sh $m $P/gen/$b.bc && NOGCSPILL=1 AIRTOOLS=$T bash $T/retarget.sh $P/gen/$b.bc $P/gen; done
 for c in $P/gen/*.c; do [ -f $c ] || continue; clang $CF -c $c -o $P/gen/$(basename $c .c).o; done
 # 2. the player
 wasm-ld -o $P/air_player.wasm ${LINKMAP:+-Map=$P/air_player.map} --no-entry $EXP --allow-undefined --growable-table -z stack-size=$((4*1024*1024)) \
-  --initial-memory=$((128*1024*1024)) --max-memory=$((2048*1024*1024)) $OBJS $(ls $P/gen/*.o) $P/libair.a 2> $P/link.log || { grep -v ">>>\|mismatch" $P/link.log | head; rm -f $P/air_player.wasm; exit 1; }
+  --initial-memory=$((128*1024*1024)) --max-memory=$((2048*1024*1024)) $OBJS $(ls $P/gen/*.o) $P/libair.a $FFA 2> $P/link.log || { grep -v ">>>\|mismatch" $P/link.log | head; rm -f $P/air_player.wasm; exit 1; }
 grep -v "signature mismatch\|>>> defined" $P/link.log | head -5
 ls -la $P/air_player.wasm

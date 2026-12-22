@@ -26,13 +26,14 @@ extern int air_thread_ok;   // rt.c: pthread_create answers 0 (started) instead 
 #define LIST(t) (*(void **)((char *)(t) + 296))
 #define KICKED(w) (*(u8 *)((char *)(w) + 76))
 
-typedef struct { void *thread, (*start)(void *), *arg, *frame, *wait; double until; _Bool busy; } Co;
+typedef struct { void *thread, (*start)(void *), *arg, *frame, *wait; double until; _Bool busy, soon; } Co;
 enum { MAX = 64 };
 static Co cos[MAX];
 static Co *cur;
 
 void air_coro_begin(void *frame) { cur->frame = frame; }
-void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = ms == -1 ? 1e300 : host_now() + (unsigned)ms; }
+void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = cur->soon ? 0 : ms == -1 ? 1e300 : host_now() + (unsigned)ms; cur->soon = 0; }
+void air_coro_soon(void) { if (cur) cur->soon = 1; }   // from inside a thread: its next sleep ends at once (ff/airff.c)
 // TThreadWait::Wait's answer: false when kicked, true when the time ran out
 _Bool air_coro_woken(void) { void *w = cur->wait; if (w && KICKED(w)) { KICKED(w) = 0; return 0; } return 1; }
 void air_coro_done(void) {
