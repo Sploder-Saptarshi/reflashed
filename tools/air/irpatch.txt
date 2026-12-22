@@ -121,3 +121,14 @@ sndcodec s/^define (.*)@_ZN16DecompressorList6SelectEib\(/define \1@air_orig_Dec
 # the resampling filter AIR for iOS leaves out (airwasm/plat/resample.c)
 sndcodec s/^define (.*)@_ZN12CSoundDecomp12createFilterEddi\(/define \1@air_orig_createFilter(/
 sndcodec s/^define (.*)@_ZN12CSoundDecomp6filterEPKfRfS2_\(/define \1@air_orig_filter(/
+vp6c s/(call ptr %[0-9]+\(ptr [a-z ]*%[0-9]+, i32 [0-9]+, )i64 /\1i32 /
+# the desktop player starts in high quality (4x4 antialiasing); AIR for iOS starts in medium (2x2)
+CTUserDefaults /^define .*displayQuality\]"?\(/,/^}/s/ret i32 1$/ret i32 2/
+splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/{/ptr %0, i32 652$/{n;s/store i32 1,/store i32 2,/}}
+raster /^define .*@_ZN7CRasterC2EP9CTGlobals/,/^}/{/ptr %0, i32 72$/{n;s/store i32 2,/store i32 4,/}}
+sdisplay /^define .*@_ZN11DisplayList13GetAntialiasNE/,/^}/s/\[ 2, /[ 4, /g
+# video drawn in software: desktop Flash's conversion to RGB (airwasm/plat/yuv.c) and Sorenson deblocking (h263post.c)
+ColorConverter s/^define (.*)@_Z22ConvertYUV12ToRGBASpanP16ColorConverter_tiiiiPKhS2_S2_Pjill\(/define \1@air_orig_ConvertYUV12ToRGBASpan(/
+ColorConverter s/^define (.*)@_Z18ConvertYUV12ToBGRAP16ColorConverter_tiiiiPKhS2_S2_P9SMImage_tl\(/define \1@air_orig_ConvertYUV12ToBGRA(/
+DecompressFrame /^define .*@_Z19H263DecompressFrame/,/^}/{/@_Z16GetLastFifoError/,/^}/{/ptr %0, i32 40$/{n;n;s/= load i32, ptr %[0-9]+.*/= call i32 @air_h263_post(ptr %0, ptr %12)/}}}
+DecompressFrame $a declare i32 @air_h263_post(ptr, ptr)

@@ -276,6 +276,16 @@ struct Graft {
         (void)MI;
       } else if (auto *C = dyn_cast<CallInst>(I)) {
         Function *Cal = dyn_cast<Function>(C->getCalledOperand());
+        if (!Cal && !C->isInlineAsm()) {   // VP6's On2MemSet/On2MemCpy/On2MemMove pointers: their size_t is 32 bits in armv7
+          auto *L = dyn_cast<LoadInst>(C->getCalledOperand()->stripPointerCasts());
+          auto *GV = L ? dyn_cast<GlobalVariable>(L->getPointerOperand()->stripPointerCasts()) : nullptr;
+          FunctionType *T = C->getFunctionType();
+          if (GV && GV->getName().starts_with("On2Mem") && T->getNumParams() == 3 && T->getParamType(2)->isIntegerTy(64)) {
+            auto *N = B.CreateCall(FunctionType::get(T->getReturnType(), {T->getParamType(0), T->getParamType(1), B.getInt32Ty()}, false),
+                                   C->getCalledOperand(), {C->getArgOperand(0), C->getArgOperand(1), B.CreateTrunc(C->getArgOperand(2), B.getInt32Ty())});
+            N->setCallingConv(C->getCallingConv()); C->replaceAllUsesWith(N); C->eraseFromParent();
+          } else for (Type *P : T->params()) if (P->isIntegerTy(64)) { warn(F, "indirect call with an i64 argument"); break; }
+        }
         if (!Cal || Cal->isIntrinsic()) continue;
         FunctionType *want = Cal->getFunctionType(), *have = C->getFunctionType();
         if (want == have) continue;
