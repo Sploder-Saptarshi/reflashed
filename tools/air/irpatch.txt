@@ -105,6 +105,12 @@ Runtime $a declare void @air_init_bugcompat(ptr, i32)
 bmpfilters s/^define internal fastcc void @_ZL11BoxBlurPassPhiS_ijjdi\(/define fastcc void @air_orig_BoxBlurPass(/
 bmpfilters s/^define internal fastcc (zeroext i1 @_ZL13getBlurParamsdiR13blur_params_t\()/define fastcc \1/
 bmpfilters $a declare fastcc void @_ZL11BoxBlurPassPhiS_ijjdi(ptr, i32, ptr, i32, i32, i32, double, i32)
+# ColorMatrixFilter in 16 bits as on Intel (airwasm/plat/colormatrix.c)
+bmpfilters s/^define (.*)@_ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_PS3_\(/define \1@air_orig_ColorMatrixThread(/
+bmpfilters $a declare zeroext i1 @_ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_PS3_(ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr)
+# ColorTransform on a row of pixels as on Intel (airwasm/plat/colormap.c)
+raster s/^define (.*)@_Z13ApplyColorMapPK9RColorMapP4RGBIi\(/define \1@air_orig_ApplyColorMap(/
+raster $a declare void @_Z13ApplyColorMapPK9RColorMapP4RGBIi(ptr, ptr, i32)
 # Mouse.registerCursor and custom Mouse.cursor names (airwasm/plat/cursor.c)
 MouseProfile s/^define (.*)@_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE\(/define \1@air_orig_SetCursorImpl(/
 MouseProfile $a declare void @_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(ptr, ptr)
@@ -212,12 +218,16 @@ splayer /^define .*@_ZN11DisplayList14ButtonFocusSetE/,/^\}/s/^    i32 ([1346]),
 # ShaderDataGlue: ShaderDataObject's destructors also delete the loaded bytecode (airwasm/plat/mmgc/pixelbender.cpp)
 ShaderDataGlue /^define .*@_ZN7avmplus16ShaderDataObjectD[012]Ev/,/^}/ s/@_ZN7avmplus12ScriptObjectD2Ev\(/@air_shaderdata_dtor(/
 ShaderDataGlue $a declare ptr @air_shaderdata_dtor(ptr)
+splayer /^define .*(@air_orig_LocalToGlobalBoundingBox|@_ZN10CorePlayer24LocalToGlobalBoundingBoxE)/,/^}/{/, i32 2792$/{n;s/load i32, ptr %[0-9]+.*/call i32 @air_bounds_api([1 x i32] %1)/}}
+splayer $a declare i32 @air_bounds_api([1 x i32])
 splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/!s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
 splayer s/^define (.*)@_ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb\(/define \1@air_orig_LocalToGlobalBoundingBox(/
 splayer $a declare void @_ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb(ptr, [1 x i32], ptr, i1 zeroext)
 # splayer: _highquality = 1 is high quality on the desktop (iOS: medium)
 splayer /^define .*@_ZN10CorePlayer11SetPropertyEN4MMgc5GCAPI5GCRefI7SObjectEEid\(/,/^}/{/fcmp une double %3, 0\.000000e\+00$/{n;s/zext i1 (%[0-9]+) to i32$/select i1 \1, i32 2, i32 0/}}
 splayer $a @air_newest_api = external global i32
+sobject /^define .*@_Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb\(/,/^}/s/^  (%[0-9]+ = icmp sgt i32) %[0-9]+, 7$/  %airb = call i32 @air_bounds_api([1 x i32] %0)\n  \1 %airb, 7/
+sobject $a declare i32 @air_bounds_api([1 x i32])
 sobject s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
 sobject $a @air_newest_api = external global i32
 telesocket s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/

@@ -3,6 +3,10 @@
 // and the hit tests one behaviour for every SWF version. irpatch.txt makes splayer, sobject, telesocket and urlstream read this one instead.
 // 76: AIR 32's kApiVersion_VM_INTERNAL, as CorePlayer's constructor sets it.
 int air_newest_api = 76;
+// GetBoundingBox and LocalToGlobalBoundingBox ask the version of the object's own movie: up to SWF 10 the bounds come from the objects'
+// matrices as they are now, later ones from what was last laid out.
+int _ZN7SObject18CalcSObjectVersionEv(int obj);
+int air_bounds_api(int obj) { return _ZN7SObject18CalcSObjectVersionEv(obj) > 10 ? air_newest_api : 1; }
 // LocalToGlobalBoundingBox (hitTestObject, hitTestPoint without shapeFlag): the raster's antialiasing factor belongs to the bounds of
 // objects under the stage only; those of others are twips already.
 void _Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb(int obj, int *r, _Bool world, _Bool b, _Bool c);

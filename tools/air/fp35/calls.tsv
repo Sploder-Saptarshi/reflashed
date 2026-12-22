@@ -46,8 +46,7 @@ call	_ZNK10ScriptAtom9GetNumberEv	-	double (ptr)	-	MMgc bridge
 # destroys the record (AIR's destructor, FixedMalloc's delete) and keeps none.
 call	_ZN20FunctionScriptObject21SetRegisterParametersEP19DebugRegisterRecord	-	void (ptr, ptr)	-	MMgc bridge: the record is dropped
 # The order of a+b and a*b: C++ leaves it open, and the Mac compiler converts the right operand first where Flash Player
-# for Windows converts the left one (Ruffle's avm1/add, swf4_actions_coercion_order). plat/avm1order.c
+# for Windows converts the left one (Ruffle's avm1/add, swf4_actions_coercion_order). ActionAdd2 starts with the right
+# one on both. plat/avm1order.c
 site	_ZN10CorePlayer15HandleDoActionsEb+0x3358	-	air_avm1_pop_second	-	ActionAdd
 site	_ZN10CorePlayer15HandleDoActionsEb+0x3778	-	air_avm1_pop_second	-	ActionMultiply
-site	_ZN10CorePlayer15HandleDoActionsEb+0x47c8	-	air_avm1_both_primitive	-	ActionAdd2: both operands
-site	_ZN10CorePlayer15HandleDoActionsEb+0x481c	-	air_avm1_is_primitive	-	ActionAdd2: the left operand, done above
