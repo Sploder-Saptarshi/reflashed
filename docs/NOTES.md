@@ -2072,3 +2072,54 @@ Flash can split filters over threads, we have one.
 fp35tables.py now reads `$W/syms.tsv` (was /tmp/sym/all.tsv).
 
 Gates: corpus 45/45 (AS2 4/4) with the JIT and with jit=0, st3dtri60 [64,65,127,255], eitest 14/14.
+
+## Session 80: video
+
+Before this session no video played. References: Adobe's 32.0.0.465 projectors (Linux on Xvfb, Windows under Wine) for
+pixels, events and sound, and Flash Player 35's arm64 code where a number had to be known.
+
+**What was already there.** AIR's iOS library has the whole of NetStream (FLV and MP4 parsers, buffering, events), the
+Sorenson, VP6 and Screen Video decoders, and ADPCM, PCM, Nelly, Speex and G.711. It leaves H.264 and AAC to the phone.
+Those two and MP3 are FFmpeg n7.1.1 (`airwasm/ff/`, built by `airwasm/player/build_ff.sh`, LGPL 2.1 configuration), put
+behind AIR's own decoder classes. `ff/ffmpeg.patch` gives them the deviations of Flash's decoders.
+VP6 on armv7 is assembly; `tools/air/vp6c.sh` takes the C routines from the arm64 slice (module 1134).
+
+**Threads.** AIR decodes on threads of its own. We have one, so four modules (filestream, NetStream, AsyncAVDecoder,
+VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), which plat/threads.c resumes.
+
+**Picture, identical to the projector's for the clips compared:**
+- Quality: the desktop starts at "high" (4x4 samples), AIR iOS at medium; patched.
+- YUV to RGB: `(l + 2*coef*(chroma-128)) >> 7`. 709: `l=(Y-16)*149`, R +230V, G -28U -68V, B +270U; 601: 204, -50, -104,
+  258; FCC: 204, -48, -104, 260; SMPTE 240M: 230, -34, -70, 266. Full range luma: 129/128. The table based version is
+  only used for the last column of embedded video. H.264's matrix comes from the SPS (5, 6: 601; 4: FCC; 7: 240M; all
+  else, and none given: 709).
+- H.264 deblocking: Flash's decoder (MainConcept) leaves the standard inside partitioned inter macroblocks, for intra
+  macroblocks in P and B slices, and for streams that may hold fields; see the comments in ffmpeg.patch. 10 bit chroma
+  is kept to 9 bits. PTS is the tag's time plus the signed 24 bit offset, held to +-8000 ms.
+- H.263 deblocking (plat/h263post.c), scaled software video (plat/bltcodec.c, with the desktop SIMD code's signed 16 bit
+  fraction), Video.smoothing and smoothed bitmaps (plat/video.c, plat/smooth.c).
+
+**StageVideo** (plat/stagevideo.c). In a window the desktop player has no GPU planes: it composites up to eight in
+software (CPUVideoPlane), also for old SWF versions. AIR iOS has one GPU plane. Its View was compiled with a
+ColorConverter_t 16 bytes longer than the converter's own, so it compared the wrong fields (irpatch.txt, View). Two
+planes match the projector to the pixel. On the desktop GPU planes appear only in fullscreen; we stay in software there.
+
+**Sound:**
+- The AudioQueue (objc/fw/Audio.m) calls back when a buffer has been heard, not when it was handed over: 8 buffers
+  (186 ms) in flight, opened with one full and seven 32-frame silent ones. NetStream.time follows from this.
+- AAC: the first frame is silent but counts; more than two channels are folded down by position in the stream, whatever
+  layout is declared. What still differs is AAC's noise substitution and Nelly's noise fill, random in both players.
+- MP3 (ff/airmp3.c): Flash's framing rules (8 KB window, `CMpegBitStream::DoSync`): the first sync needs two matching
+  headers a frame apart, a frame whose bit reservoir is missing is silent as a whole, the last frame is played.
+  Seeking matches the Windows projector (within 2 of 32768); the Linux projector differs from both.
+- Resampling (plat/resample.c): 32-tap Kaiser windowed sinc; iOS has an empty filter there. CSoundDecomp has 4-aligned
+  doubles (armv7 iOS), as every C mirror of an AIR object must.
+
+**NetStream.** 100 ms default buffer and 30 s behind the playhead, as on the desktop (iOS: 3 s). Event order and API
+results match (videoapi.hx, videoev.hx), except that an extra Buffer.Full or Buffer.Empty and `time` offsets of 0.1-0.3 s
+vary with the device and the network, on the projector from run to run too.
+
+**Known differences.** Fullscreen StageVideo has not been compared. AVM1's Video.smoothing has not been compared. The
+Linux projector ignores a StageVideo's zoom while paused; ours changes it, as on Windows. Video to a Stage3D
+VideoTexture draws, but the projectors here refuse it on their software driver (#3684), so its colours are unchecked.
+Still missing: camera, microphone, RTMP (sockets), DRM.

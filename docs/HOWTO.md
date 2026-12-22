@@ -11,7 +11,7 @@ Paths: repo `/home/user/flash-wasm-recomp`, lifted C + wasm in `/home/user/work/
 
 ## Build everything from scratch (start here)
 
-Ubuntu 24.04, Node 18 or newer, about 6 GB of disk, network access to airdownload.adobe.com and github.com:
+Ubuntu 24.04, Node 18 or newer, about 7 GB of disk, network access to airdownload.adobe.com and github.com:
 
 ```bash
 bash tools/build_all.sh --fp35 "/path/to/Flash Player Debugger.app"
@@ -605,4 +605,32 @@ apt-get install -y --no-install-recommends wine wine32:i386 xvfb xdotool imagema
 mkdir -p -m 700 /run/user/0; Xvfb :77 -screen 0 1400x1100x24 &
 XDG_RUNTIME_DIR=/run/user/0 WINEPREFIX=<dir> WINEARCH=win32 DISPLAY=:77 wine flashplayer_32_sa.exe 'Z:/path/movie.swf'
 # drive it with xdotool, look with: import -window root shot.png
+```
+
+## Session 80: video
+
+`build_all.sh` does these; by hand (apt: `make wasi-libc libclang-rt-18-dev-wasm32`):
+
+```bash
+git clone --depth 1 -b n7.1.1 https://github.com/FFmpeg/FFmpeg ffmpeg
+bash airwasm/player/build_ff.sh ffmpeg $W     # H.264, AAC, MP3 -> $W/ff; applies airwasm/ff/ffmpeg.patch to the clone
+bash tools/air/vp6c.sh $W                     # VP6's C routines from the arm64 slice -> $W/bc7/vp6c.bc
+GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/vp6c.bc $W/wa
+REARCHIVE=1 bash airwasm/player/build.sh $W
+# to change the decoders: edit the clone, then: git -C ffmpeg diff > airwasm/ff/ffmpeg.patch
+```
+
+FFmpeg is LGPL 2.1 in this configuration (no GPL parts) and linked into the player: whoever hands out the built player
+must keep to that licence (say so, and offer FFmpeg's source with ffmpeg.patch and a way to link a changed one).
+
+Test clips for tools/tests/hx/{videoev,videoapi,stagevideo,videotex}.hx, next to the swf:
+
+```bash
+G="-f lavfi -i testsrc2=s=320x240:r=25:d=3 -f lavfi -i sine=f=440:r=44100:d=3 -map_metadata -1 -fflags +bitexact"
+ffmpeg $G -c:v flv1 -g 12 -b:v 500k -c:a libmp3lame -b:a 64k a.flv
+ffmpeg $G -c:v libx264 -g 25 -bf 2 -pix_fmt yuv420p -b:v 300k -c:a aac -b:a 64k b.flv
+ffmpeg -i b.flv -c copy -movflags +faststart c.mp4
+cd tools/tests/hx; cp videoev.hx /tmp/Videoev.hx     # Haxe wants the class name's capital
+haxe -cp /tmp -main Videoev -swf videoev.swf -swf-version 32 -D swf-header=400:400:30:ffffff   # size and fps: the .hx file's first line
+# VideoTransforms.hx plays p.flv; the tests leave their log in a SharedObject of the same name, as projectors have no trace
 ```

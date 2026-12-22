@@ -24,8 +24,10 @@ from Flash Player 35 and an ActionScript 3 JIT that compiles methods to wasm. Th
 Needs WebGL2 and WebAssembly SIMD and exception handling: Chrome/Edge 95+, Firefox 115+ (Firefox before 121 gets
 air_player_nt.wasm, a build without wasm tail calls, about 6-10% slower), Safari 16.4+. Safari 14-16.3: not yet. No JSPI or cross-origin isolation needed.
 
-Known gaps: video (NetStream/Video) does not play; camera and microphone have no devices; sockets do not
-connect; AS2 onMouseWheel gets no scroll target.
+Video (FLV, MP4, StageVideo) plays; H.264, AAC and MP3 are decoded by FFmpeg n7.1.1 (LGPL 2.1, https://ffmpeg.org,
+changed by airwasm/ff/ffmpeg.patch in the project's repository).
+
+Known gaps: camera and microphone have no devices; sockets and RTMP do not connect; AS2 onMouseWheel gets no scroll target.
 
 Embedding (flashwasm.js)
 ------------------------

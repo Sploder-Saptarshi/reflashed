@@ -21,7 +21,7 @@ When you finish work, add a new Session section to NOTES.md and update HOWTO.md 
 - **Never commit anything from the AIR SDK, Flash Player binaries, their bitcode or data derived from them**
   (fp35 tables, global.swf, field maps). They live under `/home/user/dl/...` and `/home/user/work/...`.
 - **Never commit third-party SWFs or corpus data.** Run Python that parses untrusted files with `python3 -I`.
-- A full retarget of all 1133 modules takes ~10 minutes on 4 cores; prefer retargeting one module
+- A full retarget of all 1134 modules takes ~10 minutes on 4 cores; prefer retargeting one module
   (`bash tools/air/retarget.sh $W/bc7/<m>.bc $W/wa`, then `REARCHIVE=1 bash airwasm/player/build.sh $W`).
 
 ## Pipeline and layout
@@ -37,6 +37,7 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
   patches avmplus (commit 858d034) to AIR's layouts and the wasm back end.
 - `airwasm/web/`: host JS (`airhost.js`, `airgl.js`, `airglyphs.js`, `airsettings.js`, `airplayer.js`), test page
   `air.html`, harnesses `airtest.js`, `aircorpus.js`, `airfps.js`.
+- `airwasm/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `airwasm/player/build_ff.sh`, Session 80).
 - `web/`: `flashwasm.js` (`<flash-wasm-player>`), `gles2.js` + `gles2_sigs.json`, `ctxmenu.js/.css`, `swfsize.js`,
   `eltest.js` (element API tests with tools/tests/pages).
 
@@ -55,6 +56,6 @@ st3dtri60 pixel, eitest 14/14 (`INIT=../../tools/tests/eitest_init.js WAIT=7000 
 
 ## Known gaps
 
-Video (NetStream/Video: Sorenson, H.264), camera and microphone devices, sockets, AS2 onMouseWheel scroll targets,
+Camera and microphone devices, sockets (and RTMP), DRM video, AS2 onMouseWheel scroll targets,
 browsers without wasm exceptions or SIMD (Safari before 16.4; Safari 14 work paused). Browsers without wasm tail calls
 (Firefox 115-120) get `air_player_nt.wasm` (`airwasm/player/variant.sh $W nt`, Session 72).
