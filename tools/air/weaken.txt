@@ -29,3 +29,4 @@ madDecoder _ZN18PlatformMp3Decoder6Decode
 madDecoder _ZN18PlatformMp3Decoder6Refill
 madDecoder _ZN18PlatformMp3Decoder23Source
 madDecoder _ZN18PlatformMp3Decoder16IsSrc
+opengles2bitmap _ZN23OpenGLES2DisplayContext8SetPlane

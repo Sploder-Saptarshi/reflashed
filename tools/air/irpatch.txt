@@ -143,6 +143,20 @@ sdoactions $a @air_astrace = external global i8
 # NetStream: desktop reads 100 ms ahead of the buffer time; iOS 2 s, and it raises bufferTime to 5 and 10 s when it runs dry
 NetStream /^define .*@_ZN9NetStreamC2E/,/^}/{/ptr %0, i32 100$/{n;s/store i32 2000,/store i32 100,/}}
 NetStream /^define .*@_ZN9NetStream19CalculateBufferTimeEv\(/,/^}/{/store i32 %6,/d;s/ret double %8/ret double 0.000000e+00/}
+# and it keeps 30 s behind the playhead (backBufferTime); iOS 3 s
+NetStream /^define .*@_ZN9NetStreamC2E/,/^}/s/store i32 3000,/store i32 30000,/
+# StageVideo in a window: desktop's display context has no planes, so software composites it (CPUVideoPlane), 8 planes; iOS has 1 of the GPU's
+opengles2bitmap /^define .*@_ZNK23OpenGLES2DisplayContext21GetMaxPlaneLayerCountEv\(/,/^}/s/ret i32 1/ret i32 0/
+View /^define .*@_ZN10coreplayer4View(16CreateVideoPlaneEv|21CreateVideoPlaneCodecEib)\(/,/^}/s/icmp eq i8 (%[0-9]+), 0/icmp eq i8 \1, 2/
+View /^define .*@_ZN10coreplayer4View24NumberStageVideosAllowedEv\(/,/^}/s/\[ 1, (%[0-9]+) \], \[ 1, (%[0-9]+) \]/[ 8, \1 ], [ 8, \2 ]/
+View s/call i32 @_ZN11DisplayList20GetScreenUpdateRectsEP5SRECT\(/call i32 @fw_stagevideo_rects(/
+View $a declare i32 @fw_stagevideo_rects(ptr, ptr)
+# (iOS's View was compiled with a longer ColorConverter_t than the converter: it compared the wrong fields and kept the colours of the first frame)
+View /^define .*@_ZN10coreplayer13CPUVideoPlane14CPUVideoBuffer17fixColorConverterEv\(/,/^}/s/i32 3116$/i32 3100/
+View /^define .*@_ZN10coreplayer13CPUVideoPlane14CPUVideoBuffer17fixColorConverterEv\(/,/^}/s/i32 3120$/i32 3104/
+# (iOS's display list draws one software plane; airwasm/plat/stagevideo.c calls that for each)
+sdisplay s/^define (.*)@_ZN11DisplayList24AddStageVideoSWFallbacksEv\(/define \1@air_orig_AddStageVideoSWFallbacks(/
+sdisplay $a declare void @_ZN11DisplayList24AddStageVideoSWFallbacksEv(ptr)
 # Video.smoothing (airwasm/plat/video.c)
 VideoGlue s/^define (.*)@_ZN7avmplus11VideoObject13set_smoothingEb\(/define \1@air_orig_set_smoothing(/
 VideoGlue $a declare void @_ZN7avmplus11VideoObject13set_smoothingEb(ptr, i1 zeroext)
