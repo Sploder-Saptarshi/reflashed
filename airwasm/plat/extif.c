@@ -81,12 +81,10 @@ _Bool _ZN10coreplayer4View13MiddleMouseUpEiii(void *view, int x, int y, int n);
 /* the cursor for what is under the mouse now (hand over buttons and links, I-beam over text): AIR for iOS never asks,
    having no cursor, so it is worked out after every mouse event (plat/cursor.c shows it) */
 int _ZN10coreplayer4View15CalculateCursorEv(void *view);
-void host_cursor(int type);
-static int last_cursor = -1;
+void air_cursor_show(int type);
 static void update_cursor(void) {
     void *v = entered_view; if (!v) return;
-    int c = _ZN10coreplayer4View15CalculateCursorEv(v);
-    if (c != last_cursor) { last_cursor = c; host_cursor(c); }
+    air_cursor_show(_ZN10coreplayer4View15CalculateCursorEv(v));
 }
 struct mouse { int type, x, y, buttons; };
 int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);

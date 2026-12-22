@@ -120,6 +120,7 @@
     const putStr = (p, n, s) => { const b = enc.encode(s); const k = Math.min(b.length, n - 1); u8().set(b.subarray(0, k), p); u8()[p + k] = 0; };
     const alloc = (bytes) => { const q = x.malloc(bytes.length || 1); u8().set(bytes, q); return q; };
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
+    const cursors = new Map(); let cursorTimer = 0;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
     const glyphs = typeof makeGlyphs !== 'undefined' ? makeGlyphs(fontTables) : (typeof require !== 'undefined' ? (() => { try { return require('./airglyphs.js').makeGlyphs(fontTables); } catch (e) { return null; } })() : null);
@@ -391,7 +392,21 @@
       host_lc_ticks: () => Math.floor(Date.now() * 0.06) >>> 0,
       host_ei_result: (p, n) => { u8().set(enc.encode(eiResult).subarray(0, n), p); },
       // the mouse cursor (plat/cursor.c): WindowCursorType -> CSS
-      host_cursor: (t) => { if (o.canvas) o.canvas.style.cursor = { 2: 'pointer', 3: 'grab', 4: 'text', 6: 'none' }[t] || 'default'; },
+      host_cursor: (t) => {
+        clearInterval(cursorTimer); if (!o.canvas) return;
+        const own = cursors.get(t - 100), css = (f) => { o.canvas.style.cursor = f || { 0: 'none', 2: 'pointer', 3: 'grab', 4: 'text' }[t] || 'default'; };
+        let i = 0; css(own && own.frames[0]);
+        if (own && own.frames.length > 1 && own.fps > 0) cursorTimer = setInterval(() => css(own.frames[i = (i + 1) % own.frames.length]), 1000 / Math.min(own.fps, 60));
+      },
+      // Mouse.registerCursor: one frame of the movie's own cursor n, straight ARGB
+      host_cursor_image: (n, frame, frames, w, h, p, hx, hy, fps) => {
+        if (!o.canvas) return;
+        if (!frame || !cursors.has(n)) cursors.set(n, { frames: [], fps });
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), s = u8();
+        for (let i = 0; i < w * h * 4; i += 4) { im.data[i] = s[p + i + 2]; im.data[i + 1] = s[p + i + 1]; im.data[i + 2] = s[p + i]; im.data[i + 3] = s[p + i + 3]; }
+        g.putImageData(im, 0, 0);
+        cursors.get(n).frames[frame] = `url(${c.toDataURL()}) ${Math.max(0, Math.min(w - 1, hx))} ${Math.max(0, Math.min(h - 1, hy))}, default`;
+      },
       host_ei_object_id: (p, n) => { const id = o.objectId ?? (o.canvas && o.canvas.id) ?? ''; if (!id) return 0; putStr(p, n, id); return Math.min(enc.encode(id).length, n - 1); },
       host_ei_add_callback: (p, n) => eiAddCallback(dec.decode(u8().slice(p, p + n))),
       // OpenGL ES on the page's WebGL2 context

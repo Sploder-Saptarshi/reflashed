@@ -97,3 +97,8 @@ Runtime $a declare void @air_init_bugcompat(ptr, i32)
 bmpfilters s/^define internal fastcc void @_ZL11BoxBlurPassPhiS_ijjdi\(/define fastcc void @air_orig_BoxBlurPass(/
 bmpfilters s/^define internal fastcc (zeroext i1 @_ZL13getBlurParamsdiR13blur_params_t\()/define fastcc \1/
 bmpfilters $a declare fastcc void @_ZL11BoxBlurPassPhiS_ijjdi(ptr, i32, ptr, i32, i32, i32, double, i32)
+# Mouse.registerCursor and custom Mouse.cursor names (airwasm/plat/cursor.c)
+MouseProfile s/^define (.*)@_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE\(/define \1@air_orig_SetCursorImpl(/
+MouseProfile $a declare void @_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(ptr, ptr)
+MouseGlue s/^define (.*)@_ZN7avmplus10MouseClass10get_cursorEv\(/define \1@air_orig_get_cursor(/
+MouseGlue $a declare ptr @_ZN7avmplus10MouseClass10get_cursorEv(ptr)
