@@ -12,11 +12,24 @@
 //   o.flashVars, o.quality ('low'|'medium'|'high'), o.jit (false: interpreter only), o.store (Storage or null),
 //   o.keys          element whose key events go to the movie (default window), o.log(s), o.verbose, o.trace...
 //   o.eiTarget      object ExternalInterface callbacks are added to (default the player object); o.objectId its id
-//   o.menu          false: no context menu      o.openURL(u) where navigateToURL/getURL go
+//   o.menu          false: no context menu      o.openURL(u, target, post, headers) where navigateToURL/getURL go
+//   o.allowScriptAccess, o.allowNetworking   the HTML parameters; o.pageUrl the page they are checked against (default: this one)
 //   o.storageLimit(url) bytes a movie's site may keep in SharedObjects (-1 none; default: the Settings panel's, 100 KB)
 //   o.storageRequest({url, need, used, answer(ok)}) a flush() needs more room (default: the Settings panel asks the user)
 // player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), menuAt(), cmd(name, arg), dpr }
 (function (root) {
+  // getURL / navigateToURL as the browser plugin did them: NPN_GetURL(address, target) and NPN_PostURL(address, target, data)
+  const navigate = (u, target, post, headers) => {
+    if (!post) { window.open(u, target); return; }
+    const ct = /^content-type:\s*([^\r\n]*)/im.exec(headers || ''), f = document.createElement('form'), text = new TextDecoder().decode(post);
+    f.method = 'post'; f.action = u; f.target = target; f.hidden = true;
+    const add = (k, v) => { const i = document.createElement('textarea'); i.name = k; i.value = v; f.append(i); };
+    if (ct && !/^application\/x-www-form-urlencoded/i.test(ct[1])) {   // anything else goes as the raw text ("name=value" of a text/plain form)
+      f.enctype = 'text/plain'; const e = text.indexOf('='); add(e < 0 ? text : text.slice(0, e), e < 0 ? '' : text.slice(e + 1));
+    } else for (const [k, v] of new URLSearchParams(text)) add(k, v);
+    document.body.append(f); HTMLFormElement.prototype.submit.call(f); f.remove();
+  };
+  const topUrl = () => { try { return window.top.location.href; } catch (e) { const a = location.ancestorOrigins; return a && a.length ? a[a.length - 1] + '/' : ''; } };
   const fetchSyncBytes = (url) => {
     const r = new XMLHttpRequest(); r.open('GET', url, false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send();
     if (r.status !== 200 && r.status !== 0) return null;
@@ -70,14 +83,16 @@
       fetchSync: (rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } },   // a file next to the SWF loaded by a relative URL
       fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
-      eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
-      openURL: o.openURL || ((u) => window.open(u, '_blank')),
+      eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
+      openURL: o.openURL || navigate,
+      pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking][k] || '',
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
       swfUrl: o.appSandbox ? undefined : swfUrl, swfName: name,   // the movie's web address (plat/sandbox.c); o.appSandbox: keep AIR's app:/ (the Settings movie)
       storageLimit: o.storageLimit || ((u) => (window.FlashSettings ? window.FlashSettings.limitBytes(u) : 100 * 1024)),
       storageRequest: o.storageRequest || ((r) => { if (window.FlashSettings && window.FlashSettings.requestStorage) window.FlashSettings.requestStorage(player, r); else r.answer(false); }),
-      privacy: () => (window.FlashSettings ? window.FlashSettings.get().privacy : 'ask'),
+      privacy: () => (window.FlashSettings ? window.FlashSettings.privacy(swfUrl) : 'ask'),
+      showSettings: (panel) => { if (window.FlashSettings && !player.stopped) window.FlashSettings.show(player, panel); },   // Security.showSettings()
       saveFile: (n, b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = n; a.click(); },
     });
     const inst = o.wasm instanceof WebAssembly.Module ? await WebAssembly.instantiate(o.wasm, host.imports) : (await WebAssembly.instantiate(o.wasm, host.imports)).instance;
@@ -167,7 +182,7 @@
         if (bi & 64) items.push({ id: 'forward', label: 'Forward' }, { id: 'back', label: 'Back' });
         if (bi & 96) items[items.length - 1].divider = true;
       }
-      items.push({ id: 'settings', label: 'Settings...' }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
+      items.push({ id: 'settings', label: 'Settings...', enabled: !window.FlashSettings || window.FlashSettings.canDisplay(player) }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
       player.menu = items.map((i) => i.id);
       menuOpen = true;
       const it = await CM.show(cx, cy, items).finally(() => { menuOpen = false; });
@@ -183,7 +198,7 @@
       else if (id === 'zoomIn') { menuState.zoom++; host.cmd('zoomIn'); }
       else if (id === 'zoomOut') { menuState.zoom--; host.cmd('zoomOut'); }
       else if (id === 'showAll' || id === 'zoom100') { menuState.zoom = 0; host.cmd('showAll'); }
-      else if (id === 'settings' || id === 'global') { if (window.FlashSettings) window.FlashSettings.open(player); }
+      else if (id === 'settings' || id === 'global') { if (window.FlashSettings) window.FlashSettings.show(player, id === 'global' ? 4 : -1); }
       else if (id === 'about') { if (window.FlashSettings) window.FlashSettings.about(player); }
       else host.cmd(id);
     };
@@ -195,7 +210,7 @@
     // browser's limit of live contexts); the instance is freed when nothing references the player any more
     player.stop = () => {
       if (player.stopped) return;
-      player.running = false; player.stopped = true; for (const f of player._off || []) f(); player._off = [];
+      player.running = false; player.stopped = true; if (window.FlashSettings && window.FlashSettings.closeFor) window.FlashSettings.closeFor(player); for (const f of player._off || []) f(); player._off = [];
       try { host.close(); } catch (e) { /* closed */ }
       try { const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* gone */ }
     };

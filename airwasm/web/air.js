@@ -22,6 +22,7 @@
       stack: q.get('stack') ? +q.get('stack') || 1 : 0, trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0,
       lcTrace: q.has('lctrace'), vfsTrace: q.has('vfstrace'), asTrace: q.has('astrace'), verbose: q.has('verbose'), fontLog: q.has('fontlog'), glLog: q.has('gllog'),
       store: q.has('nostore') ? null : undefined,
+      openURL: q.has('test') ? (() => {}) : undefined, allowScriptAccess: q.get('allowscriptaccess') || undefined, allowNetworking: q.get('allownetworking') || undefined, pageUrl: q.get('pageurl') || undefined,
       // test pages answer a SharedObject storage request at once: ?storage=allow, otherwise deny (no Settings panel)
       storageRequest: q.has('test') ? (r) => r.answer(q.get('storage') === 'allow') : undefined,
     });

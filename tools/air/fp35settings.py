@@ -2,10 +2,13 @@
 # Copies Flash Player 35's built-in Settings movie (the compressed v6 SWF that SettingsManager::ShowSettings plays:
 # Display, Privacy, Local Storage, Microphone, Camera tabs, all languages) out of the FP35 Mach-O and puts one
 # DoAction in front of its first frame's code, standing in for what SettingsManager gives it:
-#  - inputState (the object the movie reads: Mode, domain, kcurrent, ...) from FlashVars is_* (the page passes them);
-#  - every 50 ms, a set AlertResponse (the movie's answer: 'klimit', 'always', 'ok', ...) is reported to the page with
-#    getURL("http://flashwasm-settings.invalid/<answer>?<values>"), which the page intercepts (airsettings.js),
-#    then cleared. Values: the domain's and the player's settings the movie keeps in its SharedObjects;
+#  - inputState (the object the movie reads: Mode, domain, secure, kcurrent, ...) from FlashVars is_*;
+#  - the player's settings ("settings": last panel, microphone gain, ...) and the site's ("<domain>/settings": allow,
+#    always, klimit, ...), the two SharedObjects SettingsAccess and the movie share in Flash Player: here objects filled
+#    from FlashVars ps_* and ds_*. The page keeps them (airsettings.js);
+#  - every 20 ms, a set AlertResponse (the movie's answer: 'klimit', 'allow', 'ok', ...) or a changed setting goes to the
+#    page with getURL("http://flashwasm-settings.invalid/<answer>?<all settings>"), which the page intercepts;
+#  - the one question the movie asks the player directly, { query: "defaultMicrophone" }, answered at once by a watch;
 #  - _root.CheckVisibility, which the player installs (SettingsManager::VisibleProc), and System.security.escapeDomain.
 # The SWF is Adobe's data: it goes to the work directory, never into the repo.
 #   python3 -I tools/air/fp35settings.py <fp35 binary> <workdir>/fp35/settings.swf
@@ -55,26 +58,39 @@ def func(params, body):
 def geturl2(url, target):   # GetURL2 (method 0): url and target from the stack
     return E(url) + E(target) + b'\x9a\x01\x00\x00'
 
+RET = b'\x3e'
 code = setv('inputState', callf('Object'))   # new Object (as a function call: same result for Object)
-num = lambda k: callf('Number', v('is_' + k))
-for k in ('Mode', 'kcurrent', 'klimit'): code += setm(v('inputState'), k, num(k))
+for k in ('Mode', 'kcurrent'): code += setm(v('inputState'), k, callf('Number', v('is_' + k)))
 for k in ('domain', 'url', 'scope'): code += setm(v('inputState'), k, v('is_' + k))
-for k in ('isPrivate', 'secure', 'showNativeDialog', 'isAOL', 'useCGI'): code += setm(v('inputState'), k, False)
-# function fwReport() { if (AlertResponse != undefined) { getURL("http://flashwasm-settings.invalid/" + AlertResponse + "?...", "_self"); AlertResponse = undefined; } }
-ds, ps = mem(v('domainSettings'), 'data'), mem(v('playerSettings'), 'data')
-url = add('http://flashwasm-settings.invalid/', v('AlertResponse'),
-          '?klimit=', mem(ds, 'klimit'), '&always=', mem(ds, 'always'), '&alwaysSecure=', mem(ds, 'alwaysSecure'),
-          '&echosuppression=', mem(ps, 'echosuppression'), '&safefullscreen=', mem(ps, 'safefullscreen'))
-then = geturl2(url, '_self') + setv('AlertResponse', None)
-body = ifnot(v('AlertResponse') + P(None) + EQ2, then)   # skip when AlertResponse == undefined
+code += setm(v('inputState'), 'secure', v('is_secure') + P('true') + EQ2)
+for k in ('isPrivate', 'showNativeDialog', 'isAOL', 'useCGI'): code += setm(v('inputState'), k, False)
+# the two settings objects; a setting the page does not send stays undefined, as one never set
+N, B, S = (lambda x: callf('Number', x)), (lambda x: x + P('true') + EQ2), (lambda x: x)
+PS = (('panel', N), ('gain', N), ('echosuppression', B), ('safefullscreen', B), ('defaultMicrophone', S), ('defaultCamera', S), ('defaultAudio', S))
+DS = (('klimit', N), ('allow', B), ('allowSecure', B), ('always', B), ('alwaysSecure', B))
+state = [P('')]
+for obj, pre, keys in (('fwPlayer', 'ps_', PS), ('fwDomain', 'ds_', DS)):
+    code += setv(obj, callf('Object')) + setm(v(obj), 'data', callf('Object'))
+    for k, conv in keys:
+        code += ifnot(v(pre + k) + P(None) + EQ2, setm(mem(v(obj), 'data'), k, conv(v(pre + k))))
+        state += ['&%s%s=' % (pre, k), callf('escape', mem(mem(v(obj), 'data'), k))]
+# SharedObject.getLocal(name): a SharedObject on the main timeline comes before the player's own
+code += setv('SharedObject', callf('Object'))
+code += setm(v('SharedObject'), 'getLocal', func(['name', 'path'], ifnot(v('name') + P('settings') + EQ2, v('fwDomain') + RET) + v('fwPlayer') + RET))
+# function fwReport() { s = <state>; if (AlertResponse != undefined || s != fwState) { fwState = s; getURL(...); AlertResponse = undefined; } }
+send = setv('fwState', v('fwNow')) + geturl2(add('http://flashwasm-settings.invalid/', v('AlertResponse'), '?', v('fwNow')), '_self') + setv('AlertResponse', None)
+body = setv('fwNow', add(*state)) + ifnot(v('AlertResponse') + P(None) + EQ2 + v('fwNow') + v('fwState') + EQ2 + b'\x10', send)
 code += setv('fwReport', func([], body))
+# watch("AlertResponse", function (name, was, is) { if (is.query != undefined) is.response = is_mic; return is; })
+code += callf('watch', 'AlertResponse', func(['name', 'was', 'now'],
+              ifnot(mem(v('now'), 'query') + P(None) + EQ2, setm(v('now'), 'response', v('is_mic'))) + v('now') + RET)) + POP
 # _root.CheckVisibility(w, h): the player's answer to "is the whole panel visible, nothing over it" (VisibleProc). The
 # page shows the panel in its own top-most canvas, so it is; the movie ignores clicks until it has seen true 10 times.
-code += setm(v('_root'), 'CheckVisibility', func(['w', 'h'], P(True) + b'\x3e'))
+code += setm(v('_root'), 'CheckVisibility', func(['w', 'h'], P(True) + RET))
 # System.security.escapeDomain(d): Flash Player's own helper for showing a domain in the panel's HTML text (not in
 # AIR). The page passes location.hostname, which holds no HTML characters, so it comes back as it is.
-code += setm(mem(v('System'), 'security'), 'escapeDomain', func(['d'], v('d') + b'\x3e'))
-code += callf('setInterval', v('fwReport'), 50) + POP
+code += setm(mem(v('System'), 'security'), 'escapeDomain', func(['d'], v('d') + RET))
+code += callf('setInterval', v('fwReport'), 20) + POP
 code += b'\x00'
 
 b = swf[8:]; nb = b[0] >> 3; rl = (5 + 4 * nb + 7) // 8

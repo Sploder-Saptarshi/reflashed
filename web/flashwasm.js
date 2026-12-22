@@ -98,6 +98,7 @@
       // load(src): src = URL string (resolved against the page) or { bytes: Uint8Array, name, url? } (url: where the bytes came from: loaderInfo.url, SharedObject folder). Honours autoplay config: may wait for a click.
       async load(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
+        for (const k of PNAMES) if (!(k in this.params) && k !== 'align' && this.hasAttribute(k)) this.params[k] = this.getAttribute(k);   // <flash-wasm-player allowscriptaccess=... flashvars=...>, as on <embed>
         Object.assign(this.params, opts.params || {}); if (opts.swfBase) this.swfBase = opts.swfBase; this._fit();
         try {
           this._set('loading', 'runtime'); this.backend = 'air'; this._progress('Loading Flash player...', 0.05); const rt = runtime(); rt.catch(() => {});
@@ -129,7 +130,7 @@
         {
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
-            size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
+            size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
             jit: !(cfg().jit === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || cfg().hwVideo, test: Q.has('test'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
           this.instance = { backend: 'air', player, canvas: c }; if (this._vol !== 1 && player.setVolume) player.setVolume(this._vol); this._fit(); }

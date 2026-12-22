@@ -1,23 +1,40 @@
 // Flash Player's Settings panel and About box for the AIR-based player, drawn with the vendored 7.css like the context
 // menu (web/ctxmenu.js). Settings are kept in localStorage per site (the page's origin), as Flash Player keeps them per
 // domain:
-//   Privacy        camera and microphone: ask / allow / deny (airhost.js answers AVCaptureDevice's authorization)
-//   Local Storage  how much the site's movies may keep (SharedObjects and files, airhost.js o.store); what is kept now,
-//                  and a button that deletes it
-// The Local Storage limit is kept per site, the host of the movie's URL (Flash Player's domain), 100 KB unless the user
-// chose otherwise; a flush() that needs more asks the user (requestStorage: the settings movie's storage request).
-// window.FlashSettings = { open(player, tab), about(player), get(), limitBytes(url), requestStorage(player, req) }
+// as Flash Player's SettingsManager does, in one record:
+//   player        its "settings" SharedObject: panel (the tab last shown), gain, echosuppression, safefullscreen, ...
+//   domains[host] its "<domain>/settings" one, for the host of the movie's URL: klimit (local storage in KB, 100 unless
+//                 the user chose: -2 no limit, -1 denied), allow / allowSecure (camera and microphone; Secure for https
+//                 movies), always / alwaysSecure ("Remember": without it Flash Player asks each time)
+// A flush() that needs more than klimit asks the user (requestStorage: the settings movie's storage request).
+// window.FlashSettings = { open(player, panel), show(player, panel), about(player), get(), limitBytes(url), privacy(url),
+//   playerSetting(name), requestStorage(player, req) }
 (function () {
   const KEY = 'fwair.settings:' + location.origin;
-  const LIMITS = [['None', 0], ['10 KB', 10 << 10], ['100 KB', 100 << 10], ['1 MB', 1 << 20], ['10 MB', 10 << 20], ['Unlimited', -1]];
-  const DEF = { privacy: 'ask', limit: 2 };   // Flash Player's defaults: ask, 100 KB
+  const LIMITS = [['None', -1], ['10 KB', 10], ['100 KB', 100], ['1 MB', 1000], ['10 MB', 10000], ['Unlimited', -2]];   // the HTML dialog's list: klimit values
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
-  function get() { try { return Object.assign({}, DEF, JSON.parse((ls() && ls().getItem(KEY)) || '{}')); } catch (e) { return Object.assign({}, DEF); } }
+  const DOM = { klimit: 100 }, PLAYER = { gain: 50 };   // Flash Player's defaults: 100 KB, microphone gain 50
+  function get() {
+    let s; try { s = JSON.parse((ls() && ls().getItem(KEY)) || '{}'); } catch (e) { s = {}; }
+    s.player = s.player || {}; s.domains = s.domains || {};
+    return s;
+  }
   function set(s) { try { ls().setItem(KEY, JSON.stringify(s)); } catch (e) { /* private browsing */ } }
   const hostOf = (u) => { try { return new URL(u, location.href).hostname || 'localhost'; } catch (e) { return location.hostname || 'localhost'; } };
-  const limitIndex = (host) => { const l = get().limits || {}; return l[host] !== undefined ? l[host] : DEF.limit; };
-  const setLimit = (host, i) => { const c = get(); c.limits = Object.assign({}, c.limits, { [host]: i }); set(c); };
-  const limitBytes = (url) => LIMITS[limitIndex(hostOf(url || location.href))][1];
+  const isSecure = (u) => { try { return new URL(u, location.href).protocol === 'https:'; } catch (e) { return false; } };
+  const domain = (host) => Object.assign({}, DOM, get().domains[host]);
+  const setDomain = (host, v) => { const c = get(); c.domains[host] = Object.assign({}, c.domains[host], v); set(c); };
+  const setPlayer = (v) => { const c = get(); Object.assign(c.player, v); set(c); };
+  const playerSetting = (k) => Object.assign({}, PLAYER, get().player)[k];
+  // SettingsManager::GetDiskUsageLimit in bytes: -1 for no limit, 0 when the user denied storage
+  const limitBytes = (url) => { const k = domain(hostOf(url || location.href)).klimit; return k === -2 ? -1 : k > 0 ? k * 1024 : 0; };
+  // camera and microphone, SettingsManager::DoPrivacyStatus: a remembered answer, else what the user chose in the panel
+  // since the page opened, else ask
+  const session = {};
+  function privacy(url) {
+    const u = url || location.href, h = hostOf(u), d = domain(h), s = isSecure(u) ? 'Secure' : '';
+    return d['always' + s] ? (d['allow' + s] ? 'allow' : 'deny') : session[h + s] || 'ask';
+  }
   // what a site's SharedObjects take: airhost.js keeps them as "fwair:so:/Documents/#SharedObjects/<random>/<site>/..."
   // (base64, counted as stored: / 4 * 3); Flash Player names a site's folder after its host (#localhost for localhost)
   const isSite = (k, host) => k.startsWith('fwair:so:') && (k.includes('/' + host + '/') || k.includes('/#' + host + '/'));
@@ -56,67 +73,92 @@
 
   // Flash Player's own Settings panel: the settings movie built into Flash Player 35 (tools/air/fp35settings.py ->
   // assets/settings.swf, Adobe's data, built per workspace) played by a second AIR player on a 215 x 138 canvas centred
-  // over the movie, as SettingsManager::ShowSettings shows it (a modal layer: the movie gets no input meanwhile).
-  // The movie keeps its choices in its own SharedObjects and answers through AlertResponse (fp35settings.py's
-  // wrapper reports it as a flashwasm-settings.invalid URL): 'klimit' (local storage limit), 'ok' (Close).
-  const KLIM = [0, 10, 100, 1000, 10000, -1];   // LIMITS in KB, as the movie's klimit
+  // over the movie, as SettingsManager::ShowSettings shows it (a modal layer: the movie gets no input meanwhile). The
+  // panel's body is 213 x 136; Flash Player draws its shadow, and the movie behind it, darkened by 30%.
+  // The page is SettingsManager's part (HandleSettingsDialog): it gives the movie the settings it keeps, and gets them
+  // back as flashwasm-settings.invalid URLs (fp35settings.py) whenever one changes, with the movie's answer:
+  // 'ok' (Close), 'allow', 'klimit', ...
+  const W = 215, H = 138, BODY_W = 213, BODY_H = 136, SHADE = 'rgba(0,0,0,.298)';
+  const NUM = ['panel', 'gain', 'klimit'], BOOL = ['echosuppression', 'safefullscreen', 'allow', 'allowSecure', 'always', 'alwaysSecure'];
   const swfCache = new Map();
   const settingsSwf = (url) => { if (!swfCache.has(url)) swfCache.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)); return swfCache.get(url); };
+  const settingsUrl = (player) => { const so = player && player.startOpts; return so && window.AIRPlayer ? new URL('settings.swf', so.assets || location.href).href : null; };
   let swfPlayer = null, pending = null;   // pending: a storage request's answer(ok), until the user answers
   function closeSwf() { if (swfPlayer) { try { swfPlayer.stop(); } catch (e) { /* stopped */ } swfPlayer = null; } if (pending) { const a = pending; pending = null; a(false); } }
+  // SettingsManager::CanDisplay: the panel only opens when the player's area holds it whole
+  const canDisplay = (player) => { const r = player.canvas.getBoundingClientRect(); return r.width >= W && r.height >= H; };
   // req (requestStorage): the movie's site asks for room; the settings movie's storage request (inputState.Mode 1)
   async function openSwf(player, req) {
-    const so = player && player.startOpts; if (!so || !window.AIRPlayer) return false;
-    const url = new URL('settings.swf', so.assets || location.href).href, bytes = await settingsSwf(url); if (!bytes) return false;
+    const url = settingsUrl(player), bytes = url && await settingsSwf(url); if (!bytes) return false;
+    if (!canDisplay(player)) { if (req) req.answer(false); return 'small'; }
+    if (player.stopped) return true;
     close();
-    const cv = player.canvas, box = cv.parentNode, r = cv.getBoundingClientRect(), W = 215, H = 138;
-    // SettingsManager::CanDisplay: the panel only opens when the player's area holds it whole (a request is refused)
-    if (r.width < W || r.height < H) { if (req) req.answer(false); return 'small'; }
+    const so = player.startOpts, cv = player.canvas, box = cv.parentNode, dpr = so.dpr || window.devicePixelRatio || 1;
     const w = document.createElement('div'); w.id = 'flash-settings';
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
-    w.style.cssText = `position:absolute;left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${r.width}px;height:${r.height}px;z-index:2147483646;` +
-      'overflow:hidden;background:rgba(0,0,0,.5);line-height:0';
-    const c = document.createElement('canvas'); c.tabIndex = 0; c.style.cssText = 'position:absolute;outline:none';
-    // centred in the player's area at 1:1 whatever the movie's scale mode (SettingsManager::DoLayout); follows its size
-    const place = () => { const b = cv.getBoundingClientRect();
+    // nothing shows until the movie has its tab ready (its first report): the panel then appears whole, as Flash Player's
+    w.style.cssText = `position:absolute;z-index:2147483646;overflow:hidden;background:${SHADE};line-height:0;opacity:0`;
+    const shadow = document.createElement('div'); shadow.style.cssText = `position:absolute;width:${BODY_W - 1}px;height:${BODY_H}px;background:${SHADE}`;
+    const c = document.createElement('canvas'); c.tabIndex = 0; c.style.cssText = `position:absolute;outline:none;clip-path:inset(0 ${W - BODY_W}px ${H - BODY_H}px 0)`;
+    // centred in the player's area at 1:1 whatever the movie's scale mode (SettingsManager::DoLayout), on whole device
+    // pixels; follows the area's size
+    const snap = (v) => Math.round(v * dpr) / dpr;
+    const place = () => { const b = cv.getBoundingClientRect(), x = snap(Math.floor((b.width - W) / 2)), y = snap(Math.floor((b.height - H) / 2));
       Object.assign(w.style, { left: cv.offsetLeft + 'px', top: cv.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
-      c.style.left = Math.floor((b.width - W) / 2) + 'px'; c.style.top = Math.floor((b.height - H) / 2) + 'px'; };
+      Object.assign(c.style, { left: x + 'px', top: y + 'px' }); Object.assign(shadow.style, { left: x + 3 + 'px', top: y + 3 + 'px' }); };
     place(); const ro = window.ResizeObserver ? new ResizeObserver(place) : null; if (ro) ro.observe(cv);
-    w.appendChild(c); w.addEventListener('contextmenu', (e) => e.preventDefault());
-    // the movie behind is dimmed and gets no input until the panel closes: clicks and keys stay with the panel
+    w.append(shadow, c); w.addEventListener('contextmenu', (e) => e.preventDefault());
+    // the movie behind gets no input until the panel closes: clicks and keys stay with the panel
     for (const t of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'wheel', 'touchstart', 'touchend'])
-      w.addEventListener(t, (e) => { e.stopPropagation(); if (e.target === w && (t === 'pointerdown' || t === 'mousedown')) { e.preventDefault(); c.focus(); } }, { passive: false });
+      w.addEventListener(t, (e) => { e.stopPropagation(); if (e.target !== c && (t === 'pointerdown' || t === 'mousedown')) { e.preventDefault(); c.focus(); } }, { passive: false });
     for (const t of ['keydown', 'keyup', 'keypress']) w.addEventListener(t, (e) => e.stopPropagation());
-    box.appendChild(w); open_ = w; w.remove = ((rm) => () => { if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
-    const swfUrl = so.swfUrl || location.href, host = hostOf(swfUrl), [n] = used(host);
-    const kneed = req ? Math.ceil(req.need / 1024) : 0;
-    const fv = new URLSearchParams({ is_Mode: req ? '1' : '0', is_domain: host, is_url: swfUrl,
-      is_kcurrent: String(req ? kneed : Math.ceil(n / 1024)), is_klimit: String(KLIM[limitIndex(host)]) }).toString();
+    box.appendChild(w); open_ = w; w.player = player;
+    w.remove = ((rm) => () => { if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
+    const swfUrl = so.swfUrl || location.href, host = hostOf(swfUrl), sec = isSecure(swfUrl);
+    const usage = (check) => { try { return player.host.cmd('storage', check ? 1 : 0); } catch (e) { return used(host)[0]; } };
+    const vars = { is_Mode: req ? 1 : 0, is_domain: host, is_url: swfUrl, is_secure: sec, is_kcurrent: Math.ceil(usage() / 1024) };
+    const ps = Object.assign({}, PLAYER, get().player), ds = domain(host);
+    for (const k in ps) vars['ps_' + k] = ps[k];
+    for (const k in ds) vars['ds_' + k] = ds[k];
     if (req) pending = req.answer;
+    const val = (k, v) => (v === '' || v === 'undefined' ? undefined : NUM.includes(k) ? Number(v) : BOOL.includes(k) ? v === 'true' : v);
     const respond = (u) => {
-      const m = /^http:\/\/flashwasm-settings\.invalid\/([^?]*)\??(.*)$/.exec(u); if (!m) return;
-      const q = new URLSearchParams(m[2]), what = decodeURIComponent(m[1]);
-      // the storage request: Allow calls pop_changeKlimit(-2) ("what was asked for"), Deny leaves klimit; both answer 'ok'
-      if (what === 'ok' && req && pending) {
-        const ok = q.get('klimit') === '-2', a = pending; pending = null;
-        if (ok) setLimit(host, LIMITS.findIndex(([, b]) => b < 0 || b >= req.need));
-        a(ok); close(); return;
-      }
-      if (what === 'ok') { close(); return; }
-      if (what === 'klimit' && q.get('klimit') !== '') { const k = Number(q.get('klimit')); let i = KLIM.indexOf(k);
-        if (i < 0) i = k < 0 ? KLIM.length - 1 : KLIM.findIndex((x) => x >= k); if (i < 0) i = KLIM.length - 1; setLimit(host, i); }
+      const m = /^http:\/\/flashwasm-settings\.invalid\/([^?]*)\??(.*)$/.exec(u);
+      if (!m) { if (!req && /^https?:/.test(u)) (so.openURL || ((x) => window.open(x, '_blank')))(u, '_blank'); return; }   // the panel's help button
+      if (open_ !== w) return;
+      const p = {}, d = {}; for (const [k, v] of new URLSearchParams(m[2])) { const o = k.startsWith('ps_') ? p : k.startsWith('ds_') ? d : null, n = k.slice(3), x = val(n, v); if (o && x !== undefined) o[n] = x; }
+      if (!req) setPlayer(p);
+      setDomain(host, d);
+      w.style.opacity = 1;
+      const what = decodeURIComponent(m[1]);
+      if (what === 'ok') { if (req && pending) { const a = pending; pending = null; a(d.klimit === -2); } close(); }   // Allow made klimit -2, Deny leaves it
+      else if (what === 'allow') session[host + (sec ? 'Secure' : '')] = d[sec ? 'allowSecure' : 'allow'] ? 'allow' : 'deny';
+      else if (what === 'klimit') usage(true);   // less than what is stored: it is all deleted
     };
+    const px = (n) => Math.round(n * dpr) / dpr;
     try {
-      swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfUrl: url, appSandbox: true, name: 'settings.swf', store: req ? null : so.store,   // a request starts from no remembered answer
-        size: () => [W, H], flashVars: fv, eiTarget: {}, objectId: '', keys: c, menu: false, openURL: respond, log: () => {}, storeLimit: () => -1, onError: () => close() }));
+      swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfUrl: url, appSandbox: true, name: 'settings.swf', store: null,
+        size: () => [px(W), px(H)], flashVars: new URLSearchParams(vars).toString(), eiTarget: {}, objectId: '', keys: c, menu: false, openURL: respond, allowScriptAccess: 'always', allowNetworking: 'all', log: () => {}, onError: () => close() }));
       if (open_ !== w) closeSwf(); else c.focus();
     } catch (e) { close(); return false; }
     return true;
   }
 
-  async function open(player, tab) {
+  async function open(player, panel) {
     if (await openSwf(player)) return;   // true, or 'small': the player's area is smaller than the panel, nothing opens
-    openHtml(player, tab);
+    openHtml(player, panel === 1 ? 'storage' : undefined);
+  }
+  // SettingsManager::ShowSettings: the menu's Settings... (panel -1: the tab last shown) and Global Settings... (4: Adobe's
+  // Settings Manager page), and the movie's Security.showSettings() / System.showSettings()
+  function show(player, panel) {
+    if (panel === 4) {
+      const l = (navigator.language || 'en').toLowerCase(), lang = /^zh/.test(l) ? (/tw|hk|hant/.test(l) ? 'zh-TW' : 'zh-CN') : l === 'en-gb' ? 'en_gb' : l === 'pt-pt' ? 'pt_pt' : l.split('-')[0];
+      const so = (player && player.startOpts) || {}, u = 'https://www.macromedia.com/go/player_settings_' + lang;
+      (so.openURL || ((x) => window.open(x, '_blank')))(u, '_blank'); return;
+    }
+    if (panel >= 0) setPlayer({ panel });
+    if (open_) return;   // one at a time
+    return open(player, panel);
   }
   // a movie's flush() needs more room than its site may keep: Flash Player's storage request, answered once
   async function requestStorage(player, req) {
@@ -127,17 +169,16 @@
 <p>Requested: up to <span class="fs-need"></span><br>Currently used: <span class="fs-used"></span></p>
 <section style="display:flex;justify-content:flex-end;gap:6px;margin-top:10px"><button type="button" class="fs-allow">Allow</button><button type="button" class="fs-deny">Deny</button></section>`);
     body.querySelector('.fs-host').textContent = host;
-    const lvl = LIMITS.findIndex(([, b]) => b < 0 || b >= req.need);
-    body.querySelector('.fs-need').textContent = LIMITS[lvl][0]; body.querySelector('.fs-used').textContent = kb(req.used);
+    body.querySelector('.fs-need').textContent = kb(req.need); body.querySelector('.fs-used').textContent = kb(req.used);
     pending = req.answer;
-    const answer = (ok) => { if (ok) setLimit(host, lvl); const a = pending; pending = null; close(); if (a) a(ok); };
+    const answer = (ok) => { if (ok) setDomain(host, { klimit: -2 }); const a = pending; pending = null; close(); if (a) a(ok); };
     body.querySelector('.fs-allow').addEventListener('click', () => answer(true));
     body.querySelector('.fs-deny').addEventListener('click', () => answer(false));
     const w = dialog('Adobe Flash Player Settings', body, 340, player);
     w.remove = ((rm) => () => { rm.call(w); if (pending) { const a = pending; pending = null; a(false); } })(w.remove);
   }
   function openHtml(player, tab) {
-    const host = hostOf((player && player.startOpts && player.startOpts.swfUrl) || location.href), s = Object.assign(get(), { limit: limitIndex(host) });
+    const host = hostOf((player && player.startOpts && player.startOpts.swfUrl) || location.href), d = domain(host), sec = isSecure((player && player.startOpts && player.startOpts.swfUrl) || location.href) ? 'Secure' : '';
     const body = el(`<menu role="tablist" aria-label="Flash Player Settings"><button role="tab" aria-controls="fs-privacy">Privacy</button><button role="tab" aria-controls="fs-storage">Local Storage</button></menu>
 <article role="tabpanel" id="fs-privacy"><p>Allow <b class="fs-host"></b> to use your camera and microphone?</p>
 <div class="group"><div><input type="radio" id="fs-p-ask" name="fs-p" value="ask"><label for="fs-p-ask">Ask me when a movie wants them</label></div>
@@ -150,10 +191,10 @@
 <section style="display:flex;justify-content:flex-end;margin-top:10px"><button type="button" class="fs-ok">Close</button></section>`);
     body.querySelectorAll('.fs-host').forEach((b) => { b.textContent = host; });
     const sel = body.querySelector('#fs-limit');
-    LIMITS.forEach(([t], i) => { const o = document.createElement('option'); o.value = i; o.textContent = t; if (i === s.limit) o.selected = true; sel.appendChild(o); });
-    sel.addEventListener('change', () => setLimit(host, +sel.value));
-    body.querySelector('#fs-p-' + s.privacy).checked = true;
-    body.querySelectorAll('input[name=fs-p]').forEach((r) => r.addEventListener('change', () => { const c = get(); c.privacy = r.value; set(c); }));
+    LIMITS.forEach(([t], i) => { const o = document.createElement('option'); o.value = i; o.textContent = t; if (LIMITS[i][1] === d.klimit) o.selected = true; sel.appendChild(o); });
+    sel.addEventListener('change', () => { setDomain(host, { klimit: LIMITS[+sel.value][1] }); try { player.host.cmd('storage', 1); } catch (e) { /* no player */ } showUsed(); });
+    body.querySelector('#fs-p-' + (d['always' + sec] ? (d['allow' + sec] ? 'allow' : 'deny') : 'ask')).checked = true;
+    body.querySelectorAll('input[name=fs-p]').forEach((r) => r.addEventListener('change', () => { setDomain(host, { ['always' + sec]: r.value !== 'ask', ['allow' + sec]: r.value === 'allow' }); }));
     const showUsed = () => { const [n, f] = used(host); body.querySelector('.fs-used').textContent = kb(n) + (f ? ` in ${f} file${f > 1 ? 's' : ''}` : ''); };
     showUsed();
     body.querySelector('.fs-del').addEventListener('click', () => { clear(host); showUsed(); });
@@ -175,5 +216,7 @@
     body.querySelector('.fs-ok').addEventListener('click', close);
     dialog('About Flash WASM', body, 360, player);
   }
-  window.FlashSettings = { open, openHtml, about, close, get, set, limitBytes, used, clear, requestStorage };
+  // the player went away: so does its panel
+  const closeFor = (player) => { if (open_ && open_.player === player) close(); };
+  window.FlashSettings = { open, show, openHtml, about, close, closeFor, canDisplay, get, set, domain, limitBytes, privacy, playerSetting, used, clear, requestStorage };
 })();

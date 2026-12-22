@@ -49,7 +49,7 @@ async function run(t) {   // t: { url, ticks, ms, expect, input, jit, exact(line
   try {
     const swf = new Uint8Array(await get(t.url, 'arrayBuffer')), head = await SwfSize.parse(swf);
     fps = Math.min(Math.max(t.fps || 24, 1), 120);
-    await AIRPlayer.start(canvas, { player, swf, swfUrl: new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: 1, asTrace: true, jit: t.jit !== false, test: true, store: mem(), keys: document.createElement('div'),
+    await AIRPlayer.start(canvas, { player, swf, swfUrl: new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: 1, asTrace: true, jit: t.jit !== false, test: true, openURL: () => {}, store: mem(), keys: document.createElement('div'),
       storageRequest: (r) => r.answer(true), openURL: (u) => other.push('openURL ' + u), eiTarget: {},
       log: (s) => { if (s.startsWith('[NSLog] ')) { const l = s.slice(8).replace(/\n$/, ''); if (!/^ *function-scope = |^\s*$/.test(l) || /^\s*$/.test(l)) out.push(l); } else other.push(s); } });
     let fed = !t.input; if (t.input) (async () => { await sleep(3000 / fps + 100); await input(player.host, t.input, fps, () => player.running && !player.error); fed = true; })().catch((e) => { other.push('input: ' + e.message); fed = true; });

@@ -25,7 +25,8 @@ static char *take_result(int n) {   /* the caller frees it with MMgc::SystemDele
     return b;
 }
 
-_Bool _ZN17ExternalInterface9availableEP10CorePlayer(void *player) { (void)player; return 1; }
+int _ZN10CorePlayer18GetAllowNetworkingEv(void *player);   // 0: "all"
+_Bool _ZN17ExternalInterface9availableEP10CorePlayer(void *player) { return _ZN10CorePlayer18GetAllowNetworkingEv(player) == 0; }
 char *_ZN8CTPlayer7CallOutEPKc(void *self, const char *xml) { (void)self; return xml ? take_result(host_ei_callout(xml, (int)strlen(xml))) : NULL; }
 char *_ZN8CTPlayer6EvalJSEPKc(void *self, const char *js) { (void)self; return js ? take_result(host_ei_eval(js, (int)strlen(js))) : NULL; }
 void _ZN8CTPlayer11AddCallbackEPKc(void *self, const char *name) { (void)self; if (name) host_ei_add_callback(name, (int)strlen(name)); }
@@ -215,6 +216,7 @@ void _ZN14PlayerDebugger12OnTogglePlayEv(void *); void _ZN14PlayerDebugger12OnTo
 void _ZN10CorePlayer13SetQualityStrEPKc(void *cp, const char *q);
 void _ZN10CorePlayer9GotoFrameEi(void *cp, int f);
 int air_ctxmenu_select_item(int index);
+int air_storage_usage(char *cp, int check);
 #define CP_PD 68
 #define CP_SPLAYER 428        /* ScriptPlayer* (its ScriptThread at offset 0) */
 #define ST_FLAGS 40           /* ScriptThread: bit 0 loop, bit 1 playing */
@@ -235,14 +237,20 @@ static void do_cmd(void *p) {
     case 8: case 9: if (st) { int f = *(int *)(st + 76) + (cmd_code == 8 ? 1 : -1); if (f >= 0) _ZN10CorePlayer9GotoFrameEi(cp, f); } break;
     case 10: cmd_res = air_ctxmenu_select_item((int)(uintptr_t)cmd_arg); break;
     case 12: { void *re = field(focus(*(void **)((char *)v + 36))); if (re) air_edit_do(re, (int)(uintptr_t)cmd_arg); break; }
+    case 13: cmd_res = air_storage_usage(cp, (int)(uintptr_t)cmd_arg); break;
     case 11: cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0; break;
     default: if (cmd_code >= 100 && cmd_code < 140 && st) cmd_res = *(int *)(st + (cmd_code - 100) * 4); break;
     }
 }
 /* cmd 1 zoom in, 2 zoom out, 3 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
-   8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 11 -> state bits (bit 0 loop, bit 1 playing) */
+   8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 13 the site's storage in use (arg 1: its limit changed), 11 -> state bits (bit 0 loop, bit 1 playing) */
 int air_player_cmd(int cmd, const char *arg) {
     cmd_code = cmd; cmd_arg = arg; cmd_res = 0;
     air_enter(do_cmd, NULL);
     return cmd_res;
 }
+
+// iOS always has one microphone ("iOSMicrophone"); the page gives us no capture device, and Flash Player on a computer
+// without one says so: Microphone.getMicrophone() / Microphone.get() is null and names is empty
+int _ZN19CTMicrophoneManager12GetCountImplEv(void *self) { return 0; }
+int _ZN19CTMicrophoneManager14GetDefaultImplEP10CorePlayer(void *self, void *cp) { return -1; }

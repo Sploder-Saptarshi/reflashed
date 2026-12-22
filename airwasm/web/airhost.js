@@ -343,9 +343,10 @@
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
       host_key_down: (c) => (keysDown.has(c) ? 1 : 0),
-      // SharedObject storage (plat/sostore.c): the site's limit in bytes (-2: none) for a movie URL, Flash Player's 100 KB
+      // SharedObject storage (plat/sostore.c): the site's limit in bytes (-2: none, -1: the user denied it) for a movie URL, Flash Player's 100 KB
       // when the page has no setting; a flush() over it asks the user (o.storageRequest), who answers air_storage_answer
-      host_storage_limit: (p, n) => { const u = dec.decode(u8().slice(p, p + n)); const v = o.storageLimit ? o.storageLimit(u) : 100 * 1024; return v < 0 ? -2 : v; },
+      host_storage_limit: (p, n) => { const u = dec.decode(u8().slice(p, p + n)); const v = o.storageLimit ? o.storageLimit(u) : 100 * 1024; return v < 0 ? -2 : v || -1; },
+      host_show_settings: (panel) => { if (o.showSettings) setTimeout(() => o.showSettings(panel), 0); },
       host_storage_request: (id, p, n, need, used) => {
         const url = dec.decode(u8().slice(p, p + n)); let done = false;
         const answer = (ok) => { if (done) return; done = true; setTimeout(() => { try { x.air_storage_answer(id, ok ? 1 : 0); } catch (e) { log('[store] ' + e.message); } }, 0); };
@@ -364,6 +365,15 @@
       host_vfs_changed: (p, what) => {
         const path = str(p); if (verbose) log(`[vfs] ${what === 1 ? 'write' : 'remove'} ${path}`);
         if (!restoring && store && path.startsWith(HOME + '/') && !/^\/(tmp|Library\/Caches)\//.test(path.slice(HOME.length))) { dirty.set(path, what); }
+      },
+      // getURL / navigateToURL (plat/navigate.c): the address, the target window, POST data or null, and its headers
+      host_navigate: (p, win, post, n, h) => {
+        const u = str(p), w = win ? str(win) : ''; log('[openURL] ' + u); if (verbose) log('[openURL] window "' + w + '"' + (n >= 0 ? ', POST ' + n : ''));
+        if (o.openURL) o.openURL(u, w || '_self', n >= 0 ? u8().slice(post, post + n) : null, h ? str(h) : ''); return 1;
+      },
+      host_page_param: (which, p, n) => {
+        const v = o.pageParam ? o.pageParam(which) : ''; if (!v) return 0;
+        const b = enc.encode(v); if (b.length >= n) return 0; u8().set(b, p); u8()[p + b.length] = 0; return b.length;
       },
       host_open_url: (p) => { const u = str(p); log('[openURL] ' + u); if (o.openURL) o.openURL(u); return 1; },
       host_set_status: () => {},
@@ -659,7 +669,7 @@
     };
     // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'showAll' 'play' 'loop' 'rewind'
     // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; 'state' -> { loop, playing }
-    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12 };
+    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13 };
     const cmd = (name, arg) => {
       if (!x.air_player_cmd) return 0;
       const c = CMDS[name] || +name; let a = 0;
