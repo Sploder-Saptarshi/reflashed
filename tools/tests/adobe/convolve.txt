@@ -1,0 +1,229 @@
+Main.hx:11: convolution 0 true 1x14 2x5 BDDBC9A3
+Main.hx:11: convolution 1 true 35x25 5x4 0F89F1B4
+Main.hx:11: convolution 2 true 26x4 2x1 00000000
+Main.hx:11: convolution 3 true 27x19 3x2 BF5606BB
+Main.hx:11: convolution 4 true 21x12 2x2 6D854163
+Main.hx:11: convolution 5 false 7x21 5x1 AC7C1FB6
+Main.hx:11: convolution 6 true 4x6 3x5 DA775D2D
+Main.hx:11: convolution 7 false 21x27 3x3 F8B81EDD
+Main.hx:11: convolution 8 false 13x3 1x5 22C5FBD1
+Main.hx:11: convolution 9 true 1x11 2x4 F138CFEC
+Main.hx:11: convolution 10 false 13x21 12x4 EE988D30
+Main.hx:11: convolution 11 false 28x30 4x4 80CD390B
+Main.hx:11: convolution 12 false 15x25 4x1 0E874623
+Main.hx:11: convolution 13 true 27x29 4x4 C6CF9CF3
+Main.hx:11: convolution 14 false 32x16 4x2 FE2AF053
+Main.hx:11: convolution 15 false 22x11 1x2 EB93A564
+Main.hx:11: convolution 16 true 37x25 1x3 B16C596B
+Main.hx:11: convolution 17 true 15x26 1x4 66058C45
+Main.hx:11: convolution 18 false 5x11 2x5 ACC50ED4
+Main.hx:11: convolution 19 false 17x11 1x2 4D101F40
+Main.hx:11: convolution 20 true 30x18 1x3 33C0A62D
+Main.hx:11: convolution 21 true 21x24 4x5 E7D77C1E
+Main.hx:11: convolution 22 true 36x4 4x5 9E5FD173
+Main.hx:11: convolution 23 false 22x6 1x2 135F024E
+Main.hx:11: convolution 24 true 12x28 5x1 511F5232
+Main.hx:11: convolution 25 true 13x22 1x4 FAB036E4
+Main.hx:11: convolution 26 false 20x16 2x3 E42A730A
+Main.hx:11: convolution 27 true 13x16 5x1 1E882515
+Main.hx:11: convolution 28 true 35x26 2x4 6A0FF9DF
+Main.hx:11: convolution 29 true 39x1 2x5 2D62A52E
+Main.hx:11: convolution 30 true 35x23 7x1 3EAF8B1F
+Main.hx:11: convolution 31 true 5x14 2x2 3B19788C
+Main.hx:11: convolution 32 false 2x22 3x2 8C3D5252
+Main.hx:11: convolution 33 false 16x24 2x3 4C4F9EF1
+Main.hx:11: convolution 34 true 2x24 5x4 746FDDC6
+Main.hx:11: convolution 35 true 37x14 3x5 C69A5FC8
+Main.hx:11: convolution 36 false 29x9 4x2 BBD7604A
+Main.hx:11: convolution 37 false 16x17 2x4 C07B613A
+Main.hx:11: convolution 38 true 3x8 1x4 64D1D6CD
+Main.hx:11: convolution 39 true 7x12 4x1 BB9CF18B
+Main.hx:11: convolution 40 false 40x16 11x5 476FF3F6
+Main.hx:11: convolution 41 true 22x2 1x1 C76CF50B
+Main.hx:11: convolution 42 false 22x12 3x3 D4CD1FCA
+Main.hx:11: convolution 43 false 24x27 1x1 E92F2990
+Main.hx:11: convolution 44 false 24x29 4x5 0D502403
+Main.hx:11: convolution 45 false 9x1 5x4 978E5FCD
+Main.hx:11: convolution 46 true 19x15 4x5 49959409
+Main.hx:11: convolution 47 true 20x14 2x2 9E7C63CA
+Main.hx:11: convolution 48 false 26x25 3x3 137505DA
+Main.hx:11: convolution 49 false 32x16 3x4 A2E4B68E
+Main.hx:11: convolution 50 true 7x5 7x5 76DE7061
+Main.hx:11: convolution 51 false 21x13 4x2 E026F4D0
+Main.hx:11: convolution 52 true 11x16 2x4 3C0AC25A
+Main.hx:11: convolution 53 false 12x12 4x1 FC631E6A
+Main.hx:11: convolution 54 true 7x26 1x4 F91D2FB6
+Main.hx:11: convolution 55 false 40x25 2x4 BD567038
+Main.hx:11: convolution 56 false 38x28 2x4 FAF1DBC3
+Main.hx:11: convolution 57 true 19x10 3x3 9E654A5D
+Main.hx:11: convolution 58 false 27x25 4x1 7B8B034E
+Main.hx:11: convolution 59 true 39x23 1x5 EF30C942
+Main.hx:11: convolution 60 true 7x19 11x3 2FD3F98E
+Main.hx:11: convolution 61 true 8x6 1x1 E263D871
+Main.hx:11: convolution 62 false 21x5 5x1 4222F311
+Main.hx:11: convolution 63 false 5x15 3x3 3B1C4497
+Main.hx:11: convolution 64 false 29x29 5x4 AE1AD347
+Main.hx:11: convolution 65 true 15x13 5x1 F54F4FC5
+Main.hx:11: convolution 66 true 5x18 5x2 CE23BFE6
+Main.hx:11: convolution 67 false 33x25 1x1 582BC736
+Main.hx:11: convolution 68 true 19x5 1x3 F2F9823C
+Main.hx:11: convolution 69 true 11x28 2x3 FEFDCEF1
+Main.hx:11: convolution 70 false 17x29 8x5 4C96ED58
+Main.hx:11: convolution 71 false 14x13 2x1 4098496A
+Main.hx:11: convolution 72 false 20x21 3x3 B5E1526C
+Main.hx:11: convolution 73 false 5x23 3x1 16B2F352
+Main.hx:11: convolution 74 false 5x27 3x5 17AD6FFF
+Main.hx:11: convolution 75 true 40x8 3x3 2D401658
+Main.hx:11: convolution 76 true 7x23 2x5 E60D5C8E
+Main.hx:11: convolution 77 true 1x2 2x3 28A8874F
+Main.hx:11: convolution 78 false 18x22 2x3 91330524
+Main.hx:11: convolution 79 false 34x11 3x1 6884D8BC
+Main.hx:11: convolution 80 false 2x30 2x4 5827E39A
+Main.hx:11: convolution 81 true 39x28 3x1 D366A8B8
+Main.hx:11: convolution 82 true 19x30 4x3 E5000291
+Main.hx:11: convolution 83 false 33x27 2x5 A5EB08C5
+Main.hx:11: convolution 84 true 19x16 2x3 32812474
+Main.hx:11: convolution 85 false 22x29 1x2 AA679EE4
+Main.hx:11: convolution 86 true 19x24 5x5 FCC06900
+Main.hx:11: convolution 87 false 30x3 2x3 E7BF4C19
+Main.hx:11: convolution 88 false 28x7 3x5 774BCF32
+Main.hx:11: convolution 89 false 33x17 3x5 1AC69BBD
+Main.hx:11: convolution 90 false 38x26 5x4 AF0B9844
+Main.hx:11: convolution 91 false 16x30 5x1 5E9DD140
+Main.hx:11: convolution 92 true 25x30 1x2 2E5B2B04
+Main.hx:11: convolution 93 true 23x10 4x2 B96E4AF6
+Main.hx:11: convolution 94 true 29x30 2x5 127A047C
+Main.hx:11: convolution 95 true 21x17 2x4 15D376B0
+Main.hx:11: convolution 96 false 14x6 4x1 C2F02BFA
+Main.hx:11: convolution 97 true 15x21 5x3 4C791B40
+Main.hx:11: convolution 98 true 25x8 4x4 02C6369C
+Main.hx:11: convolution 99 true 25x25 5x2 65084913
+Main.hx:11: convolution 100 false 1x5 4x1 79FFF768
+Main.hx:11: convolution 101 false 30x21 1x5 5D769750
+Main.hx:11: convolution 102 true 39x3 2x1 5A70C77C
+Main.hx:11: convolution 103 false 20x5 5x5 631CBD10
+Main.hx:11: convolution 104 true 21x26 1x5 450FE8F5
+Main.hx:11: convolution 105 false 2x23 4x3 CE9734C8
+Main.hx:11: convolution 106 false 33x9 5x4 47413F9B
+Main.hx:11: convolution 107 false 4x20 5x3 EA83EC6B
+Main.hx:11: convolution 108 true 14x22 1x2 DAF2CF99
+Main.hx:11: convolution 109 false 20x26 2x2 FCBC0140
+Main.hx:11: convolution 110 true 20x12 8x5 DE01369C
+Main.hx:11: convolution 111 true 3x1 3x1 A795D9B2
+Main.hx:11: convolution 112 false 2x18 2x2 E886B94D
+Main.hx:11: convolution 113 true 29x13 4x2 A8264E72
+Main.hx:11: convolution 114 true 35x28 4x3 7A00FBD9
+Main.hx:11: convolution 115 true 31x20 1x5 14439D93
+Main.hx:11: convolution 116 false 40x27 3x4 EDCF954F
+Main.hx:11: convolution 117 false 11x25 4x3 2104C9CE
+Main.hx:11: convolution 118 true 7x26 1x4 0188D9E2
+Main.hx:11: convolution 119 true 23x2 1x3 A3F32476
+Main.hx:11: convolution 120 false 29x9 1x5 1A33647C
+Main.hx:11: convolution 121 false 24x6 4x4 68C2283C
+Main.hx:11: convolution 122 true 31x4 2x3 578A8AC6
+Main.hx:11: convolution 123 true 37x8 2x4 F1F48207
+Main.hx:11: convolution 124 true 30x24 1x1 C80D6E62
+Main.hx:11: convolution 125 false 40x1 4x5 7C2B9521
+Main.hx:11: convolution 126 false 15x29 4x3 B4FE27A0
+Main.hx:11: convolution 127 false 27x19 2x4 6AC9D775
+Main.hx:11: convolution 128 false 10x18 5x5 44265D22
+Main.hx:11: convolution 129 false 22x26 5x1 2F1F7107
+Main.hx:11: convolution 130 true 23x4 4x4 8F0E5E71
+Main.hx:11: convolution 131 false 5x9 4x2 DEC53C94
+Main.hx:11: convolution 132 false 13x23 1x1 CEA136C3
+Main.hx:11: convolution 133 true 40x16 5x1 20078C87
+Main.hx:11: convolution 134 false 9x5 3x1 3AACEE15
+Main.hx:11: convolution 135 false 12x24 1x1 198F59E2
+Main.hx:11: convolution 136 true 29x18 3x5 16B440B8
+Main.hx:11: convolution 137 true 37x10 4x5 B7E0A586
+Main.hx:11: convolution 138 false 7x15 1x3 E932B394
+Main.hx:11: convolution 139 true 39x6 5x4 AF652AA4
+Main.hx:11: convolution 140 false 36x11 9x4 CB6DC274
+Main.hx:11: convolution 141 false 28x5 5x3 445657C9
+Main.hx:11: convolution 142 false 22x19 4x5 EC40FED0
+Main.hx:11: convolution 143 true 32x10 2x3 7E0DED43
+Main.hx:11: convolution 144 false 21x23 1x1 AEA0FA08
+Main.hx:11: convolution 145 false 21x25 3x2 66E9D385
+Main.hx:11: convolution 146 true 8x16 5x5 96CE272B
+Main.hx:11: convolution 147 false 30x30 3x4 EE98BB6E
+Main.hx:11: convolution 148 true 29x16 1x2 B288C4AE
+Main.hx:11: convolution 149 true 31x22 2x4 A5E5BBB1
+Main.hx:15: gradient 0 53C27B91
+Main.hx:15: gradient 1 BDA30A4D
+Main.hx:15: gradient 2 07122DD5
+Main.hx:15: gradient 3 25A88CCA
+Main.hx:15: gradient 4 BD5224ED
+Main.hx:15: gradient 5 F9D1D701
+Main.hx:15: gradient 6 52E61DB4
+Main.hx:15: gradient 7 4CEDBA0A
+Main.hx:15: gradient 8 30129977
+Main.hx:15: gradient 9 A5F65EC2
+Main.hx:15: gradient 10 4F6D297C
+Main.hx:15: gradient 11 F9FF6FB1
+Main.hx:15: gradient 12 B820E210
+Main.hx:15: gradient 14 FABC960F
+Main.hx:15: gradient 15 EB7903C8
+Main.hx:15: gradient 16 410A303A
+Main.hx:15: gradient 17 5B3143FC
+Main.hx:15: gradient 18 A59E1236
+Main.hx:15: gradient 19 1F601D12
+Main.hx:15: gradient 20 8668D68D
+Main.hx:15: gradient 21 49878229
+Main.hx:15: gradient 22 84349CE9
+Main.hx:15: gradient 23 07E3F319
+Main.hx:15: gradient 24 3EE8D390
+Main.hx:15: gradient 25 5B5378DE
+Main.hx:15: gradient 26 138AA746
+Main.hx:15: gradient 27 F09B9A07
+Main.hx:15: gradient 28 BE7AA929
+Main.hx:15: gradient 29 69916049
+Main.hx:15: gradient 30 7F7D2158
+Main.hx:15: gradient 31 1B247F41
+Main.hx:15: gradient 32 B3827048
+Main.hx:15: gradient 33 38161E0F
+Main.hx:15: gradient 34 EFE8F43D
+Main.hx:15: gradient 35 4C596638
+Main.hx:15: gradient 36 D7E7D2EE
+Main.hx:15: gradient 37 E9BA6202
+Main.hx:15: gradient 38 99C696A9
+Main.hx:15: gradient 39 129A956F
+Main.hx:15: gradient 40 8145347E
+Main.hx:15: gradient 41 5A05AACA
+Main.hx:15: gradient 42 A4E7A8B7
+Main.hx:15: gradient 43 DC13332D
+Main.hx:15: gradient 44 1B773168
+Main.hx:15: gradient 45 F6F64392
+Main.hx:15: gradient 46 D652839F
+Main.hx:15: gradient 47 DB6ACCA2
+Main.hx:15: gradient 48 D8BFA634
+Main.hx:15: gradient 49 BFAE537D
+Main.hx:15: gradient 50 33A8C416
+Main.hx:15: gradient 51 557695D1
+Main.hx:15: gradient 52 B39F487E
+Main.hx:15: gradient 53 33CC7EF8
+Main.hx:15: gradient 54 370943B2
+Main.hx:15: gradient 55 D9AFB887
+Main.hx:15: gradient 56 0BCF86C0
+Main.hx:15: gradient 57 BADE7B2F
+Main.hx:15: gradient 58 697F0C7F
+Main.hx:15: gradient 59 9171CA00
+Main.hx:15: gradient 60 263355B3
+Main.hx:15: gradient 61 6EA3ED80
+Main.hx:15: gradient 62 93C02CCB
+Main.hx:15: gradient 63 BC3E6654
+Main.hx:15: gradient 64 65A79799
+Main.hx:15: gradient 65 8B938A39
+Main.hx:15: gradient 66 5D105A11
+Main.hx:15: gradient 67 7BF78431
+Main.hx:15: gradient 68 62CCF01B
+Main.hx:15: gradient 69 F7B8F4DE
+Main.hx:15: gradient 70 F304B620
+Main.hx:15: gradient 71 3ED06763
+Main.hx:15: gradient 72 32BFA6D8
+Main.hx:15: gradient 73 0B80850B
+Main.hx:15: gradient 74 DF9FE29F
+Main.hx:15: gradient 75 74AA6BB8
+Main.hx:15: gradient 76 E2AA0FC1
+Main.hx:15: gradient 77 745844F3
+Main.hx:15: gradient 78 0BDB1CA4
+Main.hx:15: gradient 79 B9AF34B3

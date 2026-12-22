@@ -399,3 +399,29 @@ opengles2bitmap s/@_ZN10coreplayer4View10GetStage3DEi\(/@air_stage3d_release(/
 # StageVideo for every movie: iOS has it from SWF 17 on, the desktop player for any. And the name ColorCorrectionSupport has for "no"
 View /^define .*@_ZN10coreplayer4View24NumberStageVideosAllowedEv\(/,/^}/s/icmp sgt i32 (%[0-9]+), 25$/icmp sgt i32 \1, 0/
 StageGlue s/<\{ i8 110, i8 111, i8 116, i8 83, i8 117, i8 112, i8 112, i8 111, i8 114, i8 116, i8 101, i8 100, i8 0 \}>/<{ i8 117, i8 110, i8 115, i8 117, i8 112, i8 112, i8 111, i8 114, i8 116, i8 101, i8 100, i8 0, i8 0 }>/
+# the raster's rows, eight or two pixels at a time (plat/blendrgb.c, plat/rasterrow.c)
+raster s/^define internal fastcc (.*)@_ZL8BlendRGBPK4RGBIPS_iiiPN7shaders5SSMIRE\((.*) unnamed_addr/define \1@air_orig_BlendRGB(\2/
+raster s/call fastcc void @_ZL8BlendRGBPK4RGBIPS_iiiPN7shaders5SSMIRE\(/call void @air_blend_rgb(/
+raster $a declare void @air_blend_rgb(ptr, ptr, i32, i32, i32, ptr)
+raster s/^define internal fastcc (.*)@_ZL12CompositeRGBPK4RGBIPS_i\((.*) unnamed_addr/define \1@air_orig_CompositeRGB(\2/
+raster s/call fastcc void @_ZL12CompositeRGBPK4RGBIPS_i\(/call void @air_composite_rgb(/
+raster $a declare void @air_composite_rgb(ptr, ptr, i32)
+raster s/^define internal fastcc (.*)@_ZL17CompositeRGBSolidPK4RGBIPS_i\((.*) unnamed_addr/define \1@air_orig_CompositeSolid(\2/
+raster s/call fastcc void @_ZL17CompositeRGBSolidPK4RGBIPS_i\(/call void @air_composite_solid(/
+raster $a declare void @air_composite_solid(ptr, ptr, i32)
+raster s/^define (.*)@_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb\(/define \1@air_orig_DrawRGBSlab32(/
+raster $a declare void @_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb(ptr, i32, i32, ptr, i1 zeroext)
+raster s/^define (.*)@_ZN7CRaster15GetBackground32EPS_iiP4RGBI\(/define \1@air_orig_GetBackground32(/
+raster $a declare void @_ZN7CRaster15GetBackground32EPS_iiP4RGBI(ptr, i32, i32, ptr)
+raster s/^define (.*)@_ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI\(/define \1@air_orig_Blt32toI(/
+raster $a declare void @_ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI(ptr, ptr, i32, ptr)
+# radial gradients the way Flash Player for Windows computes them (plat/radial.c)
+raster s/^define (.*)@_ZN7CRaster23BuildRadialGradientSlabEPK6RColoriiP4RGBI\(/define \1@air_orig_RadialGradient(/
+raster $a declare void @_ZN7CRaster23BuildRadialGradientSlabEPK6RColoriiP4RGBI(ptr, i32, i32, ptr)
+# the convolution filter (plat/convolution.c)
+bmpfilters s/^define (.*)@_ZN17ConvolutionFilter17PerformCoreFilterEP6CanvasRK5SRECTS1_S4_S4_\(/define \1@air_orig_ConvolutionCore(/
+bmpfilters $a declare zeroext i1 @_ZN17ConvolutionFilter17PerformCoreFilterEP6CanvasRK5SRECTS1_S4_S4_(ptr, ptr, ptr, ptr, ptr, ptr)
+raster s/^define (.*)@_ZN7CRaster17CalcGradientPixelEP6RColori\(/define \1@air_orig_GradientPixel(/
+raster $a declare void @_ZN7CRaster17CalcGradientPixelEP6RColori(ptr, i32)
+raster s/^define (.*)@_ZN7CRaster28BuildFocalRadialGradientSlabEPK6RColoriiP4RGBI\(/define \1@air_orig_FocalGradient(/
+raster $a declare void @_ZN7CRaster28BuildFocalRadialGradientSlabEPK6RColoriiP4RGBI(ptr, i32, i32, ptr)

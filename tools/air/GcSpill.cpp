@@ -24,10 +24,12 @@
 #include <set>
 using namespace llvm;
 // GCSPILL_SAFE=<file>: functions that can never collect (tools/air/gcgraph.py); calls to them need no spills.
-static std::set<std::string> *gSafe;
+// GCSPILL_SKIP=<file>: functions left alone altogether (tools/air/nospill.txt).
+static std::set<std::string> *gSafe, *gSkip;
 static void loadSafe() {
   if (gSafe) return;
-  gSafe = new std::set<std::string>();
+  gSafe = new std::set<std::string>(); gSkip = new std::set<std::string>();
+  if (const char *p = getenv("GCSPILL_SKIP")) { std::ifstream f(p); std::string l; while (std::getline(f, l)) if (!l.empty()) gSkip->insert(l); }
   if (const char *p = getenv("GCSPILL_SAFE")) { std::ifstream f(p); std::string l; while (std::getline(f, l)) if (!l.empty()) gSafe->insert(l); }
 }
 
@@ -57,6 +59,7 @@ struct GcSpill : PassInfoMixin<GcSpill> {
   unsigned nFuncs = 0, nCalls = 0, nStores = 0, maxSlots = 0;
 
   void runOn(Function &F) {
+    if (gSkip->count(F.getName().str())) return;
     std::vector<CallBase *> calls;
     for (BasicBlock &B : F) for (Instruction &I : B) if (isSpillCall(I)) calls.push_back(cast<CallBase>(&I));
     if (calls.empty()) return;

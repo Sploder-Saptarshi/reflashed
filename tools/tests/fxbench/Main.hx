@@ -27,10 +27,12 @@ class Main {
     var am = all(new Bitmap(src)), ag = new Bitmap(pic(800, 600, true)); am.addChild(ag); am.getChildAt(0).cacheAsBitmap = ag.cacheAsBitmap = true; am.getChildAt(0).mask = ag; cases.push({n: "alpha mask", f: function () dst.draw(am)});
     var gr = new Shape(), mt = new Matrix(); mt.createGradientBox(800, 600, 0.5); gr.graphics.beginGradientFill(GradientType.RADIAL, [0xff0000, 0xff00, 0xff], [1, .5, 1], [0, 128, 255], mt); gr.graphics.drawRect(0, 0, 800, 600); cases.push({n: "gradient", f: function () dst.draw(gr)});
     var tf = new flash.text.TextField(); tf.width = 800; tf.height = 600; tf.multiline = tf.wordWrap = true; var t = ""; for (i in 0...400) t += "Flash Player "; tf.text = t; cases.push({n: "text", f: function () dst.draw(tf)});
+    var only = flash.Lib.current.loaderInfo.parameters.only, rounds = 6;   // FlashVar only=<regex>: those cases, for longer
+    if (only != null) { cases = cases.filter(function (c) return new EReg(only, "").match(c.n)); rounds = 40; }
     var i = 0; flash.Lib.current.addEventListener(Event.ENTER_FRAME, function (_) {
       if (i >= cases.length) { if (i++ == cases.length) haxe.Log.trace("ready", null); return; }
       var c = cases[i++], best = 1e9; c.f();
-      for (r in 0...6) { var t0 = haxe.Timer.stamp(), n = 0, t = t0; do { c.f(); n++; t = haxe.Timer.stamp(); } while (t - t0 < 0.04); best = Math.min(best, (t - t0) / n * 1000); }
+      for (r in 0...rounds) { var t0 = haxe.Timer.stamp(), n = 0, t = t0; do { c.f(); n++; t = haxe.Timer.stamp(); } while (t - t0 < 0.04); best = Math.min(best, (t - t0) / n * 1000); }
       haxe.Log.trace(c.n + "\t" + Std.int(best * 100) / 100, null);
     });
   }

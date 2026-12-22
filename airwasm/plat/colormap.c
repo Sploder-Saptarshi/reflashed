@@ -45,8 +45,11 @@ static const uint32_t rcp[256] = {
     0x3f880000, 0x3f877000, 0x3f86e000, 0x3f865000, 0x3f85c000, 0x3f853800, 0x3f84b000, 0x3f842800,
     0x3f83a000, 0x3f831800, 0x3f829000, 0x3f821000, 0x3f818800, 0x3f810800, 0x3f808000, 0x3f7ff000,
 };
-#define F(v) wasm_f32x4_convert_u32x4(v)
-static inline v128_t clamp255(v128_t v) { return wasm_f32x4_max(wasm_f32x4_const_splat(0), wasm_f32x4_min(wasm_f32x4_const_splat(255), v)); }
+/* one x86 instruction each: the numbers are 0..65535 and never NaN, so the signed conversion and minps/maxps do */
+#define F(v) wasm_f32x4_convert_i32x4(v)
+static inline v128_t clamp255(v128_t v) { return wasm_f32x4_pmax(wasm_f32x4_const_splat(0), wasm_f32x4_pmin(wasm_f32x4_const_splat(255), v)); }
+/* 0 <= v <= 255 truncated: the low bits of 2^23 + floor(v) */
+static inline v128_t whole(v128_t v) { return wasm_v128_and(wasm_f32x4_add(wasm_f32x4_floor(v), wasm_f32x4_const_splat(8388608.f)), wasm_i32x4_const_splat(255)); }
 
 void _Z13ApplyColorMapPK9RColorMapP4RGBIi(const RColorMap *m, RGBI *p, int n) {
     if (n < 1) return;
@@ -71,7 +74,7 @@ void _Z13ApplyColorMapPK9RColorMapP4RGBIi(const RColorMap *m, RGBI *p, int n) {
             a = wasm_v128_and(a, wasm_f32x4_ne(sa, zero));
             if (!wasm_v128_any_true(a)) { wasm_v128_store(p, zero); wasm_v128_store(p + 2, zero); continue; }
             v128_t q = wasm_f32x4_mul(a, wasm_f32x4_const_splat(1 / 255.f)), o[4];
-#define PIX(i, half, lo) {             v128_t c = wasm_f32x4_mul(F(wasm_u32x4_extend_##lo##_u16x8(in[half])), wasm_v128_load32_splat(&rcp[p[i].a < 255 ? p[i].a : 255]));             c = wasm_f32x4_mul(clamp255(wasm_f32x4_add(wasm_f32x4_mul(c, mul), add)), wasm_i32x4_shuffle(q, q, i, i, i, i));             o[i] = wasm_i32x4_trunc_sat_f32x4(wasm_i32x4_shuffle(c, wasm_i32x4_shuffle(a, a, i, i, i, i), 0, 1, 2, 4)); }
+#define PIX(i, half, lo) {             v128_t c = wasm_f32x4_mul(F(wasm_u32x4_extend_##lo##_u16x8(in[half])), wasm_v128_load32_splat(&rcp[p[i].a < 255 ? p[i].a : 255]));             c = wasm_f32x4_mul(clamp255(wasm_f32x4_add(wasm_f32x4_mul(c, mul), add)), wasm_i32x4_shuffle(q, q, i, i, i, i));             o[i] = whole(wasm_i32x4_shuffle(c, wasm_i32x4_shuffle(a, a, i, i, i, i), 0, 1, 2, 4)); }
             PIX(0, 0, low) PIX(1, 0, high) PIX(2, 1, low) PIX(3, 1, high)
             wasm_v128_store(p, wasm_i16x8_narrow_i32x4(o[0], o[1]));
             wasm_v128_store(p + 2, wasm_i16x8_narrow_i32x4(o[2], o[3]));

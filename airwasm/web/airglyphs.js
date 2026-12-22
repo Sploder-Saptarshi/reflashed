@@ -76,12 +76,67 @@
       };
       f = { upem, glyph }; fonts.set(t, f); return f;
     }
+    // Coverage of small glyphs is kept: per font, size and matrix a map from glyph and position within the pixel (1/4096) to
+    // { x, y, w, h, a } (its box from the pixel of the origin, and the alpha bytes). A text that is drawn again costs only the blend.
+    const kept = new Map(); let keptBytes = 0, run = new Uint8Array(0);
+    function coverage(f, name, size, glyphs, xy, m, r) {
+      const id = name + '|' + size + '|' + m[0] + '|' + m[1] + '|' + m[2] + '|' + m[3];
+      if (keptBytes > 6e6) { kept.clear(); keptBytes = 0; }
+      let k = kept.get(id); if (!k) kept.set(id, k = new Map());
+      const n = glyphs.length, out = new Array(n), miss = [], [a, b, c, d] = m, s = size / f.upem;
+      for (let i = 0; i < n; i++) {
+        const x = xy[2 * i], y = xy[2 * i + 1], fx = Math.floor((x - Math.floor(x)) * 4096), fy = Math.floor((y - Math.floor(y)) * 4096), key = (glyphs[i] * 4096 + fx) * 4096 + fy;
+        let e = k.get(key); if (!e) { k.set(key, e = { x: 0, y: 0, w: 0, h: 0, a: null, g: glyphs[i], fx: x - Math.floor(x), fy: y - Math.floor(y) }); miss.push(e); }
+        out[i] = e;
+      }
+      const R = Math.ceil(r) + 1, C = 2 * R, per = Math.max(1, Math.floor(1024 / C));
+      for (let at = 0; at < miss.length; at += per * 8) {
+        const part = miss.slice(at, at + per * 8), W = Math.min(part.length, per) * C, H = Math.ceil(part.length / per) * C;
+        if (cv.width < W || cv.height < H) { cv = mk(Math.max(W, cv.width), Math.max(H, cv.height)); cx = cv.getContext('2d', { willReadFrequently: true }); }
+        cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, W, H); cx.fillStyle = '#fff';
+        part.forEach((e, i) => { const p = f.glyph(e.g); if (p) { cx.setTransform(a * s, -b * s, c * s, -d * s, i % per * C + R + e.fx, Math.floor(i / per) * C + R + e.fy); cx.fill(p, 'nonzero'); } });
+        const im = cx.getImageData(0, 0, W, H).data;
+        part.forEach((e, i) => {
+          const ox = i % per * C, oy = Math.floor(i / per) * C; let x0 = C, y0 = C, x1 = -1, y1 = -1;
+          for (let y = 0; y < C; y++) for (let x = 0, q = ((oy + y) * W + ox) * 4 + 3; x < C; x++, q += 4) if (im[q]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+          keptBytes += 100; if (x1 < 0) return;
+          e.x = x0 - R; e.y = y0 - R; e.w = x1 - x0 + 1; e.h = y1 - y0 + 1; e.a = new Uint8Array(e.w * e.h); keptBytes += e.a.length;
+          for (let y = 0, j = 0; y < e.h; y++) for (let x = 0, q = ((oy + y0 + y) * W + ox + x0) * 4 + 3; x < e.w; x++, q += 4) e.a[j++] = im[q];
+        });
+      }
+      return out;
+    }
     // glyphs: Uint16Array of ids; xy: device positions (x right, y down from the top); m: text matrix (Quartz, y up)
     function draw(mem, name, size, glyphs, xy, m, col, px, w, h, stride) {
       const f = font(fontTables(name)); if (!f || !glyphs.length) return;
       const s = size / f.upem, [a, b, c, d] = m;
       // the run's bounds on the device: each glyph's em box (outlines stay inside about 1.2 em of the origin)
       const r = 1.3 * size * Math.max(Math.hypot(a, b), Math.hypot(c, d));
+      if (r <= 100) {   /* the run's coverage first (letters can overlap), then the colour once */
+        const es = coverage(f, name, size, glyphs, xy, m, r); let X0 = w, Y0 = h, X1 = 0, Y1 = 0;
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i]; if (!e.a) continue;
+          const X = Math.floor(xy[2 * i]) + e.x, Y = Math.floor(xy[2 * i + 1]) + e.y;
+          if (X < X0) X0 = X; if (Y < Y0) Y0 = Y; if (X + e.w > X1) X1 = X + e.w; if (Y + e.h > Y1) Y1 = Y + e.h;
+        }
+        X0 = Math.max(0, X0); Y0 = Math.max(0, Y0); X1 = Math.min(w, X1); Y1 = Math.min(h, Y1);
+        const W = X1 - X0, H = Y1 - Y0; if (W <= 0 || H <= 0) return;
+        if (run.length < W * H) run = new Uint8Array(W * H); else run.fill(0, 0, W * H);
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i]; if (!e.a) continue;
+          const X = Math.floor(xy[2 * i]) + e.x - X0, Y = Math.floor(xy[2 * i + 1]) + e.y - Y0, u0 = Math.max(0, -X), u1 = Math.min(e.w, W - X), v1 = Math.min(e.h, H - Y), src = e.a;
+          for (let v = Math.max(0, -Y); v < v1; v++) for (let u = u0, k = v * e.w + u0, q = (Y + v) * W + X + u0; u < u1; u++, k++, q++) {
+            const t = src[k]; if (t) { const d = run[q]; run[q] = d ? t + ((d * (255 - t) + 127) / 255 | 0) : t; }
+          }
+        }
+        const dst = new Uint8Array(mem.buffer), ca = col[3], cr = col[0] * ca * 255, cg = col[1] * ca * 255, cb = col[2] * ca * 255;
+        for (let y = 0, k = 0; y < H; y++) for (let x = 0, q = px + (Y0 + y) * stride + X0 * 4; x < W; x++, k++, q += 4) {
+          const t = run[k]; if (!t) continue;
+          const al = t / 255, sa = ca * al, inv = 1 - sa;
+          dst[q] = cr * al + dst[q] * inv + 0.5; dst[q + 1] = cg * al + dst[q + 1] * inv + 0.5; dst[q + 2] = cb * al + dst[q + 2] * inv + 0.5; dst[q + 3] = sa * 255 + dst[q + 3] * inv + 0.5;
+        }
+        return;
+      }
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (let i = 0; i < glyphs.length; i++) { const gx = xy[2 * i], gy = xy[2 * i + 1]; x0 = Math.min(x0, gx - r); x1 = Math.max(x1, gx + r); y0 = Math.min(y0, gy - r); y1 = Math.max(y1, gy + r); }
       x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(w, Math.ceil(x1)); y1 = Math.min(h, Math.ceil(y1));
