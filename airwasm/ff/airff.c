@@ -7,6 +7,7 @@
 #include "libavcodec/avcodec.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/mem.h"
+#include "libavutil/pixdesc.h"
 
 void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);   // opts 1: zeroed
 void _ZN4MMgc12SystemDeleteEPv(void *p);
@@ -23,7 +24,7 @@ typedef struct {                  // FlashVideo::SyncVideoAdapterBase, 124 bytes
   void **vt, *player;
   int codec, audio, width, height, f24; void **notifier; void *factory; int type, f40, ppflags, f48;   // VideoMetaData
   int minTs, refs; VideoFrame frame; int hasFrame;
-  AVCodecContext *cc; AVPacket *pkt; AVFrame *pic; uint8_t *extra; int nextra; _Bool newExtra, draining, eof;
+  AVCodecContext *cc; AVPacket *pkt; AVFrame *pic; uint8_t *extra; int nextra; _Bool newExtra, draining, eof; uint8_t *flat; int room;
 } H264;
 _Static_assert(__builtin_offsetof(H264, cc) == 124, "SyncVideoAdapterBase");
 
@@ -37,7 +38,7 @@ void *_ZN11FlashStringaSEPKc(void *s, const char *c);
 void air_coro_soon(void);         // plat/threads.c: the running thread's next sleep ends at once
 
 static void *h264_d1(H264 *t) {
-  avcodec_free_context(&t->cc); av_packet_free(&t->pkt); av_frame_free(&t->pic); av_freep(&t->extra);
+  avcodec_free_context(&t->cc); av_packet_free(&t->pkt); av_frame_free(&t->pic); av_freep(&t->extra); av_freep(&t->flat);
   return _ZN10FlashVideo20SyncVideoAdapterBaseD2Ev(t);
 }
 static void h264_d0(H264 *t) { h264_d1(t); SysDelete(t); }
@@ -79,6 +80,38 @@ static _Bool h264_consume(H264 *t, Payload *p, _Bool b) {
   p->vt[3](p);
   return 1;
 }
+// The pictures Flash Player's decoder hands on are 8 bit 4:2:0, so:
+//  - of 4:2:2 only the even rows of the chroma count, and 4:4:4 shows nothing at all;
+//  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2;
+//  - streams that may have fields (the FFmpeg patch flags them) are deinterlaced: each row of the luma is the mean of
+//    itself and the next, the chroma stays.
+static _Bool h264_convert(H264 *t, AVFrame *f) {
+  const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
+  if (!d || (d->nb_components > 1 && d->log2_chroma_w != 1)) return 0;
+  int gray = d->nb_components == 1, deep = d->comp[0].depth - 8, lace = !!(f->flags & AV_FRAME_FLAG_INTERLACED);
+  if (!gray && d->log2_chroma_h == 0) { f->linesize[1] *= 2; f->linesize[2] *= 2; }
+  if (!gray && !deep && !lace) return 1;
+  int w = f->width, h = f->height, cw = (w + 1) >> 1, ch = (h + 1) >> 1, ys = (w + 31) & ~15, cs = (cw + 31) & ~15;
+  if (t->room < ys * h + 2 * cs * ch) { av_free(t->flat); t->flat = av_malloc(t->room = ys * h + 2 * cs * ch); }
+  if (!t->flat) { t->room = 0; return 0; }
+  uint8_t *out = t->flat;
+  for (int p = 0; p < 3; p++) {
+    int pw = p ? cw : w, ph = p ? ch : h, st = p ? cs : ys;
+    for (int y = 0; y < ph; y++) {
+      uint8_t *o = out + y * st;
+      if (p && gray) { memset(o, 128, pw); continue; }
+      const uint8_t *s = f->data[p] + y * f->linesize[p];
+      if (deep > 0) {
+        const uint16_t *q = (const uint16_t *)s; int half = 1 << (deep - 1);
+        for (int x = 0; x < pw; x++) { int v = q[x] < half ? 0 : (q[x] - half) >> deep; o[x] = v > 255 ? 255 : v; }
+        int v = (q[pw - 1] + half) >> deep; o[pw - 1] = v > 255 ? 255 : v;
+      } else memcpy(o, s, pw);
+    }
+    if (!p && lace) for (int y = 0; y < ph - 1; y++) { uint8_t *a = out + y * st, *b = a + st; for (int x = 0; x < pw; x++) a[x] = (a[x] + b[x]) >> 1; }
+    f->data[p] = out; f->linesize[p] = st; out += st * ph;
+  }
+  return 1;
+}
 static _Bool h264_getframe(H264 *t, int ts, VideoFrame *out, _Bool b) {
   while (t->cc) {
     int r = avcodec_receive_frame(t->cc, t->pic);
@@ -86,6 +119,7 @@ static _Bool h264_getframe(H264 *t, int ts, VideoFrame *out, _Bool b) {
     if (r < 0) return 0;
     AVFrame *f = t->pic;
     if (f->pts < t->minTs) { av_frame_unref(f); continue; }    // before the seek point: decoded, not shown
+    if (!h264_convert(t, f)) { av_frame_unref(f); continue; }
     // what CreateAndFillVideoFrame reads of a software decoder: its size and its planes
     struct { int f0[5], w, h, f28[5]; uint8_t **planes; int ys, uvs, as; uint8_t f64; int f68[2]; } inst = { .w = f->width, .h = f->height, .planes = f->data, .ys = f->linesize[0], .uvs = f->linesize[1] };
     memset(out, 0, sizeof *out);

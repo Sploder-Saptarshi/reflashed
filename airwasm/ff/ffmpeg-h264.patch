@@ -46,7 +46,7 @@ index c164a28..a8526ef 100644
                  continue;
          }
 diff --git a/libavcodec/h264_mb.c b/libavcodec/h264_mb.c
-index 4e94136..f353d5e 100644
+index 4e94136..5a9b6ca 100644
 --- a/libavcodec/h264_mb.c
 +++ b/libavcodec/h264_mb.c
 @@ -797,6 +797,8 @@ static av_always_inline void hl_decode_mb_idct_luma(const H264Context *h, H264Sl
@@ -68,3 +68,31 @@ index 4e94136..f353d5e 100644
      if (CHROMA444(h)) {
          if (is_complex || h->pixel_shift)
              hl_decode_mb_444_complex(h, sl);
+@@ -815,4 +820,13 @@ void ff_h264_hl_decode_mb(const H264Context *h, H264SliceContext *sl)
+         hl_decode_mb_simple_16(h, sl);
+     } else
+         hl_decode_mb_simple_8(h, sl);
++
++    // Flash Player's decoder keeps the chroma of 10 bit pictures within 9 bits, and predicts from that
++    if (h->pixel_shift && (CHROMA(h) && !CHROMA444(h)))
++        for (int p = 1; p < 3; p++)
++            for (int y = 0; y < 16 >> h->chroma_y_shift; y++) {
++                uint16_t *d = (uint16_t *)(h->cur_pic.f->data[p] + (sl->mb_y * (16 >> h->chroma_y_shift) + y) * h->cur_pic.f->linesize[p]) + sl->mb_x * 8;
++                for (int x = 0; x < 8; x++)
++                    d[x] = FFMIN(d[x], (1 << (h->ps.sps->bit_depth_luma - 1)) - 1);
++            }
+ }
+diff --git a/libavcodec/h264_slice.c b/libavcodec/h264_slice.c
+index 84595b1..41c0126 100644
+--- a/libavcodec/h264_slice.c
++++ b/libavcodec/h264_slice.c
+@@ -1243,6 +1243,9 @@ static int h264_export_frame_props(H264Context *h)
+             /* Most likely progressive */
+     }
+ 
++    // Flash Player's decoder treats every picture of a stream that may have fields as interlaced
++    if (!sps->frame_mbs_only_flag)
++        interlaced_frame = 1;
+     out->flags |= (AV_FRAME_FLAG_INTERLACED * interlaced_frame) |
+                   (AV_FRAME_FLAG_TOP_FIELD_FIRST * top_field_first);
+ 
