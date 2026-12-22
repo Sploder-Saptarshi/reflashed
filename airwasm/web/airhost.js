@@ -177,7 +177,9 @@
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
     const held = [], saving = new Map(); let fileDialogs = 0;   // held: files whose bytes stay here; saving: the paths of FileReference.save and download
     const cursors = new Map(); let cursorTimer = 0;
-    let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
+    // up to n waiting bytes of r.chunks into memory
+    const take = (r, p, n) => { let k = 0; while (k < n && r.chunks.length) { const c = r.chunks[0], t = Math.min(c.length, n - k); u8().set(c.subarray(0, t), p + k); k += t; if (t === c.length) r.chunks.shift(); else r.chunks[0] = c.subarray(t); } return k; };
+    let clip = '', imageId = 0, httpId = 0, sockIds = 0; const http = new Map(), socks = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
     const glyphs = typeof makeGlyphs !== 'undefined' ? makeGlyphs(fontTables) : (typeof require !== 'undefined' ? (() => { try { return require('./airglyphs.js').makeGlyphs(fontTables); } catch (e) { return null; } })() : null);
     // ---- ExternalInterface (airwasm/plat/extif.c): Flash's XML <-> JavaScript values
@@ -498,12 +500,40 @@
       host_http_read: (id, p, n) => {
         const r = http.get(id); if (!r) return 0;
         if (!p) return r.chunks.reduce((a, c) => a + c.length, 0);
-        let k = 0; while (k < n && r.chunks.length) { const c = r.chunks[0], t = Math.min(c.length, n - k); u8().set(c.subarray(0, t), p + k); k += t; if (t === c.length) r.chunks.shift(); else r.chunks[0] = c.subarray(t); }
-        return k;
+        return take(r, p, n);
       },
       host_http_error: (id) => http.get(id)?.err || -1005,
       host_http_length: (id) => http.get(id)?.len ?? -1,
       host_http_close: (id) => { http.delete(id); },
+      // TCP over WebSockets (plat/sock.c). o.socketProxy says where: a URL with {host}, {port} and {tls} (1 or 0) in it, a list
+      // [{ host, port, proxyUrl }] ("*" or nothing: any), or a function (host, port, tls) giving a URL, a WebSocket or null
+      host_sock_open: (h, port, tls) => {
+        const host = str(h), id = ++sockIds, k = { st: 0, chunks: [], ws: null }; let to = null;
+        try {
+          const p = o.socketProxy, any = (a, b) => a === undefined || a === null || a === '*' || String(a).toLowerCase() === String(b).toLowerCase();
+          if (typeof p === 'function') to = p(host, port, !!tls);
+          else if (typeof p === 'string') to = p;
+          else for (const e of p || []) if (any(e.host, host) && any(e.port, port)) { to = e.proxyUrl; break; }
+          if (typeof to === 'string') to = new WebSocket(new URL(to.replace(/\{(host|port|tls)\}/g, (m, w) => encodeURIComponent({ host, port, tls: tls ? 1 : 0 }[w])), location.href).href.replace(/^http/, 'ws'));
+        } catch (e) { log('[socket] ' + e.message); to = null; }
+        if (!to) { log(`[socket] no proxy for ${host}:${port}`); return 0; }
+        if (o.sockLog || verbose) log(`[socket] ${host}:${port}${tls ? ' (TLS)' : ''} by ${to.url || 'the page'}`);
+        k.ws = to; to.binaryType = 'arraybuffer'; socks.set(id, k);
+        to.onopen = () => { if (!k.st) { k.st = 1; k.was = true; } };
+        to.onmessage = (e) => { const b = typeof e.data === 'string' ? enc.encode(e.data) : new Uint8Array(e.data); if (b.length) k.chunks.push(b); };
+        to.onclose = to.onerror = () => { k.st = 2; };
+        if (to.readyState === 1) to.onopen();
+        return id;
+      },
+      host_sock_state: (id) => { const k = socks.get(id); return !k ? 2 : k.st === 2 && k.was ? 3 : k.st; },
+      host_sock_avail: (id) => { const k = socks.get(id); return !k ? -1 : k.chunks.length ? k.chunks.reduce((a, c) => a + c.length, 0) : k.st === 2 ? -1 : 0; },
+      host_sock_send: (id, p, n) => {
+        const k = socks.get(id); if (!k || k.st !== 1) return -1;
+        if ((k.ws.bufferedAmount || 0) > 1 << 22) return 0;   // as a socket whose buffer is full
+        k.ws.send(u8().slice(p, p + n)); return n;
+      },
+      host_sock_recv: (id, p, n) => take(socks.get(id), p, n),
+      host_sock_close: (id) => { const k = socks.get(id); socks.delete(id); if (k) { k.ws.onmessage = k.ws.onclose = k.ws.onerror = k.ws.onopen = null; try { k.ws.close(); } catch (e) { /* closed */ } } },
       host_online: () => (typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : 1),
       // H.264 on the browser's decoder (ff/airff.c h264_hw*): WebCodecs, only when it decodes in hardware (o.hwVideo:
       // 'any' takes whatever decoder the browser has, false none). Pictures are copied out as they arrive and wait in
@@ -794,7 +824,7 @@
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
-    const close = () => { closed = true; for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    const close = () => { closed = true; for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
     return { fullscreen: () => isFull, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };

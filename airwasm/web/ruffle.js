@@ -51,7 +51,7 @@ function list() {
         const ij = path.join(d, m.input_path || 'input.json');
         out.push({ name: rel + (n ? '#' + n : ''), dir: d, url: 't/' + path.relative(T, swf).split(path.sep).map(encodeURIComponent).join('/'), swf, ticks: +m.num_ticks || 1, tickRate: +m.tick_rate || 0, expect: norm(fs.readFileSync(f, 'utf8')), input: fs.existsSync(ij) ? ij : null, approx: m.approximations, size: m.player_options.viewport_dimensions, air: m.player_options.runtime === 'AIR', known: !!m.known_failure, sols: Object.entries(m.shared_objects || {}).map(([k, x]) => [k, path.join(d, x.load + '.sol')]).filter(([, p]) => fs.existsSync(p)),   // shared objects there from the start
            load: Object.values(s.shared_objects || {}).some((x) => x.load),   // starts with the shared objects of a first run
-           fetchLog: !!m.log_fetch, pv: m.player_options.version });
+           fetchLog: !!m.log_fetch, sockets: fs.existsSync(path.join(d, 'socket.json')) ? JSON.parse(fs.readFileSync(path.join(d, 'socket.json'), 'utf8')) : null, pv: m.player_options.version });
       }
     } else for (const x of e.sort()) { const p = path.join(d, x); if (fs.statSync(p).isDirectory()) walk(p); }
   })(T);
@@ -82,7 +82,7 @@ const more = (r, t) => { const n = t.expect.split('\n').length, o = r.out.split(
       const t = tests[i++];
       if (!pg || used >= 40) { if (pg) await pg.context().close().catch(() => {}); pg = await (await br.newContext({ timezoneId: 'Asia/Kathmandu', screen: { width: 1536, height: 864 } })).newPage(); used = 0; await pg.goto(base + '/ruffle.html'); }
       used++;
-      const job = { url: t.url, fetchLog: t.fetchLog, ticks: t.ticks, expect: t.expect, size: t.size, load: t.load && !t.sols.length, sols: t.sols.map(([k, p]) => [k, fs.readFileSync(p, 'base64')]), file: /localWithFile/.test(t.expect), input: t.input ? JSON.parse(fs.readFileSync(t.input, 'utf8')) : null, fps: t.tickRate ? 1000 / t.tickRate : fpsOf(fs.readFileSync(t.swf)), jit: process.env.JIT !== '0' };
+      const job = { url: t.url, fetchLog: t.fetchLog, sockets: t.sockets, ticks: t.ticks, expect: t.expect, size: t.size, load: t.load && !t.sols.length, sols: t.sols.map(([k, p]) => [k, fs.readFileSync(p, 'base64')]), file: /localWithFile/.test(t.expect), input: t.input ? JSON.parse(fs.readFileSync(t.input, 'utf8')) : null, fps: t.tickRate ? 1000 / t.tickRate : fpsOf(fs.readFileSync(t.swf)), jit: process.env.JIT !== '0' };
       let r; try { r = await Promise.race([pg.evaluate((j) => run(j), job), new Promise((_, no) => setTimeout(() => no(new Error('hang')), +process.env.HANG || 90000))]); } catch (e) { r = { out: '', other: [], err: e.message.slice(0, 200), ms: 0 }; pg.context().close().catch(() => {}); pg = null; }
       if (t.fetchLog) { r.out = canon(r.out); t.expect = canon(t.expect); }
       const v = r.out === t.expect || near(r.out, t.expect, t.approx) ? 'PASS' : r.err ? 'STOP' : same(r.out, t.expect) || near(strip(r.out), strip(t.expect), t.approx) ? 'LOOSE' : more(r, t) ? 'MORE' : 'FAIL';

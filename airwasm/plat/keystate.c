@@ -26,6 +26,8 @@ void air_focus(int on) {
    focused window; Window +28 the view, View +36 its DisplayList, DisplayList +668 the view, +828 a GCWeakRef to the object. */
 void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
 #define AT(p, off) (*(char **)((char *)(p) + (off)))
+void *_ZN10coreplayer4View9GetWindowEv(void *);
 void *_ZN10CorePlayer21GetFocusedDisplayListEv(void *cp) { char *w = AT(cp, 956), *v = w ? AT(w, 28) : 0; return v ? AT(v, 36) : AT(cp, 364); }
 void *_ZN10CorePlayer14GetFocusedViewEv(void *cp) { char *w = AT(cp, 956), *d = AT(cp, 364); return w ? AT(w, 28) : d ? AT(d, 668) : 0; }
+void *_ZN10CorePlayer16GetFocusedWindowEv(void *cp) { void *w = AT(cp, 956), *v = w ? 0 : _ZN10CorePlayer14GetFocusedViewEv(cp); return v ? _ZN10coreplayer4View9GetWindowEv(v) : w; }
 void *_ZN10CorePlayer17GetFocusedSObjectEv(void *cp) { char *d = _ZN10CorePlayer21GetFocusedDisplayListEv(cp), *r = d ? AT(d, 828) : 0; return r ? _ZN4MMgc9GCWeakRef3getEv(r) : 0; }

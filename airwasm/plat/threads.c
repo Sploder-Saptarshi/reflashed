@@ -1,6 +1,6 @@
 // The player's threads on a page that has one.
-// A socket's connect runs on a TSafeThread (PlatformSocket::ThreadMain: resolve the name, connect, then return); it is
-// short, so it runs here to completion and PlatformSocket::Poll on the main thread then reports how it went.
+// A socket's connect runs on a TSafeThread (PlatformSocket::ThreadMain: resolve the name, connect, then return): the
+// connection is opened when the thread is started and the thread runs, to completion, once it is open or was refused (sock.c).
 // The file, data-feed, decode (AsyncAVDecoder), VP6 and ShaderJob threads are coroutines (tools/air/ThreadCoro.cpp): each runs until
 // it would sleep and is resumed from the run loop (air_threads_run) when it was kicked or its time is up. When the main
 // thread itself waits (TSafeThread::Stop, TThreadWait::Wait), the coroutines run meanwhile, as they would beside it.
@@ -11,6 +11,9 @@ typedef unsigned char u8;
 void host_vfs_changed(const char *path, int what);
 
 void _ZN14PlatformSocket10ThreadMainEPv(void *arg);
+void _ZN15NetConnectionIO18RunWriteThreadBodyEPv(void *arg); void _ZN15NetConnectionIO17RunReadThreadBodyEPv(void *arg);
+void _ZN20PlatformSecureSocket10ThreadMainEPv(void *arg);
+int air_sock_open(const char *host, int port, int tls); _Bool air_sock_pending(int id); _Bool air_sock_waiting(int id, _Bool open); void air_sock_take(int id); void air_sock_drop(int id); int air_sock_left(void);   // sock.c
 void _ZN10FileStream14FileThreadFuncEPv(void *arg);
 void _ZN9NetStream23DataFeedThreadEntryFuncEPv(void *arg);
 void _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv(void *arg);
@@ -33,15 +36,24 @@ extern int air_thread_ok;   // rt.c: pthread_create answers 0 (started) instead 
 #define LIST(t) (*(void **)((char *)(t) + 296))
 #define SAVE(f) (*(u8 *)((char *)(f) + 1108))   // FileReference::SetResultFromSaveDialog's
 #define SAVEPATH(f) (*(char **)((char *)(f) + 144))
+#define HOST(s) (*(char **)((char *)(s) + 712))     // PlatformSocket's
+#define PORT(s) (*(int *)((char *)(s) + 864))
 #define KICKED(w) (*(u8 *)((char *)(w) + 76))
 
-typedef struct { void *thread, (*start)(void *), *arg, *frame, *wait; double until; _Bool busy, soon; } Co;
+typedef struct { void *thread, (*start)(void *), *arg, *frame, *wait; double until; _Bool busy, soon, open; int sock, on; void *http; } Co;   // sock: the connection a connect thread waits for; on: the one an RTMP thread waits to open (open) or to bring something
 enum { MAX = 4096 };               // a NetStream takes four to six
 static Co cos[MAX];
 static Co *cur, *top = cos;        // top: the end of the slots used so far
 
+#define CONNECT(f) ((f) == _ZN14PlatformSocket10ThreadMainEPv || (f) == _ZN20PlatformSecureSocket10ThreadMainEPv)
+
 void air_coro_begin(void *frame) { cur->frame = frame; }
 void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = cur->soon ? 0 : ms == -1 ? 1e300 : host_now() + (unsigned)ms; cur->soon = 0; }
+void air_coro_wait_sock(int id, _Bool open) { cur->wait = 0; cur->until = 0; cur->on = id; cur->open = open; }   // sock.c
+_Bool air_stream_waiting(void *stream);   // objc/fw/Network.m
+// before THttpPost::Read (+8 its stream, +100 it is cancelled): whether to wait for an answer
+static _Bool http_waits(char *post) { void *s = *(void **)(post + 8); return s && !post[100] && air_stream_waiting(s); }
+_Bool air_http_wait_read(void *post) { if (!http_waits(post)) return 0; cur->wait = 0; cur->until = 0; cur->http = post; return 1; }
 void air_coro_soon(void) { if (cur) cur->soon = 1; }   // from inside a thread: its next sleep ends at once (ff/airff.c)
 void *air_coro_self(void) { return cur; }
 void air_coro_wake(void *c) { if (c) ((Co *)c)->until = 0; }   // from the page: what the thread waits for is there (host_vdec_*)
@@ -58,11 +70,15 @@ void air_coro_done(void) {
 static _Bool ready(Co *c, double now) {
   if (!c->thread || c->busy || SUSPENDED(c->thread)) return 0;
   if (!c->frame && c->start == _ZN13FileReference22RunLocalSaveThreadBodyEPv && !SAVE(c->arg) && air_file_dialog_pending()) return 0;   // it waits for the dialog
+  if (c->sock && air_sock_pending(c->sock)) return 0;
+  if (c->http && !QUIT(c->thread)) return !http_waits(c->http);
+  if (c->on && !QUIT(c->thread)) return !air_sock_waiting(c->on, c->open);
   return !c->frame || (c->wait && KICKED(c->wait)) || now >= c->until;
 }
 static void run(Co *c) {
-  Co *was = cur; cur = c; c->busy = 1;
-  if (!c->frame) c->start(c->arg); else (*(void (**)(void *))c->frame)(c->frame);
+  Co *was = cur; cur = c; c->busy = 1; c->on = 0; c->http = 0;
+  if (CONNECT(c->start)) { air_sock_take(c->sock); c->sock = 0; c->start(c->arg); air_sock_drop(air_sock_left()); air_coro_done(); }
+  else if (!c->frame) c->start(c->arg); else (*(void (**)(void *))c->frame)(c->frame);
   c->busy = 0; cur = was;
 }
 // each coroutine that has something to do, once; whether any had
@@ -83,10 +99,9 @@ void air_threads_ahead(void) {
 }
 
 void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack, void *list) {
-  if (f == _ZN14PlatformSocket10ThreadMainEPv) { f(arg); return; }
   if (f == _ZN10BrowseInfo23RunShowFilePickerThreadEPv) { air_file_dialog_start(t, f, arg); return; }
   Co *c = 0;
-  if (f == _ZN10FileStream14FileThreadFuncEPv || f == _ZN9NetStream23DataFeedThreadEntryFuncEPv || f == _ZN20VP6VideoDecompressor10threadFuncEPS_ ||
+  if (CONNECT(f) || f == _ZN15NetConnectionIO18RunWriteThreadBodyEPv || f == _ZN15NetConnectionIO17RunReadThreadBodyEPv || f == _ZN10FileStream14FileThreadFuncEPv || f == _ZN9NetStream23DataFeedThreadEntryFuncEPv || f == _ZN20VP6VideoDecompressor10threadFuncEPS_ ||
       f == _ZN7avmplus16ShaderJobManager10ThreadFuncEPv ||
       f == _ZN13FileReference22RunLocalLoadThreadBodyEPv || f == _ZN13FileReference22RunLocalSaveThreadBodyEPv ||
       f == _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv || f == _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv)
@@ -94,7 +109,7 @@ void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, vo
   air_thread_ok = c != 0;
   air_orig_TSafeThreadStart(t, f, arg, pri, name, stack, list);
   air_thread_ok = 0;
-  if (c && RUNNING(t)) { *c = (Co){ .thread = t, .start = f, .arg = arg }; if (c >= top) top = c + 1; }
+  if (c && RUNNING(t)) { *c = (Co){ .thread = t, .start = f, .arg = arg, .sock = CONNECT(f) ? air_sock_open(HOST(arg), PORT(arg), f != _ZN14PlatformSocket10ThreadMainEPv) : 0 }; if (c >= top) top = c + 1; }
 }
 
 // Stop: ask the thread to quit and let it (and the others) run until it has. It is resumed even when nothing kicked it,
@@ -107,7 +122,7 @@ _Bool _ZN11TSafeThread4StopEi(void *t, int ms) {
     Co *c = 0;
     for (Co *k = cos; k < top; k++) if (k->thread == t) c = k;
     if (!c || c->busy) return 0;       // not one of ours, or the thread stopping itself
-    if (!c->frame) { c->thread = 0; RUNNING(t) = 0; QUIT(t) = 0; break; }   // never ran
+    if (!c->frame) { air_sock_drop(c->sock); c->sock = 0; c->thread = 0; RUNNING(t) = 0; QUIT(t) = 0; break; }   // never ran
     run(c);
     if (RUNNING(t)) step();
     if (host_now() >= end) return 0;
@@ -126,4 +141,7 @@ _Bool _ZN11TThreadWait4WaitEj(void *w, int ms) {
   KICKED(w) = 0;
   return 0;
 }
+// a sleep that is no suspend point: on the main thread the others run meanwhile, and nothing is really slept through
+void _ZN11TThreadWait7DoSleepEi(int ms) { (void)ms; if (!cur) step(); }
+void _ZN11TThreadWait7DoYieldEv(void) { if (!cur) step(); }
 void _ZN11TSafeThread15CheckForSuspendEv(void *t) { (void)t; }   // a suspended coroutine is not resumed (ready)

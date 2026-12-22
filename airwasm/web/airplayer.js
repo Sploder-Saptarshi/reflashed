@@ -15,6 +15,8 @@
 //   o.menu          false: no context menu      o.openURL(u, target, post, headers) where navigateToURL/getURL go
 //   o.allowScriptAccess, o.allowNetworking   the HTML parameters; o.pageUrl the page they are checked against (default: this one)
 //   o.storageLimit(url) bytes a movie's site may keep in SharedObjects (-1 none; default: the Settings panel's, 100 KB)
+//   o.socketProxy   where TCP connections go, as WebSockets (see tools/socketproxy.js): a URL with {host}, {port} and {tls}, a list
+//                   [{ host, port, proxyUrl }], or a function (host, port, tls) giving a URL or null; default: refused
 //   o.storageRequest({url, need, used, answer(ok)}) a flush() needs more room (default: the Settings panel asks the user)
 // player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), menuAt(), cmd(name, arg), dpr }
 (function (root) {
@@ -125,7 +127,7 @@
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
       textInput: (on) => textInput(on),
-      openURL: o.openURL || navigate,
+      openURL: o.openURL || navigate, socketProxy: o.socketProxy,
       pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking, o.projector ? 'true' : o.allowFullScreen, o.projector ? 'true' : o.allowFullScreenInteractive, o.projector ? 'true' : ''][k] || '',
       fullscreen: (on) => fullscreen(on), fscommand,
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,

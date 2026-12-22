@@ -50,6 +50,13 @@ OSXMiniThreads $a declare void @_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPK
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread4StopEi\(/define \1@air_orig_TSafeThreadStop(/
 OSXMiniThreads $a declare zeroext i1 @_ZN11TSafeThread4StopEi(ptr, i32)
 OSXMiniThreads s/^define (.*)@_ZN11TThreadWait4WaitEj\(/define \1@air_orig_TThreadWaitWait(/
+# CTHTTPPost: OpenCFNetwork spins until its stream has opened; here it opens when the page's fetch has answered, so it goes on at once
+CTHTTPPost /^define .*@_ZN9THttpPost13OpenCFNetworkEPKcS1_iPcibS1_/,/^}/s/@CFReadStreamGetStatus\(/@air_stream_status(/
+CTHTTPPost $a declare i32 @air_stream_status(ptr)
+OSXMiniThreads s/^define (.*)@_ZN11TThreadWait7DoSleepEi\(/define \1@air_orig_TThreadWaitDoSleep(/
+OSXMiniThreads $a declare void @_ZN11TThreadWait7DoSleepEi(i32)
+OSXMiniThreads s/^define (.*)@_ZN11TThreadWait7DoYieldEv\(/define \1@air_orig_TThreadWaitDoYield(/
+OSXMiniThreads $a declare void @_ZN11TThreadWait7DoYieldEv()
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread15CheckForSuspendEv\(/define \1@air_orig_CheckForSuspend(/
 OSXMiniThreads $a declare void @_ZN11TSafeThread15CheckForSuspendEv(ptr)
 # EventDispatcherGlue: DispatchMouseEvent becomes air_orig_DispatchMouseEvent; plat/extif.c's wrapper notes when a

@@ -61,6 +61,7 @@ const mock = (t, out) => async (u, init = {}) => {
   if (url.search.startsWith('?debug-success')) return at(new Response(url.search.startsWith('?debug-success-empty') ? '' : 'Hello, World!', { headers: { 'content-length': url.search.startsWith('?debug-success-empty') ? 0 : 13 } }));
   if (url.search.startsWith('?debug-error-statuscode')) return at(new Response('', { status: +q.get('debug-error-statuscode') || 500 }));
   if (url.search.startsWith('?debug-error-dns')) throw Object.assign(new TypeError('no such host'), { cause: { code: 'ENOTFOUND' } });
+  if (t.proxy && url.port && url.origin !== location.origin) return realFetch(url.href, init);
   const own = url.origin === location.origin, r = await realFetch(own ? url.href : t.url.replace(/[^/]*$/, '') + url.hostname + url.pathname);
   if (own && !url.search.includes('debug-')) return /^file:/.test(u) && r.ok ? at(r) : r;
   if (!r.ok) throw Object.assign(new TypeError('not there'), { cause: { code: 'ECONNREFUSED' } });
@@ -73,6 +74,20 @@ const dialog = async (q) => {
   const f = (name) => ({ name, bytes: new TextEncoder().encode('Hello, World!'), date: Date.UTC(2000, 9, 25, 4, 5, 6) });
   if (q.kind === 'save') return q.name === 'debug-success.txt' ? { name: q.name, write: () => {} } : null;
   return !q.filters.some((x) => x.description === 'debug-select-success') ? null : q.kind === 'open' ? [f('test.txt')] : [1, 2, 3].map((n) => f(`test${n}.txt`));
+};
+// and its sockets (navigator.rs, socket.json): a server that goes through the test's events; port 843 answers the policy request
+const server = (events, log) => (host, port) => {
+  if (log && port !== 843) log.push('Navigator::connect_socket', `    Host: ${host}; Port: ${port}`);
+  const s = { readyState: 0, close() { over = true; }, send(b) { if (port === 843) { reply('<?xml version="1.0"?><cross-domain-policy><allow-access-from domain="*" to-ports="*"/></cross-domain-policy>\0'); setTimeout(() => s.onclose && s.onclose()); return; } got.push(...b); go(); } };
+  let i = 0, over = false; const got = [], reply = (d) => { if (s.onmessage) s.onmessage({ data: typeof d === 'string' ? d : new Uint8Array(d).buffer }); };
+  const go = () => {
+    for (; !over && i < events.length; i++) {
+      const e = events[i];
+      if (e.type === 'Disconnect') { over = true; if (s.onclose) s.onclose(); } else if (e.type === 'Send') reply(e.payload);
+      else if (e.type === 'Receive') { if (got.length < e.expected.length) return; const a = got.splice(0, e.expected.length); if (a.join() !== e.expected.join()) console.log('[socket] expected ' + e.expected + ', got ' + a); } else return;
+    }
+  };
+  setTimeout(() => { s.readyState = 1; if (s.onopen) s.onopen(); if (port !== 843) go(); }); return s;
 };
 const syncBytes = (rel, t) => { const x = new XMLHttpRequest(); x.open('GET', new URL(rel.replace(/^file:\/+/, ''), new URL(t.url, location.href)).href, false); x.overrideMimeType('text/plain; charset=x-user-defined'); x.send(); return x.status === 200 ? Uint8Array.from(x.responseText, (c) => c.charCodeAt(0) & 255) : null; };
 async function run(t) {
@@ -89,7 +104,7 @@ async function play(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lin
     const swf = new Uint8Array(await get(t.url, 'arrayBuffer')), head = await SwfSize.parse(swf);
     fps = Math.min(Math.max(t.fps || 24, 0.2), 120);
     window.fetch = mock(t, out);
-    await AIRPlayer.start(canvas, { fileDialog: dialog, ...(t.file ? { fetchSync: (rel) => syncBytes(rel, t) } : {}), projector: true, player, swf, swfUrl: t.file ? 'file:///' + t.url.replace(/.*\//, '') : new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: (t.size && t.size[2]) || 1, asTrace: true, jit: t.jit !== false, test: true, stack: t.stack, store: t.store || mem(), keys: document.createElement('div'),
+    await AIRPlayer.start(canvas, { fileDialog: dialog, ...(t.sockets || t.fetchLog ? { socketProxy: server(t.sockets || [], t.fetchLog && out) } : {}), ...(t.file ? { fetchSync: (rel) => syncBytes(rel, t) } : {}), ...(t.proxy ? { socketProxy: t.proxy, verbose: true } : {}), projector: true, player, swf, swfUrl: t.file ? 'file:///' + t.url.replace(/.*\//, '') : new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: (t.size && t.size[2]) || 1, asTrace: true, jit: t.jit !== false, test: true, stack: t.stack, store: t.store || mem(), keys: document.createElement('div'),
       storageRequest: (r) => r.answer(true), openURL: (u, win, post) => {   // as the tests' navigator traces it
         other.push('openURL ' + u); if (!t.fetchLog) return;
         const [a, q] = post ? [u, new TextDecoder().decode(post)] : [u, ''];

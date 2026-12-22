@@ -437,6 +437,15 @@ BOOL CFReadStreamOpen(FWStream *s) {
   return YES;
 }
 int CFReadStreamGetStatus(FWStream *s) { return s->_status; }
+// for THttpPost (RTMP in HTTP) on a coroutine, which must not wait in a loop: opening counts as open, and air_stream_waiting (plat/threads.c)
+// says whether there is still nothing to read; when there never will be, the stream has ended
+int air_stream_status(FWStream *s) { return s->_status == sOpening ? sOpen : s->_status; }
+BOOL CFReadStreamHasBytesAvailable(FWStream *);
+_Bool air_stream_waiting(FWStream *s) {
+  if (s->_status == sAtEnd || s->_status == sClosed || !s->_load || CFReadStreamHasBytesAvailable(s)) return NO;
+  int st = host_http_state(s->_load->_id); if (st < 2 && s->_status != sError) return YES;
+  s->_status = sAtEnd; return NO;
+}
 BOOL CFReadStreamHasBytesAvailable(FWStream *s) {
   if (s->_kind == 2) return s->_pos < s->_len;
   return s->_load && host_http_state(s->_load->_id) >= 1 && host_http_read(s->_load->_id, 0, 0) > 0;
@@ -474,8 +483,8 @@ typedef struct { int version; void *info; void *(*retain)(void *); void (*releas
 @implementation FWReach @end
 static id reaches;
 static unsigned reachFlags(void) { return host_online() ? 2 : 0; }   // kSCNetworkReachabilityFlagsReachable
-id SCNetworkReachabilityCreateWithAddress(void *a, const void *addr) { (void)a; (void)addr; FWReach *r = [[FWReach alloc] init]; r->_last = -1; return r; }
-id SCNetworkReachabilityCreateWithName(void *a, const char *n) { (void)a; (void)n; FWReach *r = [[FWReach alloc] init]; r->_last = -1; return r; }
+id SCNetworkReachabilityCreateWithAddress(void *a, const void *addr) { (void)a; (void)addr; FWReach *r = [[FWReach alloc] init]; r->_last = reachFlags(); return r; }
+id SCNetworkReachabilityCreateWithName(void *a, const char *n) { (void)a; (void)n; FWReach *r = [[FWReach alloc] init]; r->_last = reachFlags(); return r; }
 BOOL SCNetworkReachabilityGetFlags(id r, unsigned *f) { (void)r; *f = reachFlags(); return YES; }
 BOOL SCNetworkReachabilitySetCallback(FWReach *r, void (*cb)(id, unsigned, void *), SCContext *c) { r->_cb = cb; r->_info = c ? c->info : 0; return YES; }
 BOOL SCNetworkReachabilityScheduleWithRunLoop(FWReach *r, void *rl, id m) { (void)rl; (void)m; if (!reaches) reaches = [[NSMutableArray alloc] init]; if (!r->_sched) { r->_sched = YES; [reaches addObject:r]; } return YES; }

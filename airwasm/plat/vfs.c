@@ -182,7 +182,8 @@ long write(int fd, const void *b, size_t n) {
   return (long)n;
 }
 long _write(int fd, const void *b, size_t n) { return write(fd, b, n); }
-int close(int fd) { ofile *f = F(fd); if (!f) return -1; if (f->dirty) host_vfs_changed(f->n->path, 1); f->used = 0; return 0; }
+_Bool air_sock_close(int fd);   // sock.c
+int close(int fd) { if (air_sock_close(fd)) return 0; ofile *f = F(fd); if (!f) return -1; if (f->dirty) host_vfs_changed(f->n->path, 1); f->used = 0; return 0; }
 int _close(int fd) { return close(fd); }
 long long lseek(int fd, long long off, int whence) {
   ofile *f = F(fd); if (!f) { *err() = EBADF; return -1; }
