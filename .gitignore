@@ -10,3 +10,5 @@ tools/air/AsmFix.so
 tools/air/ObjcLower.so
 tools/air/TraceFn.so
 site/js/
+tools/air/FieldUse.so
+tools/air/LayoutDump.so

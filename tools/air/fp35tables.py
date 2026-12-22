@@ -359,7 +359,7 @@ def write(rows, path):
 def main():
     fp = FP35(os.path.join(WORK, 'dbg_a64.s'))
     air_def = set()
-    for l in open('/tmp/sym/all.tsv'):
+    for l in open(os.path.join(W, 'syms.tsv')):
         p = l.rstrip('\n').split('\t')
         if len(p) == 3 and p[1] == 'D': air_def.add(p[2])
     geps, allocs = load_fielduse(); a64 = load_layout('a64'); v7 = load_layout('v7'); tdefs = load_typed_fields()
