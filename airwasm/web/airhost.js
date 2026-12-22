@@ -4,6 +4,39 @@
 // o: { log(text), out(fd, text), gl, canvas, sigs, makeGLES2, makeAIRGL, fontTables?(name) -> Map(tag -> bytes),
 //      textWidth?(font, size, text), saveFile?(name, bytes), screen: [w, h, scale], verbose, trace, onThread? }
 (function (root) {
+  // ---- what Windows' regional settings tell Flash Player about a locale, from the browser's Intl
+  const CURRENCY = {};
+  for (const l of ['USD US EC SV PR', 'EUR AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MC MT NL PT SI SK', 'GBP GB', 'JPY JP', 'CNY CN', 'TWD TW', 'HKD HK', 'KRW KR', 'CAD CA', 'AUD AU', 'NZD NZ',
+    'BRL BR', 'MXN MX', 'ARS AR', 'CLP CL', 'COP CO', 'PEN PE', 'RUB RU', 'UAH UA', 'PLN PL', 'CZK CZ', 'HUF HU', 'RON RO', 'BGN BG', 'SEK SE', 'NOK NO', 'DKK DK', 'ISK IS', 'CHF CH LI', 'TRY TR',
+    'ILS IL', 'INR IN', 'THB TH', 'VND VN', 'IDR ID', 'MYR MY', 'SGD SG', 'PHP PH', 'ZAR ZA', 'EGP EG', 'SAR SA', 'AED AE']) { const [c, ...r] = l.split(' '); for (const x of r) CURRENCY[x] = c; }
+  const localeInfos = {};
+  function localeInfo(name) {
+    if (localeInfos[name]) return localeInfos[name];
+    let L; try { L = new Intl.Locale(name.split('@')[0].replace(/_/g, '-')); } catch (e) { L = new Intl.Locale('en-US'); }
+    const id = L.baseName, max = L.maximize(), cur = CURRENCY[max.region] || 'USD', o = { numberingSystem: 'latn', calendar: 'gregory' };
+    const part = (ps, t, d) => { const p = ps.find((x) => x.type === t); return p ? p.value : d; };
+    const np = new Intl.NumberFormat(id, { ...o, useGrouping: true }).formatToParts(-1234567.5);
+    const cf = new Intl.NumberFormat(id, { ...o, style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }), cp = cf.formatToParts(1), sym = part(cp, 'currency', cur);
+    // prefix and suffix around the digits, Windows' "(" for a negative amount in dollars
+    const i = cp.findIndex((x) => x.type === 'integer'), pre = cp.slice(0, i).map((x) => x.value).join(''), suf = cp.slice(i).filter((x) => !/integer|decimal|fraction|group/.test(x.type)).map((x) => x.value).join('');
+    const paren = id === 'en-US' || id === 'en', df = (opt) => new Intl.DateTimeFormat(id, { ...o, timeZone: 'UTC', ...opt });
+    const names = (opt, t, ds) => ds.map((d) => part(df(opt).formatToParts(d), t, ''));
+    const mon = [...Array(12)].map((_, m) => Date.UTC(2023, m, 5)), days = [...Array(7)].map((_, d) => Date.UTC(2023, 0, 1 + d));
+    const lit = (v) => (/[A-Za-z']/.test(v) ? "'" + v.replace(/'/g, "''") + "'" : v.replace(/[\u00a0\u202f\u200e\u200f]/g, ' ').replace(/\u200e|\u200f/g, ''));
+    const x = Date.UTC(2023, 1, 5, 4, 7, 9);
+    const pat = (opt) => df(opt).formatToParts(x).map((p) => { switch (p.type) {
+      case 'year': return 'yyyy'; case 'month': return /^\d+$/.test(p.value) ? 'M'.repeat(p.value.length) : p.value.length > part(df({ month: 'short' }).formatToParts(x), 'month', '').length ? 'MMMM' : opt.month === 'short' ? 'MMM' : 'MMMM';
+      case 'day': return 'd'.repeat(p.value.length); case 'weekday': return 'EEEE'; case 'hour': return (df({ hour: 'numeric' }).resolvedOptions().hour12 ? 'h' : 'H').repeat(p.value.length);
+      case 'minute': return 'mm'; case 'second': return 'ss'; case 'dayPeriod': return 'a'; case 'era': return ''; default: return lit(p.value); } }).join('').trim();
+    const am = (h) => part(df({ hour: 'numeric', hour12: true }).formatToParts(Date.UTC(2023, 0, 1, h)), 'dayPeriod', h < 12 ? 'AM' : 'PM');
+    const long = pat({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }), sd = pat({ dateStyle: 'short' });
+    const wi = L.getWeekInfo ? L.getWeekInfo() : L.weekInfo || { firstDay: /^(US|CA|MX|JP|KR|TW|HK|IL|BR|AU|IN|TH|PH|CO|PE|ZA)$/.test(max.region) ? 7 : 1 };
+    const sp = (v) => v.replace(/[\u202f]/g, '\u00a0');
+    return (localeInfos[name] = [part(np, 'decimal', '.'), sp(part(np, 'group', ',')), cur, sym, sp(pre), sp(suf), (paren ? '(' : '-') + sp(pre), sp(suf) + (paren ? ')' : ''),
+      long, sd, pat({ hour: 'numeric', minute: '2-digit', second: '2-digit' }), pat({ hour: 'numeric', minute: '2-digit' }), am(9), am(15), String(wi.firstDay % 7 + 1), String(cf.resolvedOptions().maximumFractionDigits),
+      names({ month: 'long', day: 'numeric' }, 'month', mon).join('|'), names({ month: 'short', day: 'numeric' }, 'month', mon).join('|'), names({ weekday: 'long' }, 'weekday', days).join('|'), names({ weekday: 'short' }, 'weekday', days).join('|'),
+      names({ weekday: 'narrow' }, 'weekday', days).join('|')]);
+  }
   // ---- inflate (RFC 1951), synchronous, for PNG; a browser has no synchronous decompressor
   function inflate(src) {
     let pos = 0, bit = 0, out = new Uint8Array(src.length * 4 + 1024), n = 0;
@@ -282,6 +315,28 @@
       host_abort: (c) => { throw new Error('abort ' + c); },
       host_screen: (p) => { new Float32Array(mem.buffer, p, 3).set(o.screen || [1024, 768, 1]); },
       host_locale: (p, n) => putStr(p, n, (typeof navigator !== 'undefined' && navigator.language) || 'en-US'),
+      // the visitor's system as Flash Player names it, and the screen in pixels (plat/desktop.c: Capabilities)
+      host_desktop: (p, n, sp) => {
+        const nav = typeof navigator !== 'undefined' ? navigator : {}, ua = nav.userAgent || '', d = o.desktop || {};
+        const m = /Windows NT ([\d.]+)/.exec(ua), mac = /Mac OS X (\d+[._]\d+(?:[._]\d+)?)/.exec(ua);
+        const win = { '6.1': '7', '6.2': '8', '6.3': '8.1' };
+        const sys = d.sys || (m ? 'WIN' : mac || /iPhone|iPad/.test(ua) ? 'MAC' : /Linux|Android|CrOS|X11/.test(ua) ? 'LNX' : 'WIN');
+        const os = d.os || (sys === 'WIN' ? 'Windows ' + (win[m && m[1]] || '10') : sys === 'MAC' ? 'Mac OS ' + (mac ? mac[1].replace(/_/g, '.') : '10.15.7') : 'Linux');
+        const s = typeof screen !== 'undefined' && screen.width ? screen : null, r = (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1;
+        new Int32Array(mem.buffer, sp, 2).set(d.screen || (s ? [Math.round(s.width * r), Math.round(s.height * r)] : [1024, 768]));
+        const b = new TextEncoder().encode(sys + '\0' + os.slice(0, 100) + '\0'); if (b.length > n) return 0;
+        u8().set(b, p); return b.length;
+      },
+      // flash.globalization (fw/CF.m's formatters): the browser's Intl data in the shape Windows gives Flash Player
+      host_locale_info: (l, p, n) => { putStr(p, n, localeInfo(str(l)).join('\x01')); },
+      host_collate: (a, an, b, bn, flags, l) => {   // CFCompareFlags: 1 no case, 64 numbers, 128 no accents, 256 no width
+        const s = (q, k) => new TextDecoder('utf-16le').decode(u8().slice(q, q + 2 * k)); let x = s(a, an), y = s(b, bn);
+        if (flags & 256) { x = x.normalize('NFKC'); y = y.normalize('NFKC'); }
+        const o2 = { numeric: !!(flags & 64), sensitivity: ['variant', 'accent', 'case', 'base'][(flags & 1) | (flags >> 6 & 2)] };
+        let c; try { c = new Intl.Collator(str(l).replace(/_/g, '-').split('@')[0] || 'en-US', o2); } catch (e) { c = new Intl.Collator('en-US', o2); }
+        // Windows sorts words: a hyphen or an apostrophe only counts when nothing else differs
+        const w = (t) => t.replace(/['-]/g, ''); return Math.sign(c.compare(w(x), w(y))) || Math.sign((x.length - w(x).length) - (y.length - w(y).length));
+      },
       // a file the app bundle lacks, fetched relative to the SWF's URL (plat/vfs.c): o.fetchSync(rel) -> bytes or null
       host_bundle_fetch: (p, outp) => {
         const b = o.fetchSync ? o.fetchSync(str(p)) : null; if (!b) return -1;

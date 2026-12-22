@@ -108,8 +108,12 @@ void CFStringLowercase(CFMutableStringRef s, CFLocaleRef l) { (void)l; [s setStr
 void CFStringUppercase(CFMutableStringRef s, CFLocaleRef l) { (void)l; [s setString:[s uppercaseString]]; }
 void CFStringNormalize(CFMutableStringRef s, int form) { (void)s; (void)form; }   // strings are kept as given: composed input stays composed
 int CFStringCompare(CFStringRef a, CFStringRef b, unsigned opts) { return [a compare:b options:(opts & 1) | ((opts & 64) ? 64 : 0)]; }
+int host_collate(const unichar *a, int an, const unichar *b, int bn, unsigned opts, const char *locale);   // airhost.js: Intl.Collator
+CFStringRef CFLocaleGetIdentifier(CFLocaleRef l);
 int CFStringCompareWithOptionsAndLocale(CFStringRef a, CFStringRef b, CFRange r, unsigned opts, CFLocaleRef l) {
-  (void)l; return [a compare:b options:(opts & 1) | ((opts & 64) ? 64 : 0) range:(NSRange){r.location, r.length}];
+  if (!(opts & 32)) return [a compare:b options:(opts & 1) | ((opts & 64) ? 64 : 0) range:(NSRange){r.location, r.length}];   // 32: kCFCompareLocalized
+  unichar t1[64], t2[64];
+  return host_collate(fw_strchars(a, t1, 64) + r.location, r.length, fw_strchars(b, t2, 64), fw_strlen(b), opts, l ? [CFLocaleGetIdentifier(l) UTF8String] : "en-US");
 }
 BOOL CFStringHasPrefix(CFStringRef s, CFStringRef p) { return [s hasPrefix:p]; }
 unsigned CFStringConvertEncodingToWindowsCodepage(CFStringEncoding e) {
@@ -218,18 +222,25 @@ CFArrayRef CFLocaleCopyAvailableLocaleIdentifiers(void) {
 }
 CFStringRef CFLocaleCreateCanonicalLocaleIdentifierFromString(void *al, CFStringRef s) { (void)al; return [[s stringByReplacingOccurrencesOfString:@"-" withString:@"_"] retain]; }
 
-// ---- date and number formatters (the properties AIR's globalization code reads)
-@interface FWFormatter : NSObject { @public id _locale, _props, _format; int _style; } @end
-@implementation FWFormatter - (void)dealloc { [_locale release]; [_props release]; [_format release]; [super dealloc]; } @end
+// ---- date and number formatters (the properties AIR's globalization code reads). They answer with what Windows' regional
+// settings hold, as Flash Player's do there (long and medium dates are the long date, two decimals, trailing zeros kept)
+void host_locale_info(const char *locale, char *buf, int n);   // airhost.js localeInfo(): the browser's Intl
+enum { LI_DEC, LI_GROUP, LI_CUR, LI_SYM, LI_PRE, LI_SUF, LI_NPRE, LI_NSUF, LI_LONGDATE, LI_SHORTDATE, LI_LONGTIME, LI_SHORTTIME, LI_AM, LI_PM, LI_FIRSTDAY, LI_CURDIGITS, LI_MONTHS, LI_SMONTHS, LI_DAYS, LI_SDAYS, LI_NDAYS };
+static id locale_info(id locale) {
+  char b[4096]; host_locale_info(locale ? [[locale localeIdentifier] UTF8String] : "en-US", b, sizeof b);
+  return [[fw_str(b) componentsSeparatedByString:@"\x01"] retain];
+}
+#define INFO(f, i) [((FWFormatter *)(f))->_info objectAtIndex:(i)]
+@interface FWFormatter : NSObject { @public id _locale, _props, _format, _info; int _style; } @end
+@implementation FWFormatter - (void)dealloc { [_locale release]; [_info release]; [_props release]; [_format release]; [super dealloc]; } @end
 id kCFDateFormatterCalendar = @"kCFDateFormatterCalendar", kCFDateFormatterTimeZone = @"kCFDateFormatterTimeZone";
 id kCFDateFormatterMonthSymbols = @"kCFDateFormatterMonthSymbols", kCFDateFormatterShortMonthSymbols = @"kCFDateFormatterShortMonthSymbols";
 id kCFDateFormatterWeekdaySymbols = @"kCFDateFormatterWeekdaySymbols", kCFDateFormatterShortWeekdaySymbols = @"kCFDateFormatterShortWeekdaySymbols";
 id kCFDateFormatterStandaloneMonthSymbols = @"kCFDateFormatterStandaloneMonthSymbols", kCFDateFormatterVeryShortStandaloneWeekdaySymbols = @"kCFDateFormatterVeryShortStandaloneWeekdaySymbols";
 id CFDateFormatterCreate(void *al, id locale, int dateStyle, int timeStyle) {
-  (void)al; FWFormatter *f = [[FWFormatter alloc] init]; f->_locale = [locale retain]; f->_props = [[NSMutableDictionary alloc] init]; f->_style = dateStyle * 8 + timeStyle;
-  static const char *dfmt[] = {"", "M/d/yy", "MMM d, y", "MMMM d, y", "EEEE, MMMM d, y"}, *tfmt[] = {"", "h:mm a", "h:mm:ss a", "h:mm:ss a z", "h:mm:ss a zzzz"};
-  char b[64]; snprintf(b, sizeof b, "%s%s%s", dfmt[dateStyle & 7], dateStyle && timeStyle ? " " : "", tfmt[timeStyle & 7]);
-  f->_format = [[NSString alloc] initWithUTF8String:b];
+  (void)al; FWFormatter *f = [[FWFormatter alloc] init]; f->_locale = [locale retain]; f->_props = [[NSMutableDictionary alloc] init]; f->_style = dateStyle * 8 + timeStyle; f->_info = locale_info(locale);
+  id d = !dateStyle ? @"" : INFO(f, dateStyle == 1 ? LI_SHORTDATE : LI_LONGDATE), t = !timeStyle ? @"" : INFO(f, timeStyle == 1 ? LI_SHORTTIME : LI_LONGTIME);
+  f->_format = [[NSString stringWithFormat:@"%@%@%@", d, dateStyle && timeStyle ? @" " : @"", t] retain];
   return f;
 }
 void CFDateFormatterSetFormat(id f, id fmt) { [fmt retain]; [((FWFormatter *)f)->_format release]; ((FWFormatter *)f)->_format = fmt; }
@@ -237,12 +248,11 @@ id CFDateFormatterGetFormat(id f) { return ((FWFormatter *)f)->_format; }
 void CFDateFormatterSetProperty(id f, id k, id v) { if (v) [((FWFormatter *)f)->_props setObject:v forKey:k]; }
 id CFDateFormatterCopyProperty(id f, id k) {
   id v = [((FWFormatter *)f)->_props objectForKey:k]; if (v) return [v retain];
-  if ([k isEqual:kCFDateFormatterMonthSymbols] || [k isEqual:kCFDateFormatterStandaloneMonthSymbols])
-    return [[NSArray arrayWithObjects:@"January", @"February", @"March", @"April", @"May", @"June", @"July", @"August", @"September", @"October", @"November", @"December", nil] retain];
-  if ([k isEqual:kCFDateFormatterShortMonthSymbols]) return [[NSArray arrayWithObjects:@"Jan", @"Feb", @"Mar", @"Apr", @"May", @"Jun", @"Jul", @"Aug", @"Sep", @"Oct", @"Nov", @"Dec", nil] retain];
-  if ([k isEqual:kCFDateFormatterWeekdaySymbols]) return [[NSArray arrayWithObjects:@"Sunday", @"Monday", @"Tuesday", @"Wednesday", @"Thursday", @"Friday", @"Saturday", nil] retain];
-  if ([k isEqual:kCFDateFormatterShortWeekdaySymbols]) return [[NSArray arrayWithObjects:@"Sun", @"Mon", @"Tue", @"Wed", @"Thu", @"Fri", @"Sat", nil] retain];
-  if ([k isEqual:kCFDateFormatterVeryShortStandaloneWeekdaySymbols]) return [[NSArray arrayWithObjects:@"S", @"M", @"T", @"W", @"T", @"F", @"S", nil] retain];
+  if ([k isEqual:kCFDateFormatterMonthSymbols] || [k isEqual:kCFDateFormatterStandaloneMonthSymbols]) return [[INFO(f, LI_MONTHS) componentsSeparatedByString:@"|"] retain];
+  if ([k isEqual:kCFDateFormatterShortMonthSymbols]) return [[INFO(f, LI_SMONTHS) componentsSeparatedByString:@"|"] retain];
+  if ([k isEqual:kCFDateFormatterWeekdaySymbols]) return [[INFO(f, LI_DAYS) componentsSeparatedByString:@"|"] retain];
+  if ([k isEqual:kCFDateFormatterShortWeekdaySymbols]) return [[INFO(f, LI_SDAYS) componentsSeparatedByString:@"|"] retain];
+  if ([k isEqual:kCFDateFormatterVeryShortStandaloneWeekdaySymbols]) return [[INFO(f, LI_NDAYS) componentsSeparatedByString:@"|"] retain];
   if ([k isEqual:kCFDateFormatterTimeZone]) return CFTimeZoneCopyDefault();
   if ([k isEqual:kCFDateFormatterCalendar]) return CFCalendarCreateWithIdentifier(0, kCFGregorianCalendar);
   return nil;
@@ -272,7 +282,7 @@ id CFDateFormatterCreateStringWithAbsoluteTime(void *al, id f, CFAbsoluteTime t)
     case 'h': { int hh = H % 12 ? H % 12 : 12; [out appendFormat:cnt == 2 ? @"%02d" : @"%d", hh]; break; }
     case 'm': [out appendFormat:cnt == 2 ? @"%02d" : @"%d", M]; break;
     case 's': [out appendFormat:cnt == 2 ? @"%02d" : @"%d", S]; break;
-    case 'a': [out appendString:H < 12 ? @"AM" : @"PM"]; break;
+    case 'a': [out appendString:INFO(f, H < 12 ? LI_AM : LI_PM)]; break;
     case 'z': case 'Z': { int off = (int)CFTimeZoneGetSecondsFromGMT(tz, t) / 60; [out appendFormat:@"GMT%c%02d:%02d", off < 0 ? '-' : '+', abs_(off) / 60, abs_(off) % 60]; break; }
     default: [out appendString:[fmt substringWithRange:(NSRange){i, cnt}]]; break;
     }
@@ -291,24 +301,30 @@ id kCFNumberFormatterCurrencyCode = @"kCFNumberFormatterCurrencyCode", kCFNumber
    kCFNumberFormatterPositiveSuffix = @"kCFNumberFormatterPositiveSuffix", kCFNumberFormatterRoundingIncrement = @"kCFNumberFormatterRoundingIncrement",
    kCFNumberFormatterSecondaryGroupingSize = @"kCFNumberFormatterSecondaryGroupingSize", kCFNumberFormatterUseGroupingSeparator = @"kCFNumberFormatterUseGroupingSeparator",
    kCFNumberFormatterZeroSymbol = @"kCFNumberFormatterZeroSymbol";
-id CFNumberFormatterCreate(void *al, id locale, int style) { (void)al; FWFormatter *f = [[FWFormatter alloc] init]; f->_locale = [locale retain]; f->_props = [[NSMutableDictionary alloc] init]; f->_style = style; return f; }
+id CFNumberFormatterCreate(void *al, id locale, int style) { (void)al; FWFormatter *f = [[FWFormatter alloc] init]; f->_locale = [locale retain]; f->_props = [[NSMutableDictionary alloc] init]; f->_style = style; f->_info = locale_info(locale); return f; }
 void CFNumberFormatterSetProperty(id f, id k, id v) { if (v) [((FWFormatter *)f)->_props setObject:v forKey:k]; }
+static id affix(id f, int i) {   // a currency affix of the locale, with the symbol the formatter was given ("USD", for one)
+  id a = INFO(f, i), s = [((FWFormatter *)f)->_props objectForKey:kCFNumberFormatterCurrencySymbol], l = INFO(f, LI_SYM);
+  return [(s && [l length] ? [a stringByReplacingOccurrencesOfString:l withString:s] : a) retain];
+}
 id CFNumberFormatterCopyProperty(id f, id k) {
   FWFormatter *fm = (FWFormatter *)f; id v = [fm->_props objectForKey:k]; if (v) return [v retain];
   BOOL cur = fm->_style == 2, pct = fm->_style == 3;
-  if ([k isEqual:kCFNumberFormatterDecimalSeparator] || [k isEqual:kCFNumberFormatterCurrencyDecimalSeparator]) return @".";
-  if ([k isEqual:kCFNumberFormatterGroupingSeparator] || [k isEqual:kCFNumberFormatterCurrencyGroupingSeparator]) return @",";
+  if ([k isEqual:kCFNumberFormatterDecimalSeparator] || [k isEqual:kCFNumberFormatterCurrencyDecimalSeparator]) return [INFO(f, LI_DEC) retain];
+  if ([k isEqual:kCFNumberFormatterGroupingSeparator] || [k isEqual:kCFNumberFormatterCurrencyGroupingSeparator]) return [INFO(f, LI_GROUP) retain];
   if ([k isEqual:kCFNumberFormatterGroupingSize]) return [[NSNumber numberWithLongLong:3] retain];
   if ([k isEqual:kCFNumberFormatterSecondaryGroupingSize]) return [[NSNumber numberWithLongLong:0] retain];
-  if ([k isEqual:kCFNumberFormatterMaxFractionDigits]) return [[NSNumber numberWithLongLong:cur ? 2 : pct ? 0 : 3] retain];
-  if ([k isEqual:kCFNumberFormatterMinFractionDigits]) return [[NSNumber numberWithLongLong:cur ? 2 : 0] retain];
+  if ([k isEqual:kCFNumberFormatterMaxFractionDigits]) return [[NSNumber numberWithLongLong:cur ? [INFO(f, LI_CURDIGITS) intValue] : pct ? 0 : 2] retain];
+  if ([k isEqual:kCFNumberFormatterMinFractionDigits]) return [[NSNumber numberWithLongLong:cur ? [INFO(f, LI_CURDIGITS) intValue] : pct ? 0 : 2] retain];
   if ([k isEqual:kCFNumberFormatterMinIntegerDigits]) return [[NSNumber numberWithLongLong:1] retain];
   if ([k isEqual:kCFNumberFormatterMinusSign]) return @"-";
-  if ([k isEqual:kCFNumberFormatterNegativePrefix]) return cur ? @"-$" : @"-";
-  if ([k isEqual:kCFNumberFormatterPositivePrefix]) return cur ? @"$" : @"";
+  if ([k isEqual:kCFNumberFormatterNegativePrefix]) return cur ? affix(f, LI_NPRE) : @"-";
+  if ([k isEqual:kCFNumberFormatterPositivePrefix]) return cur ? affix(f, LI_PRE) : @"";
+  if (cur && [k isEqual:kCFNumberFormatterNegativeSuffix]) return affix(f, LI_NSUF);
+  if (cur && [k isEqual:kCFNumberFormatterPositiveSuffix]) return affix(f, LI_SUF);
   if ([k isEqual:kCFNumberFormatterNegativeSuffix] || [k isEqual:kCFNumberFormatterPositiveSuffix]) return pct ? @"%" : @"";
-  if ([k isEqual:kCFNumberFormatterCurrencyCode]) return @"USD";
-  if ([k isEqual:kCFNumberFormatterCurrencySymbol]) return @"$";
+  if ([k isEqual:kCFNumberFormatterCurrencyCode]) return [INFO(f, LI_CUR) retain];
+  if ([k isEqual:kCFNumberFormatterCurrencySymbol]) return [INFO(f, LI_SYM) retain];
   if ([k isEqual:kCFNumberFormatterZeroSymbol]) return nil;
   if ([k isEqual:kCFNumberFormatterUseGroupingSeparator]) return [kCFBooleanTrue retain];
   if ([k isEqual:kCFNumberFormatterRoundingIncrement]) return [[NSNumber numberWithDouble:0] retain];
@@ -320,7 +336,8 @@ id CFNumberFormatterCreateStringWithValue(void *al, id f, int type, const void *
   int maxf = [[[CFNumberFormatterCopyProperty(f, kCFNumberFormatterMaxFractionDigits) autorelease] description] intValue];
   int minf = [[[CFNumberFormatterCopyProperty(f, kCFNumberFormatterMinFractionDigits) autorelease] description] intValue];
   if (fm->_style == 3) d *= 100;
-  char b[96]; snprintf(b, sizeof b, "%.*f", maxf, d < 0 ? -d : d);
+  if (type == 9 && ![fm->_props objectForKey:kCFNumberFormatterMaxFractionDigits]) maxf = minf = 0;   // the style's own pattern, #,##0.###: no fraction for an integer
+  char b[400]; snprintf(b, sizeof b, "%.*f", maxf, d < 0 ? -d : d);
   // drop trailing zeros beyond minf
   char *dot = 0; for (char *p = b; *p; p++) if (*p == '.') dot = p;
   if (dot) { char *e = b + strlen(b) - 1; while (e > dot + minf && *e == '0') *e-- = 0; if (e == dot) *e = 0; }

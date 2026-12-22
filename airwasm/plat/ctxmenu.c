@@ -8,17 +8,21 @@
 #include <stddef.h>
 
 typedef uintptr_t (*GprMethodProc)(void *env, int32_t argc, uint32_t *argv);
-extern const int air_cm_ids[31];   // generated (lcabc.py), in the order of thunks[] below
+extern const int air_cm_ids[38];   // generated (lcabc.py), in the order of thunks[] below
 
 void *_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(void *o);
-void _ZN7avmplus17ContextMenuObject16set_builtInItemsEPNS_29ContextMenuBuiltInItemsObjectE(void *o, void *b);
 void _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(void *address, const void *value);
 void *_ZN4MMgc2GC11GetActiveGCEv(void);
 void _ZN7avmplus7AvmCore16atomWriteBarrierEPN4MMgc2GCEPKvPii(void *gc, const void *container, int *address, int atom);
 
 #define UNDEF 4
 #define THIS ((char *)argv[0])
+// (the C++ set_builtInItems also calls method 35 of the class, which in this ABC is hideBuiltInItems)
+#define CM_BUILTIN 60    // ContextMenuObject: GCMember<ContextMenuBuiltInItemsObject> builtInItems
 #define CM_CUSTOM 64     // ContextMenuObject: GCMember<ArrayObject> customItems
+#define CM_LINK 68       //                    GCMember<URLRequestObject> link
+#define CM_CBMENU 72     //                    bool clipboardMenu
+#define CM_CBITEMS 76    //                    GCMember<ContextMenuClipboardItemsObject> clipboardItems
 #define CMI_SEP 64       // ContextMenuItemObject: bool separatorBefore
 #define CMI_VISIBLE 65   //                        bool visible
 #define CMI_ENABLED 66   //                        (padding: enabled, kept here)
@@ -38,9 +42,15 @@ static int bi_find(void *o, int make) {
 unsigned air_ctxmenu_builtins(void *o) { int i = o ? bi_find(o, 0) : -1; return i < 0 ? 0xff : bi[i].bits; }   // for the menu
 
 static uintptr_t t_bi_get(void *e, int32_t argc, uint32_t *argv) { return (uintptr_t)_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(THIS); }
-static uintptr_t t_bi_set(void *e, int32_t argc, uint32_t *argv) { _ZN7avmplus17ContextMenuObject16set_builtInItemsEPNS_29ContextMenuBuiltInItemsObjectE(THIS, (void *)argv[1]); return UNDEF; }
+static uintptr_t t_bi_set(void *e, int32_t argc, uint32_t *argv) { _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(THIS + CM_BUILTIN, (void *)argv[1]); return UNDEF; }
 static uintptr_t t_ci_get(void *e, int32_t argc, uint32_t *argv) { return *(uintptr_t *)(THIS + CM_CUSTOM); }
 static uintptr_t t_ci_set(void *e, int32_t argc, uint32_t *argv) { _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(THIS + CM_CUSTOM, (void *)argv[1]); return UNDEF; }
+#define REF(name, off) \
+  static uintptr_t t_##name##_get(void *e, int32_t argc, uint32_t *argv) { return *(uintptr_t *)(THIS + off); } \
+  static uintptr_t t_##name##_set(void *e, int32_t argc, uint32_t *argv) { _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(THIS + off, (void *)argv[1]); return UNDEF; }
+REF(link, CM_LINK) REF(cbi, CM_CBITEMS)
+static uintptr_t t_cbm_get(void *e, int32_t argc, uint32_t *argv) { return *(unsigned char *)(THIS + CM_CBMENU); }
+static uintptr_t t_cbm_set(void *e, int32_t argc, uint32_t *argv) { *(unsigned char *)(THIS + CM_CBMENU) = argv[1] != 0; return UNDEF; }
 static uintptr_t t_hide(void *e, int32_t argc, uint32_t *argv) {   // Flash Player keeps only Settings and About
   void *b = _ZN7avmplus17ContextMenuObject16get_builtInItemsEv(THIS);
   if (b) bi[bi_find(b, 1)].bits = 0;
@@ -155,7 +165,11 @@ int air_ctxmenu_select_item(int index) {
   return 1;
 }
 
-const GprMethodProc air_cm_thunks[31] = {
+// flash.media.AudioDeviceManager.getInstance(), which AIR for iOS answers with null (airstubs.py keeps the one object)
+void *_ZN7avmplus23AudioDeviceManagerClass18createInstanceProcEPNS_12ClassClosureE(void *cls);
+static uintptr_t t_adm(void *e, int32_t argc, uint32_t *argv) { return (uintptr_t)_ZN7avmplus23AudioDeviceManagerClass18createInstanceProcEPNS_12ClassClosureE(THIS); }
+const GprMethodProc air_cm_thunks[38] = {
   t_bi_get, t_bi_set, t_ci_get, t_ci_set, t_hide, t_cap_get, t_cap_set, t_sep_get, t_sep_set, t_vis_get, t_vis_set, t_en_get, t_en_set,
   t_b0_get, t_b0_set, t_b1_get, t_b1_set, t_b2_get, t_b2_set, t_b3_get, t_b3_set, t_b4_get, t_b4_set, t_b5_get, t_b5_set,
-  t_b6_get, t_b6_set, t_b7_get, t_b7_set, t_select, t_display };
+  t_b6_get, t_b6_set, t_b7_get, t_b7_set, t_select, t_display,
+  t_link_get, t_link_set, t_cbm_get, t_cbm_set, t_cbi_get, t_cbi_set, t_adm };

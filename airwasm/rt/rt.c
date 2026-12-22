@@ -202,6 +202,10 @@ static void fmt_f(char *buf, double v, int prec, char conv) {   /* small %f/%g/%
     *p = 0;
     if (conv == 'g' && prec) { while (p > buf && p[-1] == '0') *--p = 0; if (p > buf && p[-1] == '.') *--p = 0; }
 }
+/* the callers are armv7 code, which passes variadic doubles and long longs on 4-byte slots (tools/air/FreezeLayout.cpp);
+   clang's va_arg for wasm32 would skip to an 8-byte boundary */
+static unsigned long long va_8(va_list *ap) { unsigned long long v; char *p = *(char **)ap; memcpy(&v, p, 8); *(char **)ap = p + 8; return v; }
+static double va_d(va_list *ap) { union { unsigned long long u; double d; } v = { va_8(ap) }; return v.d; }
 int vsnprintf(char *out, size_t n, const char *f, va_list ap) {
     char *o = out, *end = n ? out + n - 1 : out; size_t cnt = 0;
     for (; *f; f++) {
@@ -213,12 +217,12 @@ int vsnprintf(char *out, size_t n, const char *f, va_list ap) {
         while (*f == 'l' || *f == 'h' || *f == 'z' || *f == 'j' || *f == 't' || *f == 'q') { if (*f == 'l' || *f == 'q') lng++; f++; }
         char buf[352]; const char *s = buf; char conv = *f; int neg = 0;
         switch (conv) {
-        case 'd': case 'i': { long long v = lng >= 2 ? va_arg(ap, long long) : va_arg(ap, int); if (v < 0) { neg = 1; v = -v; } fmt_u(buf, (unsigned long long)v, 10, 0); break; }
-        case 'u': case 'x': case 'X': case 'o': { unsigned long long v = lng >= 2 ? va_arg(ap, unsigned long long) : va_arg(ap, unsigned int); fmt_u(buf, v, conv == 'o' ? 8 : conv == 'u' ? 10 : 16, conv == 'X'); break; }
+        case 'd': case 'i': { long long v = lng >= 2 ? (long long)va_8(&ap) : va_arg(ap, int); if (v < 0) { neg = 1; v = -v; } fmt_u(buf, (unsigned long long)v, 10, 0); break; }
+        case 'u': case 'x': case 'X': case 'o': { unsigned long long v = lng >= 2 ? va_8(&ap) : va_arg(ap, unsigned int); fmt_u(buf, v, conv == 'o' ? 8 : conv == 'u' ? 10 : 16, conv == 'X'); break; }
         case 'p': { buf[0] = '0'; buf[1] = 'x'; fmt_u(buf + 2, (uintptr_t)va_arg(ap, void*), 16, 0); break; }
         case 'c': buf[0] = (char)va_arg(ap, int); buf[1] = 0; break;
         case 's': s = va_arg(ap, const char*); if (!s) s = "(null)"; break;
-        case 'f': case 'F': case 'g': case 'G': case 'e': case 'E': fmt_f(buf, va_arg(ap, double), prec, conv | 32); prec = -1; break;
+        case 'f': case 'F': case 'g': case 'G': case 'e': case 'E': fmt_f(buf, va_d(&ap), prec, conv | 32); prec = -1; break;
         case '%': buf[0] = '%'; buf[1] = 0; break;
         default: buf[0] = '%'; buf[1] = conv; buf[2] = 0; if (!conv) f--; break;
         }

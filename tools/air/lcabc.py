@@ -5,9 +5,9 @@
 # thunks expect. The copy keeps the original's size (the removed bodies leave zero padding, which the parser ignores).
 # flash.ui.ContextMenu, ContextMenuItem and ContextMenuBuiltInItems are stubs there too (isSupported false, every
 # property null): their properties become native (airwasm/plat/ctxmenu.c binds them to ContextMenuObject and
-# ContextMenuItemObject, also compiled in), isSupported true, and the two constructors get bodies that do what Flash
-# Player's do (ContextMenu: customItems = [], builtInItems = new ContextMenuBuiltInItems(); ContextMenuItem: the four
-# arguments into caption, separatorBefore, enabled, visible).
+# ContextMenuItemObject, also compiled in), isSupported true, and ContextMenuItem's constructor puts its four arguments
+# into caption, separatorBefore, enabled, visible. airstubs.py does the rest (ContextMenu's constructor and clone, clipboard
+# items, and other stub classes).
 # Then airapi.py makes the copy show web movies Flash Player's API (AIR-only names hidden, ContextMenuBuiltInItems.clone).
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,18 +56,17 @@ for it in ['save', 'zoom', 'quality', 'play', 'loop', 'rewind', 'forwardAndBack'
     CM_ORDER += [(BII, it, 'getter'), (BII, it, 'setter')]
 # the menu itself: InteractiveObject.onContextMenuEvent (AS3, on MouseEvent.CONTEXT_MENU) calls these two, stubs in AIR
 CM_ORDER += [(NM, 'dispatchContextMenuSelect', 'method'), (CM, 'display', 'method')]
+for it in ['link', 'clipboardMenu', 'clipboardItems']: CM_ORDER += [(CM, it, 'getter'), (CM, it, 'setter')]
 cm_ids = [trait(c, nm, k) for c, nm, k in CM_ORDER]
 assert all(methods[m]['flags'] & 0x20 == 0 and m in bodies for m in cm_ids), 'ContextMenu: already native?'
 for m in cm_ids: out[methods[m]['fpos']] |= 0x20
+cm_ids += [m for nm, k, m in klass('AudioDeviceManager')['ctraits'] if nm == 'getInstance']; assert len(cm_ids) == 38   # (native already; returns null)
 cms = [m for nm, k, m in CM['ctraits'] if nm == 'isSupported' and k == 'getter'][0]
 assert bodies[cms] == bytes.fromhex('d0302748'), 'ContextMenu.isSupported body %s' % bodies[cms].hex()
 out[lay['spans'][cms][2] + 2] = 0x26
-# new constructor bodies (they name only multinames already in the pool: the traits' own and the class's)
+# a new constructor body (it names only multinames already in the pool: the traits' own and the class's)
 tm = lambda c, n: u30(c['tmn'][n])
-new_bodies = {
-    CM['iinit']: (3, 1, bytes.fromhex('d030d04900') + b'\xd0\x56\x00\x61' + tm(CM, 'customItems')
-                  + b'\xd0\x5d' + u30(BII['cmn']) + b'\x4a' + u30(BII['cmn']) + b'\x00\x61' + tm(CM, 'builtInItems') + b'\x47'),
-}
+new_bodies = {}
 new_bodies[CMI['iinit']] = (2, 5, bytes.fromhex('d030d04900') + b'\xd0\xd1\x61' + tm(CMI, 'caption') + b'\xd0\xd2\x61' + tm(CMI, 'separatorBefore')
                              + b'\xd0\xd3\x61' + tm(NMI, 'enabled') + b'\xd0\x62\x04\x61' + tm(CMI, 'visible') + b'\x47')
 for m in new_bodies: assert bodies[m] == bytes.fromhex('d030d0490047'), 'constructor %d: %s' % (m, bodies[m].hex())
@@ -82,6 +81,8 @@ new = bytes(out[:lay['bstart']]) + body + bytes(out[lay['end']:])
 # Flash Player's API surface for web movies (airapi.py): AIR-only names hidden, versions as Flash Player's, one method more
 import airapi
 new, nmeth = airapi.rewrite(new, airapi.CLASSES, airapi.MEMBERS)
+import airstubs
+new = airstubs.patch(new)   # AIR's stub classes with Flash Player's behaviour
 SIZE = len(b) + 4096   # tools/air/irpatch.txt gives AIR this length (and one method more)
 assert len(new) <= SIZE and nmeth == 5572 and len(b) == 358932, (len(new), nmeth, len(b))
 new += bytes(SIZE - len(new))

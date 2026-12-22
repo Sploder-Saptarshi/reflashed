@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- runs Ruffle's SWF tests one after the other in one page (ruffle.js) -->
+<html><head><meta charset="utf-8"></head><body style="margin:0">
+<script src="ctxmenu.js"></script><script src="gles2.js"></script><script src="swfsize.js"></script><script src="airgl.js"></script><script src="airglyphs.js"></script><script src="airhost.js"></script><script src="airplayer.js"></script>
+<script>
+let shared;
+const get = (u, k) => fetch(u).then((r) => { if (!r.ok) throw new Error(u + ': HTTP ' + r.status); return r[k](); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
+const KEYS = { ArrowDown: [40], ArrowLeft: [37], ArrowRight: [39], ArrowUp: [38], Backspace: [8], CapsLock: [20], Delete: [46], End: [35], Enter: [13], Escape: [27], Home: [36], Insert: [45],
+  LeftAlt: [18, 'Alt'], LeftControl: [17, 'Control'], LeftShift: [16, 'Shift'], RightControl: [17, 'Control'], RightShift: [16, 'Shift'], PageDown: [34], PageUp: [33], Pause: [19], ScrollLock: [145], NumLock: [144], Space: [32, ' '], Tab: [9] };
+for (let i = 1; i < 13; i++) KEYS['F' + i] = [111 + i];
+const CTL = { SelectAll: ['a', 2], Copy: ['c', 2], Paste: ['v', 2], Cut: ['x', 2], Backspace: ['Backspace', 0], Enter: ['Enter', 0], Delete: ['Delete', 0] };
+for (const [n, k, up, dn] of [['Left', 'ArrowLeft', 'Home'], ['Right', 'ArrowRight', 'End']]) for (const [a, sh] of [['Move', 0], ['Select', 1]]) {
+  CTL[a + n] = [k, sh]; CTL[a + n + 'Word'] = [k, sh | 2]; CTL[a + n + 'Line'] = [up, sh]; CTL[a + n + 'Document'] = [up, sh | 2]; }
+async function input(host, ev, fps, alive) {
+  let mods = 0, x = 0, y = 0, down = 0, typed = null;
+  const key = (k, dn) => {
+    let name, code, ch = null;
+    if (typeof k === 'object') { ch = k.Char ?? k.Numpad; name = ch; code = k.Numpad !== undefined ? (/\d/.test(ch) ? 96 + +ch : { '*': 106, '+': 107, '-': 109, '.': 110, '/': 111 }[ch]) : /[a-z0-9]/i.test(ch) ? ch.toUpperCase().charCodeAt(0) : { ';': 186, '=': 187, ',': 188, '-': 189, '.': 190, '/': 191, '`': 192, '[': 219, '\\': 220, ']': 221, "'": 222, ' ': 32 }[ch] || 0; }
+    else if (KEYS[k]) { code = KEYS[k][0]; name = KEYS[k][1] || k; } else return;
+    const bit = { Shift: 1, Control: 2, Alt: 4 }[name] || 0; if (dn) mods |= bit;
+    host.keyState(code, dn); host.key(dn, name, mods); if (dn) typed = name; if (!dn) mods &= ~bit;
+  };
+  for (const e of ev) {
+    if (!alive()) return;
+    const p = e.pos; if (p) { x = p[0]; y = p[1]; }
+    const b = { Left: [1, 2, 1], Right: [3, 4, 2], Middle: [5, 6, 4] }[e.btn];
+    switch (e.type) {
+      case 'Wait': await sleep(1000 / fps + 2); break;
+      case 'MouseMove': host.mouse(0, x, y, down); break;
+      case 'MouseDown': down |= b[2]; host.mouse(0, x, y, down & ~b[2]); host.mouse(b[0], x, y, down | ((e.index ?? 0) + 1) << 8); break;
+      case 'MouseUp': down &= ~b[2]; host.mouse(b[1], x, y, down | 1 << 8); break;
+      case 'MouseWheel': host.mouse(7, x, y, Math.round(e.lines ?? e.pixels / 33)); break;
+      case 'KeyDown': key(e.key, true); break;
+      case 'KeyUp': key(e.key, false); break;
+      case 'TextInput': if (typed !== e.codepoint) { host.key(true, e.codepoint, 0); host.key(false, e.codepoint, 0); } typed = null; break;
+      case 'TextControl': { const c = CTL[e.code]; if (c) { if (typed !== c[0]) { host.key(true, c[0], c[1]); host.key(false, c[0], c[1]); } } typed = null; break; }
+      case 'SetClipboardText': host.setClipboard(e.text); break;
+    }
+    host.frame();
+  }
+}
+async function run(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lines) }
+  shared = shared || (async () => { const [w, a, b] = await Promise.all([get('air_player.wasm', 'arrayBuffer'), get('gles2_sigs.json', 'json'), get('gl_extra.json', 'json')]); return { wasm: await WebAssembly.compile(w), sigs: { ...a, ...b } }; })();
+  const { wasm, sigs } = await shared, out = [], other = [], t0 = performance.now();
+  const canvas = document.createElement('canvas'); document.body.append(canvas);
+  const player = { canvas, frames: 0 }; let err = null, fps = 24, ticksDone = 0;
+  try {
+    const swf = new Uint8Array(await get(t.url, 'arrayBuffer')), head = await SwfSize.parse(swf);
+    fps = Math.min(Math.max(t.fps || 24, 1), 120);
+    await AIRPlayer.start(canvas, { player, swf, swfUrl: new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: 1, asTrace: true, jit: t.jit !== false, test: true, store: mem(), keys: document.createElement('div'),
+      storageRequest: (r) => r.answer(true), openURL: (u) => other.push('openURL ' + u), eiTarget: {},
+      log: (s) => { if (s.startsWith('[NSLog] ')) { const l = s.slice(8).replace(/\n$/, ''); if (!/^ *function-scope = |^\s*$/.test(l) || /^\s*$/.test(l)) out.push(l); } else other.push(s); } });
+    let fed = !t.input; if (t.input) (async () => { await sleep(3000 / fps + 100); await input(player.host, t.input, fps, () => player.running && !player.error); fed = true; })().catch((e) => { other.push('input: ' + e.message); fed = true; });
+    const limit = t.ticks / fps * 1000 * 1.15 + 1500, norm = (s) => s.replace(/\r\n?/g, '\n').trimEnd(); let t1 = performance.now();
+    for (;;) {
+      await sleep(30);
+      if (player.error) break;
+      const now = performance.now(); if (!fed) { t1 = Math.max(t1, now - limit + 600); if (now - t0 > 60000) break; continue; }
+      if (norm(out.join('\n')) === t.expect && now - t1 > Math.min(limit, 250)) break;
+      if (now - t1 > Math.min(limit, 25000)) break;
+    }
+  } catch (e) { err = String(e && e.message || e); }
+  if (player.error) err = player.error;
+  try { player.stop && player.stop(); } catch (e) { /* stopped */ }
+  canvas.remove();
+  return { out: out.join('\n').replace(/\r\n?/g, '\n').trimEnd(), other: other.slice(0, 40), err, ms: Math.round(performance.now() - t0) };
+}
+</script></body></html>
