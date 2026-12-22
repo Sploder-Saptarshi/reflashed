@@ -5,6 +5,7 @@
 # and adds air_key(code, special, mode), which builds the FlashKey for the running player (AIRRuntime +52).
 # FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see airhost.js),
 # special=0 -> code is the character.
+# Mode bits 8, 16 and 32: Shift, Control and Alt are held.
 # Mode bit 4 runs air_entered_cb(view, arg, 0) (airwasm/plat/extif.c) in place of the key, with the player entered
 # (GC, AvmCore, CorePlayer): the way in for calls from the page, such as ExternalInterface callbacks.
 import re, subprocess, sys, tempfile, os
@@ -51,7 +52,13 @@ define void @air_key(i32 %code, i32 %special, i32 %mode) {
   br i1 %z, label %done, label %go
 go:
   %sp = icmp ne i32 %special, 0
-  %r = call ptr @_ZN8FlashKeyC2Eibbbbbbbbi(ptr %k, i32 %code, i1 zeroext %sp, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i32 0)
+  %bshift = and i32 %mode, 8
+  %shift = icmp ne i32 %bshift, 0
+  %bctrl = and i32 %mode, 16
+  %ctrl = icmp ne i32 %bctrl, 0
+  %balt = and i32 %mode, 32
+  %alt = icmp ne i32 %balt, 0
+  %r = call ptr @_ZN8FlashKeyC2Eibbbbbbbbi(ptr %k, i32 %code, i1 zeroext %sp, i1 zeroext %shift, i1 zeroext %ctrl, i1 zeroext %alt, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i32 0)
   call void @air_key_event(ptr %p, ptr %k, i32 %mode)
   br label %done
 done:

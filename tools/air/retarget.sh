@@ -17,6 +17,8 @@ grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do
   sed -i -E "s/^define (dso_local )?([^@]*)@($pre[^(]*)\(/define weak \2@\3(/; s/^@($pre[^ ]*) = (internal |private )?/@\1 = weak /" "$out/$b.f.ll"; done
 grep -E "^$b " $T/irpatch.txt 2>/dev/null | while read -r m expr; do sed -i -E "$expr" "$out/$b.f.ll"; done
 if [ "$b" = Interpreter ]; then python3 -I $T/interpsplit.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && opt-18 -passes=simplifycfg "$out/$b.s.ll" -S -o "$out/$b.f.ll" && rm "$out/$b.s.ll"; fi
+# text selection and the caret in text fields (airwasm/plat/textdraw.c)
+if [ "$b" = edittext ]; then python3 -I $T/textdraw.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && mv "$out/$b.s.ll" "$out/$b.f.ll" || { echo textdraw > "$out/$b.fail"; exit; }; fi
 AIR_OPT=${AIR_OPT-O2}
 # AIR_OPT (default O2; empty: off; O3): optimise again for wasm32 (Apple built the bitcode -Os for armv7): optsize/minsize off, then
 # LLVM's pipeline with the wasm cost model, so loops vectorise to SIMD128 and inlining follows wasm's costs

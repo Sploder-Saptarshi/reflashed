@@ -149,27 +149,29 @@ static void wheel(void *v, int x, int y, int delta) {
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
+    int clicks = m->type >= 1 && m->type <= 6 && m->buttons >> 8 ? m->buttons >> 8 : 1;
     switch (m->type) {
     case 0: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, (m->buttons & 1) != 0, 0); break;
-    case 1: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, 1, 0); _ZN10coreplayer4View9MouseDownEiii(v, m->x, m->y, 1); break;
-    case 2: _ZN10coreplayer4View7MouseUpEiii(v, m->x, m->y, 1); break;
+    case 1: _ZN10coreplayer4View9MouseMoveEiibb(v, m->x, m->y, 1, 0); _ZN10coreplayer4View9MouseDownEiii(v, m->x, m->y, clicks); break;
+    case 2: _ZN10coreplayer4View7MouseUpEiii(v, m->x, m->y, clicks); break;
     case 3: {   /* note whether the click sends MouseEvent.CONTEXT_MENU (AIR skips it when the movie listens for rightMouseDown) */
         void *cp = *(void **)((char *)v + 32);
 #define NAME(k) ((void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), k))
         cm_watch = NAME(54); cm_down = NAME(49); cm_click = NAME(13);   /* contextMenu, rightMouseDown, rightClick */
         cm_seen = cm_taken = 0;
-        _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, 1);
+        _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, clicks);
         cm_watch = NULL;
         break; }
-    case 4: _ZN10coreplayer4View12RightMouseUpEiii(v, m->x, m->y, 1); break;
-    case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, 1); break;
-    case 6: _ZN10coreplayer4View13MiddleMouseUpEiii(v, m->x, m->y, 1); break;
+    case 4: _ZN10coreplayer4View12RightMouseUpEiii(v, m->x, m->y, clicks); break;
+    case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, clicks); break;
+    case 6: _ZN10coreplayer4View13MiddleMouseUpEiii(v, m->x, m->y, clicks); break;
     case 7: wheel(v, m->x, m->y, m->buttons); break;
     }
     update_cursor();
 }
 /* exported: type 0 move, 1 left down, 2 left up, 3/4 right down/up, 5/6 middle down/up, 7 wheel (buttons = delta in
-   lines, up positive); otherwise buttons = held buttons (bit 0 left) */
+   lines, up positive); otherwise buttons = held buttons (bit 0 left), and for
+   a press or release its click count << 8 (2 double, 3 triple click) */
 int air_mouse(int type, int x, int y, int buttons) {
     struct mouse m = { type, x, y, buttons };
     return air_enter(do_mouse, &m);

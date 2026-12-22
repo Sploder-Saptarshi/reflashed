@@ -101,21 +101,38 @@
     // while the context menu is open the movie keeps running but gets no keys or mouse events, as on the desktop player
     // (only the releases of what was already down)
     let menuOpen = false; const buttons = new Set();
-    on(keys, 'keydown', (e) => { if (e.metaKey || menuOpen || modal()) return; if (e.keyCode) host.keyState(e.keyCode, true); if (host.key(true, e.key)) held.add(e.key); if (held.has(e.key)) e.preventDefault(); });
-    on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); if (held.delete(e.key)) { host.key(false, e.key); e.preventDefault(); } });
+    const isMac = /^Mac/.test(navigator.platform || '');
+    const mods = (e) => (e.getModifierState && e.getModifierState('AltGraph') ? 0 : (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0)) | (e.shiftKey ? 1 : 0);
+    on(keys, 'keydown', (e) => { 
+      if (menuOpen || modal()) return;
+      // the browser's own Paste must run (the text comes with its event); Command+A/C/V/X on a Mac are the player's Control
+      const edit = /^[acvx]$/i.test(e.key), paste = (e.ctrlKey || e.metaKey) && /^v$/i.test(e.key);
+      if (e.metaKey) { if (edit && isMac) { host.key(true, e.key, 2); host.key(false, e.key, 2); if (!paste) e.preventDefault(); } return; }
+      if (e.keyCode) host.keyState(e.keyCode, true);
+      if (host.key(true, e.key, mods(e))) held.add(e.key);
+      if (held.has(e.key) && !paste) e.preventDefault();
+    });
+    on(keys === window ? document : keys, 'paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && !modal()) { host.setClipboard(t); e.preventDefault(); } });
+    on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); if (held.delete(e.key)) { host.key(false, e.key, mods(e)); e.preventDefault(); } });
     on(window, 'blur', () => { host.keyState(null, false); for (const k of held) host.key(false, k); held.clear(); });
     // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS (view coordinates
     // are drawing-buffer pixels: with devicePixelRatio > 1 the app runs at AIR's "high" display resolution, as on a
     // Retina iPad, so the stage gets the full pixel size and draws sharp)
     const pos = (e) => { const r = canvas.getBoundingClientRect(), [w, h] = o.size(); return [(e.clientX - r.left) * w * dpr / r.width, (e.clientY - r.top) * h * dpr / r.height]; };
     const BTN = { 0: [1, 2], 1: [5, 6], 2: [3, 4] };
+    // double and triple clicks: presses of one button close in time and place (as in Windows, 500 ms and 4 pixels)
+    let click = { n: 0, t: 0, x: 0, y: 0, b: -1 };
+    const press = (e) => {
+      const near = e.button === click.b && e.timeStamp - click.t < 500 && Math.abs(e.clientX - click.x) <= 4 && Math.abs(e.clientY - click.y) <= 4;
+      click = { n: near ? click.n % 3 + 1 : 1, t: e.timeStamp, x: e.clientX, y: e.clientY, b: e.button };
+    };
     on(canvas, 'pointerdown', (e) => {
-      const b = BTN[e.button]; if (!b || menuOpen) return; buttons.add(e.button); canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons);
+      const b = BTN[e.button]; if (!b || menuOpen) return; buttons.add(e.button); canvas.setPointerCapture(e.pointerId); const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); press(e);
       const cx = e.clientX, cy = e.clientY;
-      host.mouse(b[0], px, py, e.buttons, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); canvas.focus(); e.preventDefault();
+      host.mouse(b[0], px, py, e.buttons | click.n << 8, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); canvas.focus(); e.preventDefault();
     });
     on(canvas, 'pointermove', (e) => { if (menuOpen) return; const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
-    on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b || !buttons.delete(e.button)) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons); e.preventDefault(); });
+    on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b || !buttons.delete(e.button)) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons | (click.n || 1) << 8); e.preventDefault(); });
     on(canvas, 'contextmenu', (e) => e.preventDefault());
     // the wheel: Flash's delta is in lines, up positive (3 a notch, as on Windows); the page does not scroll under the movie
     let wheelAcc = 0;
