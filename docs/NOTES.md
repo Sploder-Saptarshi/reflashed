@@ -2244,9 +2244,49 @@ window and stays, tied to the old root. `stage` was null and the movie never sta
 
 **Stage3D "software"** (plat/stage3d.c) gets the WebGL context instead of #3702.
 
-**Not done.**
-- ActionScript Workers. AIR has the isolates, but a worker needs a real thread or an AVM that can be suspended. `isSupported`
-  is false and createWorker returns null, so content takes its fallback (AIR claimed true and the worker never started).
-- `stage.stage3Ds.length` is 1, Flash has 4: AIR's View has a single slot.
-- `Error.getStackTrace()` is null below SWF 13 or so, as in release players; Ruffle's outputs are a debug player's.
-- Which texts differ on purpose: http URLs for `file://` ones, HTTP status, device font sizes, sockets.
+**Which texts differ on purpose:** http URLs for `file://` ones, HTTP status, device font sizes. `Error.getStackTrace()` is
+null below SWF 13 or so, as in release players; Ruffle's outputs are a debug player's.
+
+## Session 83: exact pixels, sockets, Workers, four Stage3Ds
+
+Ruffle's suite (4,707 tests): 3,988 pass, 372 more differ only in float digits, order of warnings or the like (LOOSE), 310 fail,
+35 need more ticks, 2 stop. 84 of the failures print exactly what Adobe's Windows projector prints over HTTP; most others need a debug
+player's error texts. HTTP comparisons matter: over `file://` the projector's sandbox answers differ.
+
+**Pixels** (252 pictures compared with Adobe's Windows projector, all equal). Colour matrix and colour transform round as the
+x86 SIMD code does (Intel's packed multiply keeps the high half without the half bit). Bitmap smoothing has four modes by
+quality and SWF version. AVM1's Add2 calls valueOf in Windows' order. Object bounds depend on the SWF version *of the object's
+own movie* (> 10), not the root's. JPEG: Adobe's inverse DCT and colour conversion rounding, so pictures match bit for bit.
+
+**Loading.** .sol files are read before the first frame (a movie may read a SharedObject in frame 1). Signed Flex libraries
+(.swz) load with their digest and signature check (plat/swz.c).
+
+**Full screen** (plat/fullscreen.c). `allowfullscreen`/`allowfullscreeninteractive`, a user's click or key within Flash's time,
+fullScreenSourceRect, Escape. fscommand goes to the page (`onFSCommand`, `<id>_DoFSCommand`). The user-action rule holds for
+clipboard writes and pop-ups as well.
+
+**Focus.** The window of the first frames is focused as in the projector. Off-stage display objects have a display (geometry,
+text measurement and hit tests work before addChild).
+
+**Sockets** (plat/sock.c, airhost.js). Socket, SecureSocket, XMLSocket and RTMP(S) go through a WebSocket proxy
+(`tools/socketproxy.js` or websockify); TLS is the proxy's work, its certificate result is passed on. Policy files are asked for
+on port 843 and the socket's own port as in Flash. RTMPT and RTMPS over HTTPS use fetch and need CORS. AIR's RTMP code waits
+in blocking loops: they are coroutines (ThreadCoro.cpp). iOS asks SCNetworkReachability first; that answers "reachable".
+
+**Workers** (plat/green.c). AIR has the isolates and starts a pthread for each. Here each worker isolate is a green thread:
+its own shadow stack and its own wasm stack through JSPI (WebAssembly.promising/Suspending), all on the page's thread. No
+SharedArrayBuffer and no special headers are needed; two workers do not run at once, they take turns at safepoints
+(5 ms slices), so the page stays alive while one spins.
+- Needs JSPI: Chrome/Edge 137, Firefox 153. Without it `Worker.isSupported` is false, as in players that lack workers.
+- A promising export costs a little per frame. Movies that contain no `createWorker` name in their ABCs lose it after 60
+  frames (`air_decode_abc`, `waitable` in airhost.js).
+- The safepoint flag shares a word with the stack overflow check: the overflow handler took a poll for "no overflow" and
+  returned, so recursion ran into the browser's own limit (irpatch.txt, handleStackOverflowToplevel).
+- CF run loop sources, observers and timers must be real Objective-C objects: ~CTIsolateRunLoop releases them.
+- A worker's timers run off a 4 Hz run loop timer on iOS; 60 Hz here.
+- Tests: tools/tests/workers.
+
+**Four Stage3Ds** (plat/stage3ds.c). AIR's loops over them are unrolled for a count of one. Entry 0 alone still draws straight
+into the window's framebuffer. The first context for another entry switches all of them to textures, put in the window in
+order under the display list; entry 0's back buffer is configured again for that. Test: tools/tests/stage3ds (8 modes, equal to
+Adobe's projector but for one level where a translucent shape is blended by the GPU). StageVideo is offered for every SWF version.

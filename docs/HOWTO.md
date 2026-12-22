@@ -685,3 +685,20 @@ differs on purpose). The movie's `trace()` reaches the page as `flashwasm-trace`
 `?astrace` (off otherwise: release players do not trace).
 `<embed>`'s `allowScriptAccess` and `allowNetworking` work as in Flash: a SWF from another site than the page needs
 `allowScriptAccess="always"` for ExternalInterface, `javascript:` and `_self` links.
+
+## Session 83: sockets, Workers, Stage3Ds, comparing with Adobe
+
+A proxy for sockets (only what `--allow` names can be reached), and a player that uses it:
+
+```bash
+node tools/socketproxy.js --listen 8181 --allow 'game.example.com:9339,843' --origin https://mysite.example
+```
+
+`AIRPlayer.start(canvas, { socketProxy: 'ws://127.0.0.1:8181/{host}/{port}?tls={tls}' })`, or with websockify a list
+`[{ host, port, proxyUrl }]`, as Ruffle has.
+
+Test movies (haxe 4; the command for each is in its first lines): `tools/tests/workers`, `tools/tests/stage3ds`,
+`tools/tests/fxbench` (times of blend modes and filters, to compare with Adobe's player). `tools/tests/adobe/run.js` runs small
+movies against recorded Adobe output.
+
+Ruffle's corpus: `RUFFLE=<clone> V=1 OUT=r.json node airwasm/web/ruffle.js [regex]`.
