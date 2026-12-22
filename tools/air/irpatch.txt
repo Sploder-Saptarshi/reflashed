@@ -351,3 +351,51 @@ AvmCore /^define .*@_ZN7avmplus7AvmCore27handleStackOverflowToplevelE/,/^}/s/^  
 # AvmCore: ABCs are looked at for createWorker (jit/airjit.cpp air_decode_abc)
 AvmCore s/(call .*)@_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE\(/\1@air_decode_abc(/
 AvmCore $a declare ptr @air_decode_abc(ptr, ptr, ptr, ptr, ptr, i32)
+# stage.stage3Ds: four of them (airwasm/plat/stage3ds.c)
+StageProfile s/^define (.*)@_ZN10coreplayer11StageNative15GetStage3DsImplEN4MMgc5GCAPI5GCRefIN7avmplus11StageObjectEEE\(/define \1@air_orig_GetStage3DsImpl(/
+StageProfile $a declare ptr @_ZN10coreplayer11StageNative15GetStage3DsImplEN4MMgc5GCAPI5GCRefIN7avmplus11StageObjectEEE(ptr, [1 x i32])
+View s/^define (.*)@_ZN10coreplayer4View10SetStage3DEiN4MMgc5GCAPI5GCRefIN7avmplus13Stage3DObjectEEE\(/define \1@air_orig_SetStage3D(/
+View $a declare void @_ZN10coreplayer4View10SetStage3DEiN4MMgc5GCAPI5GCRefIN7avmplus13Stage3DObjectEEE(ptr, i32, [1 x i32])
+View s/^define (.*)@_ZN10coreplayer4View14UpdateStage3DsEv\(/define \1@air_orig_UpdateStage3Ds(/
+View $a declare void @_ZN10coreplayer4View14UpdateStage3DsEv(ptr)
+View s/^define (.*)@_ZN10coreplayer4View13ClearStage3DsEv\(/define \1@air_orig_ClearStage3Ds(/
+View $a declare void @_ZN10coreplayer4View13ClearStage3DsEv(ptr)
+View s/^define (.*)@_ZN10coreplayer4View15DisposeStage3DsEv\(/define \1@air_orig_DisposeStage3Ds(/
+View $a declare void @_ZN10coreplayer4View15DisposeStage3DsEv(ptr)
+View s/^define (.*)@_ZN10coreplayer4View24DispatchAllStage3DEventsEv\(/define \1@air_orig_DispatchAllStage3DEvents(/
+View $a declare void @_ZN10coreplayer4View24DispatchAllStage3DEventsEv(ptr)
+View s/^define (.*)@_ZN10coreplayer4View10GetStage3DEi\(/define \1@air_orig_GetStage3D(/
+View $a declare i32 @_ZN10coreplayer4View10GetStage3DEi(ptr, i32)
+opengles2bitmap s/^define (.*)@_ZN23OpenGLES2DisplayContext15GetStage3DPlaneEi\(/define \1@air_orig_GetStage3DPlane(/
+opengles2bitmap $a declare ptr @_ZN23OpenGLES2DisplayContext15GetStage3DPlaneEi(ptr, i32)
+opengles2bitmap s/^define (.*)@_ZN23OpenGLES2DisplayContext15SetStage3DPlaneEP12HWVideoPlanei\(/define \1@air_orig_SetStage3DPlane(/
+opengles2bitmap $a declare zeroext i1 @_ZN23OpenGLES2DisplayContext15SetStage3DPlaneEP12HWVideoPlanei(ptr, ptr, i32)
+opengles2bitmap s/^define (.*)@_ZN23OpenGLES2DisplayContext12RenderPlanesEv\(/define \1@air_orig_RenderPlanes(/
+opengles2bitmap $a declare zeroext i1 @_ZN23OpenGLES2DisplayContext12RenderPlanesEv(ptr)
+opengles2bitmap s/^define (.*)@_ZNK23OpenGLES2DisplayContext16NeedsPlaneRenderEv\(/define \1@air_orig_NeedsPlaneRender(/
+opengles2bitmap $a declare zeroext i1 @_ZNK23OpenGLES2DisplayContext16NeedsPlaneRenderEv(ptr)
+opengles2bitmap s/^define (.*)@_ZN23OpenGLES2DisplayContext16InvalidatePlanesEv\(/define \1@air_orig_InvalidatePlanes(/
+opengles2bitmap $a declare void @_ZN23OpenGLES2DisplayContext16InvalidatePlanesEv(ptr)
+opengles2bitmap s/^define (.*)@_ZN9Context3D18OpenGLES2Context3DC2EP23OpenGLES2DisplayContexti\(/define \1@air_orig_GLContext3D_C2(/
+opengles2bitmap $a declare ptr @_ZN9Context3D18OpenGLES2Context3DC2EP23OpenGLES2DisplayContexti(ptr, ptr, i32)
+opengles2bitmap s/^define (.*)@_ZN9Context3D18OpenGLES2Context3DD2Ev\(/define \1@air_orig_GLContext3D_D2(/
+opengles2bitmap $a declare ptr @_ZN9Context3D18OpenGLES2Context3DD2Ev(ptr)
+opengles2bitmap s/^define (.*)@_ZN9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE\(/define \1@air_orig_GLContext3D_Detach(/
+opengles2bitmap $a declare void @_ZN9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE(ptr, ptr)
+opengles2bitmap s/^define (.*)@_ZThn204_N9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE\(/define \1@air_orig_GLContext3D_DetachT(/
+opengles2bitmap $a declare void @_ZThn204_N9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE(ptr, ptr)
+opengles2bitmap s/^define (.*)@_ZNK9Context3D18OpenGLES2Context3D35UsePrimaryDisplayContextFramebufferEv\(/define \1@air_orig_UsePrimary(/
+opengles2bitmap $a declare zeroext i1 @_ZNK9Context3D18OpenGLES2Context3D35UsePrimaryDisplayContextFramebufferEv(ptr)
+opengles2bitmap s/^define (.*)@_ZThn204_NK9Context3D18OpenGLES2Context3D35UsePrimaryDisplayContextFramebufferEv\(/define \1@air_orig_UsePrimaryT(/
+opengles2bitmap $a declare zeroext i1 @_ZThn204_NK9Context3D18OpenGLES2Context3D35UsePrimaryDisplayContextFramebufferEv(ptr)
+opengles2bitmap s/^define (.*)@_ZN9Context3D18OpenGLES2Context3D16StartGLRenderingEb\(/define \1@air_orig_StartGLRendering(/
+opengles2bitmap $a declare zeroext i1 @_ZN9Context3D18OpenGLES2Context3D16StartGLRenderingEb(ptr, i1 zeroext)
+StageProfile /^define .*@air_orig_GetStage3DsImpl\(/,/^}/s/(@_ZN7avmplus11VectorClass9newVectorEPNS_12ClassClosureEj\(.*), i32 1\)/\1, i32 4)/
+sdisplay s/^(  .*)@_ZN10coreplayer4View10GetStage3DEi\(/\1@air_stage3d_any(/
+sdisplay /^define .*@_ZN11DisplayList11UpdateRectsE/,/^}/s/@_ZNK7avmplus13Stage3DObject22GetTransformedViewPortEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE\(/@air_stage3d_ports(/
+sdisplay $a declare void @air_stage3d_ports(ptr sret(%struct.SRECT), ptr, [1 x i32])
+sdisplay $a declare i32 @air_stage3d_any(ptr, i32)
+opengles2bitmap s/@_ZN10coreplayer4View10GetStage3DEi\(/@air_stage3d_release(/
+# StageVideo for every movie: iOS has it from SWF 17 on, the desktop player for any. And the name ColorCorrectionSupport has for "no"
+View /^define .*@_ZN10coreplayer4View24NumberStageVideosAllowedEv\(/,/^}/s/icmp sgt i32 (%[0-9]+), 25$/icmp sgt i32 \1, 0/
+StageGlue s/<\{ i8 110, i8 111, i8 116, i8 83, i8 117, i8 112, i8 112, i8 111, i8 114, i8 116, i8 101, i8 100, i8 0 \}>/<{ i8 117, i8 110, i8 115, i8 117, i8 112, i8 112, i8 111, i8 114, i8 116, i8 101, i8 100, i8 0, i8 0 }>/
