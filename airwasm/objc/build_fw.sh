@@ -2,7 +2,7 @@
 # build_fw.sh <outdir>: framework Objective-C (fw/*.m) -> armv7 bitcode -> wasm objects (retarget.sh), runtime -> objc.o
 set -e
 D=$(cd "$(dirname "$0")" && pwd); T=$D/../../tools/air; O=$1; mkdir -p $O
-CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -mnontrapping-fptoint -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
+CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
 clang $CF -c $D/objc.c -o $O/objc.o
 for m in $D/fw/*.m ${EXTRA_M:-}; do
   b=$(basename $m .m)

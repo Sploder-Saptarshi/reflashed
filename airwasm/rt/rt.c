@@ -131,7 +131,7 @@ void *memset(void *d, int c, size_t n) {
 void *calloc(size_t a, size_t b) { void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }
 void *realloc(void *q, size_t n) { if (!q) return malloc(n); size_t o = malloc_size(q); if (n <= o || big_grow(q, n)) return q; void *p = malloc(n); if (p) { memcpy(p, q, o); free(q); } return p; }
 void *valloc(size_t n) {   /* page aligned: over-allocate and keep the original pointer before the block */
-    unsigned char *raw = malloc(n + 4096 + 16); if (!raw) return 0;
+    unsigned char *raw = n > 0xfffe0000u ? 0 : malloc(n + 4096 + 16); if (!raw) return 0;
     uintptr_t a = ((uintptr_t)raw + 16 + 4095) & ~4095u; ((void**)a)[-1] = raw; ((size_t*)a)[-2] = 0xA11A; return (void*)a;
 }
 void *__memcpy_chk(void *d, const void *s, size_t n, size_t dl) { (void)dl; return memcpy(d, s, n); }
@@ -292,7 +292,7 @@ typedef struct { uint32_t numer, denom; } mach_tb;
 uint64_t mach_absolute_time(void) { return (uint64_t)(host_now() * 1e6); }   /* ns */
 int mach_timebase_info(mach_tb *i) { i->numer = 1; i->denom = 1; return 0; }
 unsigned mach_task_self_ = 1;
-void *mmap(void *a, size_t n, int prot, int fl, int fd, long off) { (void)a; (void)prot; (void)fl; (void)fd; (void)off; void *p = valloc(n); if (!p) return (void*)-1; memset(p, 0, n); return p; }
+void *mmap(void *a, size_t n, int prot, int fl, int fd, long off) { (void)a; (void)prot; (void)fl; (void)fd; (void)off; void *p = n ? valloc(n) : 0; /* no 0-byte mapping: GCHeap's size wraps to that near 4 GB */ if (!p) return (void*)-1; memset(p, 0, n); return p; }
 void *_mmap(void *a, size_t n, int prot, int fl, int fd, long off) __attribute__((alias("mmap")));
 int munmap(void *p, size_t n) { (void)n; if (p) free(((void**)p)[-1]); return 0; }
 int _munmap(void *p, size_t n) __attribute__((alias("munmap")));
@@ -384,6 +384,7 @@ int pthread_attr_destroy(void *a) { (void)a; return 0; }
 int pthread_attr_getstacksize(const void *a, size_t *s) { (void)a; *s = 1 << 20; return 0; }
 int pthread_attr_setstacksize(void *a, size_t s) { (void)a; (void)s; return 0; }
 int pthread_attr_getguardsize(const void *a, size_t *s) { (void)a; *s = 4096; return 0; }
+int pipe(int *fd) { (void)fd; return -1; }
 int pthread_attr_setguardsize(void *a, size_t s) { (void)a; (void)s; return 0; }
 #ifdef __wasm__
 extern unsigned char __stack_high, __stack_low;   /* wasm-ld symbols */

@@ -84,6 +84,7 @@ struct Gen {
     int nsigs;                       // signatures this method's module declares: allSigs[0..nsigs)
     int setjmpPos, resumeBlock;
     uint8_t fnRet;
+    bool returns;                    // has a return at all
     uint32_t nI32, nF64;             // value locals (after the fixed ones)
     Buf code;
     bool ok;
@@ -93,7 +94,7 @@ struct Gen {
     uint32_t firstI32, firstF64;
 
     Gen(Allocator& a) : alloc(a), ins(NULL), nins(0), idx(a, 4096), loc(NULL), uses(NULL), blockOf(NULL), allocOff(NULL), spillOff(NULL),
-        nblocks(0), frameSize(0), nsigs(0), setjmpPos(-1), resumeBlock(-1), fnRet(I32), nI32(0), nF64(0), ok(true), why(NULL) {}
+        nblocks(0), frameSize(0), nsigs(0), setjmpPos(-1), resumeBlock(-1), fnRet(I32), returns(false), nI32(0), nF64(0), ok(true), why(NULL) {}
 
     void fail(const char* w) { if (ok) { ok = false; why = w; } }
 
@@ -366,6 +367,7 @@ struct Gen {
                 if (k + 1 < nins) { blockOf[k + 1] = -2; }   // resume point: numbered below
             }
             if (op == LIR_retd) fnRet = F64;
+            if (op == LIR_retd || op == LIR_reti) returns = true;
             if (op == LIR_x || op == LIR_xt || op == LIR_xf || op == LIR_xbarrier || op == LIR_brsavpc ||
                 op == LIR_restorepc || op == LIR_pushstate || op == LIR_popstate)
                 fail("guard/side-exit LIR");
@@ -535,7 +537,11 @@ struct Gen {
     void body() {
         // prologue
         code.b(0x23); code.u(0); code.b(0x22); code.u(L_OLDSP);
-        i32c((int32_t)frameSize); code.b(0x6b); i32c(-16); code.b(0x71); code.b(0x22); code.u(L_FRAME);
+        // The stack check (#1023) measures the shadow stack, of which a movie may take 512 KB, while the browser's own stack (984 KB in
+        // Chromium) holds the locals and runs out first: a frame takes at least half of what the function, and the helper it calls the
+        // next one through, may take of that. No less than that either, or recursion ends long before Flash Player's does.
+        uint32_t native = (4 * nI32 + 8 * nF64 + 240) / 2;
+        i32c((int32_t)(frameSize > native ? frameSize : native)); code.b(0x6b); i32c(-16); code.b(0x71); code.b(0x22); code.u(L_FRAME);
         code.b(0x24); code.u(0);
         for (uint32_t k = 0; k < nins; k++) if (allocOff[k] >= 0 && uses[k]) {
             lget(L_FRAME); i32c(allocOff[k]); code.b(0x6a); lset(loc[k]);
@@ -614,6 +620,8 @@ GprMethodProc airjit_assemble(Fragment* frag, MethodInfo* info, Allocator& alloc
 {
     Gen g(alloc);
     bool ok = g.run(frag);
+    // a method that only ever throws has no return to tell its type; its callers go by its signature
+    if (!g.returns && info->getMethodSignature()->returnTraitsBT() == BUILTIN_number) g.fnRet = F64;
     if (ok) { g.body(); ok = g.ok; }
     GprMethodProc result = NULL;
     if (ok) {

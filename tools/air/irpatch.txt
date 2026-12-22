@@ -222,3 +222,14 @@ telesocket s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr 
 telesocket $a @air_newest_api = external global i32
 urlstream s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
 urlstream $a @air_newest_api = external global i32
+GCHeap s/^define (.*)@_ZN4MMgc6GCHeap9Partition18ExpandHeapInternalEmPNS0_16HeapExpandStatusE\(/define \1@air_orig_ExpandHeap(/
+GCHeap $a declare zeroext i1 @_ZN4MMgc6GCHeap9Partition18ExpandHeapInternalEmPNS0_16HeapExpandStatusE(ptr, i32, ptr)
+callbacks /^@_ZL11gNativeDefs/s/constant <\{ <\{ i32, ptr \}>,/constant <{ <{ i32, ptr }>, <{ i32, ptr }>, <{ i32, ptr }>,/
+callbacks /^@_ZL11gNativeDefs/s/ \}>, align 4$/, <{ i32, ptr }> <{ i32 111, ptr @air_as2_printjob }>, <{ i32, ptr }> <{ i32 2700, ptr @air_as2_stagecapture }> }>, align 4/
+callbacks s/(icmp ult i32 %[0-9]+), 68$/\1, 70/
+callbacks $a declare void @air_as2_printjob(ptr)
+callbacks $a declare void @air_as2_stagecapture(ptr)
+TextFieldObject s/^define (.*)@_ZN15NativeTextField12DispatchProcEP10NativeInfo\(/define \1@air_orig_NativeTextField(/
+TextFieldObject $a declare void @_ZN15NativeTextField12DispatchProcEP10NativeInfo(ptr)
+sobject /^define .*@_ZN7SObject7DestroyEv\(/,/^}/s/@_ZN7SObject9FreeCacheEv\(/@air_destroy_focus(/
+sobject $a declare void @air_destroy_focus(ptr)

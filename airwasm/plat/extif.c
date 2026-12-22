@@ -117,6 +117,23 @@ void _ZN7avmplus15TextFieldObject21set_mouseWheelEnabledEb(void *t, _Bool on) {
     for (int i = 0; i < 64; i++) if (wheel_off[i] == t) { if (on) wheel_off[i] = 0; return; }
     if (!on) wheel_off[wheel_off_n++ % 64] = t;
 }
+/* The same for an AS2 text field, whose property AIR lists without code behind it (NativeTextField's natives 57 and 58):
+   a free bit in the field's RichEdit. */
+#define RE_WHEEL_OFF 0x40000000
+typedef struct { void *core; uint32_t thread; int argc; int *argv; _Bool isNew; int ret, self, id; } NativeInfo;
+void *_ZN10CorePlayer8ToObjectERK10ScriptAtom(void *cp, const int *atom); _Bool _ZN10CorePlayer9ToBooleanERK10ScriptAtom(void *cp, const int *atom);
+void _ZN10ScriptAtom10SetBooleanEb(int *a, _Bool b);
+void air_orig_NativeTextField(NativeInfo *ni);
+static char *rich_edit(void *so);
+void _ZN15NativeTextField12DispatchProcEP10NativeInfo(NativeInfo *ni) {
+    if (ni->id != 57 && ni->id != 58) { air_orig_NativeTextField(ni); return; }
+    void *o = _ZN10CorePlayer8ToObjectERK10ScriptAtom(ni->core, &ni->self);
+    char *th = o && *((unsigned char *)o + 81) == 2 ? (*(void *(***)(void *))o)[4](o) : NULL;   /* 81: the object's type, 2 a text field; its clip */
+    char *re = th ? rich_edit(*(void **)(th + 56)) : NULL;
+    if (!re) return;
+    if (ni->id == 57) _ZN10ScriptAtom10SetBooleanEb(&ni->ret, !(*(int *)(re + 8) & RE_WHEEL_OFF));
+    else if (ni->argc > 0) { _Bool on = _ZN10CorePlayer9ToBooleanERK10ScriptAtom(ni->core, ni->argv); *(int *)(re + 8) = (*(int *)(re + 8) & ~RE_WHEEL_OFF) | (on ? 0 : RE_WHEEL_OFF); }
+}
 #define SO_CHAR 28           /* SObject: its SCharacter */
 #define CH_TYPE 256          /* SCharacter: type (9 edit text) */
 #define DL_ROOT 328          /* DisplayList: the root SObject (armv7 layout) */
@@ -140,7 +157,7 @@ static void wheel(void *v, int x, int y, int delta) {
     _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(cp, "Mouse", "onMouseWheel", &atom, 1, 0, 1, dl);
     _ZN10ScriptAtomD1Ev(&atom);
     void *ch = *(void **)((char *)so + SO_CHAR);
-    if (ch && *(int *)((char *)ch + CH_TYPE) == 9 && _ZN7avmplus15TextFieldObject21get_mouseWheelEnabledEv(d)) {   /* an edit text */
+    if (ch && *(int *)((char *)ch + CH_TYPE) == 9 && _ZN7avmplus15TextFieldObject21get_mouseWheelEnabledEv(d) && !(rich_edit(so) && *(int *)(rich_edit(so) + 8) & RE_WHEEL_OFF)) {   /* an edit text */
         int sv = _ZN7avmplus15TextFieldObject11get_scrollVEv(d) - delta;
         _ZN7avmplus15TextFieldObject11set_scrollVEi(d, sv < 1 ? 1 : sv);
     }
@@ -154,10 +171,14 @@ static void wheel(void *v, int x, int y, int delta) {
 void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
 int air_edit_items(void *re); void air_edit_do(void *re, int item);
 static void *focus(void *dl) { void *r = dl ? *(void **)((char *)dl + DL_FOCUS) : NULL; return r ? _ZN4MMgc9GCWeakRef3getEv(r) : NULL; }
+static char *rich_edit(void *so) {
+    char *aux = so ? (char *)(*(uintptr_t *)((char *)so + SO_AUX) & ~(uintptr_t)1) : NULL;
+    return aux ? *(char **)(aux + AUX_EDIT) : NULL;
+}
 static void *field(void *so) {   /* a selectable text field's RichEdit */
     void *ch = so ? *(void **)((char *)so + SO_CHAR) : NULL;
     if (!ch || *(int *)((char *)ch + CH_TYPE) != 9) return NULL;
-    char *aux = (char *)(*(uintptr_t *)((char *)so + SO_AUX) & ~(uintptr_t)1), *re = aux ? *(char **)(aux + AUX_EDIT) : NULL;
+    char *re = rich_edit(so);
     return re && !(*(int *)(re + RE_FLAGS) & 4096) ? re : NULL;
 }
 static int cm_edit;          /* the last right press was on the focused field: its Edit menu's items (textdraw.c), else 0 */

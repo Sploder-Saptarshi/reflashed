@@ -10,6 +10,8 @@ using namespace MMgc;
 
 extern "C" {
 
+void _ZN4MMgc12SystemDeleteEPv(void *);
+
 void fp35mm___ZN4MMgc8RCObject12IncrementRefEv(RCObject *o) { o->IncrementRef(); }
 void fp35mm___ZN4MMgc8RCObject12DecrementRefEv(RCObject *o) { o->DecrementRef(); }
 
@@ -21,10 +23,10 @@ void *fp35mm___ZN4MMgc17GCFinalizedObjectnwEmPNS_2GCEPNS_17GCExactDummyClassE(si
   return GCFinalizedObject::operator new(size, gc, f);
 }
 
-void fp35mm___ZN4MMgc18DeleteTaggedScalarEPv(void *p) { DeleteTaggedScalar(p); }
-void fp35mm___ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi(void *p, bool primitive, int partition) {
-  DeleteTaggedArrayWithHeaderChecked(p, primitive, partition);
-}
+void fp35mm___ZN4MMgc18DeleteTaggedScalarEPv(void *p) { if (p) DeleteTaggedScalar(p); }
+// Only for the UTF-16 text of CopyUTF8to16 (MMgcDestructTaggedArrayChecked<uint16_t>), which AIR allocates with
+// SystemNew, not as a tagged array: freed as one, it corrupted the heap. Null for text that converts to nothing.
+void fp35mm___ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi(void *p, bool, int) { if (p) _ZN4MMgc12SystemDeleteEPv(p); }
 
 }
 

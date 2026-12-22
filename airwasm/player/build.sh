@@ -6,7 +6,7 @@
 # that the host reports by name when called.
 set -e
 W=$1; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air; P=$W/pl; mkdir -p $P/fw $P/plat $P/gen
-CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -mnontrapping-fptoint -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
+CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
 bash $D/objc/build_fw.sh $P/fw > /dev/null
 python3 -I $T/gen_gl.py $D/../web/gles2_sigs.json $D/plat/gl_extra.json $P/plat/gl.c && clang $CF -c $P/plat/gl.c -o $P/plat/gl.o || exit 1
 for c in $D/plat/*.c; do clang $CF -c $c -o $P/plat/$(basename $c .c).o; done
@@ -40,9 +40,12 @@ if [ -f $W/fp35/fp35.bc ]; then
   fi
 fi
 # Pixel Bender: the bytecode loader of the Shader classes, which AIR for iOS leaves out
-mkdir -p $P/pb && $D/hcc.sh $D/plat/mmgc/pixelbender.cpp -Xclang -fno-access-control -O2 -emit-llvm -c -o $P/pb/pixelbender.bc && AIRTOOLS=$T bash $T/retarget.sh $P/pb/pixelbender.bc $P/pb || exit 1
-[ -f $P/pb/pixelbender.fail ] && { cat $P/pb/pixelbender.log; exit 1; }
-OBJS="$P/pb/pixelbender.o $P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
+mkdir -p $P/pb
+for f in pixelbender focus; do
+  $D/hcc.sh $D/plat/mmgc/$f.cpp -Xclang -fno-access-control -O2 -emit-llvm -c -o $P/pb/$f.bc && AIRTOOLS=$T bash $T/retarget.sh $P/pb/$f.bc $P/pb || exit 1
+  [ -f $P/pb/$f.fail ] && { cat $P/pb/$f.log; exit 1; }
+done
+OBJS="$P/pb/pixelbender.o $P/pb/focus.o $P/fw/objc.o $(ls $P/fw/*.o | grep -v '/objc.o') $P/plat/*.o $P/rt.o $P/port.o $P/key/airkey.o $P/lc/avmglue_abc.o $FP35O $OBJC_MODS"
 # the AS3 JIT (jit/build_jit.sh -> <workdir>/wj), always linked in: built here first when it is missing. NOJIT=1 leaves
 # it out (AIR's interpreter runs everything); a player with the JIT can also turn it off per page with ?jit=0
 JITO=""; if [ -z "$NOJIT" ]; then ls $W/wj/*.o > /dev/null 2>&1 || bash $D/jit/build_jit.sh $W; JITO="$(ls $W/wj/*.o)"; fi; OBJS="$OBJS $JITO"
