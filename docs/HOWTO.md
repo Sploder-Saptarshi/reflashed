@@ -667,6 +667,12 @@ Ruffle's SWF tests hold what Adobe's players print. They need a clone of github.
 RUFFLE=~/ruffle OUT=/tmp/r.json node airwasm/web/ruffle.js 'avm2/focus'     # no filter: all of them, some 15 minutes
 ```
 
+Our own movies with Adobe's output beside them (geometry, maths, dates, recursion, Stage3D software mode, AS2 loading AS3):
+
+```bash
+node tools/tests/adobe/run.js               # V=1 prints the differences; build.sh rebuilds the movies (Haxe 4)
+```
+
 The built-in ActionScript of the two players, by name and by code (the binary is Flash Player 35's arm64 debugger):
 
 ```bash

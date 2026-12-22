@@ -2214,3 +2214,39 @@ ssmir's opcodes and fills in ShaderData.
 moves one pixel on). edittext_hscroll runs on past the frame its output stops at.
 add, asnative, as_set_prop_flags, closure_scope, allow_networking_import_assets and edittext_restrict_events behave as in
 Adobe's Windows projector.
+
+### Session 82, continued: Ruffle's suite against Adobe's own projector
+
+`tools/tests/adobe/` holds small movies with Adobe's trace output beside them (`run.js` compares, `build.sh` rebuilds them).
+A Ruffle test that fails is worth comparing with Adobe's 32-bit Windows debug projector in Wine first: about a quarter of them
+print there exactly what we print (outputs recorded on another player version or a Mac, a missing server, `file://` rules).
+
+**Geometry** (plat/geom.c). Off-stage objects in SWF 9 and hit tests of objects with no parent use AIR's shortcuts; replaced.
+MatrixConcat, MatrixInvertTest, MatrixTransformPoint and MatrixDeltaTransformPoint are in C with Adobe's x87 rounding: wide
+sums, the determinant and the last sum rounded to float, then twips.
+
+**Numbers.** Out-of-range double to int gives 0x80000000 as on x86 (wasm's saturating conversions do not). `Math` is Windows'
+x87 code (plat/x87.c, table from tools/air/x87tab.py): results differ from a C library's in the last digits. AVM1's `+` and `*`
+convert the left operand first (plat/avm1order.c); the lifted Mac code starts with the right one.
+
+**Dates** (plat/timezone.c, `host_tz_rule` in airhost.js). AIR's localtime_r is UTC here, so AS3 dates ignored the visitor's
+time zone. Flash on Windows applies this year's daylight saving rule to every year; so does this.
+
+**System and Stage in AS2.** `_highquality = 1` is high quality; System.useCodepage (non-Latin code pages of SWF 5 and
+`useCodepage`), exactSettings and showSettings; Stage properties in SWF 5/6; PrintJob and StageCapture functions
+(plat/print1.c); the focus handlers of a destroyed object (plat/mmgc/focus.cpp).
+
+**Crashes.** AVM1's string comparison wrote past a buffer. A heap growth close to 4 GB wrapped (plat/heap.c). Endless
+recursion ends in #1023 at the wasm stack's limit. Long trace lines are no longer cut.
+
+**AS3 loaded over AS2's level 0** (plat/stageroot.c). Flash throws the VM away and builds a new Stage; AIR's belongs to the
+window and stays, tied to the old root. `stage` was null and the movie never started. The new root now takes the Stage.
+
+**Stage3D "software"** (plat/stage3d.c) gets the WebGL context instead of #3702.
+
+**Not done.**
+- ActionScript Workers. AIR has the isolates, but a worker needs a real thread or an AVM that can be suspended. `isSupported`
+  is false and createWorker returns null, so content takes its fallback (AIR claimed true and the worker never started).
+- `stage.stage3Ds.length` is 1, Flash has 4: AIR's View has a single slot.
+- `Error.getStackTrace()` is null below SWF 13 or so, as in release players; Ruffle's outputs are a debug player's.
+- Which texts differ on purpose: http URLs for `file://` ones, HTTP status, device font sizes, sockets.
