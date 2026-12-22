@@ -2,8 +2,9 @@
 # Builds the movies in this directory from src/ (Haxe 4, Python 3). Their .txt files are what Adobe's 32-bit Windows debug projector traces.
 cd "$(dirname "$0")"; T=$(mktemp -d); trap 'rm -rf $T' EXIT
 b() { cp src/$1.hx $T/Main.hx; haxe -cp $T -main Main -swf $2.swf -swf-version $3 -D swf-header=400:400:24:FFFFFF -D fdb; }
+cp src/*.jpg $T
 b offstage offstage9 9; b offstage offstage11 11; b offstage2 matrix9 9; b offstage2 matrix10 10
-b stage3dsoft stage3dsoft 13; b recursion recursion 26; b maths maths 11; b dates dates 11; b colormatrix colormatrix 11; b bitmaps bitmaps 11; b as3child as3child 11
+b stage3dsoft stage3dsoft 13; b recursion recursion 26; b maths maths 11; b dates dates 11; b colormatrix colormatrix 11; b bitmaps bitmaps 11; b as3child as3child 11; b jpegcolor jpegcolor 11
 # as2loader.swf: trace("a"); loadMovieNum("as3child.swf", 0) as SWF 7
 python3 - <<'P'
 import struct

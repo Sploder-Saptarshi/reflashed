@@ -328,3 +328,6 @@ splayer $a declare ptr @air_fscommand_url(ptr, ptr, ptr)
 CTAIRStandaloneViewController /^define .*hideTheStatusBar:\]/,/^}/{/call void/d}
 # AIR on phones ignores Stage.fullScreenSourceRect for new movies; Flash Player never does
 StageProfile /^define .*StageMobileDevice27SetFullscreenSourceRectImpl/,/^}/s/icmp (samesign )?([su]lt) i32 (%[0-9]+), 17$/icmp \2 i32 \3, 2147483647/
+# JPEG colours as Flash Player for Windows rounds them (airwasm/plat/jpegcolor.c)
+jdcolor s/store ptr @_ZL15ycc_rgb_convert[A-Za-z0-9_]*,/store ptr @air_ycc_rgb_convert,/
+jdcolor $a declare void @air_ycc_rgb_convert(ptr, ptr, i32, ptr, i32)

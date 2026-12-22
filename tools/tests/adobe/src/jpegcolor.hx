@@ -1,0 +1,8 @@
+// JPEG decoding: every pixel of synthetic pictures (progressive 4:2:0 37x33, 4:2:2 35x32, 4:2:0 33x35, 4:2:0 48x48), airwasm/plat/jpegcolor.c
+import flash.display.*;
+@:bitmap("jpeg_g.jpg") class G extends BitmapData {}
+@:bitmap("jpeg_a.jpg") class A extends BitmapData {}
+@:bitmap("jpeg_b.jpg") class B extends BitmapData {}
+@:bitmap("jpeg_c.jpg") class C extends BitmapData {}
+class Main { static function main() { for (p in ([["g", new G(0,0)], ["a", new A(0,0)], ["b", new B(0,0)], ["c", new C(0,0)]] : Array<Dynamic>)) { var b:BitmapData = p[1];
+ for (y in 0...32) { var s = p[0] + StringTools.hex(y,2) + " "; for (x in b.width-32...b.width) s += StringTools.hex(b.getPixel(x, y), 6); untyped __global__["trace"](s); } } } }

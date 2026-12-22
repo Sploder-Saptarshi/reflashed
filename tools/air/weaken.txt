@@ -74,3 +74,6 @@ WorkerDomainProfile _ZN10coreplayer18WorkerDomainCommon16CreateWorkerImplE
 WorkerGlue _ZN7avmplus11WorkerClass15get_isSupportedEv
 # full screen from ActionScript 2 (airwasm/plat/fullscreen.c)
 CTPlayer _ZN8CTPlayer13SetFullScreenE
+splayer _ZN10CorePlayer21GetFocusedDisplayListEv
+splayer _ZN10CorePlayer14GetFocusedViewEv
+splayer _ZN10CorePlayer17GetFocusedSObjectEv

@@ -20,3 +20,12 @@ void air_focus(int on) {
     focused = on != 0;
     if (player) _ZN8CTPlayer8ActivateEb(player, focused);
 }
+
+/* The object with the focus: Flash Player has one window, which has it from the start; AIR's gets it after the first
+   frames, so a text field's caret and Selection said nothing in them. CorePlayer: +364 the main DisplayList, +956 the
+   focused window; Window +28 the view, View +36 its DisplayList, DisplayList +668 the view, +828 a GCWeakRef to the object. */
+void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
+#define AT(p, off) (*(char **)((char *)(p) + (off)))
+void *_ZN10CorePlayer21GetFocusedDisplayListEv(void *cp) { char *w = AT(cp, 956), *v = w ? AT(w, 28) : 0; return v ? AT(v, 36) : AT(cp, 364); }
+void *_ZN10CorePlayer14GetFocusedViewEv(void *cp) { char *w = AT(cp, 956), *d = AT(cp, 364); return w ? AT(w, 28) : d ? AT(d, 668) : 0; }
+void *_ZN10CorePlayer17GetFocusedSObjectEv(void *cp) { char *d = _ZN10CorePlayer21GetFocusedDisplayListEv(cp), *r = d ? AT(d, 828) : 0; return r ? _ZN4MMgc9GCWeakRef3getEv(r) : 0; }
