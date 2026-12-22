@@ -12,7 +12,8 @@ bool AVMPI_canMergeContiguousRegions() { return false; }
 bool AVMPI_canCommitAlreadyCommittedMemory() { return true; }
 unsigned long AVMPI_getPrivateResidentPageCount() { return 0; }
 void AVMPI_cleanStack(unsigned long) {}
-uintptr_t AVMPI_getThreadStackBase() { return rt_stack_high(); }
+extern "C" { void *pthread_self(void); void *pthread_get_stackaddr_np(void *); }
+uintptr_t AVMPI_getThreadStackBase() { return (uintptr_t)pthread_get_stackaddr_np(pthread_self()); }
 void *AVMPI_reserveMemoryRegion(void *, unsigned long) { return 0; }
 bool AVMPI_releaseMemoryRegion(void *, unsigned long) { return false; }
 bool AVMPI_commitMemory(void *, unsigned long) { return false; }

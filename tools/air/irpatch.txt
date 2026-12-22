@@ -341,3 +341,13 @@ jdcolor $a declare void @air_ycc_rgb_convert(ptr, ptr, i32, ptr, i32)
 # sobject: GetBoundingBox has the core from the object's display and gives off-stage 3D objects no size without it; Flash Player's GetDisplay never fails
 sobject /^define .*@_Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb\(/,/^}/s/^  (%[0-9]+) = phi ptr (\[ %[0-9]+, %[0-9]+ \], \[ null, %[0-9]+ \], \[ null, %[0-9]+ \], \[ null, %[0-9]+ \])$/  %aircore = phi ptr \2\n  \1 = call ptr @air_object_core(ptr %aircore, [1 x i32] %0)/
 sobject $a declare ptr @air_object_core(ptr, [1 x i32])
+# WorkerDomainProfile: createWorker works in movies of every SWF version, as in Flash Player (AIR: 49 and up)
+WorkerDomainProfile /^define .*@_ZN10coreplayer18WorkerDomainCommon16CreateWorkerImplE/,/^}/s/icmp slt i32 (%[0-9]+), 49$/icmp slt i32 \1, 0/
+CTPlayer s/^define (.*)@_ZN12NetworkASync27PlatformNotifyPlayerRunLoopEP10CorePlayer\(/define \1@air_orig_notify_loop(/
+# CTIsolate: a worker's frames and timers run off a timer in its run loop, which iOS (where workers were never finished) had at 4 Hz: 60, as the movie's
+CTIsolate s/double 2\.500000e-01, i32 0/double 0x3F91111111111111, i32 0/
+# AvmCore: a stack overflow is one also while `interrupted` stands at SafepointPoll (3), as it does in cores that share the page's thread (jit/airjit.cpp)
+AvmCore /^define .*@_ZN7avmplus7AvmCore27handleStackOverflowToplevelE/,/^}/s/^  (%[0-9]+) = icmp eq i32 (%[0-9]+), 0$/  %air.a = add i32 \2, 1\n  %air.b = and i32 %air.a, 2\n  \1 = icmp eq i32 %air.b, 0/
+# AvmCore: ABCs are looked at for createWorker (jit/airjit.cpp air_decode_abc)
+AvmCore s/(call .*)@_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE\(/\1@air_decode_abc(/
+AvmCore $a declare ptr @air_decode_abc(ptr, ptr, ptr, ptr, ptr, i32)

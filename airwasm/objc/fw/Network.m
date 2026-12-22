@@ -114,7 +114,7 @@ static id urlError(int code, id url) {
 @end
 
 // ---- one in-flight host request, shared by sessions, connections and CF streams
-@interface FWLoad : NSObject { @public int _id, _state; id _owner, _response, _url; BOOL _respSent, _done, _cancelled; double _started, _timeout; } @end
+@interface FWLoad : NSObject { @public void *_rl; int _id, _state; id _owner, _response, _url; BOOL _respSent, _done, _cancelled; double _started, _timeout; } @end
 @implementation FWLoad
 - (void)dealloc { if (_id) host_http_close(_id); [_response release]; [_url release]; [super dealloc]; }
 @end
@@ -127,6 +127,7 @@ static int startLoad(FWLoad *l, id req) {
   l->_url = [r->_url retain];
   l->_id = host_http_start(fw_utf8(r->_method), fw_utf8([r->_url absoluteString]), fw_utf8(hdr), [r->_body bytes], (int)[r->_body length], r->_timeout * 1000);
   l->_started = host_now(); l->_timeout = r->_timeout * 1000;
+  l->_rl = fw_self();
   if (!loads) loads = [[NSMutableArray alloc] init];
   [loads addObject:l];
   return l->_id;
@@ -391,7 +392,7 @@ BOOL CFHTTPMessageIsHeaderComplete(FWHTTPMessage *m) { return m->_complete; }
 // ---- CF read/write streams: HTTP requests, memory buffers; sockets come from FWSocketStream in Sockets.m
 typedef struct { int version; void *info; void *(*retain)(void *); void (*release)(void *); void *desc; } CFStreamClientContext_;
 @interface FWStream : NSObject {
-@public int _status, _kind; unsigned _events; void (*_cb)(id, unsigned, void *); CFStreamClientContext_ _ctx; BOOL _scheduled;
+@public void *_rl; int _status, _kind; unsigned _events; void (*_cb)(id, unsigned, void *); CFStreamClientContext_ _ctx; BOOL _scheduled;
   id _props, _error; FWLoad *_load; FWHTTPMessage *_msg; id _resp; const unsigned char *_bytes; long _len, _pos; unsigned _sent; }
 @end
 @implementation FWStream
@@ -416,7 +417,7 @@ BOOL CFReadStreamSetClient(FWStream *s, unsigned events, void (*cb)(id, unsigned
   return YES;
 }
 void CFReadStreamScheduleWithRunLoop(FWStream *s, void *rl, id mode) {
-  (void)rl; (void)mode; if (s->_scheduled) return; s->_scheduled = YES;
+  (void)mode; if (s->_scheduled) return; s->_scheduled = YES; s->_rl = rl ? rl : fw_self();
   if (!streams) streams = [[NSMutableArray alloc] init]; [streams addObject:s];
 }
 void CFReadStreamUnscheduleFromRunLoop(FWStream *s, void *rl, id mode) { (void)rl; (void)mode; if (s->_scheduled) { s->_scheduled = NO; [streams removeObject:s]; } }
@@ -493,11 +494,19 @@ BOOL SCNetworkReachabilityUnscheduleFromRunLoop(FWReach *r, void *rl, id m) { (v
 // ---- polling, every tick
 extern void fw_socket_poll(void) __attribute__((weak));
 void fw_net_poll(void) {
-  if ([loads count]) for (FWLoad *l in [[loads copy] autorelease]) {
+  void *self = fw_self();
+  if ([loads count]) for (FWLoad *l in [[loads copy] autorelease]) if (l->_rl == self) {
     BOOL fin = [l->_owner isKindOfClass:[NSURLSessionTask class]] ? pollTask((NSURLSessionTask *)l->_owner) : pollConnection((NSURLConnection *)l->_owner);
     if (fin) { l->_done = YES; [loads removeObject:l]; }
   }
-  if ([streams count]) for (FWStream *s in [[streams copy] autorelease]) pollStream(s);
+  if ([streams count]) for (FWStream *s in [[streams copy] autorelease]) if (s->_rl == self) pollStream(s);
+  if (self != fw_main()) return;
   if ([reaches count]) { unsigned f = reachFlags(); for (FWReach *r in [[reaches copy] autorelease]) if ((int)f != r->_last) { r->_last = (int)f; if (r->_cb) r->_cb(r, f, r->_info); } }
   if (fw_socket_poll) fw_socket_poll();
+}
+// whether the calling thread's run loop (a worker's) has connections to look after; and none are left for a thread that ended
+BOOL fw_net_busy(void) { void *self = fw_self(); for (FWLoad *l in loads) if (l->_rl == self) return YES; for (FWStream *s in streams) if (s->_rl == self) return YES; return NO; }
+void fw_net_drop(void *rl) {
+  for (FWLoad *l in [[loads copy] autorelease]) if (l->_rl == rl) [loads removeObject:l];
+  for (FWStream *s in [[streams copy] autorelease]) if (s->_rl == rl) { s->_scheduled = NO; [streams removeObject:s]; }
 }

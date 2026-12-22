@@ -337,7 +337,7 @@
       host_objc_unrecognized: (c, s, meta) => { const m = `${meta ? '+' : '-'}[${str(c)} ${str(s)}]`; log('[unrecognized] ' + m); throw new Error('unrecognized selector ' + m); },
       host_objc_mutation: () => { throw new Error('collection mutated while enumerated'); },
       host_now: () => performance.now() - t0, host_date: () => Date.now(),
-      host_wake_at: () => {},
+      host_wake_at: () => { if (threaded) kick(); },
       host_abort: (c) => { throw new Error('abort ' + c); },
       host_screen: (p) => { new Float32Array(mem.buffer, p, 3).set(o.screen || [1024, 768, 1]); },
       host_locale: (p, n) => putStr(p, n, (typeof navigator !== 'undefined' && navigator.language) || 'en-US'),
@@ -649,6 +649,12 @@
       host_gl: (n, a) => airgl.call(n, a),
       host_gl_drawable: (w, h) => airgl.drawable(w, h),
       host_gl_present: () => airgl.present(),
+      // ActionScript workers (plat/green.c): threads on wasm stacks of their own
+      host_threads: () => (o.workers !== false && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function' ? 1 : 0),
+      host_thread_code: () => { if (o.workers !== false && typeof WebAssembly.Suspending === 'function') { waitable = true; trial = -1; } },
+      host_thread_new: (id) => { threaded = true; fresh.add(id); kick(); },
+      host_thread_wake: () => { kick(); },
+      host_suspend: 0,
       host_thread_create: (f, arg) => { if (o.onThread) o.onThread(f, arg); return 35; },   // EAGAIN: one thread
       host_trace: (p) => { const k = str(p); const c = (traceCount.get(k) || 0) + 1; traceCount.set(k, c); if (c <= (o.traceN || 3) || (o.traceAfter && performance.now() - t0 > o.traceAfter && lateLines++ < 4000)) { log('[fn] ' + k); if (airgl && airgl.stats.log) airgl.stats.log.push('[fn] ' + k); } },
       air_asm_trap: (id) => { throw new Error('ARM asm with no port, id ' + id); },
@@ -722,8 +728,48 @@
       addFile(BUNDLE + '/mimetype', enc.encode('application/vnd.adobe.air-application-installer-package+zip'));
       restoreStore();
     }
+    // ---- threads (plat/green.c). One runs at a time: until it finishes, or parks in host_suspend, whose promise continues it.
+    // Of the page's own thread, frame() runs through WebAssembly.promising once there are workers, so it can wait for them too.
+    let threaded = false, kicked = false, timer = 0, stopped = null, turning = false; const fresh = new Set(), parked = new Map();
+    const chan = typeof MessageChannel === 'function' && typeof WebAssembly.Suspending === 'function' ? new MessageChannel() : null;
+    if (chan) { chan.port1.onmessage = () => { kicked = false; pump().catch((e) => { fatal = fatal || e; }); }; if (chan.port1.unref) { chan.port1.unref(); chan.port2.unref(); } }
+    const kick = () => { if (!kicked && threaded && !closed) { kicked = true; chan.port2.postMessage(0); } };
+    const halt = () => { const f = stopped; stopped = null; if (f) f(); };   // the running thread stopped
+    const suspend = typeof WebAssembly.Suspending === 'function' ? new WebAssembly.Suspending((id) => new Promise((f) => { parked.set(id, f); if (turning) halt(); else kick(); })) : () => { throw new Error('no threads'); };
+    // calls an export that may wait; the answer comes as a promise
+    const waiting = (name) => { const f = WebAssembly.promising(x[name]); return async (...a) => { x.air_main_may_wait(1); try { return await f(...a); } finally { x.air_main_may_wait(0); halt(); } }; };
+    let wait = {};
+    const spawn = (id) => WebAssembly.promising(x.air_thread_main)(id).catch((e) => { log('worker stopped: ' + (e.stack || e.message)); x.air_thread_died(id); }).then(halt);
+    async function pump() {
+      if (turning || closed) return;
+      turning = true;
+      const end = performance.now() + 8;
+      try {
+        while (!closed) {
+          let id = -1;
+          for (const f of fresh) { id = f; fresh.delete(f); break; }
+          const go = id >= 0 ? () => spawn(id) : (id = x.air_thread_next()) >= 0 ? parked.get(id) : null;
+          if (!go) break;
+          parked.delete(id);
+          const p = new Promise((f) => { stopped = f; }); go(); await p;
+          if (performance.now() >= end) { kick(); break; }
+        }
+        if (!closed && !framing && x.fw_next_timer() <= performance.now() - t0) frame(true).catch((e) => { fatal = e; });   // what workers asked of the main thread
+      } finally { turning = false; }
+      if (closed || kicked) return;
+      const due = x.air_thread_due();
+      if (timer) { clearTimeout(timer); timer = 0; }
+      if (due >= 0) { const ms = due - (performance.now() - t0); if (ms <= 1) kick(); else timer = setTimeout(() => { timer = 0; kick(); }, Math.min(ms, 1e9)); }
+    }
+    // Whether frame() goes through WebAssembly.promising before there is a worker: for the first frame's code may start one and wait for it.
+    // That makes every call into WebGL dearer, so it ends after a second unless the movie's code names createWorker.
+    let waitable = typeof WebAssembly.Suspending === 'function' && o.workers !== false, trial = 60;
+    let framing = false, fatal = null; imports.env.host_suspend = suspend;
+    // what the page calls straight into runs ActionScript that can't wait, even while the main thread itself is parked
+    const DIRECT = ['air_ei_callin', 'air_player_cmd', 'air_file_dialog_done', 'air_storage_answer'];
     function attach(inst) {
-      x = inst.exports; mem = x.memory;
+      x = { ...inst.exports }; mem = x.memory;
+      if (x.air_main_may_wait) for (const n of DIRECT) if (x[n]) { const f = x[n]; x[n] = (...a) => { if (!threaded && !waitable) return f(...a); const w = x.air_main_may_wait(0); try { return f(...a); } finally { x.air_main_may_wait(w); } }; }
       if (o.jit === false && x.airjit_enabled) new Int32Array(mem.buffer, x.airjit_enabled.value, 1)[0] = 0;   // ?jit=0: AIR's interpreter only
       if (o.jitTrace && x.airjit_trace) new Int32Array(mem.buffer, x.airjit_trace.value, 1)[0] = o.jitTrace;   // 4: print every error thrown
       airgl = o.makeAIRGL(o.gl, () => mem.buffer, o.sigs, (n) => x.malloc(n), o.makeGLES2, o.canvas);
@@ -810,18 +856,31 @@
     };
     // the player's element changed size: [CSS width, CSS height, devicePixelRatio] (objc/fw/UIKit.m fw_resize)
     const resize = (w, h, scale) => { keyQueue.push(['r', [w, h, scale || 1]]); };
-    const frame = () => {
-      while (keyQueue.length) {
-        const e = keyQueue.shift();
-        if (e[0] === 'k') { if (x.air_key) x.air_key(e[1], e[2], e[3]); }
-        else if (e[0] === 's') setState(e[1], e[2]);
-        else if (e[0] === 'l') setLock(e[1], e[2]);
-        else if (e[0] === 'f') { if (x.air_focus) x.air_focus(e[1]); }
-        else if (e[0] === 'r') { o.screen = e[1]; if (x.fw_resize) x.fw_resize(); if (x.air_invalidate) x.air_invalidate(); }
-        else if (x.air_mouse) { x.air_mouse(e[1], e[2] | 0, e[3] | 0, e[4]); if (e[5]) e[5](readMenu()); }
-      }
+    // one turn of the page's thread. With workers it is a promise, and does nothing while the last turn still waits for one
+    const frame = (timersOnly) => {
+      if (threaded || waitable) return framing ? undefined : slowFrame(timersOnly);
+      while (keyQueue.length) { const e = keyQueue.shift(), t = PLAIN[e[0]]; if (t) t(e); else { const [n, ...a] = event(e); if (n && x[n]) x[n](...a); if (e[0] === 'm' && e[5]) e[5](readMenu()); if (e[0] === 'r' && x.air_invalidate) x.air_invalidate(); } }
       x.fw_tick(); const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
     };
+    const PLAIN = { s: (e) => setState(e[1], e[2]), l: (e) => setLock(e[1], e[2]) };
+    const event = (e) => {
+      switch (e[0]) {
+        case 'k': return ['air_key', e[1], e[2], e[3]];
+        case 'f': return ['air_focus', e[1]];
+        case 'r': o.screen = e[1]; return ['fw_resize'];
+        default: return ['air_mouse', e[1], e[2] | 0, e[3] | 0, e[4]];
+      }
+    };
+    async function slowFrame(timersOnly) {
+      if (fatal) throw fatal;
+      framing = true;
+      const call = (n, ...a) => (wait[n] || (wait[n] = waiting(n)))(...a);
+      try {
+        while (!timersOnly && keyQueue.length) { const e = keyQueue.shift(), t = PLAIN[e[0]]; if (t) t(e); else { const [n, ...a] = event(e); if (n && x[n]) await call(n, ...a); if (e[0] === 'm' && e[5]) e[5](readMenu()); if (e[0] === 'r' && x.air_invalidate) x.air_invalidate(); } }
+        await call('fw_tick'); if (timersOnly) return 0;
+        const r = await call('fw_display_tick', (performance.now() - t0) / 1000); flushStore(); if (trial > 0 && airgl.stats.presents > 0 && --trial === 0 && !threaded) waitable = false; return r;
+      } finally { framing = false; kick(); }
+    }
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     const close = () => { closed = true; for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };

@@ -93,9 +93,9 @@ id fw_perform(id self, SEL s, id a, id b) {
   fw_perform_later(self, s, a, d * 1000.0);
 }
 - (void)performSelectorOnMainThread:(SEL)s withObject:(id)a waitUntilDone:(BOOL)w {
-  // one thread: run now when waiting, else on the next turn of the run loop (as Apple does)
-  extern void fw_perform_later(id target, SEL s, id arg, double delayMs);
-  if (w) fw_perform(self, s, a, nil); else fw_perform_later(self, s, a, 0);
+  // on the main thread itself: run now when waiting, else on the next turn of the run loop (as Apple does)
+  extern void fw_perform_main(id target, SEL s, id arg, BOOL wait);
+  if (w && fw_self() == fw_main()) fw_perform(self, s, a, nil); else fw_perform_main(self, s, a, w);
 }
 - (void)doesNotRecognizeSelector:(SEL)s { host_objc_unimpl(class_getName(object_getClass(self)), sel_getName(s)); }
 - (BOOL)isProxy { return NO; }
@@ -106,7 +106,7 @@ id fw_perform(id self, SEL s, id a, id b) {
 @implementation NSAutoreleasePool {
   NSAutoreleasePool *_prev; id *_objs; NSUInteger _n, _cap;
 }
-static NSAutoreleasePool *top;
+static NSAutoreleasePool *top;   // the running thread's (plat/green.c)
 + (id)alloc { NSAutoreleasePool *p = [super alloc]; return p; }
 - (id)init { _prev = top; top = self; return self; }
 + (void)addObject:(id)o {
@@ -136,49 +136,68 @@ static NSAutoreleasePool *top;
 - (id)autorelease { return self; }
 @end
 
+void *fw_pool_swap(void *p) { id was = top; top = p; return was; }
 id fw_pool_push(void) { return [[NSAutoreleasePool alloc] init]; }
 void fw_pool_pop(id p) { [p release]; }
 
 // ---- timer queue: fw_tick() (called by the host on every turn of its event loop) fires what is due
-typedef struct ftimer { double at; void (*fn)(void *); void *ctx; struct ftimer *next; int id; } ftimer;
-static ftimer *timers; static int timer_ids;
+typedef struct ftimer { void *owner; double at; void (*fn)(void *); void *ctx; struct ftimer *next; int id; } ftimer;
+static ftimer *timers; static int timer_ids;   // in order of time; each belongs to the thread whose run loop fires it
 void host_wake_at(double ms);
-int fw_timer_add(double at, void (*fn)(void *), void *ctx) {
-  ftimer *t = calloc(1, sizeof *t); t->at = at; t->fn = fn; t->ctx = ctx; t->id = ++timer_ids;
+int fw_timer_add_for(void *owner, double at, void (*fn)(void *), void *ctx) {
+  ftimer *t = calloc(1, sizeof *t); t->owner = owner; t->at = at; t->fn = fn; t->ctx = ctx; t->id = ++timer_ids;
   ftimer **pp = &timers; while (*pp && (*pp)->at <= at) pp = &(*pp)->next;
   t->next = *pp; *pp = t;
-  host_wake_at(timers->at);
+  if (owner == fw_main()) host_wake_at(at); else air_loop_wake(owner);
   return t->id;
 }
+int fw_timer_add(double at, void (*fn)(void *), void *ctx) { return fw_timer_add_for(fw_self(), at, fn, ctx); }
 void fw_timer_cancel(int id) {
   for (ftimer **pp = &timers; *pp; pp = &(*pp)->next) if ((*pp)->id == id) { ftimer *t = *pp; *pp = t->next; free(t); return; }
 }
-// returns ms of the next timer (or -1)
-double fw_tick(void) {
-  extern void air_threads_run(void); air_threads_run();   // the player's background threads (plat/threads.c)
+// a worker is gone: its timers will never be due
+void fw_timers_drop(void *owner) { for (ftimer **pp = &timers; *pp; ) if ((*pp)->owner == owner) { ftimer *t = *pp; *pp = t->next; free(t); } else pp = &(*pp)->next; }
+static ftimer **next_of(void *owner) { ftimer **pp = &timers; while (*pp && (*pp)->owner != owner) pp = &(*pp)->next; return pp; }
+// one turn of the calling thread's run loop; returns ms of its next timer (or -1)
+double fw_loop_turn(void) {
+  void *self = fw_self(); BOOL mainloop = self == fw_main(); ftimer **pp;
   double now = host_now();
   int guard = 0;
-  while (timers && timers->at <= now && guard++ < 1000) {
-    ftimer *t = timers; timers = t->next;
+  while (*(pp = next_of(self)) && (*pp)->at <= now && guard++ < 1000) {
+    ftimer *t = *pp; *pp = t->next;
     id pool = fw_pool_push();
     if (t->fn) t->fn(t->ctx);
     fw_pool_pop(pool);
     free(t);
   }
   extern void fw_run_sources(void);
-  id pool = fw_pool_push(); fw_run_sources(); { extern void fw_net_poll(void) __attribute__((weak)); if (fw_net_poll) fw_net_poll(); } { extern void fw_audio_poll(void) __attribute__((weak)); if (fw_audio_poll) fw_audio_poll(); } fw_pool_pop(pool);
-  return timers ? timers->at : -1;
+  id pool = fw_pool_push(); fw_run_sources(); { extern void fw_net_poll(void) __attribute__((weak)); if (fw_net_poll) fw_net_poll(); } { extern void fw_audio_poll(void) __attribute__((weak)); if (mainloop && fw_audio_poll) fw_audio_poll(); } fw_pool_pop(pool);
+  ftimer *t = *next_of(self); double at = t ? t->at : -1;
+  extern BOOL fw_net_busy(void) __attribute__((weak)); if (!mainloop && fw_net_busy && fw_net_busy()) { double soon = host_now() + 4; if (at < 0 || soon < at) at = soon; }
+  return at;
+}
+// when the main thread's next timer is due (the host asks between frames, once there are workers)
+double fw_next_timer(void) { ftimer *t = *next_of(fw_main()); return t ? t->at : 1e300; }
+// called by the host on every turn of its event loop
+double fw_tick(void) {
+  extern void air_threads_run(void); air_threads_run();   // the player's background threads (plat/threads.c)
+  return fw_loop_turn();
 }
 
-typedef struct { id target; SEL s; id arg; } later_t;
+typedef struct { id target; SEL s; id arg; BOOL *done; } later_t;
 static void later_fire(void *c) {
   later_t *l = c;
   fw_perform(l->target, l->s, l->arg, nil);
-  [l->target release]; [l->arg release]; free(l);
+  [l->target release]; [l->arg release]; if (l->done) *l->done = YES; free(l);
 }
 void fw_perform_later(id target, SEL s, id arg, double delayMs) {
-  later_t *l = malloc(sizeof *l); l->target = [target retain]; l->s = s; l->arg = [arg retain];
+  later_t *l = calloc(1, sizeof *l); l->target = [target retain]; l->s = s; l->arg = [arg retain];
   fw_timer_add(host_now() + delayMs, later_fire, l);
+}
+void fw_perform_main(id target, SEL s, id arg, BOOL wait) {
+  later_t *l = calloc(1, sizeof *l); l->target = [target retain]; l->s = s; l->arg = [arg retain]; BOOL done = NO; if (wait) l->done = &done;
+  fw_timer_add_for(fw_main(), host_now(), later_fire, l);
+  while (wait && !*(volatile BOOL *)&done) { extern int usleep(unsigned); usleep(1000); }
 }
 
 void NSLogv(id fmt, va_list ap) {

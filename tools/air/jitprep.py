@@ -12,7 +12,7 @@ REN=[('8Verifier','8JitVerif'),('10FrameState','10JitFrameSt'),('10FrameValue','
      ('15RestArgAnalyzer','15JitRestArgAna')]
 air=set(l.split()[1] for l in open(defs) if l.split()[0] in 'TDWBRV')
 # definitions the JIT build replaces on purpose (weak, so a build whose AIR module still has its own keeps that one)
-KEEP={'_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPNS_6StringES4_S4_'}
+KEEP={'_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPNS_6StringES4_S4_', '_ZN7avmplus7AvmCore23handleInterruptToplevelEPNS_8ToplevelEb', '_ZN7avmplus7AvmCore13setStackLimitEm'}
 td=tempfile.mkdtemp()
 ll=subprocess.run(['llvm-dis-18',src,'-o','-'],capture_output=True,text=True,check=True).stdout
 for a,b in REN:

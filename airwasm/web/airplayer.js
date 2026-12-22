@@ -148,8 +148,13 @@
     if (o.quality && o.quality !== 'high') host.cmd('quality', o.quality);
     const loop = () => {
       if (!player.running) return;
-      try { const t = performance.now(); host.frame(); player.busyMs += performance.now() - t; player.frames++; if (player.quit) player.stop(); else requestAnimationFrame(loop); }
-      catch (e) { player.error = e.message; log('stopped: ' + e.message); if (o.stack && e.stack) log(e.stack.split('\n').slice(0, o.stack > 1 ? o.stack : 24).join('\n')); host.lastMessages(); if (o.onError) o.onError(e); }
+      const next = () => { player.frames++; if (player.quit) player.stop(); else requestAnimationFrame(loop); };
+      try { const t = performance.now(), r = host.frame(); player.busyMs += performance.now() - t; if (r && r.then) r.then(next, died); else next(); }   // a promise when there are workers
+      catch (e) { died(e); }
+    };
+    const died = (e) => {
+      if (!player.running) return;
+      { player.error = e.message; log('stopped: ' + e.message); if (o.stack && e.stack) log(e.stack.split('\n').slice(0, o.stack > 1 ? o.stack : 24).join('\n')); host.lastMessages(); if (o.onError) o.onError(e); }
     };
     // ---- input
     const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };

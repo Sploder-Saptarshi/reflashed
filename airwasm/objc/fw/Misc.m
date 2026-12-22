@@ -5,7 +5,7 @@
 
 double host_now(void);
 void host_random(void *p, int n);   // crypto.getRandomValues
-int fw_timer_add(double at, void (*fn)(void *), void *ctx);
+int fw_timer_add(double at, void (*fn)(void *), void *ctx); int fw_timer_add_for(void *owner, double at, void (*fn)(void *), void *ctx);
 void fw_timer_cancel(int id);
 void *_Block_copy(const void *); void _Block_release(const void *);
 id fw_pool_push(void); void fw_pool_pop(id); id NSHomeDirectory(void);
@@ -68,13 +68,13 @@ dobj *dispatch_queue_create(const char *label, void *attr) { (void)attr; dobj *q
 void dispatch_retain(dobj *o) { if (o) o->refs++; }
 void dispatch_release(dobj *o) { if (o && --o->refs == 0) { if (o->kind == 1) { dsrc *s = (dsrc *)o; if (s->timer) fw_timer_cancel(s->timer); if (s->handler) _Block_release(s->handler); if (s->cancel) _Block_release(s->cancel); } [o->label release]; free(o); } }
 static void run_block(void *b) { id pool = fw_pool_push(); ((void (^)(void))b)(); fw_pool_pop(pool); _Block_release(b); }
-void dispatch_async(dobj *q, void (^b)(void)) { (void)q; fw_timer_add(host_now(), run_block, _Block_copy(b)); }
-void dispatch_after(uint64_t when, dobj *q, void (^b)(void)) { (void)q; fw_timer_add(when / 1e6, run_block, _Block_copy(b)); }
+void dispatch_async(dobj *q, void (^b)(void)) { (void)q; fw_timer_add_for(fw_main(), host_now(), run_block, _Block_copy(b)); }
+void dispatch_after(uint64_t when, dobj *q, void (^b)(void)) { (void)q; fw_timer_add_for(fw_main(), when / 1e6, run_block, _Block_copy(b)); }
 void dispatch_sync(dobj *q, void (^b)(void)) { (void)q; b(); }
 typedef void (*dfn)(void *);
 typedef struct { dfn f; void *ctx; } fcall;
 static void run_f(void *p) { fcall *c = p; c->f(c->ctx); free(c); }
-void dispatch_async_f(dobj *q, void *ctx, dfn f) { (void)q; fcall *c = malloc(sizeof *c); c->f = f; c->ctx = ctx; fw_timer_add(host_now(), run_f, c); }
+void dispatch_async_f(dobj *q, void *ctx, dfn f) { (void)q; fcall *c = malloc(sizeof *c); c->f = f; c->ctx = ctx; fw_timer_add_for(fw_main(), host_now(), run_f, c); }
 void dispatch_sync_f(dobj *q, void *ctx, dfn f) { (void)q; f(ctx); }
 void dispatch_once(long *pred, void (^b)(void)) { if (*pred != ~0L) { *pred = ~0L; b(); } }
 void dispatch_once_f(long *pred, void *ctx, dfn f) { if (*pred != ~0L) { *pred = ~0L; f(ctx); } }
@@ -88,7 +88,7 @@ dsrc *dispatch_source_create(const void *type, uintptr_t handle, unsigned long m
   dsrc *s = calloc(1, sizeof *s); s->o.kind = 1; s->o.refs = 1; s->o.suspended = 1; return s;
 }
 static void fire(void *p);
-static void arm(dsrc *s, double at) { if (s->timer) fw_timer_cancel(s->timer); s->timer = fw_timer_add(at, fire, s); s->armed = 1; }
+static void arm(dsrc *s, double at) { if (s->timer) fw_timer_cancel(s->timer); s->timer = fw_timer_add_for(fw_main(), at, fire, s); s->armed = 1; }
 static void fire(void *p) {
   dsrc *s = p; s->timer = 0; s->armed = 0;
   if (s->cancelled || s->o.suspended) return;

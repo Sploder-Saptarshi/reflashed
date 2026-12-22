@@ -94,6 +94,10 @@ NSUInteger fw_strlen(id s);
 const unichar *fw_strchars(id s, unichar *tmp, NSUInteger tmpn);   // pointer to s's UTF-16 (tmp if needed)
 const char *fw_utf8(id s);                   // UTF-8 owned by s (or an autoreleased buffer)
 
+// threads (plat/green.c): whose run loop a timer, source or connection belongs to
+void *air_thread_self(void); void *air_thread_mainthread(void); void **air_thread_ns(void); void air_loop_wake(void *thread);
+#define fw_self() air_thread_self()
+#define fw_main() air_thread_mainthread()
 @interface NSAutoreleasePool : NSObject + (void)addObject:(id)o; - (void)drain; @end
 @interface NSNumber : NSObject
 + (id)numberWithInt:(int)v; + (id)numberWithUnsignedInt:(unsigned)v; + (id)numberWithBool:(BOOL)v;

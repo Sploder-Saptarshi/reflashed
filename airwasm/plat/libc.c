@@ -148,7 +148,6 @@ static sig_t_ handlers[32];
 sig_t_ signal(int s, sig_t_ h) { if (s <= 0 || s >= 32) { *__error() = 22; return (sig_t_)-1; } sig_t_ o = handlers[s]; handlers[s] = h; return o; }
 int pthread_setname_np(const char *n) { (void)n; return 0; }
 int _pthread_cancel(void *t) { (void)t; return 3; }   // ESRCH: no other threads exist
-int _pthread_cond_timedwait(void *c, void *m, const void *ts) { (void)c; (void)m; (void)ts; return 60; }   // ETIMEDOUT: nothing else can signal
 
 // named semaphores: a counter per name; waiting on zero cannot block a single thread, so it reports EDEADLK
 typedef struct sem { char name[32]; int count, refs; } sem;

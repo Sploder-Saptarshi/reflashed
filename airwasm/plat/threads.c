@@ -27,7 +27,7 @@ void air_file_dialog_start(void *t, void (*f)(void *), void *arg); void air_file
 _Bool air_file_dialog_pending(void);
 void _ZN10ThreadList6RemoveEP11TSafeThread(void *list, void *t);
 void air_orig_TSafeThreadStart(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack, void *list);
-extern int air_thread_ok;   // rt.c: pthread_create answers 0 (started) instead of EAGAIN
+extern int air_thread_ok;   // green.c: pthread_create answers 0 (started) instead of EAGAIN
 
 // armv7 layouts: TSafeThread {quit 132, running 204, suspended 292, list 296}, TThreadWait {kicked 76}
 #define QUIT(t) (*(u8 *)((char *)(t) + 132))
@@ -47,6 +47,7 @@ static Co *cur, *top = cos;        // top: the end of the slots used so far
 
 #define CONNECT(f) ((f) == _ZN14PlatformSocket10ThreadMainEPv || (f) == _ZN20PlatformSecureSocket10ThreadMainEPv)
 
+void *air_coro_swap(void *co) { Co *was = cur; cur = co; return was; }   // green.c: another thread goes on
 void air_coro_begin(void *frame) { cur->frame = frame; }
 void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = cur->soon ? 0 : ms == -1 ? 1e300 : host_now() + (unsigned)ms; cur->soon = 0; }
 void air_coro_wait_sock(int id, _Bool open) { cur->wait = 0; cur->until = 0; cur->on = id; cur->open = open; }   // sock.c

@@ -206,6 +206,39 @@ public:
     }
 };
 
+/* Workers (plat/green.c) share the page's one thread, so a loop has to give way now and then. A core that does so has its
+   `interrupted` left at SafepointPoll: the check at every loop's back edge then comes to handleInterruptToplevel, which looks at the
+   clock once in a while and lets the others run when the time is up. Compiled worker code counts in air_poll_left itself. */
+extern "C" {
+bool air_is_main(void); void air_thread_core(void* core); bool air_slice_poll(void); void air_yield_gate(void);
+void* air_core_player(void* core) { return core ? *(void**)((char*)((AvmCore*)core)->gc + 836) : 0; }   // GC -> CorePlayer
+void air_core_arm(void* core) { AvmCore* c = (AvmCore*)core; if (c->interrupted == AvmCore::NotInterrupted) c->interrupted = AvmCore::SafepointPoll; }
+AvmCore* air_main_core;
+// a wait on the main thread that nothing can end (the page called straight into the player): the script ends as after a timeout
+void air_main_deadlock(void) { if (air_main_core) air_main_core->raiseInterrupt(AvmCore::ScriptTimeout); }
+}
+void AvmCore::handleInterruptToplevel(Toplevel* toplevel, bool canUnwindStack)   // (AIR's is weak: tools/air/weaken.txt)
+{
+    AvmCore* core = toplevel->core();
+    if (core->interrupted == SafepointPoll) {
+        if (air_slice_poll()) air_yield_gate();
+        if (core->pending_interrupt == NotInterrupted || !canUnwindStack) return;
+        core->interrupted = NotInterrupted;
+        InterruptReason reason = core->pending_interrupt;
+        core->pending_interrupt = NotInterrupted;
+        core->interrupt(toplevel, reason);
+    }
+    InterruptReason reason = core->interrupted;
+    core->interrupted = NotInterrupted;
+    if (canUnwindStack) { core->pending_interrupt = NotInterrupted; core->interrupt(toplevel, reason); }
+    else core->pending_interrupt = reason;
+}
+void AvmCore::setStackLimit(uintptr_t p)
+{
+    stack_limit = p;
+    if (interrupted == NotInterrupted || interrupted == SafepointPoll) minstack = p;
+}
+
 extern "C" void airjit_init(AvmCore* core)
 {
     nanojit::Config& nj = avmplus::Config::njconfig;
@@ -216,8 +249,9 @@ extern "C" void airjit_init(AvmCore* core)
     nj.harden_function_alignment = false;
     nj.harden_nop_insertion = false;
     avmplus::Config::jitconfig = JitConfig();
-    PoolObject::codeMgr = mmfx_new(CodeMgr(&nj));
+    if (!PoolObject::codeMgr) PoolObject::codeMgr = mmfx_new(CodeMgr(&nj));   // one for the movie and its workers
     new JitSweepCallback(core->GetGC());
+    air_thread_core(core); if (!air_is_main()) air_core_arm(core);
 
     // Swap BaseExecMgr::verifyMethod (the last slot of the primary vtable) for ours. core->exec is the
     // ExecMgr base at +4; the primary vtable belongs to the whole BaseExecMgr.
@@ -266,6 +300,7 @@ extern "C" int airjit_compile_all(Toplevel* toplevel)
    JIT is in place before the first method is verified. */
 extern "C" void airjit_initBuiltinPool(AvmCore* core, int builtinVersion)
 {
+    if (air_is_main()) air_main_core = core;
     core->initBuiltinPool(builtinVersion);
     airjit_init(core);
 }
@@ -277,6 +312,8 @@ extern "C" void airjit_uncaught_real(AvmCore*, Exception*, void*, void*, void*)
     __asm__("_ZN7avmplus13PlayerAvmCore18_uncaughtExceptionEPNS_9ExceptionEP15SecurityContextPNS_14PlayerToplevelEP12ScriptPlayer");
 extern "C" void airjit_uncaught(AvmCore* core, Exception* e, void* sc, void* tl, void* sp)
 {
+    // terminate() closed the channel a worker waited for: it runs no more
+    if (core->interrupted == AvmCore::ExternalInterrupt || core->pending_interrupt == AvmCore::ExternalInterrupt) return;
     static int n = 0;
     if (e && n++ < 50) {
         String* s = NULL;
@@ -303,4 +340,20 @@ __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure* type, int id, Stri
         }
     }
     airjit_throwErrorV_real(this, type, id, a1, a2, a3);
+}
+
+/* Every ABC a movie brings comes through here (AvmCore's call to AbcParser::decodeAbc, tools/air/irpatch.txt): the page is told when one
+   names createWorker, since the main thread can wait for a worker only in a turn that began on a stack of its own (web/airhost.js). */
+extern "C" __attribute__((import_module("env"), import_name("host_thread_code"))) void host_thread_code(void);
+extern "C" PoolObject* air_decode_abc_real(AvmCore*, ScriptBuffer*, Toplevel*, Domain*, const NativeInitializer*, uint32_t)
+    __asm__("_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE");
+extern "C" PoolObject* air_decode_abc(AvmCore* core, ScriptBuffer* code, Toplevel* tl, Domain* d, const NativeInitializer* natives, uint32_t api)
+{
+    static bool told = false;
+    if (!natives && !told) {
+        static const char name[] = "\x0c" "createWorker";   // as the constant pool has it, its length first
+        const uint8_t *p = code->getBuffer(), *end = p + code->getSize() - 13;
+        while (p < end && (p = (const uint8_t*)memchr(p, name[0], end - p)) != NULL) { if (!memcmp(p, name, 13)) { told = true; host_thread_code(); break; } p++; }
+    }
+    return air_decode_abc_real(core, code, tl, d, natives, api);
 }

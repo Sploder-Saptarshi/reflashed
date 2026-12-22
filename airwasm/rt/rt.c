@@ -281,11 +281,13 @@ struct tm_ *gmtime_r(const long *t, struct tm_ *r) {
 struct tm_ *localtime_r(const long *t, struct tm_ *r) { return gmtime_r(t, r); }   /* UTC for now */
 long mktime(struct tm_ *r) { return (long)days_from_civil(r->tm_year + 1900, (unsigned)r->tm_mon + 1, (unsigned)r->tm_mday) * 86400 + r->tm_hour * 3600 + r->tm_min * 60 + r->tm_sec; }
 long _mktime(struct tm_ *r) __attribute__((alias("mktime")));
+#ifndef AIR_PLAYER
 int nanosleep(const void *a, void *b) { (void)a; (void)b; return 0; }
 int _nanosleep(const void *a, void *b) __attribute__((alias("nanosleep")));
 int usleep(unsigned u) { (void)u; return 0; }
 int _usleep(unsigned u) __attribute__((alias("usleep")));
 int sched_yield(void) { return 0; }
+#endif
 long sysconf(int n) { return n == 29 ? 4096 : n == 58 ? 1 : -1; }
 int sysctl(int *name, unsigned nl, void *old, size_t *ol, void *nw, size_t nwl) { (void)name; (void)nl; (void)nw; (void)nwl; if (old && ol && *ol >= 4) { *(int*)old = 1; *ol = 4; return 0; } return -1; }
 typedef struct { uint32_t numer, denom; } mach_tb;
@@ -349,6 +351,9 @@ void OSSpinLockLock(volatile int32_t *l) { *l = 1; }
 _Bool OSSpinLockTry(volatile int32_t *l) { if (*l) return 0; *l = 1; return 1; }
 void OSSpinLockUnlock(volatile int32_t *l) { *l = 0; }
 
+/* ---------------- pthreads: plat/green.c (the player), threads that never start elsewhere ---------------- */
+int pipe(int *fd) { (void)fd; return -1; }
+#ifndef AIR_PLAYER
 /* ---------------- pthreads (single thread) ---------------- */
 static unsigned char main_thread[4096];
 static void *tls_vals[256]; static unsigned tls_next = 1;
@@ -384,8 +389,8 @@ int pthread_attr_destroy(void *a) { (void)a; return 0; }
 int pthread_attr_getstacksize(const void *a, size_t *s) { (void)a; *s = 1 << 20; return 0; }
 int pthread_attr_setstacksize(void *a, size_t s) { (void)a; (void)s; return 0; }
 int pthread_attr_getguardsize(const void *a, size_t *s) { (void)a; *s = 4096; return 0; }
-int pipe(int *fd) { (void)fd; return -1; }
 int pthread_attr_setguardsize(void *a, size_t s) { (void)a; (void)s; return 0; }
+#endif
 #ifdef __wasm__
 extern unsigned char __stack_high, __stack_low;   /* wasm-ld symbols */
 uintptr_t rt_stack_high(void) { return (uintptr_t)&__stack_high; }
@@ -393,7 +398,9 @@ uintptr_t rt_stack_low(void) { return (uintptr_t)&__stack_low; }
 #else
 uintptr_t rt_stack_high(void); uintptr_t rt_stack_low(void);   /* rt_native.c */
 #endif
+#ifndef AIR_PLAYER
 void *pthread_get_stackaddr_np(void *t) { (void)t; return (void*)rt_stack_high(); }
+#endif
 
 /* ---------------- C++ ABI ---------------- */
 void *__dso_handle = 0;

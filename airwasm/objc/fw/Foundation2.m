@@ -190,26 +190,28 @@ static void timer_fire(void *c) {
 
 @interface NSRunLoop : NSObject @end
 @implementation NSRunLoop
-+ (id)currentRunLoop { static id r; if (!r) r = [[self alloc] init]; return r; }
++ (id)currentRunLoop { static id r; if (!r) r = [[self alloc] init]; return r; }   // one object: what is added goes to the calling thread's loop
 + (id)mainRunLoop { return [self currentRunLoop]; }
 - (void)addTimer:(NSTimer *)t forMode:(id)m { (void)m; [t schedule]; }
 - (void)addPort:(id)p forMode:(id)m { (void)p; (void)m; }
 - (void)run { host_objc_unimpl("NSRunLoop", "run (the host event loop runs instead)"); }
 - (BOOL)runMode:(id)m beforeDate:(id)d { (void)m; (void)d; extern double fw_tick(void); fw_tick(); return YES; }
 - (void)runUntilDate:(id)d { (void)d; extern double fw_tick(void); fw_tick(); }
-- (void *)getCFRunLoop { extern void *CFRunLoopGetMain(void); return CFRunLoopGetMain(); }
+- (void *)getCFRunLoop { return fw_self(); }
 - (id)currentMode { return @"kCFRunLoopDefaultMode"; }
 @end
 
-// ---- NSThread: one thread for Objective-C (AIR's worker threads use pthreads in C++)
+// ---- NSThread: the page's thread and those of workers (plat/green.c)
 @interface NSThread : NSObject { @public id _dict, _name; } @end
 @implementation NSThread
-+ (id)currentThread { static NSThread *t; if (!t) { t = [[self alloc] init]; t->_dict = [[NSMutableDictionary alloc] init]; } return t; }
-+ (id)mainThread { return [self currentThread]; }
-+ (BOOL)isMainThread { return YES; }
-- (BOOL)isMainThread { return YES; }
+static NSThread *mainOne;
+static NSThread *threadObject(void) { NSThread *t = [[NSThread alloc] init]; t->_dict = [[NSMutableDictionary alloc] init]; return t; }
++ (id)mainThread { if (!mainOne) mainOne = threadObject(); return mainOne; }
++ (id)currentThread { if (fw_self() == fw_main()) return [self mainThread]; void **t = air_thread_ns(); if (!*t) *t = threadObject(); return *t; }
++ (BOOL)isMainThread { return fw_self() == fw_main(); }
+- (BOOL)isMainThread { return self == mainOne; }
 + (BOOL)isMultiThreaded { return NO; }
-+ (void)sleepForTimeInterval:(NSTimeInterval)t { (void)t; }
++ (void)sleepForTimeInterval:(NSTimeInterval)t { extern int usleep(unsigned); usleep((unsigned)(t * 1e6)); }
 + (void)detachNewThreadSelector:(SEL)s toTarget:(id)t withObject:(id)o { [t performSelector:s withObject:o afterDelay:0]; }
 - (id)threadDictionary { return _dict; }
 - (id)name { return _name; }

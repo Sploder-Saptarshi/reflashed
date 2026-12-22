@@ -403,20 +403,52 @@ void CFNotificationCenterRemoveEveryObserver(id c, const void *obs) {
   for (NSInteger i = (NSInteger)[cfobservers count] - 1; i >= 0; i--) { FWCFObserver *o = [cfobservers objectAtIndex:i]; if (o->_obs == obs) { [c removeObserver:o]; [cfobservers removeObjectAtIndex:i]; } }
 }
 void CFNotificationCenterPostNotification(id c, id name, const void *obj, id info, BOOL now) { (void)now; [c postNotificationName:name object:(id)obj userInfo:info]; }
-static char mainLoop[16];
-void *CFRunLoopGetMain(void) { return mainLoop; }
-void *CFRunLoopGetCurrent(void) { return mainLoop; }
+// a run loop is its thread (plat/green.c)
+void *CFRunLoopGetMain(void) { return fw_main(); }
+void *CFRunLoopGetCurrent(void) { return fw_self(); }
 id kCFRunLoopDefaultMode = @"kCFRunLoopDefaultMode", kCFRunLoopCommonModes = @"kCFRunLoopCommonModes";
-void CFRunLoopWakeUp(void *rl) { (void)rl; }
+void CFRunLoopWakeUp(void *rl) { if (rl != fw_main()) air_loop_wake(rl); }
 // run loop sources: version-0 sources are signalled and then performed on the next turn of the loop
 typedef struct { CFIndex version; void *info; const void *(*retain)(const void *); void (*release)(const void *); id (*desc)(const void *);
   BOOL (*equal)(const void *, const void *); unsigned (*hash)(const void *); void (*schedule)(void *, void *, id); void (*cancel)(void *, void *, id); void (*perform)(void *); } CFRunLoopSourceContext;
-typedef struct src { CFRunLoopSourceContext ctx; int signalled, added, valid; struct src *next; } src_t;
+@interface FWLoopSource : NSObject { @public CFRunLoopSourceContext ctx; void *rl; int signalled, added, valid; FWLoopSource *next; } @end
+@implementation FWLoopSource @end
+typedef FWLoopSource src_t;   // a run loop keeps what is added to it
 static src_t *sources;
-void *CFRunLoopSourceCreate(void *al, CFIndex order, CFRunLoopSourceContext *ctx) { (void)al; (void)order; src_t *s = calloc(1, sizeof *s); s->ctx = *ctx; s->valid = 1; if (s->ctx.retain) s->ctx.info = (void *)s->ctx.retain(s->ctx.info); return s; }
-void CFRunLoopAddSource(void *rl, src_t *s, id mode) { (void)rl; (void)mode; if (!s || s->added) return; s->added = 1; s->next = sources; sources = s; if (s->ctx.schedule) s->ctx.schedule(s->ctx.info, rl, mode); }
-void CFRunLoopRemoveSource(void *rl, src_t *s, id mode) { (void)rl; (void)mode; for (src_t **pp = &sources; *pp; pp = &(*pp)->next) if (*pp == s) { *pp = s->next; s->added = 0; break; } }
-void CFRunLoopSourceSignal(src_t *s) { extern int fw_timer_add(double, void (*)(void *), void *); if (s && !s->signalled) { s->signalled = 1; fw_timer_add(host_now(), 0, 0); } }
+void *CFRunLoopSourceCreate(void *al, CFIndex order, CFRunLoopSourceContext *ctx) { (void)al; (void)order; src_t *s = [FWLoopSource new]; s->ctx = *ctx; s->valid = 1; if (s->ctx.retain) s->ctx.info = (void *)s->ctx.retain(s->ctx.info); return s; }
+void CFRunLoopAddSource(void *rl, src_t *s, id mode) { (void)rl; (void)mode; if (!s || s->added) return; [s retain]; s->added = 1; s->rl = rl; s->next = sources; sources = s; if (s->ctx.schedule) s->ctx.schedule(s->ctx.info, rl, mode); }
+void CFRunLoopRemoveSource(void *rl, src_t *s, id mode) { (void)rl; (void)mode; for (src_t **pp = &sources; *pp; pp = &(*pp)->next) if (*pp == s) { *pp = s->next; s->added = 0; [s release]; break; } }
+void CFRunLoopSourceSignal(src_t *s) { extern int fw_timer_add_for(void *, double, void (*)(void *), void *); if (s && !s->signalled) { s->signalled = 1; if (s->rl) fw_timer_add_for(s->rl, host_now(), 0, 0); } }
 void CFRunLoopSourceInvalidate(src_t *s) { if (s) { s->valid = 0; CFRunLoopRemoveSource(0, s, nil); } }
-// called from fw_tick
-void fw_run_sources(void) { for (src_t *s = sources; s; s = s->next) if (s->signalled && s->valid) { s->signalled = 0; if (s->ctx.perform) s->ctx.perform(s->ctx.info); } }
+// called from fw_loop_turn
+void fw_run_sources(void) { void *self = fw_self(); for (src_t *s = sources, *n; s; s = n) { [s retain]; if (s->rl == self && s->signalled && s->valid) { s->signalled = 0; if (s->ctx.perform) s->ctx.perform(s->ctx.info); } n = s->next; [s release]; } }
+// what a worker's run loop is made of (CTIsolateRunLoop): one observer of its entry and a repeating timer
+int fw_timer_add(double, void (*)(void *), void *); void fw_timers_drop(void *owner); void air_loop_run(void); void air_loop_stop(void *rl);
+typedef struct { CFIndex version; void *info; const void *(*retain)(const void *); void (*release)(const void *); id (*desc)(const void *); } CFRunLoopPartContext;
+@class FWLoopPart; typedef FWLoopPart part_t;
+@interface FWLoopPart : NSObject { @public void (*timer)(part_t *, void *), (*observe)(part_t *, unsigned, void *); void *info, *rl; unsigned acts; double every, at; part_t *next; } @end
+@implementation FWLoopPart @end
+static part_t *parts;
+void *CFRunLoopObserverCreate(void *al, unsigned acts, BOOL repeats, CFIndex order, void (*f)(part_t *, unsigned, void *), CFRunLoopPartContext *c) { (void)al; (void)repeats; (void)order; part_t *p = [FWLoopPart new]; p->observe = f; p->acts = acts; p->info = c ? c->info : 0; return p; }
+void CFRunLoopAddObserver(void *rl, part_t *p, id mode) { (void)mode; [p retain]; p->rl = rl; p->next = parts; parts = p; }
+void *CFRunLoopTimerCreate(void *al, double at, double every, unsigned flags, CFIndex order, void (*f)(part_t *, void *), CFRunLoopPartContext *c) { (void)al; (void)flags; (void)order; part_t *p = [FWLoopPart new]; p->timer = f; p->at = at; p->every = every * 1000; p->info = c ? c->info : 0; return p; }
+static void part_fire(void *c) {
+  part_t *p = c; double now = host_now();
+  if (p->every > 0) { p->at += p->every; if (p->at <= now) p->at = now + p->every; fw_timer_add(p->at, part_fire, p); }   // the next slot after now
+  p->timer(p, p->info);
+}
+double CFAbsoluteTimeGetCurrent(void);
+void CFRunLoopAddTimer(void *rl, part_t *p, id mode) { (void)mode; [p retain]; p->rl = rl; p->next = parts; parts = p; double ms = (p->at - CFAbsoluteTimeGetCurrent()) * 1000; p->at = host_now() + (ms > 0 ? ms : 0); fw_timer_add(p->at, part_fire, p); }
+void CFRunLoopStop(void *rl) { if (rl != fw_main()) air_loop_stop(rl); }
+void CFRunLoopRun(void) {
+  void *rl = fw_self(); if (rl == fw_main()) return;   // the page's event loop is the main one
+  air_loop_run();
+}
+void fw_loop_entry(void) { for (part_t *p = parts; p; p = p->next) if (p->rl == fw_self() && p->observe && p->acts & 1) p->observe(p, 1, p->info); }   // kCFRunLoopEntry
+// the thread ended (plat/green.c): what its loop still held
+void fw_loop_drop(void *rl) {
+  fw_timers_drop(rl);
+  for (part_t **pp = &parts; *pp; ) if ((*pp)->rl == rl) { part_t *p = *pp; *pp = p->next; [p release]; } else pp = &(*pp)->next;
+  for (src_t **pp = &sources; *pp; ) if ((*pp)->rl == rl) { src_t *s = *pp; s->added = 0; s->rl = 0; *pp = s->next; [s release]; } else pp = &(*pp)->next;
+  { extern void fw_net_drop(void *) __attribute__((weak)); if (fw_net_drop) fw_net_drop(rl); }
+}
