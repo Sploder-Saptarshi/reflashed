@@ -96,6 +96,31 @@ index 84595b1..41c0126 100644
      out->flags |= (AV_FRAME_FLAG_INTERLACED * interlaced_frame) |
                    (AV_FRAME_FLAG_TOP_FIELD_FIRST * top_field_first);
  
+diff --git a/libavcodec/h264dec.c b/libavcodec/h264dec.c
+index 0154fe1..683a82e 100644
+--- a/libavcodec/h264dec.c
++++ b/libavcodec/h264dec.c
+@@ -1171,3 +1171,20 @@ const FFCodec ff_h264_decoder = {
+     .p.profiles            = NULL_IF_CONFIG_SMALL(ff_h264_profiles),
+     .p.priv_class          = &h264_class,
+ };
++
++/* what the player asks of a stream before it gives it to the browser's decoder: airwasm/ff/airff.c */
++int ff_h264_stream_info(AVCodecContext *avctx, int *o);
++int ff_h264_stream_info(AVCodecContext *avctx, int *o)
++{
++    H264Context *h = avctx->priv_data;
++    const SPS *s = NULL;
++    for (int i = 0; i < MAX_SPS_COUNT && !s; i++)
++        s = h->ps.sps_list[i];
++    if (!s)
++        return 0;
++    o[0] = s->chroma_format_idc == 1 && s->bit_depth_luma == 8 && s->bit_depth_chroma == 8 && s->frame_mbs_only_flag;
++    o[1] = s->ref_frame_count;
++    o[2] = s->vui.matrix_coeffs;
++    o[3] = s->vui.video_full_range_flag > 0;
++    return 1;
++}
 diff --git a/libavcodec/mpegaudiodec_template.c b/libavcodec/mpegaudiodec_template.c
 index c73b1e0..297f065 100644
 --- a/libavcodec/mpegaudiodec_template.c

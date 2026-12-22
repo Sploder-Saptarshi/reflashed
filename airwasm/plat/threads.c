@@ -34,6 +34,8 @@ static Co *cur, *top = cos;        // top: the end of the slots used so far
 void air_coro_begin(void *frame) { cur->frame = frame; }
 void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = cur->soon ? 0 : ms == -1 ? 1e300 : host_now() + (unsigned)ms; cur->soon = 0; }
 void air_coro_soon(void) { if (cur) cur->soon = 1; }   // from inside a thread: its next sleep ends at once (ff/airff.c)
+void *air_coro_self(void) { return cur; }
+void air_coro_wake(void *c) { if (c) ((Co *)c)->until = 0; }   // from the page: what the thread waits for is there (host_vdec_*)
 // TThreadWait::Wait's answer: false when kicked, true when the time ran out
 _Bool air_coro_woken(void) { void *w = cur->wait; if (w && KICKED(w)) { KICKED(w) = 0; return 0; } return 1; }
 void air_coro_done(void) {

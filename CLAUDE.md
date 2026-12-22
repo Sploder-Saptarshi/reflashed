@@ -37,7 +37,8 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
   patches avmplus (commit 858d034) to AIR's layouts and the wasm back end.
 - `airwasm/web/`: host JS (`airhost.js`, `airgl.js`, `airglyphs.js`, `airsettings.js`, `airplayer.js`), test page
   `air.html`, harnesses `airtest.js`, `aircorpus.js`, `airfps.js`.
-- `airwasm/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `airwasm/player/build_ff.sh`, Session 80).
+- `airwasm/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `airwasm/player/build_ff.sh`, Session 80);
+  H.264 goes to the browser's hardware decoder first (WebCodecs, Session 81).
 - `web/`: `flashwasm.js` (`<flash-wasm-player>`), `gles2.js` + `gles2_sigs.json`, `ctxmenu.js/.css`, `swfsize.js`,
   `eltest.js` (element API tests with tools/tests/pages).
 

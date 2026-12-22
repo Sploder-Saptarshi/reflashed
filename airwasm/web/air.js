@@ -1,6 +1,6 @@
 // The test page: boots air_player.wasm (airplayer.js) on #stage with the SWF from ?swf=. window.player exposes
 // state for the test harnesses (airtest.js, aircorpus.js). Query: swf, wasm, size=WxH, fit, dpr, flashvars, quality,
-// jit=0, test (preserveDrawingBuffer), log=0, stack[=N], trace, tracen, jittrace, lctrace, vfstrace, astrace (trace() output), verbose, fontlog,
+// jit=0, hwvideo=0|any (H.264: never, or on whatever decoder the browser has), test (preserveDrawingBuffer), log=0, stack[=N], trace, tracen, jittrace, lctrace, vfstrace, astrace (trace() output), verbose, fontlog,
 // gllog, nostore, glerrors (airgl.js)
 (async () => {
   const q = new URLSearchParams(location.search), logEl = document.getElementById('log'), canvas = document.getElementById('stage');
@@ -18,7 +18,7 @@
     const size = () => q.has('fit') ? [innerWidth, innerHeight] : sz[0] > 0 && sz[1] > 0 ? sz : head && head.w > 0 ? [head.w, head.h] : [1024, 768];
     await AIRPlayer.start(canvas, {
       player, swf, swfUrl, wasm, sigs: { ...sigs, ...extra }, assets: location.href, size, dpr: q.has('dpr') ? +q.get('dpr') : undefined, log,
-      flashVars: q.get('flashvars') || '', quality: q.get('quality') || undefined, jit: q.get('jit') !== '0', test: q.has('test'),
+      flashVars: q.get('flashvars') || '', quality: q.get('quality') || undefined, jit: q.get('jit') !== '0', hwVideo: q.get('hwvideo') === '0' ? false : q.get('hwvideo') || true, test: q.has('test'),
       stack: q.get('stack') ? +q.get('stack') || 1 : 0, trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0,
       lcTrace: q.has('lctrace'), vfsTrace: q.has('vfstrace'), asTrace: q.has('astrace'), verbose: q.has('verbose'), fontLog: q.has('fontlog'), glLog: q.has('gllog'),
       store: q.has('nostore') ? null : undefined,

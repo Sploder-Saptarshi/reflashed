@@ -2123,3 +2123,36 @@ for this (a PulseAudio null sink will do): without one `audioCodec` is 128 and i
 **Known differences.** Fullscreen StageVideo has not been compared. The Linux projector ignores a StageVideo's zoom while paused; ours changes it, as on Windows. Video to a Stage3D
 VideoTexture draws, but the projectors here refuse it on their software driver (#3684), so its colours are unchecked.
 Still missing: camera, microphone, RTMP (sockets), DRM.
+
+## Session 81: H.264 in hardware, faster video drawing
+
+**Hardware decoding** (ff/airff.c `h264_hw*`, airhost.js `host_vdec_*`). Where the browser decodes H.264 on the GPU
+(WebCodecs, `hardwareAcceleration: 'prefer-hardware'`), the stream goes there, as with Flash Player's "Enable hardware
+acceleration" (on by default) and while `NetStream.useHardwareDecoder` is true. FFmpeg does the rest:
+- 8 bit 4:2:0 progressive streams only (`ff_h264_stream_info`, ffmpeg.patch): Flash shows the others in its own way.
+- AIR's decode thread fits an asynchronous decoder: ConsumeData may answer false ("not now", it keeps the payload and asks
+  again in 5 ms), GetFrame may have nothing, and a finished picture ends the thread's sleep (`air_coro_wake`).
+  EOF can come while a payload is still refused, so the end is only sent after it (`held`, `eofWanted`).
+- Pictures are copied out (I420 or NV12) as they arrive, since a decoder has few. The colours stay Flash's: the matrix
+  and range come from the SPS, not from the browser.
+- When the browser fails, at any point (unsupported, an error, no pictures for 2 s, a stream that doesn't start with a
+  key frame), FFmpeg replays what was kept since the last key frame and drops what was shown already. Injected failures at
+  packets 1, 7, 60 and 200 lose no picture.
+- The pictures are the standard's. Adobe's software decoder deviates a little from it, and FFmpeg here copies that, so
+  the two paths differ: by up to 10 levels in some 5% of the samples of a normal 360p clip, more in extreme streams (the
+  same as native FFmpeg with and without ffmpeg.patch).
+- Firefox 140 (Linux) gives only RGB pictures, converted with its own colours: it stays with FFmpeg (`noPlanes`).
+- StageVideo's renderState still says "software".
+
+The machines here have no GPU, so real hardware is untested; `?hwvideo=any` (also `hwVideo: 'any'` in the config) takes
+the browser's software decoder and runs the same code, `?hwvideo=0` never uses it.
+
+**Drawing.** The YUV to RGB conversion (plat/yuv.c) and AIR's MipMapHelper (32 bit) are SIMD now: the first about 3.5 times
+faster, both byte-identical to the old loops on random data and in 164 clips.
+
+Page thread busy, 30 fps clips shown at 550 x 309, 4 cores without a GPU:
+
+| clip | before | FFmpeg | browser's decoder |
+|---|---|---|---|
+| 720p | 62% | 54% | 32% |
+| 1080p | 100%, 325 of 358 frames | 99%, 357 | 38%, 358 |

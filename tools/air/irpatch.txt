@@ -185,3 +185,5 @@ NetStreamQueue /^define .*@_ZN17BufferedPlayQueue10StartSoundEv\(/,/^}/{s/(getel
 # mp3decoder: Flash Player refills its MP3 decoder before every frame (airwasm/ff/airmp3.c; AIR's libmad class is weak)
 mp3decoder s/call i32 @_ZN18PlatformMp3Decoder6DecodeEPhiPiS1_S1_\((.*)\) (#[0-9]+)$/call i32 @air_mp3_decode(\1, ptr nonnull %0, i32 %4) \2/
 mp3decoder $a declare i32 @air_mp3_decode(ptr, ptr, i32, ptr, ptr, ptr, ptr, i32)
+sbitmap s/^define (.*)@_Z12MipMapHelperPKhi11EBitmapTypePhiRK5SRECTP11SColorTable\(/define \1@air_orig_MipMapHelper(/
+sbitmap $a declare void @_Z12MipMapHelperPKhi11EBitmapTypePhiRK5SRECTP11SColorTable(ptr, i32, i32, ptr, i32, ptr dereferenceable(16), ptr)

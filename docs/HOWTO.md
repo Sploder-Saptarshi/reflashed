@@ -643,3 +643,10 @@ mkdir -p in/scripts/frame_1; cp tools/tests/avm1/videosmooth.as in/scripts/frame
 java -jar ffdec-cli.jar -importScript netstream_play_flv/test.swf out.swf in      # next to a.flv, b.flv, c.mp4
 # the projector with sound: pulseaudio with module-null-sink, and ~/.asoundrc: pcm.!default { type pulse }
 ```
+
+## Session 81: H.264 in hardware
+
+On by default where the browser has it. `?hwvideo=0` (or `FlashWasm.config.hwVideo = false`) turns it off, `any` also takes
+the browser's software decoder, for testing without a GPU. `player.host.videoStats` counts its streams and frames; the page log says
+"[video] back to FFmpeg: <reason>" when it gave up. A clone of FFmpeg patched before this session must be reset first
+(`git -C ffmpeg checkout .`), then `build_ff.sh` as above.

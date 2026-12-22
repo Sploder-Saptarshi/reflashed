@@ -5,7 +5,7 @@
 # ff/ffmpeg.patch gives them the deviations of Flash Player's own decoders; it is made for FFmpeg n7.1.1.
 set -e
 P=$(cd "$(dirname "$0")/../ff" && pwd)/ffmpeg.patch
-SRC=$(cd "$1" && pwd); grep -q h264_sub_split "$SRC/libavcodec/h264_mb.c" || git -C "$SRC" apply "$P"
+SRC=$(cd "$1" && pwd); grep -q ff_h264_stream_info "$SRC/libavcodec/h264dec.c" || git -C "$SRC" apply "$P"
 O=$2/ff; mkdir -p $O/build; O=$(cd $O && pwd); cd $O/build
 RT=${WASI_SYSROOT:+--sysroot=$WASI_SYSROOT}
 CF="--target=wasm32-wasi $RT -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN"

@@ -1,6 +1,6 @@
 // flashwasm.js - drop-in polyfill: Flash content on WebAssembly (Adobe AIR 32's runtime retargeted to wasm), like Ruffle's web polyfill. One tag:  <script src="https://host/flashwasm.js"></script>
 // It finds <object>/<embed> Flash content (also added later), replaces each with a <flash-wasm-player> element and plays the SWF. It does nothing when real Flash is installed.
-// Config (before the script tag): window.FlashWasm = { config: { polyfills: true, autoplay: 'auto'|'on'|'off', publicPath: 'https://host/dir/', spoofPlugin: true, jit: true|false, verbose: false } }
+// Config (before the script tag): window.FlashWasm = { config: { polyfills: true, autoplay: 'auto'|'on'|'off', publicPath: 'https://host/dir/', spoofPlugin: true, jit: true|false, hwVideo: true|false|'any', verbose: false } }
 // The engine is the AIR 32 runtime build (assets/air_player.wasm, gles2_sigs.json, gl_extra.json, fonts/; js/air/*.js). It needs WebGL2 and wasm SIMD/exceptions (air_player_nt.wasm where wasm tail calls are missing), not JSPI or threads. ?jit=0 or config.jit=false: AS3 in the interpreter only.
 // Assets are located relative to this script (document.currentScript) or config.publicPath:  <publicPath>js/*.js  <publicPath>assets/*[.br]. See docs/HOWTO.md. (The Flash Player 32 engine was removed in Session 70: commit 008201f.)
 (function () {
@@ -8,7 +8,7 @@
   if (window.FlashWasm && window.FlashWasm.__loaded) return;
   const FW = window.FlashWasm = window.FlashWasm || {};
   const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'flash-wasm-player', VW = 320, VH = 240;   // VW x VH: placeholder box until the SWF header is read (then: SWF size, or the embed's width/height)
-  const DEFAULTS = { polyfills: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, jit: null, verbose: false, preloadRuntime: true };
+  const DEFAULTS = { polyfills: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, jit: null, hwVideo: true, verbose: false, preloadRuntime: true };
   FW.config = Object.assign({}, DEFAULTS, FW.config || {});
   FW.__loaded = true; FW.version = '0.1.0'; FW.players = []; FW.TAG = TAG;
   const cfg = () => FW.config;
@@ -130,7 +130,7 @@
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
-            jit: !(cfg().jit === false || Q.get('jit') === '0'), test: Q.has('test'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
+            jit: !(cfg().jit === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || cfg().hwVideo, test: Q.has('test'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
           this.instance = { backend: 'air', player, canvas: c }; if (this._vol !== 1 && player.setVolume) player.setVolume(this._vol); this._fit(); }
       }

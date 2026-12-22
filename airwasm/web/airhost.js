@@ -112,6 +112,7 @@
     } catch (e) { o.ch = null; }
     return o;
   }
+  let noPlanes = false;   // the browser's video decoder gives RGB pictures (Firefox) or none we can read: not Flash's colours, so FFmpeg decodes
   function makeAIRHost(o) {
     const dec = new TextDecoder(), enc = new TextEncoder(), t0 = performance.now();
     let mem, x, airgl;
@@ -234,6 +235,32 @@
     // tabs of the same origin exchange changes over a BroadcastChannel. A player's block is refreshed from the master
     // when it takes the LC lock, and its changes (bytes that differ from what it read) go back when it lets go.
     const lc = lcShared(); let lcBase = null; if (o.lcTrace) log('[lc] start, master ' + (lc.seg ? 'present' : 'none'));
+    // the browser's video decoder (host_vdec_*): whether it has one in hardware is asked once, before any movie needs it
+    const vdecs = new Map(), vdecPool = [], vdecStats = { streams: 0, frames: 0 }; let vdecIds = 0;
+    let hwVideo = o.hwVideo === false || typeof VideoDecoder === 'undefined' ? false : o.hwVideo === 'any' ? 'no-preference' : 'prefer-hardware';
+    if (hwVideo) VideoDecoder.isConfigSupported({ codec: 'avc1.4d401f', codedWidth: 1280, codedHeight: 720, hardwareAcceleration: hwVideo }).then((r) => { if (!r.supported) hwVideo = false; }, () => { hwVideo = false; });
+    const vdecWake = (v) => { if (v.co && !closed) x.air_coro_wake(v.co); };   // the decode thread sleeps while nothing is there
+    const vdecStart = (v) => {
+      if (!v.dec) v.dec = new VideoDecoder({ error: (e) => v.fail(e), output: (f) => vdecOutput(v, f) });
+      v.dec.configure(v.cfg);
+    };
+    // the picture goes back to the decoder at once: it has only a few
+    const vdecOutput = async (v, f) => {
+      const gen = v.gen, pts = Math.round(f.timestamp / 1000), nv12 = f.format === 'NV12';
+      v.got = performance.now(); v.sent = v.sent.filter((t) => t > pts);
+      if (pts < v.minTs || v.failed) { f.close(); vdecWake(v); return; }
+      const r = { pts, w: f.visibleRect.width, h: f.visibleRect.height, nv12: +nv12, data: null, size: 0, lay: null };
+      v.ready.push(r);
+      try {
+        if (!nv12 && f.format !== 'I420') { noPlanes = true; throw new Error('picture format ' + f.format); }
+        r.size = f.allocationSize();
+        let b = vdecPool.pop(); if (!b || b.length < r.size || b.length > 2 * r.size) b = new Uint8Array(r.size);
+        const l = await f.copyTo(b);
+        r.lay = [l[0].stride, l[1].stride, l[1].offset, nv12 ? 0 : l[2].offset]; if (l[0].offset) throw new Error('picture layout');
+        r.data = b;
+      } catch (e) { if (gen === v.gen) v.fail(e); }
+      f.close(); if (gen === v.gen) vdecWake(v);
+    };
     const audio = new Map(); let audioIds = 0, actx, closed = false;
     // at the player's own rate, so the buffers join without being resampled one by one
     const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext({ sampleRate: 44100 }); } catch (e) { actx = null; } } return actx; };
@@ -338,6 +365,42 @@
       host_http_length: (id) => http.get(id)?.len ?? -1,
       host_http_close: (id) => { http.delete(id); },
       host_online: () => (typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : 1),
+      // H.264 on the browser's decoder (ff/airff.c h264_hw*): WebCodecs, only when it decodes in hardware (o.hwVideo:
+      // 'any' takes whatever decoder the browser has, false none). Pictures are copied out as they arrive and wait in
+      // `ready` for the decode thread; whatever goes wrong ends in `failed`, and FFmpeg takes over
+      host_vdec_open: () => {
+        if (!hwVideo || noPlanes) return 0;
+        const v = { dec: null, cfg: null, ready: [], sent: [], got: performance.now(), minTs: -Infinity, gen: 0, ended: false, done: false, failed: null, co: 0 };
+        v.fail = (e) => { if (!v.failed) { v.failed = e || new Error('decoder'); vdecWake(v); log('[video] back to FFmpeg: ' + (v.failed.message || v.failed)); } };
+        const id = ++vdecIds; vdecs.set(id, v); vdecStats.streams++; return id;
+      },
+      host_vdec_config: (id, p, n) => {
+        const v = vdecs.get(id), d = u8().slice(p, p + n), hex = (b) => b.toString(16).padStart(2, '0');
+        v.cfg = { codec: 'avc1.' + hex(d[1]) + hex(d[2]) + hex(d[3]), description: d, hardwareAcceleration: hwVideo };
+        if (d[1] === 66) v.cfg.optimizeForLatency = true;   // Baseline: nothing to reorder
+        try { if (v.dec) v.dec.flush().catch(() => {}); vdecStart(v); } catch (e) { v.fail(e); }
+      },
+      host_vdec_send: (id, p, n, pts, key) => {
+        const v = vdecs.get(id); if (v.failed) return;
+        v.ended = v.done = false; v.sent.push(pts); if (v.sent.length === 1) v.got = performance.now();
+        try { v.dec.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: pts * 1000, data: new Uint8Array(mem.buffer, p, n) })); } catch (e) { v.fail(e); }
+      },
+      // a few finished pictures at most wait here, and the decoder has what it needs to put them in order
+      host_vdec_room: (id, dpb) => {
+        const v = vdecs.get(id); if (v.failed) return 0;
+        if (v.ready.length < 4 && v.sent.length < dpb + 12) return 1;
+        if (!v.ready.length && performance.now() - v.got > 2000) v.fail(new Error('no pictures'));
+        return 0;
+      },
+      host_vdec_take: (id, info, co) => {
+        const v = vdecs.get(id); v.co = co;
+        const f = v.ready[0]; if (f && f.data) { new Int32Array(mem.buffer).set([f.pts, f.w, f.h, f.nv12, ...f.lay, f.size], info >> 2); return 1; }
+        return v.failed ? -1 : v.done && !f ? 2 : 0;
+      },
+      host_vdec_copy: (id, to) => { const v = vdecs.get(id), f = v.ready.shift(); u8().set(f.data.subarray(0, f.size), to); vdecPool.push(f.data); if (vdecPool.length > 8) vdecPool.shift(); vdecStats.frames++; },
+      host_vdec_end: (id) => { const v = vdecs.get(id), g = v.gen; if (v.failed) return; v.ended = true; v.dec.flush().then(() => { if (g === v.gen && v.ended) { v.done = true; vdecWake(v); } }).catch(() => {}); },
+      host_vdec_seek: (id, minTs) => { const v = vdecs.get(id); v.minTs = minTs; v.gen++; v.ready = []; v.sent = []; v.ended = v.done = false; if (v.failed) return; try { v.dec.reset(); v.dec.configure(v.cfg); } catch (e) { v.fail(e); } },
+      host_vdec_close: (id) => { const v = vdecs.get(id); vdecs.delete(id); if (!v) return; v.gen++; v.failed = v.failed || true; try { if (v.dec && v.dec.state !== 'closed') v.dec.close(); } catch (e) { /* closed by its own error */ } },
       // Audio Queue output (objc/fw/Audio.m): each stream schedules AudioBuffers back to back on one AudioContext;
       // without a running context (no Web Audio, or autoplay blocked) the wall clock stands in, so the queue drains
       // at the real rate and the player's sound timing still advances
@@ -564,8 +627,8 @@
     };
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
-    const close = () => { closed = true; if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
+    const close = () => { closed = true; for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);
