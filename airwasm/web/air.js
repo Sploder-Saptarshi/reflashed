@@ -1,6 +1,6 @@
 // The test page: boots air_player.wasm (airplayer.js) on #stage with the SWF from ?swf=. window.player exposes
 // state for the test harnesses (airtest.js, aircorpus.js). Query: swf, wasm, size=WxH, fit, dpr, flashvars, quality,
-// jit=0, test (preserveDrawingBuffer), log=0, stack[=N], trace, tracen, jittrace, lctrace, vfstrace, verbose, fontlog,
+// jit=0, test (preserveDrawingBuffer), log=0, stack[=N], trace, tracen, jittrace, lctrace, vfstrace, astrace (trace() output), verbose, fontlog,
 // gllog, nostore, glerrors (airgl.js)
 (async () => {
   const q = new URLSearchParams(location.search), logEl = document.getElementById('log'), canvas = document.getElementById('stage');
@@ -20,7 +20,7 @@
       player, swf, swfUrl, wasm, sigs: { ...sigs, ...extra }, assets: location.href, size, dpr: q.has('dpr') ? +q.get('dpr') : undefined, log,
       flashVars: q.get('flashvars') || '', quality: q.get('quality') || undefined, jit: q.get('jit') !== '0', test: q.has('test'),
       stack: q.get('stack') ? +q.get('stack') || 1 : 0, trace: q.has('trace'), traceN: +q.get('tracen') || 3, jitTrace: +q.get('jittrace') || 0,
-      lcTrace: q.has('lctrace'), vfsTrace: q.has('vfstrace'), verbose: q.has('verbose'), fontLog: q.has('fontlog'), glLog: q.has('gllog'),
+      lcTrace: q.has('lctrace'), vfsTrace: q.has('vfstrace'), asTrace: q.has('astrace'), verbose: q.has('verbose'), fontLog: q.has('fontlog'), glLog: q.has('gllog'),
       store: q.has('nostore') ? null : undefined,
       // test pages answer a SharedObject storage request at once: ?storage=allow, otherwise deny (no Settings panel)
       storageRequest: q.has('test') ? (r) => r.answer(q.get('storage') === 'allow') : undefined,

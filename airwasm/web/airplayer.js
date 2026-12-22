@@ -70,7 +70,7 @@
       fetchSync: (rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } },   // a file next to the SWF loaded by a relative URL
       fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
-      eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, vfsTrace: o.vfsTrace, verbose: o.verbose,
+      eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
       openURL: o.openURL || ((u) => window.open(u, '_blank')),
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],

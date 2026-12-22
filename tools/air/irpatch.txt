@@ -137,3 +137,9 @@ DecompressFrame $a declare i32 @air_h263_post(ptr, ptr)
 videocodec /^define .*@_ZN17VideoDecompressor17CheckUseCodecBlitEiiP7SObject\(/,/^}/{s/^  ret i1 .*/  ret i1 true/}
 raster s/^define (.*)@_ZN7CRaster12BltCodecto32ERK7BltInfoR6SPOINTiPj\(/define \1@air_orig_BltCodecto32(/
 raster $a declare void @_ZN7CRaster12BltCodecto32ERK7BltInfoR6SPOINTiPj(ptr, ptr, i32, ptr)
+# trace() to the page's log (airwasm/plat/astrace.c)
+sdoactions /^define .*@_ZN10CorePlayer11ActionTraceEPKcb\(/,/^}/{/ptr %[0-9]+, i32 233$/{n;s/= load i8, ptr %[0-9]+.*/= load i8, ptr @air_astrace/}}
+sdoactions $a @air_astrace = external global i8
+# NetStream: desktop reads 100 ms ahead of the buffer time; iOS 2 s, and it raises bufferTime to 5 and 10 s when it runs dry
+NetStream /^define .*@_ZN9NetStreamC2E/,/^}/{/ptr %0, i32 100$/{n;s/store i32 2000,/store i32 100,/}}
+NetStream /^define .*@_ZN9NetStream19CalculateBufferTimeEv\(/,/^}/{/store i32 %6,/d;s/ret double %8/ret double 0.000000e+00/}

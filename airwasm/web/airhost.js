@@ -493,6 +493,7 @@
       airgl = o.makeAIRGL(o.gl, () => mem.buffer, o.sigs, (n) => x.malloc(n), o.makeGLES2, o.canvas);
       if (o.trace) new Int32Array(mem.buffer, x.objc_trace.value, 1)[0] = +o.trace || 1;
       if (o.vfsTrace) new Int32Array(mem.buffer, x.fw_vfs_trace.value, 1)[0] = 1;
+      if (o.asTrace) new Uint8Array(mem.buffer)[x.air_astrace.value] = 1;
     }
     function boot() {
       x.__wasm_call_ctors(); x.objc_run_loads();
