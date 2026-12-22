@@ -231,6 +231,8 @@ callbacks /^@_ZL11gNativeDefs/s/ \}>, align 4$/, <{ i32, ptr }> <{ i32 111, ptr 
 callbacks s/(icmp ult i32 %[0-9]+), 68$/\1, 70/
 callbacks $a declare void @air_as2_printjob(ptr)
 callbacks $a declare void @air_as2_stagecapture(ptr)
+callbacks s/^define internal (.*)@_ZN11NativeStageL12DispatchProcEP10NativeInfo\(/define \1@air_orig_NativeStage(/
+callbacks $a declare void @_ZN11NativeStageL12DispatchProcEP10NativeInfo(ptr)
 TextFieldObject s/^define (.*)@_ZN15NativeTextField12DispatchProcEP10NativeInfo\(/define \1@air_orig_NativeTextField(/
 TextFieldObject $a declare void @_ZN15NativeTextField12DispatchProcEP10NativeInfo(ptr)
 sobject /^define .*@_ZN7SObject7DestroyEv\(/,/^}/s/@_ZN7SObject9FreeCacheEv\(/@air_destroy_focus(/

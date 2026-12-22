@@ -56,6 +56,33 @@ void air_storage_answer(int id, int ok) {
 // Panels: -1 the last one, 0 privacy, 1 local storage, 2 microphone, 3 camera, 4 the Settings Manager's web page, 5 display.
 void host_show_settings(int panel);
 void _ZN15SettingsManager12ShowSettingsENS_6EPanelE(void *sm, int panel) { (void)sm; host_show_settings(panel); }   // AVM1's System.showSettings
+// AVM1's ASnative(2107, n), empty in AIR: 0 System.showSettings([panel]), 1/2 System.exactSettings, 3/4 System.useCodepage.
+struct ni { char *core; unsigned thread; int argc; char *argv; _Bool isNew; int ret, self, id; };   // NativeInfo
+#define CP_SPLAYER 428       // CorePlayer: ScriptPlayer*
+#define CP_CODEPAGE 2760       // CorePlayer: the useCodepage flag
+int _ZN10CorePlayer5ToIntERK10ScriptAtom(void *cp, const void *a);
+_Bool _ZN10CorePlayer9ToBooleanERK10ScriptAtom(void *cp, const void *a);
+void _ZN10ScriptAtom10SetBooleanEb(void *a, _Bool v);
+int _ZN10CorePlayer26GetRepairedSecurityContextEv(void *cp);
+_Bool _ZN15SecurityContext16GetSettingsExactEv(int ctx);
+void _ZN15SecurityContext16SetSettingsExactEb(int ctx, _Bool v);
+void _ZN15SettingsManager12DispatchProcEP10NativeInfo(struct ni *n) {
+  int ctx = 0, panel = -1;
+  if (n->id == 1 || n->id == 2) if (!(ctx = _ZN10CorePlayer26GetRepairedSecurityContextEv(n->core))) return;
+  switch (n->id) {
+  case 0:
+    if (n->argc > 0) {
+      panel = _ZN10CorePlayer5ToIntERK10ScriptAtom(n->core, n->argv);
+      if (panel == -2 || (panel >= 6 && panel <= 8)) { _ZN10ScriptAtom10SetBooleanEb(&n->ret, 0); return; }   // Adobe's own pages only
+      if (panel < 0 || panel > 12) panel = -1;
+    }
+    _ZN15SettingsManager12ShowSettingsENS_6EPanelE(0, panel); break;
+  case 1: _ZN10ScriptAtom10SetBooleanEb(&n->ret, _ZN15SecurityContext16GetSettingsExactEv(ctx)); break;
+  case 2: if (n->argc > 0) _ZN15SecurityContext16SetSettingsExactEb(ctx, _ZN10CorePlayer9ToBooleanERK10ScriptAtom(n->core, n->argv)); break;
+  case 3: _ZN10ScriptAtom10SetBooleanEb(&n->ret, n->core[CP_CODEPAGE]); break;
+  case 4: if (n->argc > 0) n->core[CP_CODEPAGE] = _ZN10CorePlayer9ToBooleanERK10ScriptAtom(n->core, n->argv); break;
+  }
+}
 _Bool _ZNK7avmplus6String12equalsLatin1EPKci(void *s, const char *t, int n);
 void _ZN7avmplus14PlayerToplevel9checkNullEPvPKc(void *toplevel, void *p, const char *name);
 void _ZN7avmplus13SecurityClass12showSettingsEPNS_6StringE(void *cls, void *panel) {
@@ -65,9 +92,31 @@ void _ZN7avmplus13SecurityClass12showSettingsEPNS_6StringE(void *cls, void *pane
   for (unsigned i = 0; i < sizeof P / sizeof *P; i++)
     if (_ZNK7avmplus6String12equalsLatin1EPKci(panel, P[i].name, -1)) { host_show_settings(P[i].panel); return; }
 }
+// Stage.colorCorrection, empty in AIR (iOS): kept, like Flash Player does; a browser's canvas has the page's colours.
+struct enumstr { const char *name; int value; };
+static const struct enumstr kColor[] = { { "default", 0 }, { "on", 1 }, { "off", 2 }, { 0, 0 } };
+static int colorCorrection;
+void _ZN7avmplus11StageObject23RequireOwnerPermissionsEv(void *);
+void *_ZNK7avmplus18PlayerScriptObject8toplevelEv(void *);
+void *_ZN7avmplus14PlayerToplevel12enumToStringEPNS_10EnumStringEPKci(void *top, const struct enumstr *, const char *name, int v);
+int _ZN7avmplus14PlayerToplevel12stringToEnumEPNS_10EnumStringEPKcPNS_6StringE(void *top, const struct enumstr *, const char *name, void *s);
+void *_ZN7avmplus11StageObject19get_colorCorrectionEv(void *stage) {
+  _ZN7avmplus11StageObject23RequireOwnerPermissionsEv(stage);
+  return _ZN7avmplus14PlayerToplevel12enumToStringEPNS_10EnumStringEPKci(_ZNK7avmplus18PlayerScriptObject8toplevelEv(stage), kColor, "value", colorCorrection);
+}
+void _ZN7avmplus11StageObject19set_colorCorrectionEPNS_6StringE(void *stage, void *s) {
+  _ZN7avmplus11StageObject23RequireOwnerPermissionsEv(stage);
+  colorCorrection = _ZN7avmplus14PlayerToplevel12stringToEnumEPNS_10EnumStringEPKcPNS_6StringE(_ZNK7avmplus18PlayerScriptObject8toplevelEv(stage), kColor, "value", s);
+}
+// AVM1's Stage properties. SWF 5 and 6 movies call them without a thread; Flash Player then uses the player's display
+// list (CorePlayer::GetFirstDisplayList), AIR the current AS3 security context's, which such a movie has none of.
+void air_orig_NativeStage(struct ni *n);
+void _ZN11NativeStageL12DispatchProcEP10NativeInfo(struct ni *n) {
+  unsigned t = n->thread; if (!t) n->thread = *(unsigned *)(n->core + CP_SPLAYER);
+  air_orig_NativeStage(n); n->thread = t;
+}
 // HandleSettingsDialog's part about local storage, for the movie's site (GetRootContext). check: the user changed the
 // limit: when more is stored than it allows, everything the site stored goes. Returns the bytes in use.
-#define CP_SPLAYER 428     // CorePlayer: ScriptPlayer*
 #define ST_THREADOBJ 152   // ScriptThread: ThreadScriptObject*
 #define SCO_CONTEXT 48     // ScriptObject: SecurityContext*
 int _ZN12SharedObject25GetCurrentDomainDiskUsageEP10CorePlayerN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc16EDiskUsageMedium(void *cp, int ctx, const char *path, int medium);
