@@ -62,6 +62,12 @@ enum { I32 = 0x7f, I64 = 0x7e, F32 = 0x7d, F64 = 0x7c, VOIDT = 0x40 };
 // wasm signature of a call, from a CallInfo (an indirect call's first argument is the target)
 struct Sig { uint8_t ret; uint8_t nargs; uint8_t args[16]; };
 
+// The call signatures of every method compiled so far, in order of first use. All modules number their types alike
+// (T_* first, then these), so the page can put the bodies of many modules into one without rewriting them
+// (airwasm/web/airhost.js, jitMerge).
+enum { T_FN_I32, T_FN_F64, T_TAG, T_SIGS };
+static Sig* allSigs; static int nAllSigs, capAllSigs;
+
 static uint8_t wty(ArgType t) { return t == ARGTYPE_D ? F64 : I32; }
 
 struct Gen {
@@ -75,7 +81,7 @@ struct Gen {
     int32_t* spillOff;               // position -> frame slot for GC visibility (-1: not spilled)
     int nblocks;
     uint32_t frameSize;
-    Sig sigs[64]; int nsigs;
+    int nsigs;                       // signatures this method's module declares: allSigs[0..nsigs)
     int setjmpPos, resumeBlock;
     uint8_t fnRet;
     uint32_t nI32, nF64;             // value locals (after the fixed ones)
@@ -102,11 +108,18 @@ struct Gen {
             if (s.nargs >= 16) { fail("too many args"); return 0; }
             s.args[s.nargs++] = wty(at[i]);
         }
-        for (int k = 0; k < nsigs; k++)
-            if (sigs[k].ret == s.ret && sigs[k].nargs == s.nargs && !memcmp(sigs[k].args, s.args, s.nargs)) return k + 1;
-        if (nsigs >= 64) { fail("too many signatures"); return 0; }
-        sigs[nsigs++] = s;
-        return nsigs;   // type 0 is the function itself
+        int k = 0;
+        while (k < nAllSigs && !(allSigs[k].ret == s.ret && allSigs[k].nargs == s.nargs && !memcmp(allSigs[k].args, s.args, s.nargs))) k++;
+        if (k == nAllSigs) {
+            if (nAllSigs == capAllSigs) {
+                int cap = capAllSigs ? capAllSigs * 2 : 64; Sig* p = (Sig*)realloc(allSigs, cap * sizeof(Sig));
+                if (!p) { fail("out of memory"); return 0; }
+                allSigs = p; capAllSigs = cap;
+            }
+            allSigs[nAllSigs++] = s;
+        }
+        if (k >= nsigs) nsigs = k + 1;
+        return T_SIGS + k;
     }
 
     int32_t pos(LIns* i) { return idx.get(i); }
@@ -561,23 +574,25 @@ struct Gen {
     void module(Buf& m) {
         static const uint8_t hdr[] = { 0, 'a', 's', 'm', 1, 0, 0, 0 };
         m.bytes(hdr, 8);
-        Buf t;   // types: 0 = this function, then call signatures; last = tag type (i32) -> ()
-        t.u(1 + nsigs + 1);
-        t.b(0x60); t.u(3); t.b(I32); t.b(I32); t.b(I32); t.u(1); t.b(fnRet);
-        for (int k = 0; k < nsigs; k++) {
-            t.b(0x60); t.u(sigs[k].nargs); for (int a = 0; a < sigs[k].nargs; a++) t.b(sigs[k].args[a]);
-            if (sigs[k].ret == VOIDT) t.u(0); else { t.u(1); t.b(sigs[k].ret); }
-        }
+        Buf t;   // types: T_*, then the call signatures
+        t.u(T_SIGS + nsigs);
+        t.b(0x60); t.u(3); t.b(I32); t.b(I32); t.b(I32); t.u(1); t.b(I32);
+        t.b(0x60); t.u(3); t.b(I32); t.b(I32); t.b(I32); t.u(1); t.b(F64);
         t.b(0x60); t.u(1); t.b(I32); t.u(0);
+        for (int k = 0; k < nsigs; k++) {
+            const Sig& s = allSigs[k];
+            t.b(0x60); t.u(s.nargs); for (int a = 0; a < s.nargs; a++) t.b(s.args[a]);
+            if (s.ret == VOIDT) t.u(0); else { t.u(1); t.b(s.ret); }
+        }
         m.sect(1, t);
-        Buf im;
-        im.u(setjmpPos >= 0 ? 4 : 3);
+        Buf im;   // the same in every module
+        im.u(4);
         im.str("e"); im.str("m"); im.b(0x02); im.b(0x00); im.u(1);                 // memory, min 1 page
         im.str("e"); im.str("t"); im.b(0x01); im.b(0x70); im.b(0x00); im.u(0);     // funcref table
         im.str("e"); im.str("sp"); im.b(0x03); im.b(I32); im.b(0x01);              // mutable global
-        if (setjmpPos >= 0) { im.str("e"); im.str("lj"); im.b(0x04); im.b(0x00); im.u(1 + nsigs); }   // tag
+        im.str("e"); im.str("lj"); im.b(0x04); im.b(0x00); im.u(T_TAG);            // tag
         m.sect(2, im);
-        Buf f; f.u(1); f.u(0); m.sect(3, f);
+        Buf f; f.u(1); f.u(fnRet == F64 ? T_FN_F64 : T_FN_I32); m.sect(3, f);
         Buf ex; ex.u(1); ex.str("f"); ex.b(0x00); ex.u(0); m.sect(7, ex);
         Buf c, fb;
         // locals: fixed i32 x (L_TMP64 - 3), i64 x1, then value locals

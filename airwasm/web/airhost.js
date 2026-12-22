@@ -196,7 +196,37 @@
         return r ? fromXML(parseXML(str(r))) : undefined;
       };
     };
-    const jitStats = { n: 0, rejected: 0 };
+    const jitStats = { n: 0, rejected: 0, merged: 0, modules: 0 };
+    // Browsers give every wasm module its own pages of executable memory, and Firefox has room for some 16,000 modules
+    // (fewer once optimized code joins in): one per ActionScript method is too many for a large game, and past the limit
+    // methods stay in AIR's interpreter. So the bodies of every JIT_BATCH methods are compiled again as one module, which
+    // takes over their table entries; the single modules are then garbage. All modules number their types alike and
+    // import the same things (jit/wasmback.cpp), so the bodies go in as they are.
+    const JIT_BATCH = 256, JIT_BATCH_BYTES = 4 << 20;
+    let jitPending = [], jitPendingBytes = 0;
+    const jitInstance = (bytes) => new WebAssembly.Instance(new WebAssembly.Module(bytes), { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports;
+    const leb = (n) => { const r = []; do { const c = n & 127; n >>>= 7; r.push(n ? c | 128 : c); } while (n); return r; };
+    const jitSections = (b) => {   // id -> payload
+      const r = {}; let i = 8;
+      while (i < b.length) { const id = b[i++]; let n = 0, sh = 0, c; do { c = b[i++]; n |= (c & 127) << sh; sh += 7; } while (c & 128); r[id] = b.subarray(i, i + n); i += n; }
+      return r;
+    };
+    const jitMerge = () => {
+      const list = jitPending; jitPending = []; jitPendingBytes = 0;
+      if (list.length < 2) return;
+      try {
+        const secs = list.map((m) => jitSections(m.bytes)), n = list.length, count = leb(n);
+        const types = secs.reduce((a, s) => (s[1].length > a.length ? s[1] : a), secs[0][1]);   // each is a prefix of the longest
+        const funcs = [...count], exps = [...count], bodies = [Uint8Array.from(count)];
+        secs.forEach((s, i) => { funcs.push(...s[3].subarray(1)); const nm = enc.encode('f' + i); exps.push(nm.length, ...nm, 0, ...leb(i)); bodies.push(s[10].subarray(1)); });
+        const size = (l) => l.reduce((a, b) => a + b.length, 0), parts = [Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)];
+        for (const [id, l] of [[1, [types]], [2, [secs[0][2]]], [3, [funcs]], [7, [exps]], [10, bodies]]) parts.push([id, ...leb(size(l))], ...l);
+        const out = new Uint8Array(size(parts)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+        const e = jitInstance(out), t = x.__indirect_function_table;
+        list.forEach((m, i) => t.set(m.index, e['f' + i]));
+        jitStats.merged += n; jitStats.modules -= n - 1;
+      } catch (e) { log('[jit] merging ' + list.length + ' methods failed, they keep their own modules: ' + e.message); }
+    };
     // LocalConnection between players: AIR keeps its LC registry and message slot in one 64528-byte block per player
     // (OsXLocalConnectionManager's in-process "shared memory"). Every player on the page shares one master copy, and
     // tabs of the same origin exchange changes over a BroadcastChannel. A player's block is refreshed from the master
@@ -332,9 +362,12 @@
       // the longjmp tag; it goes into the table and its index is the method's entry point
       host_jit_compile: (p, n) => {
         try {
-          const m = new WebAssembly.Module(new Uint8Array(mem.buffer, p, n).slice());
-          const f = new WebAssembly.Instance(m, { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports.f;
-          const t = x.__indirect_function_table, i = t.grow(1); t.set(i, f); jitStats.n++; return i;
+          const bytes = new Uint8Array(mem.buffer, p, n).slice(), t = x.__indirect_function_table; let f;
+          try { f = jitInstance(bytes).f; } catch (e) { if (jitPending.length < 2) throw e; jitMerge(); f = jitInstance(bytes).f; }   // out of room: merge what there is, try again
+          const i = t.grow(1); t.set(i, f); jitStats.n++; jitStats.modules++;
+          jitPending.push({ index: i, bytes }); jitPendingBytes += n;
+          if (jitPending.length >= JIT_BATCH || jitPendingBytes >= JIT_BATCH_BYTES) jitMerge();
+          return i;
         } catch (e) { jitStats.rejected++; log('[jit] wasm rejected: ' + e.message); return 0; }
       },
       host_ei_callout: (p, n) => { eiResult = o.scriptAccess === false ? '<undefined/>' : eiCallOut(dec.decode(u8().slice(p, p + n))); return enc.encode(eiResult).length; },
