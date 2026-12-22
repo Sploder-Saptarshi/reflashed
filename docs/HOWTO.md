@@ -9,6 +9,25 @@ Paths: repo `/home/user/flash-wasm-recomp`, lifted C + wasm in `/home/user/work/
 `/home/user/work/fp32/fp32.elf` (E, base 0x8000000) with `fp32.json`, original plugin
 `/home/user/work/fp32/npapi/libflashplayer.so`.
 
+## Build everything from scratch (start here)
+
+Ubuntu 24.04, Node 18 or newer, about 6 GB of disk, network access to airdownload.adobe.com and github.com:
+
+```bash
+bash tools/build_all.sh --fp35 "/path/to/Flash Player Debugger.app"
+```
+
+`--fp35` is your own copy of Flash Player 35's macOS standalone Debugger (the .app, a zip of it, or the binary inside);
+it holds the AS1/AS2 code. Without it the player is built with ActionScript 3 only, and you can add it later by running
+the command again with `--fp35`. Everything goes to `~/air-build` (`--work <dir>` for another place), the result is
+`~/air-build/flash-wasm-site.zip`. After a failure, fix the cause and run it again: finished steps are skipped (delete
+`~/air-build/done/<step>` to redo one, e.g. `retarget` after changing irpatch.txt or a pass). Logs are in
+`~/air-build/log`. The other commands in this file use `W`; the script prints its value for this build (`~/air-build/w`),
+and `AVMPLUS=~/air-build/avmplus` is needed to rebuild the JIT.
+
+Browser for the tests: any Playwright whose `chromium.launch()` works, or `CHROME=/path/to/chromium` (the
+`/home/user/work/nodetools` and `/tmp/chromium` paths further down are one machine's scratch install).
+
 ## Build (incremental only, never a full recompile; never edit runtime/rt.h)
     ELF=/home/user/work/fp32/fp32.elf JOBS=4 ./build.sh /home/user/work/gen32p
 Only changed chunks/shims are recompiled. A fresh lift: `python3 tools/gen.py $E $G` (~2.5 min lift, long compile);
@@ -285,7 +304,7 @@ python3 -I tools/air/fieldsdump.py <sdk>/lib/aot/lib/air-fields.arm-air.txt tool
 
 ```bash
 # avmplus at the pinned commit, patched to AIR's layouts (outside the repo)
-git clone https://github.com/adobe/avmplus /home/user/airsrc/avmplus && (cd /home/user/airsrc/avmplus && git checkout 858d034 && git apply $PWD/airwasm/avmplus-air32.patch)
+git clone https://github.com/adobe/avmplus /home/user/airsrc/avmplus && (cd /home/user/airsrc/avmplus && git checkout 858d034 && git apply $OLDPWD/airwasm/avmplus-air32.patch)
 clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/FreezeLayout.cpp -o tools/air/FreezeLayout.so
 # W = work dir with bc7/ (Session 59 extract of libRuntimeInterpreter armv7) and vmset_i.txt (module list)
 mkdir $W/wi && cat $W/vmset_i.txt | xargs -P4 -I{} bash tools/air/retarget.sh $W/bc7/{}.bc $W/wi
@@ -396,8 +415,8 @@ python3 -I $T/fieldmatch.py $W/fielduse $D/fp35fields.json $D/fieldmap.json $D/c
 ## Session 67: AVM1 lifted from FP35 (fp35lift)
 
 ```bash
-# fp35lift (user-supplied fp35lift.cpp, kept outside the repo in /home/user/work/fp35lift)
-clang++ -O1 -std=c++17 $(llvm-config-18 --cxxflags) fp35lift.cpp -o fp35lift $(llvm-config-18 --ldflags --libs all --system-libs)
+# fp35lift: source in tools/air/fp35lift.cpp; its inputs and outputs (FP35 data) stay in /home/user/work/fp35lift
+clang++ -O1 -std=c++17 $(llvm-config-18 --cxxflags) $REPO/tools/air/fp35lift.cpp -o fp35lift $(llvm-config-18 --ldflags --libs all --system-libs)
 llvm-lipo-18 "$FP" -thin arm64 -output fp35dbg_arm64        # FP35 Debugger, arm64 slice
 # the table: runs fp35lift until the lift is clean; writes fp35.tsv, fp35lift.log, fp35.bc in the work dir
 #   roots0.txt holds the root functions (here _ZN10CorePlayer15HandleDoActionsEb); FP35DBG='Type+0xoff' traces one row
@@ -430,6 +449,8 @@ TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node airwasm/web/airtest.js sm64
 
 ## Session 69: rebuilding the AIR player in a new workspace
 
+**`tools/build_all.sh` now does all of this in one command (Session 79);** the steps below are what it runs.
+
 ```bash
 REPO=/home/user/flash-wasm-recomp W=/home/user/dl/air/w FP35=/home/user/work/fp35lift
 apt-get install -y llvm-18-dev llvm-14 binaryen && python3 -m pip install brotli     # llvm-dis-14: typed-pointer IR
@@ -452,7 +473,7 @@ llvm-objdump-18 --arch=arm64 -d --no-show-raw-insn --section=__text $FP35/fp35db
 python3 -I tools/air/fp35fields.py $FP35/dbg_a64.s $W/layout $FP35/fp35fields.json && python3 -I tools/air/fieldmatch.py $W/fielduse $FP35/fp35fields.json $FP35/fieldmap.json
 python3 -I tools/air/fp35fields.py $FP35/dbg_a64.s $W/layout $FP35/fp35fields2.json --types $W/types --fieldmap $FP35/fieldmap.json
 python3 -I tools/air/fieldmatch.py $W/fielduse $FP35/fp35fields2.json $FP35/fieldmap2.json        # 2,141 classes, 9,686 fields
-# fp35tables.py also reads: /tmp/sym/all.tsv (module<TAB>D|W<TAB>symbol without the Mach-O "_", from llvm-nm of bc7),
+# fp35tables.py also reads: $W/syms.tsv (module<TAB>D|W<TAB>symbol without the Mach-O "_", from llvm-nm of bc7),
 # $W/layout/map.json (tools/air/layoutmap.py $W/layout $W/layout/map.json), $W/vtables/<module>.txt (the @_ZTV lines of llvm-dis-14)
 echo _ZN10CorePlayer15HandleDoActionsEb > $FP35/roots0.txt
 (cd $FP35 && python3 -I $REPO/tools/air/fp35tables.py ./fp35lift fp35dbg_arm64 $W/bc7 . roots0.txt 30)   # 230 functions
@@ -566,4 +587,22 @@ TESTDIR=<dir> MOUSEAT=6000 CLICK='240,183,left,6000;150,230,left,8000;355,378,le
 ```bash
 TESTDIR=<dir> MOUSEAT=20000 CLICK='275,242,left,4000;273,335,left,4000;300,150,left,1500' TYPE='Bob' WAIT=60000 SETTLE=500 \
   node airwasm/web/airtest.js stick-rpg.swf o.png
+```
+
+## Session 79: exactness tests, reference players
+
+```bash
+bash tools/tests/blurcmp.sh $W     # plat/blur.c against AIR's BoxBlurPass: 6000 random cases, same bytes; times
+bash tools/tests/blitcmp.sh $W     # plat/blit.c against AIR's PixelBlit32Ato32: 20000 cases
+# after changing irpatch.txt's lines for a module: retarget it, then REARCHIVE=1 build
+apt-get install haxe; cd tools/tests/hx; haxe -main EditMenu -swf ../editmenu.swf -swf-version 11.8 -swf-header 320:240:30:ffffff
+# tools/tests/editmenu.swf: right-click each field (the first gives focus, the next opens the Edit menu);
+# tools/tests/cursor.swf: Mouse.registerCursor, hide, show, unregister (one click each)
+
+# Adobe's own projectors as the reference (not committed). Linux: libgtk2.0-0 and an X server (Xvfb) are enough.
+# Windows under Wine, headless: wineserver needs a private runtime dir, else it dies at once
+apt-get install -y --no-install-recommends wine wine32:i386 xvfb xdotool imagemagick     # after dpkg --add-architecture i386
+mkdir -p -m 700 /run/user/0; Xvfb :77 -screen 0 1400x1100x24 &
+XDG_RUNTIME_DIR=/run/user/0 WINEPREFIX=<dir> WINEARCH=win32 DISPLAY=:77 wine flashplayer_32_sa.exe 'Z:/path/movie.swf'
+# drive it with xdotool, look with: import -window root shot.png
 ```

@@ -2033,3 +2033,42 @@ had neither (stubgen's placeholder answered alloc only). UIKit2.m now has both (
 as UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is
 needed: the browser's keys reach the Flash text field through air_key (CTPlayer::PostKeyboardEvent), as on the
 desktop player. airtest.js: TYPE=text types after the clicks. Gates: corpus 45/45.
+
+## Session 79: user bug reports, checked against Adobe's projectors
+
+Reference: Flash Player 32 projectors, the Linux one on Xvfb and the Windows one under Wine (HOWTO, Session 79).
+
+**Text fields** (stick-rpg). AIR for iOS leaves the caret, the selection and the keys to UITextField.
+tools/air/textdraw.py puts calls to plat/textdraw.c into RichEdit::Draw where FP35 draws them; the same file gives
+HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's clipboard. Held keys repeat.
+
+**The Edit menu.** AIR's View::RightMouseDown still has the desktop rules: a right press on a selectable field without
+the focus gives it the focus and the caret, and no menu shows; on the focused field Flash shows Cut, Copy, Paste,
+Delete, Select All, Settings, Global Settings, About. Password: no Cut or Copy. Read-only: only Copy and Select All.
+Non-selectable: the normal menu. A ContextMenu's own items show there on Linux but not on Windows; we follow Windows.
+Paste stays enabled when the page may read the clipboard, as a page can't know beforehand that it is empty. The normal
+menu gained 100% and Global Settings (opens the same panel). Missing: Print.
+
+**Right-click.** The movie keeps running under the menu but gets no input (3d_rainbow). A movie with a rightClick
+listener takes the click and no menu shows (Run 3).
+
+**Cursors** (SonicSpindrift: uncaught error at start). Mouse.registerCursor and friends are stubs in AIR iOS;
+plat/cursor.c keeps the registry and the page shows url() cursors. Mouse.hide() had never hidden the pointer.
+
+**Memory** (sm64, isle). rt.c has a coalescing allocator for big blocks; JIT modules are merged in batches; SWFs over
+1 MB stay outside wasm memory (plat/vfs.c "held" files). isle: 1467 -> 1047 MB at the peak.
+
+**isle's level transitions** came out wrong because gles2.js refused ReadPixels in BGRA.
+
+**penguins** froze on Next: two SParser fields were swapped in layout_fixes.tsv (0x16 and 0x17).
+
+**zook's blur scenes.** Layers up to 8221x5259 at quality 3, mostly transparent. plat/blur.c is AIR's box blur four rows
+at a time in SIMD, now skipping transparent spans; plat/blit.c is PixelBlit32Ato32 in SIMD. Both are byte-identical to
+AIR's (blurcmp.sh, blitcmp.sh). In this container about 3.0-3.5 -> 4 fps in the scene; Adobe's Linux projector does
+about 2 there. Filters run on the CPU in both. What is left: blur 46%, blits 18%, clearing and freeing the layers 20%;
+Flash can split filters over threads, we have one.
+
+**tools/build_all.sh** builds everything from nothing; run on a fresh clone and an empty work directory.
+fp35tables.py now reads `$W/syms.tsv` (was /tmp/sym/all.tsv).
+
+Gates: corpus 45/45 (AS2 4/4) with the JIT and with jit=0, st3dtri60 [64,65,127,255], eitest 14/14.

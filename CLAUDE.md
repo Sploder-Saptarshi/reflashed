@@ -9,7 +9,8 @@ Flash content on WebAssembly from Adobe AIR 32's runtime: the iOS runtime's armv
 Player 35 (arm64 Debugger build) and an AS3 JIT (avmplus CodegenLIR + a LIR -> wasm back end).
 The Flash Player 32 x86 recompilation was removed in Session 70 (last at commit 008201f).
 
-- `docs/HOWTO.md`: every command, organised by session (Session 69: rebuilding from scratch).
+- `tools/build_all.sh`: everything from scratch in one command (`docs/HOWTO.md`, first section).
+- `docs/HOWTO.md`: every command, organised by session.
 - `docs/NOTES.md`: the lab notebook, with one "Session N" section per piece of work. Read the latest sessions before touching an area.
 - `STATUS.md`: the one-line summary per session.
 
@@ -42,7 +43,7 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
 ## Commands
 
 ```bash
-W=/home/user/dl/air/w; export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
+W=/home/user/dl/air/w; export CHROME=/opt/pw-browsers/chromium   # or wherever Chromium is; ~/air-build/w after build_all.sh
 REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W
 node airwasm/web/aircorpus.js                                   # corpus, must be 45/45 (AS2 4/4)
 cd airwasm/web && node airtest.js st3dtri60.swf out.png         # px [64,65,127,255]

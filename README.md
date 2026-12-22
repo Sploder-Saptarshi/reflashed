@@ -13,7 +13,15 @@ from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles metho
 - `site/`: the deployable site (`tools/make_site.sh` fills `assets/` and `js/`)
 - `docs/HOWTO.md`: every command; `docs/NOTES.md`: the lab notebook; `STATUS.md`: one line per session
 
-Nothing from Adobe's SDK or Flash Player is committed; see docs/HOWTO.md (Session 69) for rebuilding.
+## Building
+
+```bash
+bash tools/build_all.sh --fp35 "/path/to/Flash Player Debugger.app"
+```
+
+One command on Ubuntu 24.04: it installs the tools, downloads the AIR SDK from Adobe, and ends with a site zip in
+`~/air-build`. `--fp35` is your own copy of Flash Player 35's macOS Debugger (for AS1/AS2; optional). Details in
+docs/HOWTO.md. Nothing from Adobe's SDK or Flash Player is committed.
 
 The earlier engine, a static x86 -> C -> wasm recompilation of Flash Player 32's PPAPI plugin, was removed in
 Session 70; it is at commit 008201f (the last commit with it).
