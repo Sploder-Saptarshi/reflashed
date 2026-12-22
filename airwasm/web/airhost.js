@@ -120,6 +120,7 @@
     const putStr = (p, n, s) => { const b = enc.encode(s); const k = Math.min(b.length, n - 1); u8().set(b.subarray(0, k), p); u8()[p + k] = 0; };
     const alloc = (bytes) => { const q = x.malloc(bytes.length || 1); u8().set(bytes, q); return q; };
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
+    const held = [];
     const cursors = new Map(); let cursorTimer = 0;
     let clip = '', imageId = 0, httpId = 0; const http = new Map(), images = new Map(), traceCount = new Map(), missing = new Map(); let lateLines = 0;
     const fontTables = o.fontTables || (() => new Map());
@@ -392,6 +393,7 @@
       host_lc_ticks: () => Math.floor(Date.now() * 0.06) >>> 0,
       host_ei_result: (p, n) => { u8().set(enc.encode(eiResult).subarray(0, n), p); },
       // the mouse cursor (plat/cursor.c): WindowCursorType -> CSS
+      host_file_read: (id, pos, p, n) => { u8().set(held[id - 1].subarray(pos, pos + n), p); },
       host_cursor: (t) => {
         clearInterval(cursorTimer); if (!o.canvas) return;
         const own = cursors.get(t - 100), css = (f) => { o.canvas.style.cursor = f || { 0: 'none', 2: 'pointer', 3: 'grab', 4: 'text' }[t] || 'default'; };
@@ -466,7 +468,9 @@
     // the bundle ADT makes for iOS: the SWF, META-INF/AIR/application.xml, and an Info.plist carrying the descriptor
     function bundle(swfName, swf, opts = {}) {
       const ver = Math.max(swf[3] || 0, 44), mode = opts.renderMode || 'direct';
-      addFile(BUNDLE + '/' + swfName, swf);
+      // a big movie stays here (plat/vfs.c reads it in pieces): the player keeps its own decompressed copy, and wasm memory ends at 2 GB
+      if (swf.length > 1 << 20) { held.push(swf); const pp = alloc(enc.encode(BUNDLE + '/' + swfName + '\0')); x.fw_vfs_add_held(pp, held.length, swf.length); x.free(pp); }
+      else addFile(BUNDLE + '/' + swfName, swf);
       addFile(BUNDLE + '/META-INF/AIR/application.xml', enc.encode(`<?xml version="1.0" encoding="utf-8"?>
 <application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
 <initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><depthAndStencil>true</depthAndStencil><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow><iPhone><requestedDisplayResolution>${(o.screen && o.screen[2] > 1) ? 'high' : 'standard'}</requestedDisplayResolution></iPhone></application>`));

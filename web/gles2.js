@@ -52,7 +52,13 @@ function glExtensions(gl) {
       TexSubImage2D: (a) => gl.texSubImage2D(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], u8s(a[9], pixSize(a[7], a[8], a[5], a[6]))),
       CompressedTexImage2D: (a) => gl.compressedTexImage2D(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[8], a[7])),
       VertexAttribPointer: (a) => gl.vertexAttribPointer(a[1], a[2], a[3], !!(a[4] & 255), a[5], a[6]), DrawElements: (a) => gl.drawElements(a[1], a[2], a[3], a[4]),
-      ReadPixels: (a) => gl.readPixels(a[1], a[2], a[3], a[4], a[5], a[6], u8(a[7], pixSize(a[5], a[6], a[3], a[4]))),
+      ReadPixels: (a) => {
+        const d = u8(a[7], pixSize(a[5], a[6], a[3], a[4]));
+        if (a[5] !== 0x80E1) { gl.readPixels(a[1], a[2], a[3], a[4], a[5], a[6], d); return; }
+        // GL_BGRA (iOS's GL_EXT_read_format_bgra; BitmapData from Context3D): WebGL reads RGBA only, so swap red and blue
+        gl.readPixels(a[1], a[2], a[3], a[4], gl.RGBA, gl.UNSIGNED_BYTE, d);
+        for (let i = 0; i < d.length; i += 4) { const r = d[i]; d[i] = d[i + 2]; d[i + 2] = r; }
+      },
       GetError: () => gl.getError(), GetString: (a) => { const k = a[1]; if (!strCache[k]) { const s = new TextEncoder().encode((k === 0x1f03 ? glExtensions(gl) : k === 0x1f02 ? 'OpenGL ES 2.0 (WebGL 1.0)' : k === 0x8b8c ? 'OpenGL ES GLSL ES 1.00' : (gl.getParameter(k) || '')) + '\0'); const p = alloc(s.length); u8(p, s.length).set(s); strCache[k] = p; } return strCache[k]; },
       GetIntegerv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setInt32(a[2] + 4 * i, v[i] | 0, true); else D.setInt32(a[2], typeof v === 'boolean' ? +v : (v | 0), true);  })(a); drain(a[1]); return r; },
       GetFloatv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setFloat32(a[2] + 4 * i, v[i], true); else D.setFloat32(a[2], +v || 0, true);  })(a); drain(a[1]); return r; },

@@ -18,7 +18,9 @@ int vsnprintf(char *, size_t, const char *, va_list);
 const char *fw_bundle_path(void) { return BUNDLE; }
 const char *fw_documents_path(void) { return HOME "/Documents"; }
 
-typedef struct node { char *path; int dir; unsigned char *data; long size, cap; double mtime, ctime; struct node *next; } node;   // times: ms since 1970
+// a big read-only file (the movie) can stay on the page's side: held = its number there, data = 0, read in pieces
+typedef struct node { char *path; int dir, held; unsigned char *data; long size, cap; double mtime, ctime; struct node *next; } node;   // times: ms since 1970
+void host_file_read(int held, double pos, void *b, int n);
 static node *tab[1024];
 static unsigned h(const char *s) { unsigned x = 2166136261u; while (*s) { x ^= (unsigned char)*s++; x *= 16777619u; } return x & 1023; }
 
@@ -77,9 +79,14 @@ static void drop(node *x) {
   free(x->path); free(x->data); free(x);
 }
 
+static void own(node *x) {   // bring a held file's bytes in, before it is changed
+  if (!x->held) return;
+  x->data = malloc(x->size + 1); host_file_read(x->held, 0, x->data, (int)x->size); x->cap = x->size; x->held = 0;
+}
+void fw_vfs_add_held(const char *path, int held, long size) { node *x = make(path, 0); free(x->data); x->data = 0; x->held = held; x->size = x->cap = size; }
 // host: add a bundle (or restored) file; takes ownership of data (malloc'ed)
 void fw_vfs_add_file(const char *path, unsigned char *data, long size) {
-  node *x = make(path, 0); free(x->data); x->data = data; x->size = x->cap = size;
+  node *x = make(path, 0); free(x->data); x->held = 0; x->data = data; x->size = x->cap = size;
 }
 static int inited;
 static void init(void) { if (inited) return; inited = 1; make(HOME "/Documents", 1); make(HOME "/Library/Caches", 1); make(HOME "/Library/Application Support", 1); make(HOME "/tmp", 1); make(BUNDLE, 1); }
@@ -91,7 +98,7 @@ int fw_vfs_unlink(const char *path) { init(); node *x = find(path); if (!x) retu
 int fw_vfs_rename(const char *a, const char *b) {
   init(); node *x = find(a); if (!x) return -1;
   node *y = make(b, x->dir); if (y == x) return 0;
-  free(y->data); y->data = x->data; y->size = x->size; y->cap = x->cap; x->data = 0;
+  free(y->data); y->data = x->data; y->size = x->size; y->cap = x->cap; y->held = x->held; x->data = 0;
   host_vfs_changed(x->path, 2); host_vfs_changed(y->path, 1); drop(x); return 0;
 }
 int fw_vfs_list(const char *dir, char *out, int n) {
@@ -112,15 +119,15 @@ int fw_vfs_list(const char *dir, char *out, int n) {
 }
 long fw_file_read(const char *path, unsigned char **out) {
   init(); node *x = find(path); if (!x || x->dir) return -1;
-  *out = malloc(x->size + 1); memcpy(*out, x->data, x->size); (*out)[x->size] = 0; return x->size;
+  *out = malloc(x->size + 1); if (x->held) host_file_read(x->held, 0, *out, (int)x->size); else memcpy(*out, x->data, x->size); (*out)[x->size] = 0; return x->size;
 }
 int fw_file_write(const char *path, const void *b, long n) {
   init(); node *x = make(path, 0); if (x->dir) return -1;
-  free(x->data); x->data = malloc(n + 1); memcpy(x->data, b, n); x->size = x->cap = n; x->mtime = host_date();
+  free(x->data); x->held = 0; x->data = malloc(n + 1); memcpy(x->data, b, n); x->size = x->cap = n; x->mtime = host_date();
   host_vfs_changed(x->path, 1); return 0;
 }
 // host: read a file back (persistence)
-unsigned char *fw_vfs_data(const char *path, long *size) { node *x = find(path); if (!x) return 0; *size = x->size; return x->data; }
+unsigned char *fw_vfs_data(const char *path, long *size) { node *x = find(path); if (!x) return 0; own(x); *size = x->size; return x->data; }
 
 // ---- POSIX file descriptors
 enum { O_RDONLY = 0, O_WRONLY = 1, O_RDWR = 2, O_APPEND = 8, O_CREAT = 0x200, O_TRUNC = 0x400, O_EXCL = 0x800 };
@@ -135,7 +142,7 @@ static int *err(void) { return &errno_val; }
 #define EISDIR 21
 
 void host_random(void *p, int n);
-static node randomDev = {"/dev/random", 0, 0, 0, 0, 0, 0, 0};
+static node randomDev = {"/dev/random", 0, 0, 0, 0, 0, 0, 0, 0};
 int open(const char *path, int flags, ...) {
   if (!strcmp(path, "/dev/random") || !strcmp(path, "/dev/urandom")) {   // random devices: reads come from crypto.getRandomValues
     for (int fd = 3; fd < 256; fd++) if (!fds[fd].used) { fds[fd] = (ofile){&randomDev, 0, flags, 1, 0}; return fd; }
@@ -145,7 +152,7 @@ int open(const char *path, int flags, ...) {
   if (!x) { if (!(flags & O_CREAT)) { *err() = ENOENT; return -1; } x = make(path, 0); }
   else if ((flags & O_CREAT) && (flags & O_EXCL)) { *err() = EEXIST; return -1; }
   if (x->dir && (flags & 3)) { *err() = EISDIR; return -1; }
-  if (flags & O_TRUNC) { x->size = 0; x->mtime = host_date(); }
+  if (flags & O_TRUNC) { own(x); x->size = 0; x->mtime = host_date(); }
   for (int fd = 3; fd < 256; fd++) if (!fds[fd].used) {
     fds[fd] = (ofile){x, (flags & O_APPEND) ? x->size : 0, flags, 1, 0};
     return fd;
@@ -158,13 +165,15 @@ long read(int fd, void *b, size_t n) {
   ofile *f = F(fd); if (!f) { *err() = EBADF; return -1; }
   if (f->n == &randomDev) { for (size_t i = 0; i < n; i += 65536) host_random((char *)b + i, (int)(n - i < 65536 ? n - i : 65536)); return (long)n; }
   long left = f->n->size - f->pos; if (left <= 0) return 0;
-  if ((long)n > left) n = left; memcpy(b, f->n->data + f->pos, n); f->pos += n; return (long)n;
+  if ((long)n > left) n = left;
+  if (f->n->held) host_file_read(f->n->held, f->pos, b, (int)n); else memcpy(b, f->n->data + f->pos, n);
+  f->pos += n; return (long)n;
 }
 long _read(int fd, void *b, size_t n) { return read(fd, b, n); }
 long write(int fd, const void *b, size_t n) {
   if (fd == 1 || fd == 2) { host_write(fd, b, (int)n); return (long)n; }
   ofile *f = F(fd); if (!f) { *err() = EBADF; return -1; }
-  node *x = f->n; if (f->flags & O_APPEND) f->pos = x->size;
+  node *x = f->n; own(x); if (f->flags & O_APPEND) f->pos = x->size;
   long end = f->pos + (long)n;
   if (end > x->cap) { long c = x->cap ? x->cap * 2 : 256; while (c < end) c *= 2; x->data = realloc(x->data, c); x->cap = c; }
   if (f->pos > x->size) memset(x->data + x->size, 0, f->pos - x->size);
@@ -180,7 +189,7 @@ long long lseek(int fd, long long off, int whence) {
   if (np < 0) return -1; f->pos = np; return np;
 }
 int ftruncate(int fd, long long len) {
-  ofile *f = F(fd); if (!f) return -1; node *x = f->n;
+  ofile *f = F(fd); if (!f) return -1; node *x = f->n; own(x);
   if (len > x->cap) { x->data = realloc(x->data, len); x->cap = len; }
   if (len > x->size) memset(x->data + x->size, 0, len - x->size);
   x->size = (long)len; f->dirty = 1; return 0;
