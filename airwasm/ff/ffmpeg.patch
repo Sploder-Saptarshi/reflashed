@@ -96,3 +96,59 @@ index 84595b1..41c0126 100644
      out->flags |= (AV_FRAME_FLAG_INTERLACED * interlaced_frame) |
                    (AV_FRAME_FLAG_TOP_FIELD_FIRST * top_field_first);
  
+diff --git a/libavcodec/mpegaudiodec_template.c b/libavcodec/mpegaudiodec_template.c
+index c73b1e0..297f065 100644
+--- a/libavcodec/mpegaudiodec_template.c
++++ b/libavcodec/mpegaudiodec_template.c
+@@ -1232,8 +1232,10 @@ static int mp_decode_layer3(MPADecodeContext *s)
+             s->granules[ch][1].scfsi = get_bits(&s->gb, 4);
+         }
+     }
+-    if (ret < 0)
++    if (ret < 0) {
++        s->last_buf_size = 0;
+         return ret;
++    }
+ 
+     for (gr = 0; gr < nb_granules; gr++) {
+         for (ch = 0; ch < s->nb_channels; ch++) {
+@@ -1309,7 +1311,9 @@ static int mp_decode_layer3(MPADecodeContext *s)
+         s->in_gb = s->gb;
+         init_get_bits(&s->gb, s->last_buf, (s->last_buf_size + s->extrasize) * 8);
+         s->last_buf_size <<= 3;
+-        for (gr = 0; gr < nb_granules && (s->last_buf_size >> 3) < main_data_begin; gr++) {
++        /* as Flash Player: the whole frame is lost, not just the granules without data */
++        k = (s->last_buf_size >> 3) < main_data_begin;
++        for (gr = 0; gr < nb_granules && k; gr++) {
+             for (ch = 0; ch < s->nb_channels; ch++) {
+                 g = &s->granules[ch][gr];
+                 s->last_buf_size += g->part2_3_length;
+diff --git a/libavcodec/mpegaudiodsp_template.c b/libavcodec/mpegaudiodsp_template.c
+index fbbd94e..91f32da 100644
+--- a/libavcodec/mpegaudiodsp_template.c
++++ b/libavcodec/mpegaudiodsp_template.c
+@@ -32,11 +32,12 @@
+ #if USE_FLOATS
+ #define RENAME(n) n##_float
+ 
+-static inline float round_sample(float *sum)
++/* as Flash Player: summed in double precision and cut to 16 bits towards zero */
++static inline float round_sample(double *sum)
+ {
+-    float sum1=*sum;
++    double sum1 = *sum * 32768;
+     *sum = 0;
+-    return sum1;
++    return (int)av_clipd(sum1, -32767, 32767) / 32768.0f;
+ }
+ 
+ #define MACS(rt, ra, rb) rt+=(ra)*(rb)
+@@ -128,7 +129,7 @@ void RENAME(ff_mpadsp_apply_window)(MPA_INT *synth_buf, MPA_INT *window,
+     int j;
+     OUT_INT *samples2;
+ #if USE_FLOATS
+-    float sum, sum2;
++    double sum, sum2;
+ #else
+     int64_t sum, sum2;
+ #endif

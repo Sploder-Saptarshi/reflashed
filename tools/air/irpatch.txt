@@ -165,3 +165,6 @@ CTAudioOutput /^define .*@_ZN13CocoaSoundMix13BufferOutImplE/,/^}/{s/icmp ult i3
 # a stream's sound starts at full level: the mixer's fade-in (the channel's byte 217) falls on a buffer that is still empty
 # on the desktop, where the decoder's thread has only just started; here that buffer already has sound
 NetStreamQueue /^define .*@_ZN17BufferedPlayQueue10StartSoundEv\(/,/^}/{s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 218$/\1 217/;s/store i8 0, ptr (%[0-9]+), align 2,/store i16 0, ptr \1, align 1,/}
+# mp3decoder: Flash Player refills its MP3 decoder before every frame (airwasm/ff/airmp3.c; AIR's libmad class is weak)
+mp3decoder s/call i32 @_ZN18PlatformMp3Decoder6DecodeEPhiPiS1_S1_\((.*)\) (#[0-9]+)$/call i32 @air_mp3_decode(\1, ptr nonnull %0, i32 %4) \2/
+mp3decoder $a declare i32 @air_mp3_decode(ptr, ptr, i32, ptr, ptr, ptr, ptr, i32)

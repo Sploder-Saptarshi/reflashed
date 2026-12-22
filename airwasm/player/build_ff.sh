@@ -1,10 +1,10 @@
 #!/bin/bash
-# build_ff.sh <ffmpeg source> <workdir>: FFmpeg's H.264 and AAC decoders for wasm32 -> <workdir>/ff/{libavcodec,libavutil}.a.
-# AIR's iOS library left these two to the phone's hardware; everything else (containers, buffering, timing, the other
+# build_ff.sh <ffmpeg source> <workdir>: FFmpeg's H.264, AAC and MP3 decoders for wasm32 -> <workdir>/ff/{libavcodec,libavutil}.a.
+# AIR's iOS library left the first two to the phone's hardware, and its MP3 decoder isn't desktop Flash Player's; everything else (containers, buffering, timing, the other
 # codecs) is AIR's own. The archives link into the player, which airwasm/ff/airff.c calls (LGPL 2.1, no GPL parts).
-# ff/ffmpeg-h264.patch gives H.264 the deviations of Flash Player's own decoder; it is made for FFmpeg n7.1.1.
+# ff/ffmpeg.patch gives them the deviations of Flash Player's own decoders; it is made for FFmpeg n7.1.1.
 set -e
-P=$(cd "$(dirname "$0")/../ff" && pwd)/ffmpeg-h264.patch
+P=$(cd "$(dirname "$0")/../ff" && pwd)/ffmpeg.patch
 SRC=$(cd "$1" && pwd); grep -q h264_sub_split "$SRC/libavcodec/h264_mb.c" || git -C "$SRC" apply "$P"
 O=$2/ff; mkdir -p $O/build; O=$(cd $O && pwd); cd $O/build
 RT=${WASI_SYSROOT:+--sysroot=$WASI_SYSROOT}
@@ -13,7 +13,7 @@ CF="--target=wasm32-wasi $RT -msimd128 -mbulk-memory -mnontrapping-fptoint -msig
   --extra-cflags="$CF" --extra-ldflags="$CF" --optflags=-O3 --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network \
   --disable-avformat --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-postproc \
   --disable-pthreads --disable-asm --disable-debug --disable-runtime-cpudetect --disable-iconv \
-  --enable-decoder=h264,aac > configure.out 2>&1 || { tail -20 configure.out ffbuild/config.log; exit 1; }
+  --enable-decoder=h264,aac,mp3float > configure.out 2>&1 || { tail -20 configure.out ffbuild/config.log; exit 1; }
 make -j$(nproc) libavcodec/libavcodec.a libavutil/libavutil.a > make.out 2>&1 && make install-headers DESTDIR= INCDIR=$O/include >> make.out 2>&1 || { grep -m5 "error" make.out; tail -5 make.out; exit 1; }
 cp libavcodec/libavcodec.a libavutil/libavutil.a $O
 # the maths functions the player's libc lacks, from wasi-libc, and clang's 128-bit helpers
