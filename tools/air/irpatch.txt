@@ -160,6 +160,9 @@ sdisplay $a declare void @_ZN11DisplayList24AddStageVideoSWFallbacksEv(ptr)
 # Video.smoothing (airwasm/plat/video.c)
 VideoGlue s/^define (.*)@_ZN7avmplus11VideoObject13set_smoothingEb\(/define \1@air_orig_set_smoothing(/
 VideoGlue $a declare void @_ZN7avmplus11VideoObject13set_smoothingEb(ptr, i1 zeroext)
+# (AVM1's setter does nothing for true)
+callbacks /^define .*@_ZN11NativeVideoL12DispatchProcEP10NativeInfo\(/,/^}/{/CorePlayer9ToBooleanERK10ScriptAtom/{n;s/^  br i1 (%[0-9]+), label %[0-9]+, label (%[0-9]+)$/  call void @air_video_smooth(ptr %45, i1 zeroext \1)\n  br label \2/;:a;n;/^  store i8 /!ba;s/^.*$//}}
+callbacks $a declare void @air_video_smooth(ptr, i1 zeroext)
 sobject /^define .*@_ZN7SObject10BuildEdgesEP10STransformPK10Scale9Infobb\(/,/^}/{/^  store i16 65, ptr/{n;n;n;n;s/^  (%[0-9]+) = or i16 (%[0-9]+), 2$/  \1 = call i16 @air_video_style(ptr %0, i16 \2)/}}
 sobject $a declare i16 @air_video_style(ptr, i16)
 # smoothed opaque bitmaps (airwasm/plat/smooth.c)

@@ -2097,7 +2097,7 @@ VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), w
   macroblocks in P and B slices, and for streams that may hold fields; see the comments in ffmpeg.patch. 10 bit chroma
   is kept to 9 bits. PTS is the tag's time plus the signed 24 bit offset, held to +-8000 ms.
 - H.263 deblocking (plat/h263post.c), scaled software video (plat/bltcodec.c, with the desktop SIMD code's signed 16 bit
-  fraction), Video.smoothing and smoothed bitmaps (plat/video.c, plat/smooth.c).
+  fraction), Video.smoothing and smoothed bitmaps (plat/video.c, for AS3 and AS2, plat/smooth.c).
 
 **StageVideo** (plat/stagevideo.c). In a window the desktop player has no GPU planes: it composites up to eight in
 software (CPUVideoPlane), also for old SWF versions. AIR iOS has one GPU plane. Its View was compiled with a
@@ -2116,10 +2116,10 @@ planes match the projector to the pixel. On the desktop GPU planes appear only i
   doubles (armv7 iOS), as every C mirror of an AIR object must.
 
 **NetStream.** 100 ms default buffer and 30 s behind the playhead, as on the desktop (iOS: 3 s). Event order and API
-results match (videoapi.hx, videoev.hx), except that an extra Buffer.Full or Buffer.Empty and `time` offsets of 0.1-0.3 s
-vary with the device and the network, on the projector from run to run too.
+results match (videoapi.hx, videoev.hx, AS2: avm1/videoev.as) up to timing: the order of Play.Start and Buffer.Full at
+the start and `time` within 0.1-0.3 s vary on the projector from run to run too. The projector must have a sound device
+for this (a PulseAudio null sink will do): without one `audioCodec` is 128 and it sends extra Buffer.Full events.
 
-**Known differences.** Fullscreen StageVideo has not been compared. AVM1's Video.smoothing has not been compared. The
-Linux projector ignores a StageVideo's zoom while paused; ours changes it, as on Windows. Video to a Stage3D
+**Known differences.** Fullscreen StageVideo has not been compared. The Linux projector ignores a StageVideo's zoom while paused; ours changes it, as on Windows. Video to a Stage3D
 VideoTexture draws, but the projectors here refuse it on their software driver (#3684), so its colours are unchecked.
 Still missing: camera, microphone, RTMP (sockets), DRM.

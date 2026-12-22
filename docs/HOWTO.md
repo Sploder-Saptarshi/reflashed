@@ -634,3 +634,12 @@ cd tools/tests/hx; cp videoev.hx /tmp/Videoev.hx     # Haxe wants the class name
 haxe -cp /tmp -main Videoev -swf videoev.swf -swf-version 32 -D swf-header=400:400:30:ffffff   # size and fps: the .hx file's first line
 # VideoTransforms.hx plays p.flv; the tests leave their log in a SharedObject of the same name, as projectors have no trace
 ```
+
+AS2: `tools/tests/avm1/{videosmooth,videoev}.as` are the first frame's script of a movie with a Video named `the_video`,
+e.g. Ruffle's tests/tests/swfs/avm1/netstream_play_flv; JPEXS puts them in (the folder names matter):
+
+```bash
+mkdir -p in/scripts/frame_1; cp tools/tests/avm1/videosmooth.as in/scripts/frame_1/DoAction.as
+java -jar ffdec-cli.jar -importScript netstream_play_flv/test.swf out.swf in      # next to a.flv, b.flv, c.mp4
+# the projector with sound: pulseaudio with module-null-sink, and ~/.asoundrc: pcm.!default { type pulse }
+```
