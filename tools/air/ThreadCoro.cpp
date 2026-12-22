@@ -4,6 +4,7 @@
 // coroutines with a suspend point at each of these calls; LLVM's own coro passes (in default<O2>) do the splitting.
 //   call i1 Wait(w, ms)   ->  air_coro_wait(w, ms); suspend; air_coro_woken()
 //   call void DoSleep(ms) ->  air_coro_wait(null, ms); suspend
+//   (a helper that sleeps itself, as FileStream::FileThreadCommandReset, is inlined into the thread first)
 //   ret                   ->  air_coro_done(); free the frame; ret
 // plat/threads.c keeps the list of coroutines and resumes them (frame word 0 is the resume function).
 //   opt -load-pass-plugin=./ThreadCoro.so -passes=thread-coro in.ll -o out.ll      (after freeze-layout and lowerinvoke)
@@ -16,6 +17,7 @@
 #include "llvm/Passes/PassPlugin.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include "llvm/Transforms/Utils/Cloning.h"
 using namespace llvm;
 
 namespace {
@@ -24,13 +26,24 @@ const char *const Threads[] = {"_ZN10FileStream10FileThreadEv", "_ZN9NetStream14
   "_ZN20VP6VideoDecompressor10threadFuncEPS_"};
 
 struct ThreadCoro : PassInfoMixin<ThreadCoro> {
+  static bool sleeps(CallInst &K) {
+    Function *G = K.getCalledFunction();
+    return G && (G->getName() == "_ZN11TThreadWait4WaitEj" || G->getName() == "_ZN11TThreadWait7DoSleepEi");
+  }
+  static void inlineSleepers(Function &F) {
+    SmallVector<CallInst *, 4> calls;
+    for (Instruction &I : instructions(F)) if (auto *K = dyn_cast<CallInst>(&I)) if (Function *G = K->getCalledFunction())
+      if (G != &F && !G->isDeclaration() && any_of(instructions(*G), [](Instruction &J) { auto *L = dyn_cast<CallInst>(&J); return L && sleeps(*L); }))
+        calls.push_back(K);
+    for (CallInst *K : calls) { InlineFunctionInfo IFI; InlineFunction(*K, IFI); }
+  }
   static unsigned convert(Function &F) {
+    inlineSleepers(F);
     Module &M = *F.getParent(); LLVMContext &C = M.getContext();
     SmallVector<CallInst *, 4> waits; SmallVector<ReturnInst *, 4> rets;
     for (Instruction &I : instructions(F)) {
       if (auto *R = dyn_cast<ReturnInst>(&I)) rets.push_back(R);
-      if (auto *K = dyn_cast<CallInst>(&I)) if (Function *G = K->getCalledFunction())
-        if (G->getName() == "_ZN11TThreadWait4WaitEj" || G->getName() == "_ZN11TThreadWait7DoSleepEi") waits.push_back(K);
+      if (auto *K = dyn_cast<CallInst>(&I)) if (sleeps(*K)) waits.push_back(K);
     }
     if (waits.empty()) return 0;
     Type *I32 = Type::getInt32Ty(C), *I1 = Type::getInt1Ty(C), *V = Type::getVoidTy(C); PointerType *P = PointerType::getUnqual(C);
