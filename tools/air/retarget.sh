@@ -19,6 +19,9 @@ grep -E "^$b " $T/irpatch.txt 2>/dev/null | while read -r m expr; do sed -i -E "
 if [ "$b" = Interpreter ]; then python3 -I $T/interpsplit.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && opt-18 -passes=simplifycfg "$out/$b.s.ll" -S -o "$out/$b.f.ll" && rm "$out/$b.s.ll"; fi
 # text selection and the caret in text fields (airwasm/plat/textdraw.c)
 if [ "$b" = edittext ]; then python3 -I $T/textdraw.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && mv "$out/$b.s.ll" "$out/$b.f.ll" || { echo textdraw > "$out/$b.fail"; exit; }; fi
+# the background threads as coroutines (ThreadCoro.cpp); LLVM splits them in the default<O2> run below
+case "$b" in filestream|NetStream|AsyncAVDecoder|VP6Codec)
+  opt-18 -load-pass-plugin=$T/ThreadCoro.so -passes=thread-coro "$out/$b.f.ll" -S -o "$out/$b.s.ll" 2>>"$out/$b.log" && mv "$out/$b.s.ll" "$out/$b.f.ll" || { echo threadcoro > "$out/$b.fail"; exit; };; esac
 AIR_OPT=${AIR_OPT-O2}
 # AIR_OPT (default O2; empty: off; O3): optimise again for wasm32 (Apple built the bitcode -Os for armv7): optsize/minsize off, then
 # LLVM's pipeline with the wasm cost model, so loops vectorise to SIMD128 and inlining follows wasm's costs

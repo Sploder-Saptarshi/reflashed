@@ -369,7 +369,8 @@ int pthread_cond_wait(void *c, void *m) { (void)c; (void)m; host_abort(3); }
 int _pthread_cond_wait(void *c, void *m) __attribute__((alias("pthread_cond_wait")));
 int pthread_cond_timedwait_relative_np(void *c, void *m, const void *t) { (void)c; (void)m; (void)t; return 60; }
 IMPORT("host_thread_create") int host_thread_create(void *(*f)(void *), void *arg);
-int pthread_create(void *t, const void *a, void *(*f)(void*), void *arg) { (void)t; (void)a; return host_thread_create(f, arg); }
+int air_thread_ok;   /* plat/threads.c runs this one as a coroutine */
+int pthread_create(void *t, const void *a, void *(*f)(void*), void *arg) { (void)t; (void)a; if (air_thread_ok) return 0; return host_thread_create(f, arg); }
 int pthread_join(void *t, void **r) { (void)t; (void)r; return 3; }
 int _pthread_join(void *t, void **r) __attribute__((alias("pthread_join")));
 int pthread_detach(void *t) { (void)t; return 0; }

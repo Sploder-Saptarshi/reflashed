@@ -155,6 +155,7 @@ void fw_timer_cancel(int id) {
 }
 // returns ms of the next timer (or -1)
 double fw_tick(void) {
+  extern void air_threads_run(void); air_threads_run();   // the player's background threads (plat/threads.c)
   double now = host_now();
   int guard = 0;
   while (timers && timers->at <= now && guard++ < 1000) {

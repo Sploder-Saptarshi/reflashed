@@ -47,6 +47,11 @@ sdoactions s/@_ZN10CorePlayer15HandleDoActionsEb\(ptr nonnull %0, i1 zeroext und
 # OSXMiniThreads: TSafeThread::Start becomes air_orig_TSafeThreadStart; plat/threads.c runs a socket's connect thread
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList\(/define \1@air_orig_TSafeThreadStart(/
 OSXMiniThreads $a declare void @_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(ptr, ptr, ptr, i32, ptr, i32, ptr)
+OSXMiniThreads s/^define (.*)@_ZN11TSafeThread4StopEi\(/define \1@air_orig_TSafeThreadStop(/
+OSXMiniThreads $a declare zeroext i1 @_ZN11TSafeThread4StopEi(ptr, i32)
+OSXMiniThreads s/^define (.*)@_ZN11TThreadWait4WaitEj\(/define \1@air_orig_TThreadWaitWait(/
+OSXMiniThreads s/^define (.*)@_ZN11TSafeThread15CheckForSuspendEv\(/define \1@air_orig_CheckForSuspend(/
+OSXMiniThreads $a declare void @_ZN11TSafeThread15CheckForSuspendEv(ptr)
 # EventDispatcherGlue: DispatchMouseEvent becomes air_orig_DispatchMouseEvent; plat/extif.c's wrapper notes when a
 # right-click's MouseEvent.CONTEXT_MENU goes out (the page then shows Flash Player's menu, or nothing when the movie
 # took the right button for itself)

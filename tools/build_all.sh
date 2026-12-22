@@ -49,7 +49,7 @@ avmplus() {
   cd $AVMPLUS; git checkout -q -f 858d034; git apply $R/airwasm/avmplus-air32.patch
 }
 plugins() {
-  cd $T; for p in FreezeLayout AsmFix ObjcLower GcSpill TraceFn LayoutDump FieldUse; do echo $p; done |
+  cd $T; for p in FreezeLayout AsmFix ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse; do echo $p; done |
     xargs -P$J -I{} sh -c 'clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) $T/{}.cpp -o $T/{}.so'
 }
 unpack() { # both slices' bitcode

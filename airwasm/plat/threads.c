@@ -1,10 +1,105 @@
-// TSafeThread::Start: the page has one thread (pthread_create says EAGAIN), so a TSafeThread never runs. A socket's
-// connect runs on one (PlatformSocket::ThreadMain: resolve the name, connect, then return); it is short, so it runs
-// here to completion and PlatformSocket::Poll on the main thread then reports how it went. AIR's own Start is
-// air_orig_TSafeThreadStart (tools/air/irpatch.txt).
+// The player's threads on a page that has one.
+// A socket's connect runs on a TSafeThread (PlatformSocket::ThreadMain: resolve the name, connect, then return); it is
+// short, so it runs here to completion and PlatformSocket::Poll on the main thread then reports how it went.
+// The file, data-feed, decode (AsyncAVDecoder) and VP6 threads are coroutines (tools/air/ThreadCoro.cpp): each runs until
+// it would sleep and is resumed from the run loop (air_threads_run) when it was kicked or its time is up. When the main
+// thread itself waits (TSafeThread::Stop, TThreadWait::Wait), the coroutines run meanwhile, as they would beside it.
+// AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_* (tools/air/irpatch.txt).
+#define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
+IMPORT("host_now") double host_now(void);
+typedef unsigned char u8;
+
 void _ZN14PlatformSocket10ThreadMainEPv(void *arg);
+void _ZN10FileStream14FileThreadFuncEPv(void *arg);
+void _ZN9NetStream23DataFeedThreadEntryFuncEPv(void *arg);
+void _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv(void *arg);
+void _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv(void *arg);
+void _ZN20VP6VideoDecompressor10threadFuncEPS_(void *arg);
+void _ZN10ThreadList6RemoveEP11TSafeThread(void *list, void *t);
 void air_orig_TSafeThreadStart(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack, void *list);
+extern int air_thread_ok;   // rt.c: pthread_create answers 0 (started) instead of EAGAIN
+
+// armv7 layouts: TSafeThread {quit 132, running 204, suspended 292, list 296}, TThreadWait {kicked 76}
+#define QUIT(t) (*(u8 *)((char *)(t) + 132))
+#define RUNNING(t) (*(u8 *)((char *)(t) + 204))
+#define SUSPENDED(t) (*(int *)((char *)(t) + 292))
+#define LIST(t) (*(void **)((char *)(t) + 296))
+#define KICKED(w) (*(u8 *)((char *)(w) + 76))
+
+typedef struct { void *thread, (*start)(void *), *arg, *frame, *wait; double until; _Bool busy; } Co;
+enum { MAX = 64 };
+static Co cos[MAX];
+static Co *cur;
+
+void air_coro_begin(void *frame) { cur->frame = frame; }
+void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = ms == -1 ? 1e300 : host_now() + (unsigned)ms; }
+// TThreadWait::Wait's answer: false when kicked, true when the time ran out
+_Bool air_coro_woken(void) { void *w = cur->wait; if (w && KICKED(w)) { KICKED(w) = 0; return 0; } return 1; }
+void air_coro_done(void) {
+  void *t = cur->thread, *l = LIST(t);
+  cur->thread = 0;
+  if (l) _ZN10ThreadList6RemoveEP11TSafeThread(l, t);
+  RUNNING(t) = 0; QUIT(t) = 0;
+}
+
+static _Bool ready(Co *c, double now) {
+  if (!c->thread || c->busy || SUSPENDED(c->thread)) return 0;
+  return !c->frame || (c->wait && KICKED(c->wait)) || now >= c->until;
+}
+static void run(Co *c) {
+  Co *was = cur; cur = c; c->busy = 1;
+  if (!c->frame) c->start(c->arg); else (*(void (**)(void *))c->frame)(c->frame);
+  c->busy = 0; cur = was;
+}
+// each coroutine that has something to do, once; whether any had
+static _Bool step(void) {
+  _Bool any = 0; double now = host_now();
+  for (Co *c = cos; c < cos + MAX; c++) if (ready(c, now)) { run(c); any = 1; }
+  return any;
+}
+// from the run loop, before the timers and before the sound is mixed. The rounds let one thread's work reach the next
+// (file -> feed -> decode) in the same turn; the time limit leaves a slow decode room for the frame itself
+void air_threads_run(void) { double end = host_now() + 12; for (int i = 0; i < 8 && step() && host_now() < end; i++) ; }
+
 void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack, void *list) {
   if (f == _ZN14PlatformSocket10ThreadMainEPv) { f(arg); return; }
+  Co *c = 0;
+  if (f == _ZN10FileStream14FileThreadFuncEPv || f == _ZN9NetStream23DataFeedThreadEntryFuncEPv || f == _ZN20VP6VideoDecompressor10threadFuncEPS_ ||
+      f == _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv || f == _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv)
+    for (Co *k = cos; k < cos + MAX && !c; k++) if (!k->thread && !k->busy) c = k;
+  air_thread_ok = c != 0;
   air_orig_TSafeThreadStart(t, f, arg, pri, name, stack, list);
+  air_thread_ok = 0;
+  if (c && RUNNING(t)) *c = (Co){ .thread = t, .start = f, .arg = arg };
 }
+
+// Stop: ask the thread to quit and let it (and the others) run until it has. It is resumed even when nothing kicked it,
+// as if its sleep had just ended, so the page never sits out a wait
+_Bool _ZN11TSafeThread4StopEi(void *t, int ms) {
+  if (!RUNNING(t)) return 1;
+  QUIT(t) = 1;
+  double end = host_now() + ms;
+  while (RUNNING(t)) {
+    Co *c = 0;
+    for (Co *k = cos; k < cos + MAX; k++) if (k->thread == t) c = k;
+    if (!c || c->busy) return 0;       // not one of ours, or the thread stopping itself
+    if (!c->frame) { c->thread = 0; RUNNING(t) = 0; QUIT(t) = 0; break; }   // never ran
+    run(c);
+    if (RUNNING(t)) step();
+    if (host_now() >= end) return 0;
+  }
+  return 1;
+}
+// Wait on the main thread (in a coroutine it is a suspend point): the others run until one kicks w
+_Bool _ZN11TThreadWait4WaitEj(void *w, int ms) {
+  double end = ms == -1 ? 1e300 : host_now() + (unsigned)ms;
+  while (!KICKED(w)) {
+    _Bool any = step();
+    if (KICKED(w)) break;
+    if (host_now() >= end || (!any && ms == -1)) return 1;   // nobody left who could kick it
+    if (!any) return 1;                                      // the page can't sleep: as if the time ran out
+  }
+  KICKED(w) = 0;
+  return 0;
+}
+void _ZN11TSafeThread15CheckForSuspendEv(void *t) { (void)t; }   // a suspended coroutine is not resumed (ready)
