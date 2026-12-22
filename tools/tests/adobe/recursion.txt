@@ -1,0 +1,13 @@
+static Error: Error #1023
+static deep
+locals Error: Error #1023
+locals deep
+dynamic Error: Error #1023
+dynamic deep
+closure Error: Error #1023
+closure deep
+try Error: Error #1023
+try deep
+sort Error: Error #1023
+sort deep
+pasted

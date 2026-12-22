@@ -1,0 +1,8 @@
+off 000000000000 00000111100000 otruefalsetruefalse (x=10, y=20)(x=10, y=20)(x=50, y=50, w=50, h=50)(x=50, y=50, w=50, h=50)
+child off 000000000000 00000000000000 otruetruefalsefalse (x=5, y=20)(x=20, y=20)(x=100, y=50, w=100, h=50)(x=50, y=50, w=50, h=50)
+parent off 000000000000 00000000000000 otruetruefalsefalse (x=5, y=20)(x=20, y=20)(x=100, y=50, w=100, h=50)(x=50, y=50, w=50, h=50)
+on 000000111000 00000111100000 otruefalsetruefalse (x=10, y=20)(x=10, y=20)(x=50, y=50, w=50, h=50)(x=50, y=50, w=50, h=50)
+removed 000000000000 00000111100000 otruefalsetruefalse (x=10, y=20)(x=10, y=20)(x=50, y=50, w=50, h=50)(x=50, y=50, w=50, h=50)
+scaled 000000000000 00111100000000 ofalsefalsetruetrue (x=20, y=40)(x=5, y=10)(x=25, y=25, w=25, h=25)(x=50, y=50, w=50, h=50)
+rot 000000000000 00000000000000 ofalsefalsetruetrue (x=37.3, y=24.65)(x=-0.65, y=11.15)(x=-3.35, y=34.15, w=34.15, h=34.15)(x=50, y=50, w=50, h=50)
+pasted

@@ -1,0 +1,11 @@
+f0 off x 30 (a=1, b=0, c=0, d=1, tx=30, ty=0) (x=31, y=1)(x=80, y=50, w=50, h=50)
+scale 2(a=2, b=0, c=0, d=1, tx=30, ty=0) w100
+m 7(a=3, b=0, c=0, d=3, tx=7, ty=7)(x=10, y=10)
+in sprite (x=10, y=10)(x=157, y=157, w=150, h=150)150
+on (x=10, y=10)(x=157, y=157, w=150, h=150)150 truetrue
+f3 off x 30 (a=1, b=0, c=0, d=1, tx=30, ty=0) (x=31, y=1)(x=80, y=50, w=50, h=50)
+scale 2(a=2, b=0, c=0, d=1, tx=30, ty=0) w100
+m 7(a=3, b=0, c=0, d=3, tx=7, ty=7)(x=10, y=10)
+in sprite (x=10, y=10)(x=157, y=157, w=150, h=150)150
+on (x=10, y=10)(x=157, y=157, w=150, h=150)150 truetrue
+pasted
