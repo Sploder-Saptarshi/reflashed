@@ -15,7 +15,7 @@ const CTL = { SelectAll: ['a', 2], Copy: ['c', 2], Paste: ['v', 2], Cut: ['x', 2
 for (const [n, k, up, dn] of [['Left', 'ArrowLeft', 'Home'], ['Right', 'ArrowRight', 'End']]) for (const [a, sh] of [['Move', 0], ['Select', 1]]) {
   CTL[a + n] = [k, sh]; CTL[a + n + 'Word'] = [k, sh | 2]; CTL[a + n + 'Line'] = [up, sh]; CTL[a + n + 'Document'] = [up, sh | 2]; }
 async function input(host, ev, fps, alive) {
-  let mods = 0, x = 0, y = 0, down = 0, typed = null;
+  let mods = 0, x = 0, y = 0, down = 0, typed = null; const text = ev.some((e) => e.type === 'TextInput');   // a test without text events still means a real key, which types its character
   const key = (k, dn, dead) => {
     let name, code, ch = null;
     if (typeof k === 'object') { ch = k.Char ?? k.Numpad; name = ch; code = k.Numpad !== undefined ? (/\d/.test(ch) ? 96 + +ch : { '*': 106, '+': 107, '-': 109, '.': 110, '/': 111 }[ch]) : /[a-z0-9]/i.test(ch) ? ch.toUpperCase().charCodeAt(0) : { ';': 186, '=': 187, ',': 188, '-': 189, '.': 190, '/': 191, '`': 192, '[': 219, '\\': 220, ']': 221, "'": 222, ' ': 32, ':': 186, '+': 187, '<': 188, '_': 189, '>': 190, '?': 191, '~': 192, '{': 219, '|': 220, '}': 221, '"': 222 }[ch] ?? (')!@#$%^&*('.includes(ch) ? 48 + ')!@#$%^&*('.indexOf(ch) : 0); }
@@ -34,7 +34,7 @@ async function input(host, ev, fps, alive) {
       case 'MouseDown': down |= b[2]; if (x !== last[0] || y !== last[1]) host.mouse(0, x, y, down & ~b[2]); last = [x, y]; host.mouse(b[0], x, y, down | ((e.index ?? 0) + 1) << 8); break;
       case 'MouseUp': down &= ~b[2]; if (x !== last[0] || y !== last[1]) host.mouse(0, x, y, down | b[2]); last = [x, y]; host.mouse(b[1], x, y, down | 1 << 8); break;
       case 'MouseWheel': host.mouse(7, x, y, Math.round(e.lines ?? e.pixels / 33)); break;
-      case 'KeyDown': key(e.key, true, e.key.Char && (ev[i + 1] || {}).codepoint !== e.key.Char); break;
+      case 'KeyDown': key(e.key, true, text && e.key.Char && (ev[i + 1] || {}).codepoint !== e.key.Char); break;
       case 'KeyUp': key(e.key, false); break;
       case 'FocusLost': host.focus(false); break;
       case 'FocusGained': host.focus(true); break;
@@ -87,7 +87,7 @@ async function play(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lin
   const player = { canvas, frames: 0 }; let err = null, fps = 24, ticksDone = 0;
   try {
     const swf = new Uint8Array(await get(t.url, 'arrayBuffer')), head = await SwfSize.parse(swf);
-    fps = Math.min(Math.max(t.fps || 24, 1), 120);
+    fps = Math.min(Math.max(t.fps || 24, 0.2), 120);
     window.fetch = mock(t, out);
     await AIRPlayer.start(canvas, { fileDialog: dialog, ...(t.file ? { fetchSync: (rel) => syncBytes(rel, t) } : {}), projector: true, player, swf, swfUrl: t.file ? 'file:///' + t.url.replace(/.*\//, '') : new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: (t.size && t.size[2]) || 1, asTrace: true, jit: t.jit !== false, test: true, stack: t.stack, store: t.store || mem(), keys: document.createElement('div'),
       storageRequest: (r) => r.answer(true), openURL: (u, win, post) => {   // as the tests' navigator traces it
@@ -103,7 +103,7 @@ async function play(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lin
       if (player.error) break;
       const now = performance.now(); if (!fed) { t1 = Math.max(t1, now - limit + 600); if (now - t0 > 60000) break; continue; }
       if (norm(out.join('\n')) === t.expect && now - t1 > Math.min(limit, 250)) break;
-      if (now - t1 > Math.min(limit, 25000)) break;
+      if (now - t1 > Math.min(limit, fps < 1 ? 45000 : 25000)) break;
     }
   } catch (e) { err = String(e && e.message || e); }
   if (player.error) err = player.error;
