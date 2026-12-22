@@ -7,7 +7,8 @@
     if (!b || b.length < 2) return null; const n = b[0] >> 3; if (!n || b.length < Math.ceil((5 + 4 * n) / 8) + 4) return null; let bp = 5;
     const rd = (k) => { let v = 0; for (let i = 0; i < k; i++, bp++) v = v * 2 + ((b[bp >> 3] >> (7 - (bp & 7))) & 1); return v >= 2 ** (k - 1) ? v - 2 ** k : v; };
     const x0 = rd(n), x1 = rd(n), y0 = rd(n), y1 = rd(n), o = Math.ceil(bp / 8);
-    return { w: Math.round((x1 - x0) / 20), h: Math.round((y1 - y0) / 20), twips: [x0, x1, y0, y1], frameRate: b[o + 1] + b[o] / 256 };
+    const ok = x1 > x0 && y1 > y0;   // a broken header can hold an empty or negative stage: Flash's usual size then
+    return { w: ok ? Math.round((x1 - x0) / 20) : 550, h: ok ? Math.round((y1 - y0) / 20) : 400, twips: [x0, x1, y0, y1], frameRate: b[o + 1] + b[o] / 256 };
   }
   async function inflateHead(z) {   // zlib stream (truncated is fine) -> first output chunk
     const ds = new DecompressionStream('deflate'), w = ds.writable.getWriter(), r = ds.readable.getReader();

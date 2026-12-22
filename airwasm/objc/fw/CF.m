@@ -51,13 +51,22 @@ CFIndex CFHash(id a) { return (CFIndex)[a hash]; }
 id CFCopyDescription(id a) { return [[a description] retain]; }
 
 // ---- strings
+// code pages Core Foundation has names for here; every other one the browser knows is 0x40000000 | code page
+static const struct { CFStringEncoding e; unsigned cp; } kPages[] = {{kCFStringEncodingDOSJapanese, 932}, {kCFStringEncodingShiftJIS, 932},
+  {kCFStringEncodingGB_18030_2000, 54936}, {kCFStringEncodingBig5, 950}, {kCFStringEncodingEUC_KR, 949}, {kCFStringEncodingWindowsLatin2, 1250}};
+static unsigned codepage(CFStringEncoding e) {
+  for (unsigned i = 0; i < sizeof kPages / sizeof *kPages; i++) if (kPages[i].e == e) return kPages[i].cp;
+  return (e >> 28) == 4 ? e & 0xfffffff : 0;
+}
+int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);   // airhost.js
+int host_encode(unsigned cp, const unichar *c, int n, int loss, unsigned char *out, int max);
 static NSUInteger nsenc(CFStringEncoding e) {
   switch (e) {
   case kCFStringEncodingUTF8: return 4; case kCFStringEncodingASCII: return 1; case kCFStringEncodingISOLatin1: return 5;
   case kCFStringEncodingWindowsLatin1: return 12; case kCFStringEncodingMacRoman: return 30; case kCFStringEncodingUnicode: return 10;
   case kCFStringEncodingUTF16LE: return 0x94000100; case kCFStringEncodingUTF16BE: return 0x90000100;
   }
-  return 0;
+  return codepage(e) ? 0x40000000 | codepage(e) : 0;
 }
 CFStringRef CFStringCreateWithCString(void *al, const char *s, CFStringEncoding e) { (void)al; NSUInteger n = nsenc(e); return s ? [[NSString alloc] initWithBytes:s length:strlen(s) encoding:n ? n : 4] : nil; }
 CFStringRef CFStringCreateWithBytes(void *al, const void *b, CFIndex n, CFStringEncoding e, BOOL bom) { (void)al; (void)bom; NSUInteger k = nsenc(e); return [[NSString alloc] initWithBytes:b length:n encoding:k ? k : 4]; }
@@ -70,7 +79,7 @@ unichar CFStringGetCharacterAtIndex(CFStringRef s, CFIndex i) { return [s charac
 void CFStringGetCharacters(CFStringRef s, CFRange r, unichar *b) { [s getCharacters:b range:(NSRange){r.location, r.length}]; }
 const char *CFStringGetCStringPtr(CFStringRef s, CFStringEncoding e) { (void)s; (void)e; return 0; }   // allowed by the API: callers fall back
 const unichar *CFStringGetCharactersPtr(CFStringRef s) { (void)s; return 0; }
-CFStringEncoding CFStringGetSystemEncoding(void) { return kCFStringEncodingMacRoman; }
+CFStringEncoding CFStringGetSystemEncoding(void) { return kCFStringEncodingWindowsLatin1; }   // as on Windows
 CFIndex CFStringGetMaximumSizeForEncoding(CFIndex n, CFStringEncoding e) { return e == kCFStringEncodingUTF8 ? n * 3 : (e == kCFStringEncodingUnicode || e == kCFStringEncodingUTF16LE || e == kCFStringEncodingUTF16BE) ? n * 2 : n; }
 BOOL CFStringGetCString(CFStringRef s, char *buf, CFIndex size, CFStringEncoding e) {
   if (!s || size <= 0) return NO;
@@ -83,6 +92,15 @@ CFIndex CFStringGetBytes(CFStringRef s, CFRange r, CFStringEncoding e, unsigned 
   (void)extRep;
   unichar tmp[64]; const unichar *c = fw_strchars(s, tmp, 64) + r.location;
   CFIndex k = 0, i = 0;
+  unsigned cp = e == kCFStringEncodingWindowsLatin1 || e == kCFStringEncodingMacRoman ? 1252 : codepage(e);   // MacRoman: the player's "system code page"
+  if (cp) {
+    while (i < r.length && c[i] < 0x80) i++;
+    if (i < r.length || (cp >= 50000 && cp < 52000)) {
+      int n = host_encode(cp, c, r.length, lossByte, buf, buf ? max : 0);
+      if (n >= 0) { if (used) *used = n; return r.length; }
+    }
+    i = 0;
+  }
   for (; i < r.length; i++) {
     unsigned u = c[i]; unsigned char o[4]; int n = 0;
     if (e == kCFStringEncodingUTF8) {
@@ -117,15 +135,15 @@ int CFStringCompareWithOptionsAndLocale(CFStringRef a, CFStringRef b, CFRange r,
 }
 BOOL CFStringHasPrefix(CFStringRef s, CFStringRef p) { return [s hasPrefix:p]; }
 unsigned CFStringConvertEncodingToWindowsCodepage(CFStringEncoding e) {
-  switch (e) { case kCFStringEncodingUTF8: return 65001; case kCFStringEncodingWindowsLatin1: return 1252; case kCFStringEncodingShiftJIS: case kCFStringEncodingDOSJapanese: return 932;
-  case kCFStringEncodingGB_18030_2000: return 54936; case kCFStringEncodingBig5: return 950; case kCFStringEncodingEUC_KR: return 949; case kCFStringEncodingWindowsLatin2: return 1250;
+  switch (e) { case kCFStringEncodingUTF8: return 65001; case kCFStringEncodingWindowsLatin1: return 1252;
   case kCFStringEncodingISOLatin1: return 28591; case kCFStringEncodingASCII: return 20127; case kCFStringEncodingMacRoman: return 10000; }
-  return 65001;
+  return codepage(e) ? codepage(e) : 65001;
 }
 CFStringEncoding CFStringConvertWindowsCodepageToEncoding(unsigned cp) {
-  switch (cp) { case 65001: return kCFStringEncodingUTF8; case 1252: return kCFStringEncodingWindowsLatin1; case 932: return kCFStringEncodingDOSJapanese; case 54936: case 936: return kCFStringEncodingGB_18030_2000;
-  case 950: return kCFStringEncodingBig5; case 949: return kCFStringEncodingEUC_KR; case 1250: return kCFStringEncodingWindowsLatin2; case 28591: return kCFStringEncodingISOLatin1; case 20127: return kCFStringEncodingASCII; case 10000: return kCFStringEncodingMacRoman; }
-  return 0xffffffffu;   // kCFStringEncodingInvalidId
+  switch (cp) { case 65001: return kCFStringEncodingUTF8; case 1252: return kCFStringEncodingWindowsLatin1;
+  case 28591: return kCFStringEncodingISOLatin1; case 20127: return kCFStringEncodingASCII; }
+  for (unsigned i = 0; i < sizeof kPages / sizeof *kPages; i++) if (kPages[i].cp == cp) return kPages[i].e;
+  return host_decode(cp, "", 0, 0, 0) == 0 ? 0x40000000 | cp : 0xffffffffu;   // kCFStringEncodingInvalidId
 }
 CFStringRef __CFStringMakeConstantString(const char *s) { return [[NSString alloc] initWithUTF8String:s]; }
 

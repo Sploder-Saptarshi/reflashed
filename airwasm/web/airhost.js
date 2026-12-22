@@ -9,6 +9,27 @@
   for (const l of ['USD US EC SV PR', 'EUR AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MC MT NL PT SI SK', 'GBP GB', 'JPY JP', 'CNY CN', 'TWD TW', 'HKD HK', 'KRW KR', 'CAD CA', 'AUD AU', 'NZD NZ',
     'BRL BR', 'MXN MX', 'ARS AR', 'CLP CL', 'COP CO', 'PEN PE', 'RUB RU', 'UAH UA', 'PLN PL', 'CZK CZ', 'HUF HU', 'RON RO', 'BGN BG', 'SEK SE', 'NOK NO', 'DKK DK', 'ISK IS', 'CHF CH LI', 'TRY TR',
     'ILS IL', 'INR IN', 'THB TH', 'VND VN', 'IDR ID', 'MYR MY', 'SGD SG', 'PHP PH', 'ZAR ZA', 'EGP EG', 'SAR SA', 'AED AE']) { const [c, ...r] = l.split(' '); for (const x of r) CURRENCY[x] = c; }
+  // Windows code pages by TextDecoder label; encodePage() builds the way back by decoding every one and two byte sequence
+  const pages = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1252: 'windows-1252', 10000: 'macintosh', 10007: 'x-mac-cyrillic',
+    20866: 'koi8-r', 20932: 'euc-jp', 21866: 'koi8-u', 38598: 'iso-8859-8-i', 51932: 'euc-jp', 51936: 'gbk', 51949: 'euc-kr', 54936: 'gb18030' };
+  function codePage(cp) {
+    if (pages[cp]) return pages[cp]; if (cp >= 1250 && cp <= 1258) return 'windows-' + cp;
+    return cp >= 28592 && cp <= 28606 && ![28601, 28602].includes(cp) ? 'iso-8859-' + (cp - 28590) : null;   // Latin-1 itself is the caller's
+  }
+  const reverse = {};
+  function encodePage(l, s, loss) {
+    let m = reverse[l];
+    if (!m) {
+      m = reverse[l] = new Map(); const d = new TextDecoder(l), put = (...b) => {
+        const c = d.decode(new Uint8Array(b)); if (c.length === (c.codePointAt(0) > 0xffff ? 2 : 1) && c !== '\ufffd' && !m.has(c)) m.set(c, b);
+      };
+      for (let i = 0; i < 256; i++) put(i);
+      if (/jis|gb|euc|big5/.test(l)) for (let i = 0x81; i < 0xff; i++) if (l !== 'shift_jis' || (i !== 0xed && i !== 0xee)) for (let j = 0x40; j < 0xff; j++) put(i, j);
+    }
+    const o = [];
+    for (const c of s) { const b = m.get(c) || m.get(c.normalize('NFKD')[0]) || (loss ? [loss] : []); for (const x of b) o.push(x); }   // Windows' best fit: no accent
+    return new Uint8Array(o);
+  }
   const localeInfos = {};
   function localeInfo(name) {
     if (localeInfos[name]) return localeInfos[name];
@@ -147,7 +168,7 @@
   }
   let noPlanes = false;   // the browser's video decoder gives RGB pictures (Firefox) or none we can read: not Flash's colours, so FFmpeg decodes
   function makeAIRHost(o) {
-    const dec = new TextDecoder(), enc = new TextEncoder(), t0 = performance.now();
+    const dec = new TextDecoder(), strictUtf8 = new TextDecoder('utf-8', { fatal: true }), enc = new TextEncoder(), t0 = performance.now();
     let mem, x, airgl;
     const u8 = () => new Uint8Array(mem.buffer);
     const str = (p) => { if (!p) return ''; const b = u8(); let e = p; while (b[e]) e++; return dec.decode(b.subarray(p, e)); };
@@ -306,7 +327,10 @@
       return now; };
     const env = {
       host_log: (p, n) => log('[NSLog] ' + dec.decode(u8().slice(p, p + n))),
-      host_write: (fd, p, n) => (o.out || ((f, s) => log(s)))(fd, dec.decode(u8().slice(p, p + n))),
+      host_write: (fd, p, n) => {   // SWF 5 traces bytes of the system code page
+        const b = u8().slice(p, p + n); let s; try { s = strictUtf8.decode(b); } catch (e) { s = new TextDecoder('windows-1252').decode(b); }
+        (o.out || ((f, t) => log(t)))(fd, s);
+      },
       host_objc_unimpl: (c, w) => log(`[unimpl] ${str(c)} ${str(w)}`),
       host_objc_unrecognized: (c, s, meta) => { const m = `${meta ? '+' : '-'}[${str(c)} ${str(s)}]`; log('[unrecognized] ' + m); throw new Error('unrecognized selector ' + m); },
       host_objc_mutation: () => { throw new Error('collection mutated while enumerated'); },
@@ -329,6 +353,15 @@
       },
       // flash.globalization (fw/CF.m's formatters): the browser's Intl data in the shape Windows gives Flash Player
       host_locale_info: (l, p, n) => { putStr(p, n, localeInfo(str(l)).join('\x01')); },
+      // Windows code pages (System.useCodePage, readMultiByte / writeMultiByte, SWF 5 text)
+      host_decode: (cp, p, n, out, max) => {
+        const l = codePage(cp); if (!l) return -1; const s = new TextDecoder(l).decode(u8().slice(p, p + n));
+        if (out) { const w = new Uint16Array(mem.buffer, out, max); for (let i = 0; i < max; i++) w[i] = s.charCodeAt(i); } return s.length;
+      },
+      host_encode: (cp, p, n, loss, out, max) => {
+        const l = codePage(cp); if (!l) return -1;
+        const b = encodePage(l, new TextDecoder('utf-16le').decode(u8().slice(p, p + 2 * n)), loss); if (out) u8().set(b.slice(0, max), out); return b.length;
+      },
       host_collate: (a, an, b, bn, flags, l) => {   // CFCompareFlags: 1 no case, 64 numbers, 128 no accents, 256 no width
         const s = (q, k) => new TextDecoder('utf-16le').decode(u8().slice(q, q + 2 * k)); let x = s(a, an), y = s(b, bn);
         if (flags & 256) { x = x.normalize('NFKC'); y = y.normalize('NFKC'); }

@@ -233,3 +233,6 @@ TextFieldObject s/^define (.*)@_ZN15NativeTextField12DispatchProcEP10NativeInfo\
 TextFieldObject $a declare void @_ZN15NativeTextField12DispatchProcEP10NativeInfo(ptr)
 sobject /^define .*@_ZN7SObject7DestroyEv\(/,/^}/s/@_ZN7SObject9FreeCacheEv\(/@air_destroy_focus(/
 sobject $a declare void @air_destroy_focus(ptr)
+callbacks /^define .*@_ZN15NativeClipboardL12DispatchProcEP10NativeInfo\(/,/^}/s/(@_ZN10CorePlayer33DoesExecutionResultFromUserAction[A-Za-z0-9]*\(ptr %[0-9]+, \[1 x i32\]) %[0-9]+\)/\1 zeroinitializer)/
+CTViewClient s/^define (.*)@_ZN12CTViewClient10ClientRectEP5SRECT\(/define \1@air_orig_ClientRect(/
+CTViewClient $a declare void @_ZN12CTViewClient10ClientRectEP5SRECT(ptr, ptr)

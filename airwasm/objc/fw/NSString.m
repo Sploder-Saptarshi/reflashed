@@ -36,14 +36,22 @@ static NSUInteger utf16_to8(const unichar *c, NSUInteger n, char *out) {
 static const unsigned short cp1252[32] = {0x20ac,0x81,0x201a,0x192,0x201e,0x2026,0x2020,0x2021,0x2c6,0x2030,0x160,0x2039,0x152,0x8d,0x17d,0x8f,
   0x90,0x2018,0x2019,0x201c,0x201d,0x2022,0x2013,0x2014,0x2dc,0x2122,0x161,0x203a,0x153,0x9d,0x17e,0x178};
 
+// 0x40000000 | code page: any other Windows code page (CF.m passes them on); 0 for the encodings handled here
+static unsigned fw_codepage(NSUInteger enc) { return (enc >> 28) == 4 ? enc & 0xfffffff : 0; }
+int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);   // airhost.js; units, -1 for an unknown code page
+
 // bytes in an encoding -> UTF-16 (malloc'ed); returns length, or -1 if the encoding is unknown
 static long decode(const void *b, NSUInteger n, NSUInteger enc, unichar **out) {
   const unsigned char *s = b;
   if (enc == NSUTF8StringEncoding) { NSUInteger k = utf8_to16(s, n, 0); *out = malloc((k + 1) * 2); utf8_to16(s, n, *out); return k; }
   if (enc == NSASCIIStringEncoding || enc == NSISOLatin1StringEncoding || enc == NSWindowsCP1252StringEncoding || enc == NSMacOSRomanStringEncoding) {
     *out = malloc((n + 1) * 2);
-    for (NSUInteger i = 0; i < n; i++) (*out)[i] = (enc == NSWindowsCP1252StringEncoding && s[i] >= 0x80 && s[i] < 0xa0) ? cp1252[s[i] - 0x80] : s[i];
+    for (NSUInteger i = 0; i < n; i++) (*out)[i] = ((enc == NSWindowsCP1252StringEncoding || enc == NSMacOSRomanStringEncoding) && s[i] >= 0x80 && s[i] < 0xa0) ? cp1252[s[i] - 0x80] : s[i];
     return n;
+  }
+  if (fw_codepage(enc)) {   // the browser's TextDecoder
+    long k = host_decode(fw_codepage(enc), b, n, 0, 0); if (k < 0) return -1;
+    *out = malloc((k + 1) * 2); return host_decode(fw_codepage(enc), b, n, *out, k);
   }
   if (enc == NSUnicodeStringEncoding || enc == NSUTF16LittleEndianStringEncoding || enc == NSUTF16BigEndianStringEncoding) {
     int be = enc == NSUTF16BigEndianStringEncoding, i0 = 0;
@@ -154,7 +162,13 @@ const unichar *fw_strchars(id s, unichar *tmp, NSUInteger tmpn) {
 const char *fw_utf8(id s) { return s ? [s UTF8String] : ""; }
 
 // ---- formatting: printf conversions plus %@ (description) and %C/%S (unichar)
-static void put(NSStringImpl *o, const char *u) { id t = [[NSStringImpl alloc] initWithUTF8String:u]; [o appendString:t]; [t release]; }
+static int is_utf8(const unsigned char *s) {
+  while (*s) { int c = *s++, x = c < 0x80 ? 0 : c >= 0xc2 && c < 0xe0 ? 1 : c >= 0xe0 && c < 0xf0 ? 2 : c >= 0xf0 && c < 0xf5 ? 3 : -1; if (x < 0) return 0; while (x--) if ((*s++ & 0xc0) != 0x80) return 0; }
+  return 1;
+}
+// %s: UTF-8, or the system code page's bytes (SWF 5 text)
+static void put(NSStringImpl *o, const char *u) {
+  id t = [[NSStringImpl alloc] initWithBytes:u length:strlen(u) encoding:is_utf8((const unsigned char *)u) ? NSUTF8StringEncoding : NSWindowsCP1252StringEncoding]; [o appendString:t]; [t release]; }
 static void puts16(NSStringImpl *o, const unichar *c, NSUInteger n) { id t = [[NSStringImpl alloc] initWithCharacters:c length:n]; [o appendString:t]; [t release]; }
 void fw_format(NSStringImpl *o, id fmt, va_list ap) {
   NSUInteger n = fw_strlen(fmt); unichar tmp[256]; const unichar *f = fw_strchars(fmt, tmp, 256);
@@ -185,7 +199,9 @@ void fw_format(NSStringImpl *o, id fmt, va_list ap) {
       put(o, buf); break;
     case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A':
       spec[k++] = (char)c; spec[k] = 0; snprintf(buf, sizeof buf, spec, va_arg(ap, double)); put(o, buf); break;
-    case 's': { const char *s = va_arg(ap, const char *); spec[k++] = 's'; spec[k] = 0; snprintf(buf, sizeof buf, spec, s ? s : "(null)"); put(o, buf); break; }
+    case 's': { const char *s = va_arg(ap, const char *); if (!s) s = "(null)";
+      if (k == 1) { put(o, s); break; }   // plain %s: a trace() line of any length
+      spec[k++] = 's'; spec[k] = 0; int m = snprintf(NULL, 0, spec, s); char *t = m < (int)sizeof buf ? buf : malloc(m + 1); snprintf(t, m + 1, spec, s); put(o, t); if (t != buf) free(t); break; }
     case 'p': snprintf(buf, sizeof buf, "%p", va_arg(ap, void *)); put(o, buf); break;
     case 'C': { unichar u = (unichar)va_arg(ap, int); puts16(o, &u, 1); break; }
     case 'S': { const unichar *u = va_arg(ap, const unichar *); NSUInteger m = 0; if (u) while (u[m]) m++; puts16(o, u, m); break; }
