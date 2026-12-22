@@ -1,0 +1,70 @@
+diff --git a/libavcodec/h264_loopfilter.c b/libavcodec/h264_loopfilter.c
+index c164a28..a8526ef 100644
+--- a/libavcodec/h264_loopfilter.c
++++ b/libavcodec/h264_loopfilter.c
+@@ -465,6 +465,8 @@ static int check_mv(H264SliceContext *sl, long b_idx, long bn_idx, int mvy_limit
+     return v;
+ }
+ 
++extern uint8_t h264_sub_split[65536]; // h264_mb.c
++
+ static av_always_inline void filter_mb_dir(const H264Context *h, H264SliceContext *sl,
+                                            int mb_x, int mb_y,
+                                            uint8_t *img_y, uint8_t *img_cb, uint8_t *img_cr,
+@@ -631,6 +633,10 @@ static av_always_inline void filter_mb_dir(const H264Context *h, H264SliceContex
+         if (!deblock_edge && (!chroma422 || dir == 0))
+             continue;
+ 
++        // Flash Player's decoder leaves out the lower two inner horizontal edges of intra macroblocks in P and B slices
++        if (IS_INTRA(mb_type) && dir && edge > 1 && sl->slice_type_nos != AV_PICTURE_TYPE_I)
++            continue;
++
+         if( IS_INTRA(mb_type)) {
+             AV_WN64A(bS, 0x0003000300030003ULL);
+         } else {
+@@ -667,6 +673,22 @@ static av_always_inline void filter_mb_dir(const H264Context *h, H264SliceContex
+                 }
+             }
+ 
++            // Flash Player's decoder (MainConcept) departs from the standard inside partitioned inter macroblocks:
++            // the vectors never count within one that has 8x8 blocks split further,
++            if (IS_8X8(mb_type) && h264_sub_split[mb_xy & 0xffff]) {
++                for (i = 0; i < 4; i++)
++                    if (bS[i] == 1) bS[i] = 0;
++            // and a coded 8x16 one has the vector strengths of its middle edge applied across instead of along it
++            } else if (edge == 2 && IS_8X16(mb_type) && (sl->cbp & 15)) {
++                if (!dir) {
++                    for (i = 0; i < 4; i++)
++                        if (bS[i] != 2) bS[i] = 0;
++                } else if (check_mv(sl, 8 + 4 + 2, 8 + 4 + 1, mvy_limit)) {
++                    for (i = 0; i < 4; i++)
++                        bS[i] = 1 + !!(sl->non_zero_count_cache[12 + 1 + 8 * i] | sl->non_zero_count_cache[12 + 2 + 8 * i]);
++                }
++            }
++
+             if(bS[0]+bS[1]+bS[2]+bS[3] == 0)
+                 continue;
+         }
+diff --git a/libavcodec/h264_mb.c b/libavcodec/h264_mb.c
+index 4e94136..f353d5e 100644
+--- a/libavcodec/h264_mb.c
++++ b/libavcodec/h264_mb.c
+@@ -797,6 +797,8 @@ static av_always_inline void hl_decode_mb_idct_luma(const H264Context *h, H264Sl
+ #define SIMPLE 0
+ #include "h264_mb_template.c"
+ 
++uint8_t h264_sub_split[65536]; // per macroblock: has 8x8 blocks split further (h264_loopfilter.c)
++
+ void ff_h264_hl_decode_mb(const H264Context *h, H264SliceContext *sl)
+ {
+     const int mb_xy   = sl->mb_xy;
+@@ -804,6 +806,9 @@ void ff_h264_hl_decode_mb(const H264Context *h, H264SliceContext *sl)
+     int is_complex    = CONFIG_SMALL || sl->is_complex ||
+                         IS_INTRA_PCM(mb_type) || sl->qscale == 0;
+ 
++    h264_sub_split[mb_xy & 0xffff] = IS_8X8(mb_type) && !(IS_SUB_8X8(sl->sub_mb_type[0]) && IS_SUB_8X8(sl->sub_mb_type[1]) &&
++                                                         IS_SUB_8X8(sl->sub_mb_type[2]) && IS_SUB_8X8(sl->sub_mb_type[3]));
++
+     if (CHROMA444(h)) {
+         if (is_complex || h->pixel_shift)
+             hl_decode_mb_444_complex(h, sl);

@@ -89,6 +89,9 @@ static _Bool h264_getframe(H264 *t, int ts, VideoFrame *out, _Bool b) {
     // what CreateAndFillVideoFrame reads of a software decoder: its size and its planes
     struct { int f0[5], w, h, f28[5]; uint8_t **planes; int ys, uvs, as; uint8_t f64; int f68[2]; } inst = { .w = f->width, .h = f->height, .planes = f->data, .ys = f->linesize[0], .uvs = f->linesize[1] };
     memset(out, 0, sizeof *out);
+    // the desktop's choice from the stream's VUI: 601 for 5 and 6, FCC for 4, SMPTE 240M for 7, and 709 for anything else or none
+    out->colorspace = f->colorspace == AVCOL_SPC_BT470BG || f->colorspace == AVCOL_SPC_SMPTE170M ? 0 : f->colorspace == AVCOL_SPC_SMPTE240M ? 2 : f->colorspace == AVCOL_SPC_FCC ? 3 : 1;
+    out->full = f->color_range == AVCOL_RANGE_JPEG;
     _Bool ok = _ZN10FlashVideo23CreateAndFillVideoFrameERNS_10VideoFrameEP20DecompressorInstancePNS_17VideoClassFactoryEiib(out, &inst, t->factory, f->width, f->height, 1);
     out->width = f->width; out->height = f->height; out->ts = (int)f->pts;
     t->width = f->width; t->height = f->height;
