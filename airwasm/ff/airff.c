@@ -82,21 +82,22 @@ static _Bool h264_consume(H264 *t, Payload *p, _Bool b) {
 }
 // The pictures Flash Player's decoder hands on are 8 bit 4:2:0, so:
 //  - of 4:2:2 only the even rows of the chroma count, and 4:4:4 shows nothing at all;
-//  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2;
+//  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2
+//    (of the picture as coded, so mostly in what is cropped);
 //  - streams that may have fields (the FFmpeg patch flags them) are deinterlaced: each row of the luma is the mean of
-//    itself and the next, the chroma stays.
+//    itself and the next (also below the crop), the chroma stays.
 static _Bool h264_convert(H264 *t, AVFrame *f) {
   const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
   if (!d || (d->nb_components > 1 && d->log2_chroma_w != 1)) return 0;
   int gray = d->nb_components == 1, deep = d->comp[0].depth - 8, lace = !!(f->flags & AV_FRAME_FLAG_INTERLACED);
   if (!gray && d->log2_chroma_h == 0) { f->linesize[1] *= 2; f->linesize[2] *= 2; }
   if (!gray && !deep && !lace) return 1;
-  int w = f->width, h = f->height, cw = (w + 1) >> 1, ch = (h + 1) >> 1, ys = (w + 31) & ~15, cs = (cw + 31) & ~15;
-  if (t->room < ys * h + 2 * cs * ch) { av_free(t->flat); t->flat = av_malloc(t->room = ys * h + 2 * cs * ch); }
+  int w = f->width, h = f->height, end = f->crop_left + w == t->cc->coded_width, below = t->cc->coded_height - (int)f->crop_top > h, cw = (w + 1) >> 1, ch = (h + 1) >> 1, ys = (w + 31) & ~15, cs = (cw + 31) & ~15;
+  if (t->room < ys * (h + 1) + 2 * cs * ch) { av_free(t->flat); t->flat = av_malloc(t->room = ys * (h + 1) + 2 * cs * ch); }
   if (!t->flat) { t->room = 0; return 0; }
   uint8_t *out = t->flat;
   for (int p = 0; p < 3; p++) {
-    int pw = p ? cw : w, ph = p ? ch : h, st = p ? cs : ys;
+    int pw = p ? cw : w, ph = p ? ch : h + (lace && below), st = p ? cs : ys;
     for (int y = 0; y < ph; y++) {
       uint8_t *o = out + y * st;
       if (p && gray) { memset(o, 128, pw); continue; }
@@ -104,7 +105,7 @@ static _Bool h264_convert(H264 *t, AVFrame *f) {
       if (deep > 0) {
         const uint16_t *q = (const uint16_t *)s; int half = 1 << (deep - 1);
         for (int x = 0; x < pw; x++) { int v = q[x] < half ? 0 : (q[x] - half) >> deep; o[x] = v > 255 ? 255 : v; }
-        int v = (q[pw - 1] + half) >> deep; o[pw - 1] = v > 255 ? 255 : v;
+        if (end) { int v = (q[pw - 1] + half) >> deep; o[pw - 1] = v > 255 ? 255 : v; }
       } else memcpy(o, s, pw);
     }
     if (!p && lace) for (int y = 0; y < ph - 1; y++) { uint8_t *a = out + y * st, *b = a + st; for (int x = 0; x < pw; x++) a[x] = (a[x] + b[x]) >> 1; }
