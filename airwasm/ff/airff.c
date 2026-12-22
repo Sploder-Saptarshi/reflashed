@@ -187,7 +187,7 @@ typedef struct { int rate, ch, n; } Info;
 enum { ROOM = 0x60000 / 4 };
 typedef struct {
   void **vt; double pos; int idx; float hist[64]; void *data; CSound *snd; float *bank; void *player;
-  AVCodecContext *cc; AVPacket *pkt; AVFrame *pic; uint8_t *config; int nconfig; _Bool ready;
+  AVCodecContext *cc; AVPacket *pkt; AVFrame *pic; uint8_t *config; int nconfig; _Bool ready, first;
   int delay, bankRate, ninfo; Info info[16]; int used; float *buf;
 } Aac;
 _Static_assert(__builtin_offsetof(Aac, hist) == 20 && __builtin_offsetof(Aac, player) == 288, "CSoundDecomp");
@@ -212,19 +212,20 @@ static int aac_frame(Aac *t, const uint8_t *d, int n) {
     AVFrame *f = t->pic; int ch = f->ch_layout.nb_channels, out = ch > 2 ? 2 : ch, k = f->nb_samples;
     if (t->ninfo < 16 && ch > 0 && t->used + k * out <= ROOM) {
       float **p = (float **)f->extended_data, *o = t->buf + t->used;
+      if (t->first) for (int c = 0; c < ch; c++) memset(p[c], 0, k * sizeof(float));   // Adobe's decoder has no half window yet
+      t->first = 0;
       if (ch <= 2) { for (int i = 0; i < k; i++) for (int c = 0; c < ch; c++) *o++ = p[c][i] * 32768.f; }
-      else {   // the usual stereo fold-down: centre and surrounds at -3 dB, no LFE, scaled so it can't clip
+      else {
+        // Flash's fold-down, measured on the projector: the channels count as centre, front pair, surrounds (4: one at the
+        // back), LFE (6 and 8) in the order they're coded, whatever layout the file declares; scaled so it can't clip
         float g[2][8] = { 0 }, sum = 0; if (ch > 8) ch = 8;
-        for (int c = 0; c < ch; c++) switch (av_channel_layout_channel_from_index(&f->ch_layout, c)) {
-          case AV_CHAN_FRONT_LEFT: g[0][c] = 1; break;
-          case AV_CHAN_FRONT_RIGHT: g[1][c] = 1; break;
-          case AV_CHAN_FRONT_CENTER: g[0][c] = g[1][c] = .70710678f; break;
-          case AV_CHAN_SIDE_LEFT: case AV_CHAN_BACK_LEFT: g[0][c] = .70710678f; break;
-          case AV_CHAN_SIDE_RIGHT: case AV_CHAN_BACK_RIGHT: g[1][c] = .70710678f; break;
-          case AV_CHAN_BACK_CENTER: g[0][c] = g[1][c] = .5f; break;
-          default: break;
+        for (int c = 0; c < ch; c++) {
+          float v = !c ? .70710678f : c < 3 ? 1 : c == ch - 1 && (ch == 6 || ch == 8) ? .35355339f : .5f;
+          _Bool both = !c || c == ch - 1 && !(ch & 1);
+          if (both || c & 1) g[0][c] = v;
+          if (both || !(c & 1)) g[1][c] = v;
+          sum += g[0][c];
         }
-        for (int c = 0; c < ch; c++) sum += g[0][c];
         for (int i = 0; i < k; i++) for (int s = 0; s < 2; s++) { float v = 0; for (int c = 0; c < ch; c++) v += p[c][i] * g[s][c]; *o++ = v / sum * 32768.f; }
       }
       t->used += k * out;
@@ -256,8 +257,10 @@ static void aac_setup(Aac *t, CSound *s, _Bool reset, _Bool b) {
     t->cc = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_AAC));
     t->cc->extradata = av_mallocz(n + AV_INPUT_BUFFER_PADDING_SIZE);
     memcpy(t->cc->extradata, d + 1, t->cc->extradata_size = n - 1);
-    if (avcodec_open2(t->cc, t->cc->codec, 0) < 0) { avcodec_free_context(&t->cc); return; }
-    t->delay = s->delay; t->ready = 1;
+    AVDictionary *o = 0; av_dict_set(&o, "channel_order", "coded", 0);
+    int e = avcodec_open2(t->cc, t->cc->codec, &o); av_dict_free(&o);
+    if (e < 0) { avcodec_free_context(&t->cc); return; }
+    t->delay = s->delay; t->ready = t->first = 1;
   } else if (d[0] == 1) {   // a raw frame
     if (!t->ready) { s->count = 1; return; }
     int k = aac_frame(t, d + 1, n - 1);
