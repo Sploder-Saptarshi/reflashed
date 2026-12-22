@@ -4,8 +4,10 @@
 typedef __SIZE_TYPE__ size_t;
 void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(size_t n, int opts); void _ZN4MMgc12SystemDeleteEPv(void *p);
 void *memcpy(void *, const void *, size_t); void *malloc(size_t); double sin(double);
-// armv7 layout: {vtable, position 8, index 16, 32 stereo samples 20, data 276, CSound* 280, bank 284, CorePlayer* 288}
-typedef struct { void *vt; double pos; int idx; float hist[64]; void *data, *snd; float *bank; void *player; } Decomp;
+// armv7 iOS layout (doubles are 4-aligned): {vtable, position 4, index 12, 32 stereo samples 16, data 272, CSound* 276, bank 280, CorePlayer* 284}
+typedef double double4 __attribute__((aligned(4)));
+typedef struct { void *vt; double4 pos; int idx; float hist[64]; void *data, *snd; float *bank; void *player; } Decomp;
+_Static_assert(sizeof(void *) != 4 || __builtin_offsetof(Decomp, player) == 284, "CSoundDecomp");
 enum { TAPS = 32 };
 
 static double sinc(double x) { return __builtin_fabs(x) < 1.8e-08 ? 1 : sin(x) / x; }

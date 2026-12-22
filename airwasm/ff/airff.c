@@ -186,11 +186,11 @@ typedef struct { int desc, f4, count; uint8_t *samples; int len, delay; } CSound
 typedef struct { int rate, ch, n; } Info;
 enum { ROOM = 0x60000 / 4 };
 typedef struct {
-  void **vt; double pos; int idx; float hist[64]; void *data; CSound *snd; float *bank; void *player;
+  void **vt; double pos __attribute__((packed, aligned(4))); int idx; float hist[64]; void *data; CSound *snd; float *bank; void *player;
   AVCodecContext *cc; AVPacket *pkt; AVFrame *pic; uint8_t *config; int nconfig; _Bool ready, first;
   int delay, bankRate, ninfo; Info info[16]; int used; float *buf;
 } Aac;
-_Static_assert(__builtin_offsetof(Aac, hist) == 20 && __builtin_offsetof(Aac, player) == 288, "CSoundDecomp");
+_Static_assert(__builtin_offsetof(Aac, hist) == 16 && __builtin_offsetof(Aac, player) == 284, "CSoundDecomp");
 extern void *_ZTV12CSoundDecomp[];
 void *_ZN12CSoundDecompD2Ev(void *t);
 int _ZNK12CSoundDecomp16GetResamplePhaseEi(void *t, int rate);
