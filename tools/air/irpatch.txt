@@ -102,3 +102,6 @@ MouseProfile s/^define (.*)@_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmp
 MouseProfile $a declare void @_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(ptr, ptr)
 MouseGlue s/^define (.*)@_ZN7avmplus10MouseClass10get_cursorEv\(/define \1@air_orig_get_cursor(/
 MouseGlue $a declare ptr @_ZN7avmplus10MouseClass10get_cursorEv(ptr)
+# the SIMD row blit of airwasm/plat/blit.c in place of AIR's scalar one (kept as air_orig_PixelBlit32Ato32 for tools/tests/blitcmp.sh)
+mcbmpcache s/^define internal (.*)@_ZL18PixelBlit32Ato32_CRK11BlitContext\(/define \1@air_orig_PixelBlit32Ato32(/
+mcbmpcache $a declare void @_ZL18PixelBlit32Ato32_CRK11BlitContext(ptr)
