@@ -212,3 +212,13 @@ splayer /^define .*@_ZN11DisplayList14ButtonFocusSetE/,/^\}/s/^    i32 ([1346]),
 # ShaderDataGlue: ShaderDataObject's destructors also delete the loaded bytecode (airwasm/plat/mmgc/pixelbender.cpp)
 ShaderDataGlue /^define .*@_ZN7avmplus16ShaderDataObjectD[012]Ev/,/^}/ s/@_ZN7avmplus12ScriptObjectD2Ev\(/@air_shaderdata_dtor(/
 ShaderDataGlue $a declare ptr @air_shaderdata_dtor(ptr)
+splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/!s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
+splayer s/^define (.*)@_ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb\(/define \1@air_orig_LocalToGlobalBoundingBox(/
+splayer $a declare void @_ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb(ptr, [1 x i32], ptr, i1 zeroext)
+splayer $a @air_newest_api = external global i32
+sobject s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
+sobject $a @air_newest_api = external global i32
+telesocket s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
+telesocket $a @air_newest_api = external global i32
+urlstream s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
+urlstream $a @air_newest_api = external global i32

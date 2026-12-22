@@ -105,7 +105,7 @@
     const m2d = document.createElement('canvas').getContext('2d');
     const host = player.host = makeAIRHost({
       gl, canvas, sigs: o.sigs, makeGLES2, makeAIRGL, log, screen: screen0,
-      fetchSync: (rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } },   // a file next to the SWF loaded by a relative URL
+      fetchSync: o.fetchSync || ((rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } }),   // a file next to the SWF loaded by a relative URL
       fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,

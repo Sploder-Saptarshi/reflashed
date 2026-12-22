@@ -32,7 +32,7 @@ async function input(host, ev, fps, alive) {
       case 'Wait': await sleep(1000 / fps + 2); break;
       case 'MouseMove': if (x === last[0] && y === last[1]) y++; host.mouse(0, x, y, down); last = [x, y]; break;   // the same place twice is no move for the player
       case 'MouseDown': down |= b[2]; if (x !== last[0] || y !== last[1]) host.mouse(0, x, y, down & ~b[2]); last = [x, y]; host.mouse(b[0], x, y, down | ((e.index ?? 0) + 1) << 8); break;
-      case 'MouseUp': down &= ~b[2]; host.mouse(b[1], x, y, down | 1 << 8); break;
+      case 'MouseUp': down &= ~b[2]; if (x !== last[0] || y !== last[1]) host.mouse(0, x, y, down | b[2]); last = [x, y]; host.mouse(b[1], x, y, down | 1 << 8); break;
       case 'MouseWheel': host.mouse(7, x, y, Math.round(e.lines ?? e.pixels / 33)); break;
       case 'KeyDown': key(e.key, true, e.key.Char && (ev[i + 1] || {}).codepoint !== e.key.Char); break;
       case 'KeyUp': key(e.key, false); break;
@@ -50,19 +50,19 @@ async function input(host, ev, fps, alive) {
 // http://host/x is the test's file host/x; with log_fetch each request is traced
 const realFetch = window.fetch;
 const mock = (t, out) => async (u, init = {}) => {
-  const url = new URL(u, location.href), h = init.headers || {}, body = init.body, method = init.method || 'GET';
+  const url = new URL(u.replace(/^file:\/\/\/?(?:Z\|\/)?/i, new URL(t.url.replace(/[^/]*$/, ''), location.href).href), location.href), h = init.headers || {}, body = init.body, method = init.method || 'GET';
   if (t.fetchLog) {
     out.push('Navigator::fetch:', '  URL: ' + u.replace(location.origin + '/' + t.url.replace(/[^/]*$/, ''), 'file:///'), '  Method: ' + method);
     const type = h['Content-Type'] || h['Content-type'] || '', rest = Object.entries(h).filter(([k]) => !/^(content-type|content-length|user-agent|referer|accept.*|x-flash-version|cache-control|connection|host)$/i.test(k));
     if (rest.length) out.push('  Headers:', ...rest.map(([k, v]) => k + ': ' + v));
     if (body) { out.push('  Mime-Type: ' + type); const s = new TextDecoder().decode(body); out.push('  Body: ' + (type === 'application/x-www-form-urlencoded' ? s : type.startsWith('multipart/form-data') ? s.replace(/\r/g, '\\r') : '[' + [...body].map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(', ') + ']')); }
   }
-  const at = (r) => { Object.defineProperty(r, 'url', { value: url.href }); return r; }, q = url.searchParams;
+  const at = (r) => { Object.defineProperty(r, 'url', { value: /^file:/.test(u) ? u : url.href }); return r; }, q = url.searchParams;
   if (url.search.startsWith('?debug-success')) return at(new Response(url.search.startsWith('?debug-success-empty') ? '' : 'Hello, World!', { headers: { 'content-length': url.search.startsWith('?debug-success-empty') ? 0 : 13 } }));
   if (url.search.startsWith('?debug-error-statuscode')) return at(new Response('', { status: +q.get('debug-error-statuscode') || 500 }));
   if (url.search.startsWith('?debug-error-dns')) throw Object.assign(new TypeError('no such host'), { cause: { code: 'ENOTFOUND' } });
   const own = url.origin === location.origin, r = await realFetch(own ? url.href : t.url.replace(/[^/]*$/, '') + url.hostname + url.pathname);
-  if (own && !url.search.includes('debug-')) return r;
+  if (own && !url.search.includes('debug-')) return /^file:/.test(u) && r.ok ? at(r) : r;
   if (!r.ok) throw Object.assign(new TypeError('not there'), { cause: { code: 'ECONNREFUSED' } });
   const b = new Uint8Array(await r.arrayBuffer()), size = +q.get('debug-chunk-size') || b.length || 1, end = Math.min(b.length, +(q.get('debug-chunk-error-after') ?? b.length)); let i = 0;
   return at(new Response(new ReadableStream({ async pull(c) { if (i >= end) return end < b.length ? c.error(new TypeError('broke off')) : c.close(); if (i) await sleep(20); c.enqueue(b.slice(i, i = Math.min(end, i + size))); } }), { headers: q.has('debug-no-content-length') ? {} : { 'content-length': b.length } }));
@@ -74,19 +74,28 @@ const dialog = async (q) => {
   if (q.kind === 'save') return q.name === 'debug-success.txt' ? { name: q.name, write: () => {} } : null;
   return !q.filters.some((x) => x.description === 'debug-select-success') ? null : q.kind === 'open' ? [f('test.txt')] : [1, 2, 3].map((n) => f(`test${n}.txt`));
 };
-async function run(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lines) }
+const syncBytes = (rel, t) => { const x = new XMLHttpRequest(); x.open('GET', new URL(rel.replace(/^file:\/+/, ''), new URL(t.url, location.href)).href, false); x.overrideMimeType('text/plain; charset=x-user-defined'); x.send(); return x.status === 200 ? Uint8Array.from(x.responseText, (c) => c.charCodeAt(0) & 255) : null; };
+async function run(t) {
+  if (t.load) { const store = mem(); await play({ ...t, store, expect: null }); await sleep(100); return play({ ...t, store }); }
+  return play(t);
+}
+async function play(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lines) }
   shared = shared || (async () => { const [w, a, b] = await Promise.all([get('air_player.wasm', 'arrayBuffer'), get('gles2_sigs.json', 'json'), get('gl_extra.json', 'json')]); return { wasm: await WebAssembly.compile(w), sigs: { ...a, ...b } }; })();
-  const { wasm, sigs } = await shared, out = [], other = [], t0 = performance.now();
+  const { wasm, sigs } = await shared, out = [], other = [], t0 = performance.now(); let begun = 0, late = null;   // late: how many lines there were when the test's ticks were over
   const canvas = document.createElement('canvas'); document.body.append(canvas);
   const player = { canvas, frames: 0 }; let err = null, fps = 24, ticksDone = 0;
   try {
     const swf = new Uint8Array(await get(t.url, 'arrayBuffer')), head = await SwfSize.parse(swf);
     fps = Math.min(Math.max(t.fps || 24, 1), 120);
     window.fetch = mock(t, out);
-    await AIRPlayer.start(canvas, { fileDialog: dialog, projector: true, player, swf, swfUrl: new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: 1, asTrace: true, jit: t.jit !== false, test: true, openURL: () => {}, store: mem(), keys: document.createElement('div'),
-      storageRequest: (r) => r.answer(true), openURL: (u) => other.push('openURL ' + u), eiTarget: {},
-      log: (s) => { if (s.startsWith('[NSLog] ')) { const l = s.slice(8).replace(/\n$/, ''); if (!/^ *function-scope = |^\s*$/.test(l) || /^\s*$/.test(l)) out.push(l); } else other.push(s); } });
-    let fed = !t.input; if (t.input) (async () => { await sleep(3000 / fps + 100); await input(player.host, t.input, fps, () => player.running && !player.error); fed = true; })().catch((e) => { other.push('input: ' + (e.stack || e.message)); fed = true; });
+    await AIRPlayer.start(canvas, { fileDialog: dialog, ...(t.file ? { fetchSync: (rel) => syncBytes(rel, t) } : {}), projector: true, player, swf, swfUrl: t.file ? 'file:///' + t.url.replace(/.*\//, '') : new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: (t.size && t.size[2]) || 1, asTrace: true, jit: t.jit !== false, test: true, store: t.store || mem(), keys: document.createElement('div'),
+      storageRequest: (r) => r.answer(true), openURL: (u, win, post) => {   // as the tests' navigator traces it
+        other.push('openURL ' + u); if (!t.fetchLog) return;
+        const [a, q] = post ? [u, new TextDecoder().decode(post)] : [u, ''];
+        out.push('Navigator::navigate_to_url:', '  URL: ' + a, '  Target: ' + win); if (post) out.push('  Method: POST', ...q.split('&').filter(Boolean).map((l) => '  Param: ' + l.split('=').map((x) => decodeURIComponent(x.replace(/\+/g, ' '))).join('=')));
+      }, eiTarget: {},
+      log: (s) => { if (s.startsWith('[NSLog] ')) { const l = s.slice(8).replace(/\n$/, ''); if (!/^ *function-scope = |^\s*$/.test(l) || /^\s*$/.test(l)) { const now = performance.now(); begun = begun || now; if (late === null && now - begun > (t.ticks - 0.3) / fps * 1000) late = out.join('\n').split('\n').length; out.push(l); } } else other.push(s); } });
+    begun = begun || performance.now(); let fed = !t.input; if (t.input) (async () => { await sleep(3000 / fps + 100); await input(player.host, t.input, fps, () => player.running && !player.error); fed = true; })().catch((e) => { other.push('input: ' + (e.stack || e.message)); fed = true; });
     const limit = t.ticks / fps * 1000 * 1.15 + 1500, norm = (s) => s.replace(/\r\n?/g, '\n').trimEnd(); let t1 = performance.now();
     for (;;) {
       await sleep(30);
@@ -99,6 +108,6 @@ async function run(t) {   // t: { url, ticks, ms, expect, input, jit, exact(line
   if (player.error) err = player.error;
   try { player.stop && player.stop(); } catch (e) { /* stopped */ }
   canvas.remove(); window.fetch = realFetch;
-  return { out: out.join('\n').replace(/\r\n?/g, '\n').trimEnd(), other: other.slice(0, 40), err, ms: Math.round(performance.now() - t0) };
+  return { out: out.join('\n').replace(/\r\n?/g, '\n').trimEnd(), other: other.slice(0, 40), late, err, ms: Math.round(performance.now() - t0) };
 }
 </script></body></html>
