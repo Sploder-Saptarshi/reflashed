@@ -432,6 +432,25 @@
       host_open_url: (p) => { const u = str(p); log('[openURL] ' + u); if (o.openURL) o.openURL(u); return 1; },
       host_set_status: () => {},
       host_tz_offset: (ms) => -new Date(ms).getTimezoneOffset() * 60,
+      // the time zone as Windows describes it, for plat/timezone.c: [minute it was read, standard offset in minutes, then
+      // the month, weekday, week (5: last) and minute of the day (old local time) daylight saving starts and ends]
+      host_tz_rule: (p) => {
+        const now = Date.now() / 6e4 | 0, m = new Int32Array(mem.buffer, p, 10); if (m[0] === now) return;
+        const y = new Date().getFullYear(), off = (t) => -new Date(t).getTimezoneOffset(), a = Date.UTC(y, 0, 1), z = Date.UTC(y + 1, 0, 1), cuts = [];
+        m.fill(0); m[0] = now; let std = Infinity;
+        for (let t = a; t < z; t += 864e5) {
+          std = Math.min(std, off(t));
+          if (off(t) === off(t + 864e5)) continue;
+          let lo = t, hi = t + 864e5; while (hi - lo > 6e4) { const c = lo + Math.floor((hi - lo) / 12e4) * 6e4; if (off(c) === off(t)) lo = c; else hi = c; }
+          cuts.push([hi, off(t), off(hi)]);
+        }
+        m[1] = std;
+        if (cuts.length !== 2 || Math.abs(cuts[0][2] - cuts[0][1]) !== 60 || cuts[0][1] !== cuts[1][2]) return;   // Windows' player ignores any other daylight saving
+        for (const [t, from, to] of cuts) {
+          const d = new Date(t + from * 6e4), k = to > from ? 2 : 6, day = d.getUTCDate(), last = new Date(Date.UTC(y, d.getUTCMonth() + 1, 0)).getUTCDate();
+          m[k] = d.getUTCMonth() + 1; m[k + 1] = d.getUTCDay(); m[k + 2] = day + 7 > last ? 5 : Math.ceil(day / 7); m[k + 3] = d.getUTCHours() * 60 + d.getUTCMinutes();
+        }
+      },
       host_tz_dst: (ms) => { const d = new Date(ms), j = new Date(d.getFullYear(), 0, 1), u = new Date(d.getFullYear(), 6, 1); return d.getTimezoneOffset() < Math.max(j.getTimezoneOffset(), u.getTimezoneOffset()) ? 1 : 0; },
       host_parse_float: (p) => Number(str(p).replace(/^\s*\+/, '').replace(/^(-?)inf(inity)?$/i, '$1Infinity').replace(/^-?nan.*$/i, 'NaN')),
       host_random: (p, n) => { crypto.getRandomValues(u8().subarray(p, p + n)); },
