@@ -526,7 +526,7 @@
     };
     const readMenu = () => {
       if (!x.air_ctxmenu_wanted || !x.air_ctxmenu_wanted()) return null;
-      const p = x.air_ctxmenu_items(), menu = { builtins: 255, items: [], custom: !!p };
+      const p = x.air_ctxmenu_items(), menu = { builtins: 255, items: [], custom: !!p, edit: x.air_ctxmenu_edit ? x.air_ctxmenu_edit() : 0 };   // edit: textdraw.c air_edit_items
       if (!p) return menu;
       const u8 = new Uint8Array(x.memory.buffer); let e = p; while (u8[e]) e++;
       const lines = new TextDecoder().decode(u8.subarray(p, e)).split('\n');
@@ -539,7 +539,7 @@
     };
     // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'showAll' 'play' 'loop' 'rewind'
     // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; 'state' -> { loop, playing }
-    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11 };
+    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12 };
     const cmd = (name, arg) => {
       if (!x.air_player_cmd) return 0;
       const c = CMDS[name] || +name; let a = 0;
@@ -563,7 +563,7 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     const close = () => { closed = true; if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, setClipboard: (t) => { clip = t; }, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

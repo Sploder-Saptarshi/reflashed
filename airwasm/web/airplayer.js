@@ -150,12 +150,16 @@
     const showMenu = async (m, cx, cy) => {
       const CM = window.FlashContextMenu; if (!CM) return;
       const items = [], bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
-      for (const c of m.items) { if (c.separator && items.length) items[items.length - 1].divider = true; items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
+      // the focused text field's Edit menu (Flash Player for Windows leaves the movie's own items out of it)
+      const edit = !!m.edit, sys = navigator.clipboard && navigator.clipboard.readText;
+      if (edit) {
+        ['Cut', 'Copy', 'Paste', 'Delete', 'Select All'].forEach((label, i) => items.push({ id: 'edit:' + i, label, divider: i > 2, enabled: !!(m.edit >> i & 1) && (i !== 2 || !!sys || !!host.getClipboard()) }));
+      } else for (const c of m.items) { if (c.separator && items.length) items[items.length - 1].divider = true; items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
       if (items.length) items[items.length - 1].divider = true;
       const n0 = items.length;
-      if (bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: menuState.zoom > 0 }, { id: 'showAll', label: 'Show All', enabled: menuState.zoom !== 0, divider: true });
-      if (bi & 4) items.push({ id: 'q', label: 'Quality', divider: true, children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
-      if (frames > 1) {
+      if (!edit && bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: menuState.zoom > 0 }, { id: 'zoom100', label: '100%', check: true, checked: menuState.zoom === 0 }, { id: 'showAll', label: 'Show All', divider: true });
+      if (!edit && bi & 4) items.push({ id: 'q', label: 'Quality', divider: true, children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
+      if (!edit && frames > 1) {
         if (bi & 8) items.push({ id: 'play', label: 'Play', check: true, checked: st.playing });
         if (bi & 16) items.push({ id: 'loop', label: 'Loop', check: true, checked: st.loop });
         if (items.length > n0 && (bi & 24)) items[items.length - 1].divider = true;
@@ -163,7 +167,7 @@
         if (bi & 64) items.push({ id: 'forward', label: 'Forward' }, { id: 'back', label: 'Back' });
         if (bi & 96) items[items.length - 1].divider = true;
       }
-      items.push({ id: 'settings', label: 'Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
+      items.push({ id: 'settings', label: 'Settings...' }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
       player.menu = items.map((i) => i.id);
       menuOpen = true;
       const it = await CM.show(cx, cy, items).finally(() => { menuOpen = false; });
@@ -172,10 +176,14 @@
       const id = it.id;
       if (id.startsWith('item:')) host.cmd('item', +id.slice(5));
       else if (id.startsWith('q:')) { menuState.quality = id.slice(2); host.cmd('quality', menuState.quality); }
+      else if (id === 'edit:2') {   // the system clipboard when the browser lets us read it, else what was last copied here
+        try { if (sys) { const t = await navigator.clipboard.readText(); if (t) host.setClipboard(t); } } catch (e) { /* refused */ }
+        host.cmd('edit', 2); canvas.focus();
+      } else if (id.startsWith('edit:')) { host.cmd('edit', +id.slice(5)); canvas.focus(); }
       else if (id === 'zoomIn') { menuState.zoom++; host.cmd('zoomIn'); }
       else if (id === 'zoomOut') { menuState.zoom--; host.cmd('zoomOut'); }
-      else if (id === 'showAll') { menuState.zoom = 0; host.cmd('showAll'); }
-      else if (id === 'settings') { if (window.FlashSettings) window.FlashSettings.open(player); }
+      else if (id === 'showAll' || id === 'zoom100') { menuState.zoom = 0; host.cmd('showAll'); }
+      else if (id === 'settings' || id === 'global') { if (window.FlashSettings) window.FlashSettings.open(player); }
       else if (id === 'about') { if (window.FlashSettings) window.FlashSettings.about(player); }
       else host.cmd(id);
     };

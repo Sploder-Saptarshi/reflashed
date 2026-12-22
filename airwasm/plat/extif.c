@@ -144,6 +144,23 @@ static void wheel(void *v, int x, int y, int delta) {
         _ZN7avmplus15TextFieldObject11set_scrollVEi(d, sv < 1 ? 1 : sv);
     }
 }
+/* a right press on text, as Flash Player's: on a selectable field without the focus it gives it the focus and the caret
+   (View::RightMouseDown does that) and shows no menu; on the focused field the menu is the Edit menu */
+#define DL_FOCUS 828         /* DisplayList: GCWeakRef to the focused SObject */
+#define SO_AUX 148           /* SObject: SObjectAuxiliaryData*, bit 0 a flag */
+#define AUX_EDIT 24          /* its RichEdit */
+#define RE_FLAGS 8           /* RichEdit: 4096 not selectable */
+void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
+int air_edit_items(void *re); void air_edit_do(void *re, int item);
+static void *focus(void *dl) { void *r = dl ? *(void **)((char *)dl + DL_FOCUS) : NULL; return r ? _ZN4MMgc9GCWeakRef3getEv(r) : NULL; }
+static void *field(void *so) {   /* a selectable text field's RichEdit */
+    void *ch = so ? *(void **)((char *)so + SO_CHAR) : NULL;
+    if (!ch || *(int *)((char *)ch + CH_TYPE) != 9) return NULL;
+    char *aux = (char *)(*(uintptr_t *)((char *)so + SO_AUX) & ~(uintptr_t)1), *re = aux ? *(char **)(aux + AUX_EDIT) : NULL;
+    return re && !(*(int *)(re + RE_FLAGS) & 4096) ? re : NULL;
+}
+static int cm_edit;          /* the last right press was on the focused field: its Edit menu's items (textdraw.c), else 0 */
+int air_ctxmenu_edit(void) { return cm_edit; }
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
@@ -156,9 +173,15 @@ static void do_mouse(void *p) {
         void *cp = *(void **)((char *)v + 32);
 #define NAME(k) ((void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), k))
         cm_watch = NAME(54); cm_down = NAME(49); cm_click = NAME(13);   /* contextMenu, rightMouseDown, rightClick */
-        cm_seen = cm_taken = 0;
+        cm_seen = cm_taken = cm_edit = 0;
+        void *dl = *(void **)((char *)v + 36), *had = focus(dl);
         _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, clicks);
         cm_watch = NULL;
+        if (cm_seen && (dl = *(void **)((char *)v + 36))) {
+            int pt[2] = { m->x, m->y };
+            void *so = (void *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0), *re = field(so);
+            if (re && focus(dl) == so) { if (had == so) cm_edit = air_edit_items(re); else cm_seen = 0; }
+        }
         break; }
     case 4: _ZN10coreplayer4View12RightMouseUpEiii(v, m->x, m->y, clicks); break;
     case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, clicks); break;
@@ -211,12 +234,13 @@ static void do_cmd(void *p) {
     case 7: if (cmd_arg) _ZN10CorePlayer13SetQualityStrEPKc(cp, cmd_arg); break;
     case 8: case 9: if (st) { int f = *(int *)(st + 76) + (cmd_code == 8 ? 1 : -1); if (f >= 0) _ZN10CorePlayer9GotoFrameEi(cp, f); } break;
     case 10: cmd_res = air_ctxmenu_select_item((int)(uintptr_t)cmd_arg); break;
+    case 12: { void *re = field(focus(*(void **)((char *)v + 36))); if (re) air_edit_do(re, (int)(uintptr_t)cmd_arg); break; }
     case 11: cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0; break;
     default: if (cmd_code >= 100 && cmd_code < 140 && st) cmd_res = *(int *)(st + (cmd_code - 100) * 4); break;
     }
 }
 /* cmd 1 zoom in, 2 zoom out, 3 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
-   8 forward, 9 back, 10 run custom item (arg index), 11 -> state bits (bit 0 loop, bit 1 playing) */
+   8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 11 -> state bits (bit 0 loop, bit 1 playing) */
 int air_player_cmd(int cmd, const char *arg) {
     cmd_code = cmd; cmd_arg = arg; cmd_res = 0;
     air_enter(do_cmd, NULL);

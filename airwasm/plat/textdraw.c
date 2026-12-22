@@ -105,6 +105,20 @@ _Bool _ZN8RichEdit14HandleKeyPressERK8FlashKey(void *re, const struct flashkey *
     return air_orig_RichEditKey(re, &k);
 }
 
+/* ---- the Edit menu of a selectable text field (plat/extif.c). Items: bit 0 Cut, 1 Copy, 2 Paste, 3 Delete, 4 Select All;
+   the enabled ones as in Flash Player: a password can't be copied, a read-only field can't change. Paste is left to the
+   page (is there a clipboard?), so its bit only says the field takes one. */
+int air_edit_items(void *re) {
+    int f = I(re, RE_FLAGS), sel = I(re, RE_SEL0) != I(re, RE_SEL1), secret = f & 16, ro = _ZN8RichEdit10IsReadOnlyEv(re);
+    return (sel && !secret && !ro) | (sel && !secret) << 1 | !ro << 2 | (sel && !ro) << 3 | 1 << 4;
+}
+void air_edit_do(void *re, int item) {
+    static const int codes[5] = { 9, 10, 11, 6, 12 };   /* the keys HandleKeyPress knows: CUT COPY PASTE DEL ALL */
+    if (item < 0 || item > 4 || !(air_edit_items(re) >> item & 1)) return;
+    struct flashkey k = { .code = codes[item], .special = 1 };
+    air_orig_RichEditKey(re, &k);
+}
+
 /* AIR for iOS shows password fields through the native control; false: RichEdit draws its own asterisks */
 _Bool _ZN12CTViewClient34PlatformHasHandlerForPasswordFieldEv(void *vc) { (void)vc; return 0; }
 
