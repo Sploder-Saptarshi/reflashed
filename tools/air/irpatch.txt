@@ -154,3 +154,14 @@ raster $a declare void @_ZN7CRaster11Blt32to32BAERK7BltInfoR6SPOINTiPj(ptr, ptr,
 raster s/^define (.*)@_ZN7CRaster10Blt32toIBAERK7BltInfoR6SPOINTiP4RGBI\(/define \1@air_orig_Blt32toIBA(/
 raster $a declare void @_ZN7CRaster10Blt32toIBAERK7BltInfoR6SPOINTiP4RGBI(ptr, ptr, i32, ptr)
 sobject /^define .*@_ZL13SnapRectEdgesP5REdgei\(/,/^}/s/^  (%[0-9]+) = icmp eq ptr %0, null$/  \1 = icmp eq i1 true, true/
+# AAC beside software video: AIR for iOS drops it when the stream starts (the audio codec becomes "none", 2048)
+NetStream /^define .*@_ZN9NetStream14StartNewStreamEv\(/,/^}/{s/= icmp eq i32 (%[0-9]+), 160$/= icmp eq i32 \1, -1/}
+NetStreamQueue /^define .*@_ZN17BufferedPlayQueue13GetStreamTimeEv\(/,/^}/{s/= icmp eq i32 (%[0-9]+), 160$/= icmp eq i32 \1, -1/}
+AsyncAVDecoder /^define .*@_ZN10FlashVideo14AsyncAVDecoder18HandleStreamSwitchE/,/^}/{s/= icmp eq i32 (%[0-9]+), 160$/= icmp eq i32 \1, -1/}
+# sound output: 8 full buffers in flight (186 ms) instead of 2 (46 ms), which a page's event loop can't keep fed; the other
+# six were only sent once, 32 frames long, when the device opens (objc/fw/Audio.m calls back when a buffer has been heard)
+CTAudioOutput /^define .*@_ZN13CocoaSoundMix21PlatformConstructImplE/,/^}/s/store i32 2, /store i32 8, /
+CTAudioOutput /^define .*@_ZN13CocoaSoundMix13BufferOutImplE/,/^}/{s/icmp ult i32 (%[0-9]+), 6$/icmp ult i32 \1, 0/;s/i32 128, i1 false/i32 4096, i1 false/;s/store i32 128, /store i32 4096, /}
+# a stream's sound starts at full level: the mixer's fade-in (the channel's byte 217) falls on a buffer that is still empty
+# on the desktop, where the decoder's thread has only just started; here that buffer already has sound
+NetStreamQueue /^define .*@_ZN17BufferedPlayQueue10StartSoundEv\(/,/^}/{s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 218$/\1 217/;s/store i8 0, ptr (%[0-9]+), align 2,/store i16 0, ptr \1, align 1,/}

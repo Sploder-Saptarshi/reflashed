@@ -235,7 +235,8 @@
     // when it takes the LC lock, and its changes (bytes that differ from what it read) go back when it lets go.
     const lc = lcShared(); let lcBase = null; if (o.lcTrace) log('[lc] start, master ' + (lc.seg ? 'present' : 'none'));
     const audio = new Map(); let audioIds = 0, actx, closed = false;
-    const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext(); } catch (e) { actx = null; } } return actx; };
+    // at the player's own rate, so the buffers join without being resampled one by one
+    const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext({ sampleRate: 44100 }); } catch (e) { actx = null; } } return actx; };
     // the sound clock: the AudioContext's while it runs, the page's while it is suspended (no user gesture yet). When it
     // switches, every stream's end time moves to the new clock's now: otherwise sound queued on the page clock (seconds
     // since the page opened) would count as still ahead on the AudioContext's clock (seconds since it started)

@@ -61,6 +61,13 @@ static _Bool step(void) {
 // from the run loop, before the timers and before the sound is mixed. The rounds let one thread's work reach the next
 // (file -> feed -> decode) in the same turn; the time limit leaves a slow decode room for the frame itself
 void air_threads_run(void) { double end = host_now() + 12; for (int i = 0; i < 8 && step() && host_now() < end; i++) ; }
+// Before a sound buffer is refilled (objc/fw/Audio.m): after a slow frame several are due at once, and beside real threads
+// the decoders would have worked meanwhile, so their short sleeps count as over
+void air_threads_ahead(void) {
+  double soon = host_now() + 25; if (cur) return;
+  for (Co *c = cos; c < top; c++) if (c->thread && !c->busy && c->frame && c->until < soon) c->until = 0;
+  air_threads_run();
+}
 
 void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack, void *list) {
   if (f == _ZN14PlatformSocket10ThreadMainEPv) { f(arg); return; }

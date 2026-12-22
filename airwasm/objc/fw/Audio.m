@@ -1,25 +1,26 @@
 // AudioToolbox for the browser: Audio Session and Audio Queue output, played through Web Audio by the host.
-// An output queue's enqueued buffers are handed to the host in order whenever it holds less than FW_AQ_AHEAD
-// seconds of sound; each handed-over buffer then goes back to the app through its callback to be refilled, as
-// Core Audio does on its own thread. fw_audio_poll() runs from fw_tick on every turn of the host's event loop.
+// An output queue's enqueued buffers go to the host at once, and each goes back to the app through its callback, to be
+// refilled, when it has been heard, as Core Audio does on its own thread: the app takes that for the sound's position,
+// and video follows it. fw_audio_poll() runs from fw_tick on every turn of the host's event loop.
 #include "fw.h"
 
 int host_av_privacy(void);                         // 0 ask, 1 allow, 2 deny
 int host_audio_open(double rate, int channels);   // -> host stream id
 void host_audio_write(int id, const void *p, int frames, int fmt);   // fmt: 0 = s16, 1 = f32, 2 = s32, 3 = u8 (interleaved)
+uint64_t mach_absolute_time(void);                 // ns
 double host_audio_ahead(int id);   // seconds queued and not yet played
 void host_audio_run(int id, int on);
 void host_audio_volume(int id, float v);
 void host_audio_close(int id);
 
 typedef struct { double rate; uint32_t fmtId, flags, bytesPerPacket, framesPerPacket, bytesPerFrame, channels, bits, reserved; } ASBD;
-typedef struct AQBuf { uint32_t cap; void *data; uint32_t size; void *user; uint32_t pdCap; void *pd; uint32_t pdCount; } AQBuf;
+typedef struct AQBuf { uint32_t cap; void *data; uint32_t size; void *user; uint32_t pdCap; void *pd; uint32_t pdCount; double end; } AQBuf;
 typedef void (*AQCallback)(void *user, void *q, AQBuf *b);
 #define FW_AQ_MAX 32
-#define FW_AQ_AHEAD 0.20
 typedef struct AQ {
   ASBD f; AQCallback cb; void *user; int host, running, fmt;
-  AQBuf *queued[FW_AQ_MAX]; int nq;   // enqueued, not yet played
+  AQBuf *queued[FW_AQ_MAX]; int nq, sent;   // enqueued, not yet heard; the first `sent` are with the host
+  double total;                             // seconds given to the host so far
   AQBuf *all[FW_AQ_MAX]; int nall; float volume; struct AQ *next;
 } AQ;
 static AQ *queues;
@@ -49,26 +50,39 @@ int AudioQueueAllocateBuffer(AQ *q, uint32_t cap, AQBuf **out) {
 int AudioQueueAllocateBufferWithPacketDescriptions(AQ *q, uint32_t cap, uint32_t n, AQBuf **out) { (void)n; return AudioQueueAllocateBuffer(q, cap, out); }
 int AudioQueueFreeBuffer(AQ *q, AQBuf *b) {
   for (int i = 0; i < q->nall; i++) if (q->all[i] == b) { q->all[i] = q->all[--q->nall]; break; }
-  for (int i = 0; i < q->nq; i++) if (q->queued[i] == b) { memmove(q->queued + i, q->queued + i + 1, (size_t)(--q->nq - i) * sizeof *q->queued); break; }
+  for (int i = 0; i < q->nq; i++) if (q->queued[i] == b) { memmove(q->queued + i, q->queued + i + 1, (size_t)(--q->nq - i) * sizeof *q->queued); if (i < q->sent) q->sent--; break; }
   free(b->data); free(b); return 0;
+}
+static void feed(AQ *q) {
+  while (q->running && q->sent < q->nq) {
+    AQBuf *b = q->queued[q->sent++]; int frames = (int)(b->size / q->f.bytesPerFrame);
+    if (frames > 0) host_audio_write(q->host, b->data, frames, q->fmt);
+    q->total += frames / q->f.rate; b->end = q->total;
+  }
 }
 int AudioQueueEnqueueBuffer(AQ *q, AQBuf *b, uint32_t npd, const void *pd) {
   (void)npd; (void)pd;
   if (q->nq >= FW_AQ_MAX) return -50;
-  q->queued[q->nq++] = b; return 0;
+  q->queued[q->nq++] = b; feed(q); return 0;
 }
 int AudioQueueEnqueueBufferWithParameters(AQ *q, AQBuf *b, uint32_t npd, const void *pd, uint32_t trimStart, uint32_t trimEnd,
                                           uint32_t nparams, const void *params, const void *start, void *actualStart) {
   (void)trimStart; (void)trimEnd; (void)nparams; (void)params; (void)start;
-  if (actualStart) memset(actualStart, 0, 64);   // AudioTimeStamp
-  return AudioQueueEnqueueBuffer(q, b, npd, pd);
+  int e = AudioQueueEnqueueBuffer(q, b, npd, pd);
+  // AudioTimeStamp: {sample time, host time, ..., flags at 56}. The player takes the start for the moment the position
+  // after this buffer is reached, so it gets the end (on the phone, with its small buffers, the difference is 23 ms)
+  if (actualStart) {
+    memset(actualStart, 0, 64);
+    if (b->end && !e) { ((uint64_t *)actualStart)[1] = mach_absolute_time() + (uint64_t)(host_audio_ahead(q->host) * 1e9); ((uint32_t *)actualStart)[14] = 2; }
+  }
+  return e;
 }
-int AudioQueueStart(AQ *q, const void *when) { (void)when; q->running = 1; host_audio_run(q->host, 1); return 0; }
+int AudioQueueStart(AQ *q, const void *when) { (void)when; q->running = 1; host_audio_run(q->host, 1); feed(q); return 0; }
 int AudioQueuePrime(AQ *q, uint32_t n, uint32_t *prepared) { (void)q; (void)n; if (prepared) *prepared = 0; return 0; }
 int AudioQueuePause(AQ *q) { q->running = 0; host_audio_run(q->host, 0); return 0; }
-int AudioQueueStop(AQ *q, uint8_t immediate) { (void)immediate; q->running = 0; host_audio_run(q->host, 0); q->nq = 0; return 0; }
+int AudioQueueStop(AQ *q, uint8_t immediate) { (void)immediate; q->running = 0; host_audio_run(q->host, 0); q->nq = q->sent = 0; return 0; }
 int AudioQueueFlush(AQ *q) { (void)q; return 0; }
-int AudioQueueReset(AQ *q) { q->nq = 0; return 0; }
+int AudioQueueReset(AQ *q) { q->nq = q->sent = 0; return 0; }
 int AudioQueueDispose(AQ *q, uint8_t immediate) {
   (void)immediate;
   for (AQ **p = &queues; *p; p = &(*p)->next) if (*p == q) { *p = q->next; break; }
@@ -85,18 +99,15 @@ int AudioQueueGetProperty(AQ *q, uint32_t id, void *data, uint32_t *size) {
 }
 int AudioQueueGetPropertySize(AQ *q, uint32_t id, uint32_t *size) { (void)q; *size = id == kAudioQueueProperty_StreamDescription ? sizeof(ASBD) : 4; return 0; }
 
-// play what is due and hand the played buffers back for refilling
+// hand the buffers that have been heard back for refilling
+void air_threads_ahead(void);   // plat/threads.c
 void fw_audio_poll(void) {
   for (AQ *q = queues; q; q = q->next) {
-    if (!q->running) continue;
     int guard = FW_AQ_MAX;
-    while (q->nq && guard-- > 0 && host_audio_ahead(q->host) < FW_AQ_AHEAD) {
+    while (q->running && q->sent && guard-- > 0 && q->queued[0]->end <= q->total - host_audio_ahead(q->host) + 1e-6) {
       AQBuf *b = q->queued[0];
-      memmove(q->queued, q->queued + 1, (size_t)(--q->nq) * sizeof *q->queued);
-      int frames = (int)(b->size / q->f.bytesPerFrame);
-      if (frames > 0) host_audio_write(q->host, b->data, frames, q->fmt);
-      if (q->cb) q->cb(q->user, q, b);
-      if (!q->running) break;
+      memmove(q->queued, q->queued + 1, (size_t)(--q->nq) * sizeof *q->queued); q->sent--;
+      if (q->cb) { air_threads_ahead(); q->cb(q->user, q, b); }
     }
   }
 }
