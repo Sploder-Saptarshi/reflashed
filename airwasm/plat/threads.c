@@ -27,9 +27,9 @@ extern int air_thread_ok;   // rt.c: pthread_create answers 0 (started) instead 
 #define KICKED(w) (*(u8 *)((char *)(w) + 76))
 
 typedef struct { void *thread, (*start)(void *), *arg, *frame, *wait; double until; _Bool busy, soon; } Co;
-enum { MAX = 64 };
+enum { MAX = 4096 };               // a NetStream takes four to six
 static Co cos[MAX];
-static Co *cur;
+static Co *cur, *top = cos;        // top: the end of the slots used so far
 
 void air_coro_begin(void *frame) { cur->frame = frame; }
 void air_coro_wait(void *w, int ms) { cur->wait = w; cur->until = cur->soon ? 0 : ms == -1 ? 1e300 : host_now() + (unsigned)ms; cur->soon = 0; }
@@ -55,7 +55,7 @@ static void run(Co *c) {
 // each coroutine that has something to do, once; whether any had
 static _Bool step(void) {
   _Bool any = 0; double now = host_now();
-  for (Co *c = cos; c < cos + MAX; c++) if (ready(c, now)) { run(c); any = 1; }
+  for (Co *c = cos; c < top; c++) if (ready(c, now)) { run(c); any = 1; }
   return any;
 }
 // from the run loop, before the timers and before the sound is mixed. The rounds let one thread's work reach the next
@@ -71,7 +71,7 @@ void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, vo
   air_thread_ok = c != 0;
   air_orig_TSafeThreadStart(t, f, arg, pri, name, stack, list);
   air_thread_ok = 0;
-  if (c && RUNNING(t)) *c = (Co){ .thread = t, .start = f, .arg = arg };
+  if (c && RUNNING(t)) { *c = (Co){ .thread = t, .start = f, .arg = arg }; if (c >= top) top = c + 1; }
 }
 
 // Stop: ask the thread to quit and let it (and the others) run until it has. It is resumed even when nothing kicked it,
@@ -82,7 +82,7 @@ _Bool _ZN11TSafeThread4StopEi(void *t, int ms) {
   double end = host_now() + ms;
   while (RUNNING(t)) {
     Co *c = 0;
-    for (Co *k = cos; k < cos + MAX; k++) if (k->thread == t) c = k;
+    for (Co *k = cos; k < top; k++) if (k->thread == t) c = k;
     if (!c || c->busy) return 0;       // not one of ours, or the thread stopping itself
     if (!c->frame) { c->thread = 0; RUNNING(t) = 0; QUIT(t) = 0; break; }   // never ran
     run(c);
