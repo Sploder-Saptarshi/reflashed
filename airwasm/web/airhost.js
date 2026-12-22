@@ -343,6 +343,7 @@
         new Uint32Array(mem.buffer, outp, 1)[0] = alloc(b); return b.length;
       },
       host_key_down: (c) => (keysDown.has(c) ? 1 : 0),
+      host_key_toggled: (c) => (keysOn.has(c) ? 1 : 0),
       // SharedObject storage (plat/sostore.c): the site's limit in bytes (-2: none, -1: the user denied it) for a movie URL, Flash Player's 100 KB
       // when the page has no setting; a flush() over it asks the user (o.storageRequest), who answers air_storage_answer
       host_storage_limit: (p, n) => { const u = dec.decode(u8().slice(p, p + n)); const v = o.storageLimit ? o.storageLimit(u) : 100 * 1024; return v < 0 ? -2 : v || -1; },
@@ -633,15 +634,29 @@
     // keyboard: DOM key events -> FlashKey (tools/air/keyevent.py), delivered at the start of the next frame
     const KEYS = { Enter: 13, Tab: 18, Backspace: 8, ' ': 32, Escape: 19, Shift: 101, Control: 102, Alt: 104, CapsLock: 23, Pause: 22,
       PageUp: 16, PageDown: 17, End: 4, Home: 3, ArrowLeft: 1, ArrowUp: 14, ArrowRight: 2, ArrowDown: 15, Insert: 5, Delete: 6, Clear: 7,
-      Meta: 56, ContextMenu: 58 };
+      Meta: 56, ContextMenu: 58, NumLock: 24, ScrollLock: 25, AltGraph: 104 };
     for (let i = 1; i <= 15; i++) KEYS['F' + i] = 40 + i;
-    const keyQueue = [], keysDown = new Set();   // keysDown: key codes held now (Key.isDown, plat/keystate.c)
-    const keyState = (code, down) => { if (down) keysDown.add(code); else if (code === null) keysDown.clear(); else keysDown.delete(code); };
-    // k: a KeyboardEvent's key; mods: 1 Shift, 2 Control, 4 Alt; returns false when the key has no Flash mapping
-    const key = (down, k, mods) => {
+    const keyQueue = [], keysDown = new Set(), keysOn = new Set();   // keysDown: key codes held now (Key.isDown, plat/keystate.c); keysOn: Key.isToggled, which each press flips for every key, as Windows' GetKeyState
+    // Firefox numbers these keys differently from Windows (and so from Flash)
+    const VK = { 59: 186, 61: 187, 173: 189, 163: 222, 60: 226 };
+    // it changes in order with the events (Windows' GetKeyState goes by the message queue too)
+    const keyState = (code, down) => { keyQueue.push(['s', code, down]); };
+    const setState = (code, down) => {
+      code = VK[code] || code;
+      if (code === null) keysDown.clear(); else if (!down) keysDown.delete(code);
+      else if (!keysDown.has(code)) { keysDown.add(code); if (!keysOn.delete(code)) keysOn.add(code); }
+    };
+    // Caps Lock (20), Num Lock (144) and Scroll Lock (145) as the system has them
+    const lockState = (code, on) => { keyQueue.push(['l', code, on]); };
+    const setLock = (code, on) => { if (on) keysOn.add(code); else keysOn.delete(code); };
+    // the player got or lost the keyboard focus
+    const focus = (on) => { keyQueue.push(['f', on ? 1 : 0]); };
+    // k: a KeyboardEvent's key; mods: 1 Shift, 2 Control, 4 Alt; loc and vk: its location and keyCode (0 when not known);
+    // returns false when the key has no Flash mapping
+    const key = (down, k, mods, loc, vk) => {
       let code = KEYS[k], special = 1;
       if (code === undefined) { if (k.length !== 1 || k.charCodeAt(0) < 33) return false; code = k.charCodeAt(0); special = 0; }
-      keyQueue.push(['k', code, special, (down ? 1 : 2) | (mods | 0) << 3]); return true;
+      keyQueue.push(['k', code, special, (down ? 1 : 2) | (mods & 7) << 3 | (k === 'NumLock' ? 0 : loc & 3) << 6 | (special || !vk || vk > 254 || vk === 229 ? 0 : VK[vk] || vk) << 8]); return true;
     };
     // mouse: type 0 move, 1/2 left down/up, 3/4 right, 5/6 middle; x, y in drawing-buffer pixels (plat/extif.c air_mouse).
     // Moves in a row collapse to the last one; everything goes in order with the keys at the start of the next frame.
@@ -650,6 +665,7 @@
     // ContextMenu, when the object under the mouse or one above it has one; builtins = bits of save zoom quality play
     // loop rewind forwardAndBack print).
     const mouse = (type, mx, my, buttons, onMenu) => {
+      if (type > 0 && type < 7) keyState([1, 2, 4][(type - 1) >> 1], !!(type & 1));
       const l = keyQueue[keyQueue.length - 1];
       if (type === 0 && l && l[0] === 'm' && l[1] === 0) { l[2] = mx; l[3] = my; l[4] = buttons; return; }
       keyQueue.push(['m', type, mx, my, buttons, onMenu]);
@@ -685,6 +701,9 @@
       while (keyQueue.length) {
         const e = keyQueue.shift();
         if (e[0] === 'k') { if (x.air_key) x.air_key(e[1], e[2], e[3]); }
+        else if (e[0] === 's') setState(e[1], e[2]);
+        else if (e[0] === 'l') setLock(e[1], e[2]);
+        else if (e[0] === 'f') { if (x.air_focus) x.air_focus(e[1]); }
         else if (e[0] === 'r') { o.screen = e[1]; if (x.fw_resize) x.fw_resize(); if (x.air_invalidate) x.air_invalidate(); }
         else if (x.air_mouse) { x.air_mouse(e[1], e[2] | 0, e[3] | 0, e[4]); if (e[5]) e[5](readMenu()); }
       }
@@ -693,7 +712,7 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     const close = () => { closed = true; for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
+    return { env, imports, attach, bundle, addFile, boot, frame, key, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

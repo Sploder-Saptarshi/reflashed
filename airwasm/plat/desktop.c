@@ -78,3 +78,8 @@ void *_ZN7avmplus14ClipboardClass20get_generalClipboardEv(void *cls) {
 void _ZN7avmplus14ClipboardClass22preCreateInstanceCheckEPNS_12ClassClosureE(void *cls) {
   if (!general_clipboard) _ZN7avmplus8Toplevel26throwIllegalOperationErrorEi(*(void **)(*(char **)((char *)cls + 8) + 4), 2178);
 }
+
+// Clipboard.supportsFilePromise, which nothing asks for in a web movie: here "is there text on the page's clipboard?" for the
+// formats getter that tools/air/airstubs.py writes
+int host_clipboard_get(char *buf, int n);
+_Bool _ZN7avmplus15ClipboardObject23get_supportsFilePromiseEv(void *c) { char b; (void)c; return host_clipboard_get(&b, 1) > 0; }

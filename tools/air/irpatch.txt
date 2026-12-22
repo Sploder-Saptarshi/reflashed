@@ -197,3 +197,11 @@ splayer s/i8 68, i8 101, i8 115, i8 107, i8 116, i8 111, i8 112, i8 0 /i8 80, i8
 splayer /^define .*@(_ZN24NativeSystemCapabilities12DispatchProcEP10NativeInfo|_ZN10CorePlayer21SetCapabilitiesStringEv)\(/,/^}/{s/store i32 0, ptr (%[0-9]+), align 1$/store i32 256, ptr \1, align 1/;s/store i8 1, ptr (%[0-9]+), align 2,/store i8 0, ptr \1, align 2,/}
 AccelerometerGlue /^define .*@_ZN7avmplus19AccelerometerObjectC2E/,/^}/s/icmp eq i32 (%[0-9]+), 5$/icmp eq i32 \1, \1/
 ClipboardGlue s/^define (.*)@_ZN7avmplus14ClipboardClass20get_generalClipboardEv\(/define \1@air_orig_get_generalClipboard(/;$a declare ptr @_ZN7avmplus14ClipboardClass20get_generalClipboardEv(ptr)
+# Clipboard gets three slots from airstubs.py: the VM wants a native class's slots inside the object, so it is 60 bytes instead of
+# 48 and the slots start at 48 (a slot offset of 0 would put them after Object's fields, over Clipboard's own)
+PlayerAvmCore s/(@_ZN7avmplus14ClipboardClass18createClassClosureEPNS_6VTableE, i32 10, i16 52, i16 28), i16 48, i16 0,/\1, i16 60, i16 48,/
+PlayerAvmCore /^define .*@_ZN7avmplus14ClipboardClass18createInstanceProcEPNS_12ClassClosureE\(/,/^\}/s/(@_ZN4MMgc2GC19OutOfLineAllocExtraEmmii\(ptr %[0-9]+, i32) 48,/\1 60,/
+# View: Ctrl+X/C/V/A reach it as the Windows player's edit keys, so that a focused object that isn't a
+# text field gets its cut, copy, paste and selectAll events (airwasm/plat/textdraw.c)
+View s/^define (.*)@_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi\(/define \1@air_orig_ViewKey(/
+View $a declare zeroext i1 @_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(ptr, ptr, i1 zeroext, ptr)

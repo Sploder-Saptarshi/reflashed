@@ -10,6 +10,7 @@ const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.
 const KEYS = { ArrowDown: [40], ArrowLeft: [37], ArrowRight: [39], ArrowUp: [38], Backspace: [8], CapsLock: [20], Delete: [46], End: [35], Enter: [13], Escape: [27], Home: [36], Insert: [45],
   LeftAlt: [18, 'Alt'], LeftControl: [17, 'Control'], LeftShift: [16, 'Shift'], RightControl: [17, 'Control'], RightShift: [16, 'Shift'], PageDown: [34], PageUp: [33], Pause: [19], ScrollLock: [145], NumLock: [144], Space: [32, ' '], Tab: [9] };
 for (let i = 1; i < 13; i++) KEYS['F' + i] = [111 + i];
+for (const [n, k] of [['Home'], ['End'], ['PageUp'], ['PageDown'], ['Insert'], ['Delete'], ['Up', 'ArrowUp'], ['Down', 'ArrowDown'], ['Left', 'ArrowLeft'], ['Right', 'ArrowRight']]) KEYS['Numpad' + n] = [KEYS[k || n][0], k || n];
 const CTL = { SelectAll: ['a', 2], Copy: ['c', 2], Paste: ['v', 2], Cut: ['x', 2], Backspace: ['Backspace', 0], Enter: ['Enter', 0], Delete: ['Delete', 0] };
 for (const [n, k, up, dn] of [['Left', 'ArrowLeft', 'Home'], ['Right', 'ArrowRight', 'End']]) for (const [a, sh] of [['Move', 0], ['Select', 1]]) {
   CTL[a + n] = [k, sh]; CTL[a + n + 'Word'] = [k, sh | 2]; CTL[a + n + 'Line'] = [up, sh]; CTL[a + n + 'Document'] = [up, sh | 2]; }
@@ -20,7 +21,8 @@ async function input(host, ev, fps, alive) {
     if (typeof k === 'object') { ch = k.Char ?? k.Numpad; name = ch; code = k.Numpad !== undefined ? (/\d/.test(ch) ? 96 + +ch : { '*': 106, '+': 107, '-': 109, '.': 110, '/': 111 }[ch]) : /[a-z0-9]/i.test(ch) ? ch.toUpperCase().charCodeAt(0) : { ';': 186, '=': 187, ',': 188, '-': 189, '.': 190, '/': 191, '`': 192, '[': 219, '\\': 220, ']': 221, "'": 222, ' ': 32 }[ch] || 0; }
     else if (KEYS[k]) { code = KEYS[k][0]; name = KEYS[k][1] || k; } else return;
     const bit = { Shift: 1, Control: 2, Alt: 4 }[name] || 0; if (dn) mods |= bit;
-    host.keyState(code, dn); host.key(dn, name, mods); if (dn) typed = name; if (!dn) mods &= ~bit;
+    const loc = /^Left/.test(k) ? 1 : /^Right/.test(k) ? 2 : k.Numpad !== undefined || /^Numpad/.test(k) ? 3 : 0;
+    host.keyState(code, dn); host.key(dn, name, mods, loc, code); typed = dn ? name : null; if (!dn) mods &= ~bit;
   };
   for (const e of ev) {
     if (!alive()) return;
@@ -34,8 +36,10 @@ async function input(host, ev, fps, alive) {
       case 'MouseWheel': host.mouse(7, x, y, Math.round(e.lines ?? e.pixels / 33)); break;
       case 'KeyDown': key(e.key, true); break;
       case 'KeyUp': key(e.key, false); break;
-      case 'TextInput': if (typed !== e.codepoint) { host.key(true, e.codepoint, 0); host.key(false, e.codepoint, 0); } typed = null; break;
-      case 'TextControl': { const c = CTL[e.code]; if (c) { if (typed !== c[0]) { host.key(true, c[0], c[1]); host.key(false, c[0], c[1]); } } typed = null; break; }
+      case 'FocusLost': host.focus(false); break;
+      case 'FocusGained': host.focus(true); break;
+      case 'TextInput': if (typed !== e.codepoint && !/[\x00-\x1f\x7f]/.test(e.codepoint)) { host.key(true, e.codepoint, 0); host.key(false, e.codepoint, 0); } break;
+      case 'TextControl': { const c = CTL[e.code]; if (c) { if (typed !== c[0]) { host.key(true, c[0], c[1]); host.key(false, c[0], c[1]); } } break; }
       case 'SetClipboardText': host.setClipboard(e.text); break;
     }
     host.frame();
@@ -52,7 +56,7 @@ async function run(t) {   // t: { url, ticks, ms, expect, input, jit, exact(line
     await AIRPlayer.start(canvas, { player, swf, swfUrl: new URL(t.url, location.href).href, wasm, sigs, assets: location.href, size: () => t.size || (head && head.w > 0 ? [head.w, head.h] : [550, 400]), dpr: 1, asTrace: true, jit: t.jit !== false, test: true, openURL: () => {}, store: mem(), keys: document.createElement('div'),
       storageRequest: (r) => r.answer(true), openURL: (u) => other.push('openURL ' + u), eiTarget: {},
       log: (s) => { if (s.startsWith('[NSLog] ')) { const l = s.slice(8).replace(/\n$/, ''); if (!/^ *function-scope = |^\s*$/.test(l) || /^\s*$/.test(l)) out.push(l); } else other.push(s); } });
-    let fed = !t.input; if (t.input) (async () => { await sleep(3000 / fps + 100); await input(player.host, t.input, fps, () => player.running && !player.error); fed = true; })().catch((e) => { other.push('input: ' + e.message); fed = true; });
+    let fed = !t.input; if (t.input) (async () => { await sleep(3000 / fps + 100); await input(player.host, t.input, fps, () => player.running && !player.error); fed = true; })().catch((e) => { other.push('input: ' + (e.stack || e.message)); fed = true; });
     const limit = t.ticks / fps * 1000 * 1.15 + 1500, norm = (s) => s.replace(/\r\n?/g, '\n').trimEnd(); let t1 = performance.now();
     for (;;) {
       await sleep(30);

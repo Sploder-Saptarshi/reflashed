@@ -21,7 +21,7 @@ sp.menu=null
 fr=null
 fr.name=!flash.errors.IllegalOperationError#2037
 gest=NaN
-print=true|0|0|0
+print=true|0|0|0|Error: Error #2057
 clip=!flash.errors.IllegalOperationError#2178
 clip.fmt=?
 num=-1,234,567.89|1,234,567.00|2|true|true|true|1|48|3;*
@@ -36,4 +36,72 @@ drm=false
 cm.names=clone
 sp.cmtype=name="contextMenu" access="readwrite" type="flash.ui::ContextMenu" 
 locale=en-US|usingDefaultWarning
+ev0=[ErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="t"]
+ec0=[ErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="t"]
+ev1=[AsyncErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="" error=null]
+ec1=[AsyncErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="" error=null]
+ev2=[IOErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="t"]
+ec2=[IOErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="t"]
+ev3=[SecurityErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="t"]
+ec3=[SecurityErrorEvent type="a" bubbles=false cancelable=false eventPhase=2 text="t"]
+ev4=[FocusEvent type="a" bubbles=true cancelable=false eventPhase=2 relatedObject=null shiftKey=false keyCode=0]
+ec4=[FocusEvent type="a" bubbles=true cancelable=false eventPhase=2 relatedObject=null shiftKey=false keyCode=0]
+ev5=[KeyboardEvent type="a" bubbles=true cancelable=false eventPhase=2 charCode=0 keyCode=0 keyLocation=0 ctrlKey=false altKey=false shiftKey=false]
+ec5=[KeyboardEvent type="a" bubbles=true cancelable=false eventPhase=2 charCode=0 keyCode=0 keyLocation=0 ctrlKey=false altKey=false shiftKey=false]
+ev6=[MouseEvent type="a" bubbles=true cancelable=false eventPhase=2 localX=NaN localY=NaN stageX=NaN stageY=NaN relatedObject=null ctrlKey=false altKey=false shiftKey=false buttonDown=false delta=0]
+ec6=[MouseEvent type="a" bubbles=true cancelable=false eventPhase=2 localX=NaN localY=NaN stageX=NaN stageY=NaN relatedObject=null ctrlKey=false altKey=false shiftKey=false buttonDown=false delta=0]
+ev7=[GestureEvent type="a" bubbles=true cancelable=false phase=null localX=0 localY=0 stageX=0 stageY=0 ctrlKey=false altKey=false shiftKey=false]
+ec7=[GestureEvent type="a" bubbles=true cancelable=false phase=null localX=0 localY=0 stageX=0 stageY=0 ctrlKey=false altKey=false shiftKey=false]
+ev8=!ReferenceError#1069
+ec8=!ReferenceError#1069
+ev9=!ReferenceError#1069
+ec9=!ReferenceError#1069
+ev10=[TouchEvent type="a" bubbles=true cancelable=false eventPhase=2 touchPointID=0 isPrimaryTouchPoint=false localX=NaN localY=NaN stageX=NaN stageY=NaN sizeX=NaN sizeY=NaN pressure=NaN relatedObject=null ctrlKey=false altKey=false shiftKey=false]
+ec10=[TouchEvent type="a" bubbles=true cancelable=false eventPhase=2 touchPointID=0 isPrimaryTouchPoint=false localX=NaN localY=NaN stageX=NaN stageY=NaN sizeX=NaN sizeY=NaN pressure=NaN relatedObject=null ctrlKey=false altKey=false shiftKey=false]
+ev11=[TimerEvent type="a" bubbles=false cancelable=false eventPhase=2]
+ec11=[TimerEvent type="a" bubbles=false cancelable=false eventPhase=2]
+ev12=[ProgressEvent type="a" bubbles=false cancelable=false eventPhase=2 bytesLoaded=0 bytesTotal=0]
+ec12=[ProgressEvent type="a" bubbles=false cancelable=false eventPhase=2 bytesLoaded=0 bytesTotal=0]
+ev13=[HTTPStatusEvent type="a" bubbles=false cancelable=false eventPhase=2 status=0 redirected=false responseURL=null]
+ec13=[HTTPStatusEvent type="a" bubbles=false cancelable=false eventPhase=2 status=0 redirected=false responseURL=null]
+ev14=[TextEvent type="a" bubbles=false cancelable=false eventPhase=2 text=""]
+ec14=[TextEvent type="a" bubbles=false cancelable=false eventPhase=2 text=""]
+ev15=[NetStatusEvent type="a" bubbles=false cancelable=false eventPhase=2 info=null]
+ec15=[NetStatusEvent type="a" bubbles=false cancelable=false eventPhase=2 info=null]
+ev16=[StatusEvent type="a" bubbles=false cancelable=false eventPhase=2 code="" level=""]
+ec16=[StatusEvent type="a" bubbles=false cancelable=false eventPhase=2 code="" level=""]
+ev17=[ContextMenuEvent type="a" bubbles=false cancelable=false eventPhase=2 mouseTarget=null contextMenuOwner=null]
+ec17=[ContextMenuEvent type="a" bubbles=false cancelable=false eventPhase=2 mouseTarget=null contextMenuOwner=null]
+ev18=[ActivityEvent type="a" bubbles=false cancelable=false eventPhase=2 activating=false]
+ec18=[ActivityEvent type="a" bubbles=false cancelable=false eventPhase=2 activating=false]
+ev19=[DataEvent type="a" bubbles=false cancelable=false eventPhase=2 data=""]
+ec19=[DataEvent type="a" bubbles=false cancelable=false eventPhase=2 data=""]
+ev20=[FullScreenEvent type="a" bubbles=false cancelable=false eventPhase=2 fullScreen=false interactive=false]
+ec20=[FullScreenEvent type="a" bubbles=false cancelable=false eventPhase=2 fullScreen=false interactive=false]
+ev21=[SampleDataEvent type="a" bubbles=false cancelable=false eventPhase=2 position=0 data=null]
+ec21=[SampleDataEvent type="a" bubbles=false cancelable=false eventPhase=2 position=0 data=null]
+ev22=[SyncEvent type="a" bubbles=false cancelable=false eventPhase=2 changeList=null]
+ec22=[SyncEvent type="a" bubbles=false cancelable=false eventPhase=2 changeList=null]
+ev23=[IMEEvent type="a" bubbles=false cancelable=false eventPhase=2 text="" imeClient=null]
+ec23=[IMEEvent type="a" bubbles=false cancelable=false eventPhase=2 text="" imeClient=null]
+ev24=[AccelerometerEvent type="a" bubbles=false cancelable=false timestamp=0 accelerationX=0 accelerationY=0 accelerationZ=0]
+ec24=[AccelerometerEvent type="a" bubbles=false cancelable=false timestamp=0 accelerationX=0 accelerationY=0 accelerationZ=0]
+ev25=[UncaughtErrorEvent type="a" bubbles=true cancelable=true eventPhase=2]
+ec25=[UncaughtErrorEvent type="a" bubbles=true cancelable=true eventPhase=2]
+url.ua=User-Agent|X-A
+url.uaload=!ArgumentError#2096
+cur=ok
+cur=!TypeError#2007
+cur=ok
+cur=!ArgumentError#2008
+cur=!ArgumentError#2008
+cur=!ArgumentError#2008
+cur=!ArgumentError#2004
+cur=!ArgumentError#2004
+cur=ok
+cur.null=!TypeError#2007
+cur.un=!TypeError#2007
+cur.un2=ok
+restrict=qxyz
+lc.client=true
 end

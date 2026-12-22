@@ -109,7 +109,10 @@
     };
     // ---- input
     const on = (t, ev, f, opt) => { t.addEventListener(ev, f, opt); (player._off || (player._off = [])).push(() => t.removeEventListener(ev, f, opt)); };
-    const held = new Set(), keys = o.keys || window;   // auto-repeat sends more downs, as on the desktop player
+    const keys = o.keys || window;
+    // the keys the movie was told are down: physical key -> [key, location, keyCode]. Matched by the physical key, since
+    // the character can change while it is held (Shift let go first); auto-repeat sends more downs, as on the desktop player
+    const held = new Map(), phys = (e) => e.code || e.key;
     // the Settings panel is modal: while it is up, only its own player gets keys (it sits beside the canvas, in the
     // element's shadow root under <flash-wasm-player>)
     const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
@@ -124,12 +127,21 @@
       const edit = /^[acvx]$/i.test(e.key), paste = (e.ctrlKey || e.metaKey) && /^v$/i.test(e.key);
       if (e.metaKey) { if (edit && isMac) { host.key(true, e.key, 2); host.key(false, e.key, 2); if (!paste) e.preventDefault(); } return; }
       if (e.keyCode) host.keyState(e.keyCode, true);
-      if (host.key(true, e.key, mods(e))) held.add(e.key);
-      if (held.has(e.key) && !paste) e.preventDefault();
+      if (e.getModifierState) for (const [c, n] of [[20, 'CapsLock'], [144, 'NumLock'], [145, 'ScrollLock']]) host.lockState(c, e.getModifierState(n));
+      if (host.key(true, e.key, mods(e), e.location, e.keyCode)) held.set(phys(e), [e.key, e.location, e.keyCode]);
+      if (held.has(phys(e)) && !paste) e.preventDefault();
     });
     on(keys === window ? document : keys, 'paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && !modal()) { host.setClipboard(t); e.preventDefault(); } });
-    on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); if (held.delete(e.key)) { host.key(false, e.key, mods(e)); e.preventDefault(); } });
-    on(window, 'blur', () => { host.keyState(null, false); for (const k of held) host.key(false, k); held.clear(); });
+    on(keys, 'keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); const h = held.get(phys(e)); if (h) { held.delete(phys(e)); if (!host.key(false, e.key, mods(e), h[1], e.keyCode || h[2])) host.key(false, h[0], mods(e), h[1], h[2]); e.preventDefault(); } });
+    // the focus: the page's window has it when the movie takes the whole page's keys, else the movie's element. Losing it
+    // releases what was held, and the movie hears deactivate and activate (many games pause on them); the player's own
+    // menu and Settings panel do not count as elsewhere
+    let active = true;
+    const focus = (now) => {
+      if (!now) { host.keyState(null, false); for (const h of held.values()) host.key(false, h[0], 0, h[1], h[2]); held.clear(); if (menuOpen || modal()) return; }
+      if (now !== active) { active = now; host.focus(now); }
+    };
+    on(keys, 'blur', () => focus(false)); on(keys, 'focus', () => focus(true));
     // mouse and touch -> canvas drawing-buffer pixels; a touch drives the left button as on AIR for iOS (view coordinates
     // are drawing-buffer pixels: with devicePixelRatio > 1 the app runs at AIR's "high" display resolution, as on a
     // Retina iPad, so the stage gets the full pixel size and draws sharp)

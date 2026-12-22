@@ -84,25 +84,35 @@ void air_text_caret(void *re, int line, int y, struct metrics *m) {
 /* ---- keys: RichEdit has the Mac player's bindings (Alt+arrow a word, Command+arrow or Home/End the line or the text);
    this gives it the Windows player's */
 struct flashkey { int code, f4; unsigned char special, shift, control, alt, command, f13, f14, f15; int f16, f20; };
+enum { LEFT = 1, RIGHT = 2, HOME = 3, END = 4, INSERT = 5, DEL = 6, BACK = 8, CUT = 9, COPY = 10, PASTE = 11, ALL = 12 };
+static struct flashkey edit_key(struct flashkey k, _Bool text) {   /* the clipboard's keys; the Insert ones work in text only */
+    if (k.special) {
+        if (!text) return k;
+        if (k.control && k.code == INSERT) { k.code = COPY; k.control = 0; }
+        else if (!k.control && k.shift && k.code == INSERT) { k.code = PASTE; k.shift = 0; }
+        else if (!k.control && k.shift && k.code == DEL) { k.code = CUT; k.shift = 0; }
+    } else if (k.control && !k.alt) {
+        int c = k.code | 32; int cmd = c == 'a' ? ALL : c == 'c' ? COPY : c == 'v' ? PASTE : c == 'x' ? CUT : 0;
+        if (cmd) { k.code = cmd; k.special = 1; k.control = k.shift = 0; }
+    }
+    return k;
+}
 _Bool air_orig_RichEditKey(void *re, const struct flashkey *k);
 _Bool _ZN8RichEdit14HandleKeyPressERK8FlashKey(void *re, const struct flashkey *k0) {
-    struct flashkey k = *k0;
-    enum { LEFT = 1, RIGHT = 2, HOME = 3, END = 4, INSERT = 5, DEL = 6, BACK = 8, CUT = 9, COPY = 10, PASTE = 11, ALL = 12 };
+    struct flashkey k = edit_key(*k0, 1);
     if (k.special) {
         if (k.code == 13) k.shift = 0;
         if (k.control) {
             if (k.code == LEFT || k.code == RIGHT || k.code == DEL || k.code == BACK) { k.control = 0; k.alt = 1; }   /* a word */
             else if (k.code == HOME || k.code == END) k.control = 0;                                               /* the text */
-            else if (k.code == INSERT) { k.code = COPY; k.control = 0; }
         } else if (k.code == HOME || k.code == END) { k.code = k.code == HOME ? LEFT : RIGHT; k.command = 1; }      /* the line */
-        else if (k.shift && k.code == INSERT) { k.code = PASTE; k.shift = 0; }
-        else if (k.shift && k.code == DEL) { k.code = CUT; k.shift = 0; }
-    } else if (k.control && !k.alt) {
-        int c = k.code | 32; int cmd = c == 'a' ? ALL : c == 'c' ? COPY : c == 'v' ? PASTE : c == 'x' ? CUT : 0;
-        if (!cmd) return 0;
-        k.code = cmd; k.special = 1; k.control = k.shift = 0;
-    }
+    } else if (k.control && !k.alt) return 0;
     return air_orig_RichEditKey(re, &k);
+}
+/* without a text field the focused object gets cut, copy, paste and selectAll events; without a focus nobody does */
+_Bool air_orig_ViewKey(void *view, const struct flashkey *k, _Bool b, int *n);
+_Bool _ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(void *view, const struct flashkey *k, _Bool b, int *n) {
+    struct flashkey e = edit_key(*k, 0); return air_orig_ViewKey(view, &e, b, n);
 }
 
 /* ---- the Edit menu of a selectable text field (plat/extif.c). Items: bit 0 Cut, 1 Copy, 2 Paste, 3 Delete, 4 Select All;

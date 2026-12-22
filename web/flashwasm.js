@@ -93,8 +93,8 @@
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
       _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[flashwasm]', e); }
-      _trace(t) { this.dispatchEvent(new CustomEvent('flashwasm-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF
-      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[trace\] ([\s\S]*)/.exec(s); if (m) this._trace(m[1]); if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
+      _trace(t) { this.dispatchEvent(new CustomEvent('flashwasm-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF (config trace: true, or ?astrace=1)
+      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[NSLog\] ([\s\S]*)/.exec(s); if (m && !/^ *function-scope = /.test(m[1])) this._trace(m[1]); if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
       // load(src): src = URL string (resolved against the page) or { bytes: Uint8Array, name, url? } (url: where the bytes came from: loaderInfo.url, SharedObject folder). Honours autoplay config: may wait for a click.
       async load(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
@@ -131,7 +131,7 @@
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
-            jit: !(cfg().jit === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || cfg().hwVideo, test: Q.has('test'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
+            jit: !(cfg().jit === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || cfg().hwVideo, test: Q.has('test'), asTrace: !!cfg().trace || Q.has('astrace'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
           this.instance = { backend: 'air', player, canvas: c }; if (this._vol !== 1 && player.setVolume) player.setVolume(this._vol); this._fit(); }
       }

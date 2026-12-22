@@ -5,7 +5,9 @@
 # and adds air_key(code, special, mode), which builds the FlashKey for the running player (AIRRuntime +52).
 # FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see airhost.js),
 # special=0 -> code is the character.
-# Mode bits 8, 16 and 32: Shift, Control and Alt are held.
+# Mode bits 8, 16 and 32: Shift, Control and Alt are held. Bits 6-7: where the key is (KeyboardEvent.keyLocation:
+# 0 standard, 1 left, 2 right, 3 numeric keypad); bits 8 and up: its key code when the page knows it (the layout's own,
+# as on Windows), 0 to have FlashKey::KeyCode work it out from the character.
 # Mode bit 4 runs air_entered_cb(view, arg, 0) (airwasm/plat/extif.c) in place of the key, with the player entered
 # (GC, AvmCore, CorePlayer): the way in for calls from the page, such as ExternalInterface callbacks.
 import re, subprocess, sys, tempfile, os
@@ -58,7 +60,15 @@ go:
   %ctrl = icmp ne i32 %bctrl, 0
   %balt = and i32 %mode, 32
   %alt = icmp ne i32 %balt, 0
-  %r = call ptr @_ZN8FlashKeyC2Eibbbbbbbbi(ptr %k, i32 %code, i1 zeroext %sp, i1 zeroext %shift, i1 zeroext %ctrl, i1 zeroext %alt, i1 zeroext false, i1 zeroext false, i1 zeroext false, i1 zeroext false, i32 0)
+  %loc6 = lshr i32 %mode, 6
+  %loc = and i32 %loc6, 3
+  %pad = icmp eq i32 %loc, 3
+  %r = call ptr @_ZN8FlashKeyC2Eibbbbbbbbi(ptr %k, i32 %code, i1 zeroext %sp, i1 zeroext %shift, i1 zeroext %ctrl, i1 zeroext %alt, i1 zeroext false, i1 zeroext %pad, i1 zeroext false, i1 zeroext false, i32 %loc)
+  %vk = lshr i32 %mode, 8
+  %hasvk = icmp ne i32 %vk, 0
+  %vkv = select i1 %hasvk, i32 %vk, i32 -1
+  %vkp = getelementptr inbounds i8, ptr %k, i32 4
+  store i32 %vkv, ptr %vkp, align 4
   call void @air_key_event(ptr %p, ptr %k, i32 %mode)
   br label %done
 done:

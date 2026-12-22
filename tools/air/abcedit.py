@@ -163,6 +163,27 @@ class Abc:
             # scope depth as the class's constructor has it (instance and static methods of one class differ by less than the slack)
             h = a.body_of[c.iinit]; b = Body(m, stack, n, h.init, h.maxs + 1, code); a.bodies.append(b); a.body_of[m] = b; return b
         b.stack = max(stack, b.stack); b.local = max(n, b.local); b.code = code; b.exc = []; b.traits = []; b.maxs = max(b.maxs, b.init + 2); return b
+    def ops(a, m):   # [(offset, name, argument text)] of a method
+        return [(int(p[0]), p[1], p[2] if len(p) > 2 else '') for p in (l.split(None, 2) for l in a.dis(a.body_of[m].code))]
+    def splice(a, m, p0, p1, src, names):   # the code at offsets p0..p1 becomes src; jumps over it follow
+        b = a.body_of[m]; new = a.asm(src, names); old = b.code; d = len(new) - (p1 - p0)
+        def moved(p): assert not p0 < p < p1, 'splice: a jump into the replaced code'; return p + d if p >= p1 else p
+        out = bytearray(old[:p0] + new + old[p1:]); r = R(old)
+        def put(at, base, v): q = at if at < p0 else at + d; out[q:q + 3] = s24(moved(base + v) - moved(base))
+        while r.p < len(old):
+            q = r.p; kinds = OPS.get(r.u8(), ('', ''))[1]
+            for k in kinds:
+                if k == '3':
+                    at = r.p; v = r.s24()
+                    if not p0 <= q < p1: put(at, r.p, v)
+                elif k == 'b': r.u8()
+                elif k == 'L':
+                    at = r.p; tg = [(at, r.s24())]; n = r.u30()
+                    for _ in range(n + 1): at = r.p; tg.append((at, r.s24()))
+                    if not p0 <= q < p1: [put(x, q, v) for x, v in tg]
+                elif k == 'D': r.u8(); r.u30(); r.u8(); r.u30()
+                else: r.u30()
+        b.code = bytes(out); b.exc = [(moved(e[0]), moved(e[1]), moved(e[2])) + tuple(e[3:]) for e in b.exc]; b.stack += 1
     def dis(a, code):
         r = R(code); out = []
         while r.p < len(code):

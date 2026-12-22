@@ -36,10 +36,32 @@ static void *new_string(const char *s) {
 }
 _Bool _ZN10coreplayer12MouseDesktop27GetSupportsNativeCursorImplEv(void *m) { (void)m; return 1; }
 
+void _ZN7avmplus14PlayerToplevel9checkNullEPvPKc(void *toplevel, void *p, const char *name);
+void *_ZN7avmplus17ClassManifestBase13lazyInitClassEj(void *manifest, unsigned id);
+void *_ZN7avmplus7AvmCore13toErrorStringEPKc(void *core, const char *s);
+void _ZN7avmplus12ClassClosure10throwErrorEiPNS_6StringES2_S2_(void *cls, int id, void *a, void *b, void *c);
+#define TOPLEVEL(m) (*(char **)((char *)(m) + 8))   /* coreplayer::MouseDesktop's PlayerToplevel; its ClassManifest at 36 */
+static void bad(void *m, int id, const char *param) {   /* an ArgumentError (class 28 of the manifest, as in SetCursorImpl) */
+    char *cp = *(char **)((char *)_ZN7runtime10AIRRuntime10getRuntimeEv() + 52);
+    _ZN7avmplus12ClassClosure10throwErrorEiPNS_6StringES2_S2_(_ZN7avmplus17ClassManifestBase13lazyInitClassEj(*(void **)(TOPLEVEL(m) + 36), 28), id,
+        _ZN7avmplus7AvmCore13toErrorStringEPKc(*(void **)(cp + 60), param), NULL, NULL);
+}
+
 /* MouseCursorDataObject (armv7): hotSpot 16, frameRate 32, data (a Vector.<BitmapData>, its list at 24) 40 */
 void _ZN10coreplayer12MouseDesktop18RegisterCursorImplEPN7avmplus6StringEPNS1_21MouseCursorDataObjectE(void *m, void *name, char *cd) {
-    (void)m; char *vec = cd ? *(char **)(cd + 40) : NULL;
-    if (!name || !vec) return;
+    /* the checks of Flash Player's MouseDesktop::RegisterCursorImpl, in its order */
+    _ZN7avmplus14PlayerToplevel9checkNullEPvPKc(TOPLEVEL(m), cd, "cursorData");
+    _ZN7avmplus14PlayerToplevel9checkNullEPvPKc(TOPLEVEL(m), name, "name");
+    char *vec = *(char **)(cd + 40);
+    if (!vec) return;
+    if (!*(int *)(vec + 28)) { bad(m, 2008, "cursorData"); return; }
+    double px_ = *(double *)(cd + 16), py_ = *(double *)(cd + 24);
+    if (px_ < 0 || px_ > 31 || py_ < 0 || py_ > 31) { bad(m, 2008, "hotSpot"); return; }
+    for (int i = 0; i < *(int *)(vec + 28); i++) {
+        void *bd = (void *)(*(uintptr_t *)(*(char **)(vec + 24) + 8 + i * 4) & ~(uintptr_t)7);
+        int w = bd ? _ZN7avmplus16BitmapDataObject9get_widthEv(bd) : 0, h = bd ? _ZN7avmplus16BitmapDataObject10get_heightEv(bd) : 0;
+        if (w < 1 || h < 1 || w > 32 || h > 32) { bad(m, 2004, "cursorData"); return; }
+    }
     struct utf8 u; _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&u, name);
     int k = u.s ? find(u.s) : -1;
     if (u.s && k < 0) { for (k = 0; k < nreg && reg[k].name; k++) ; if (k < 256) { reg[k].name = strdup(u.s); if (k == nreg) nreg++; } else k = -1; }
@@ -50,7 +72,6 @@ void _ZN10coreplayer12MouseDesktop18RegisterCursorImplEPN7avmplus6StringEPNS1_21
         void *bd = (void *)(*(uintptr_t *)(list + 8 + i * 4) & ~(uintptr_t)7);
         if (!bd) continue;
         int w = _ZN7avmplus16BitmapDataObject9get_widthEv(bd), h = _ZN7avmplus16BitmapDataObject10get_heightEv(bd);
-        if (w < 1 || h < 1 || w > 128 || h > 128) continue;   /* Flash Player takes up to 32 by 32 */
         uint32_t *px = malloc((size_t)(w * h) * 4); if (!px) return;
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = _ZN7avmplus16BitmapDataObject10getPixel32Eii(bd, x, y);
         host_cursor_image(k, i, n, w, h, px, hx, hy, *(double *)(cd + 32));
@@ -67,7 +88,7 @@ void _ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(void *m, vo
     send(0);
 }
 void _ZN10coreplayer12MouseDesktop20UnregisterCursorImplEPN7avmplus6StringE(void *m, void *name) {
-    if (!name) return;
+    _ZN7avmplus14PlayerToplevel9checkNullEPvPKc(TOPLEVEL(m), name, "name");
     struct utf8 u; _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&u, name); int k = u.s ? find(u.s) : -1; _ZN7avmplus12StUTF8StringD1Ev(&u);
     if (k < 0) return;
     if (k == custom) { custom = -1; air_orig_SetCursorImpl(m, new_string("auto")); send(0); }
