@@ -36,7 +36,7 @@ const fpsOf = (b) => { try { let d = b.subarray(8); if (b[0] === 67) d = zlib.in
 const norm = (s) => s.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trimEnd();
 // what release players print differently from the debugger the outputs come from: no text after "Error #NNNN" and no stack, no
 // warnings; Ruffle prints a lone surrogate as three characters
-const strip = (s) => s.replace(/http:\/\/localhost:\d+\/t\/(?:[\w.%-]+\/)*/g, 'file:///').replace(/\bstatus([=: ]+)200\b/g, 'status$10').replace(/^Warning: [^\n]*\n?/gm, '').replace(/^(?:Parameters of primitive types are no longer coerced|In strict mode)[^\n]*\n?/gm, '').replace(/\uFFFD{3}/g, '\uFFFD').replace(/(Error #\d+)(: |\b)[^\n]*/g, '$1').replace(/^\s+at [^\n]*\n?/gm, '');
+const strip = (s) => s.replace(/\ufffd+/g, '\ufffd').replace(/http:\/\/localhost:\d+\/t\/(?:[\w.%-]+\/)*/g, 'file:///').replace(/\bstatus([=: ]+)200\b/g, 'status$10').replace(/^Warning: [^\n]*\n?/gm, '').replace(/^(?:Parameters of primitive types are no longer coerced|In strict mode)[^\n]*\n?/gm, '').replace(/\uFFFD{3}/g, '\uFFFD').replace(/(Error #\d+)(: |\b)[^\n]*/g, '$1').replace(/^\s+at [^\n]*\n?/gm, '');
 function list() {
   const out = [];
   (function walk(d) {

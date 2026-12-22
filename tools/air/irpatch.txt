@@ -215,6 +215,8 @@ ShaderDataGlue $a declare ptr @air_shaderdata_dtor(ptr)
 splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/!s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
 splayer s/^define (.*)@_ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb\(/define \1@air_orig_LocalToGlobalBoundingBox(/
 splayer $a declare void @_ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb(ptr, [1 x i32], ptr, i1 zeroext)
+# splayer: _highquality = 1 is high quality on the desktop (iOS: medium)
+splayer /^define .*@_ZN10CorePlayer11SetPropertyEN4MMgc5GCAPI5GCRefI7SObjectEEid\(/,/^}/{/fcmp une double %3, 0\.000000e\+00$/{n;s/zext i1 (%[0-9]+) to i32$/select i1 \1, i32 2, i32 0/}}
 splayer $a @air_newest_api = external global i32
 sobject s/getelementptr (inbounds )?i8, ptr %[0-9]+, i32 2792$/getelementptr i32, ptr @air_newest_api, i32 0/
 sobject $a @air_newest_api = external global i32

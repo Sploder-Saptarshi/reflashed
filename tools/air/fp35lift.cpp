@@ -402,7 +402,7 @@ public:
       if (Line.starts_with("#")) continue;
       SmallVector<StringRef, 6> F;
       Line.split(F, '\t');
-      static const std::set<StringRef> Kinds = {"call", "data", "field", "lift", "result", "sizeof", "vtable"};
+      static const std::set<StringRef> Kinds = {"call", "data", "field", "lift", "result", "site", "sizeof", "vtable"};
       if (F.size() != 6 || !Kinds.count(F[0]) || F[1].empty()) die(Path + ": bad row: " + Line);
       std::pair Key(F[0].str(), F[1].str());
       if (Key <= Prev) die(Path + ": row out of order: " + Line);
@@ -1528,7 +1528,11 @@ void FunctionLifter::call(const std::string &Name, Value *Target) {
   });
   if (FT->isVarArg()) error("calls the variadic " + Name);
   if (Args.size() < FT->getNumParams()) return Clobber();
-  CallInst *CI = Target ? B.CreateCall(FT, pointer(Target), Args) : B.CreateCall(Callee->F, Args);
+  // A site row: this one call (the function's name and the call's offset in it) goes to another function of the same type.
+  Value *To = Callee->F;
+  if (Table::Match Site = Cur && !Target ? L.T.find("site", C.Name + "+0x" + utohexstr(Cur->Addr - C.Begin, true)) : Table::Match())
+    To = L.M.getOrInsertFunction(Site.value(), FT, Callee->F->getAttributes()).getCallee();
+  CallInst *CI = Target ? B.CreateCall(FT, pointer(Target), Args) : B.CreateCall(FT, To, Args);
   CI->setAttributes(Callee->F->getAttributes());
   Clobber();
   Type *RT = FT->getReturnType(), *Fp35 = Callee->Fp35->getReturnType();
