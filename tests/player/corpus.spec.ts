@@ -1,0 +1,44 @@
+// The movies of tests/corpus test one part of the player each (their source: tests/corpus/src) and paint the result:
+// green (0, 204, 0), or (204, <number of the check that failed>, <error>). AS2 movies are called as2_*.
+
+import { readdirSync } from 'node:fs';
+import { fromRoot } from '../../scripts/paths';
+import { openMovie, type Pixel, stageState } from '../lib/stage';
+import { expect, test } from '../lib/test';
+
+const movies = readdirSync(fromRoot('tests/corpus'))
+  .filter((file) => file.endsWith('.swf'))
+  .map((file) => file.slice(0, -'.swf'.length));
+
+function verdict([red, green, blue]: Pixel): string | null {
+  if (red === 0 && green === 204 && blue === 0) {
+    return 'passed';
+  }
+
+  return red === 204 && blue < 255 ? `check ${green} failed, error ${blue}` : null;
+}
+
+for (const [compiler, options] of [
+  ['JIT', {}],
+  ['interpreter', { jit: 0 }],
+] as const) {
+  test.describe(compiler, () => {
+    for (const movie of movies) {
+      test(movie, async ({ page, server }) => {
+        await openMovie(page, server, `/corpus/${movie}.swf`, options);
+        await expect
+          .poll(
+            async () => {
+              const { error, pixel } = await stageState(page);
+              return error ?? (pixel && verdict(pixel)) ?? 'no verdict yet';
+            },
+            { timeout: 45_000, intervals: [400] },
+          )
+          .toMatch(/^(?!no verdict yet)/);
+
+        const { error, pixel } = await stageState(page);
+        expect(error ?? verdict(pixel!)).toBe('passed');
+      });
+    }
+  });
+}

@@ -14,7 +14,7 @@
     "typecheck": "tsc && tsc -p scripts",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "tsx tests/run.ts",
+    "test": "playwright test",
     "icons": "tsx scripts/icons.ts",
     "socket-proxy": "tsx scripts/socket-proxy.ts"
   },
