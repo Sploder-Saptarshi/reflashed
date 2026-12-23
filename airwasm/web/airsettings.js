@@ -52,7 +52,7 @@
   function dialog(title, body, width, player) {
     close();
     const w = document.createElement('div'); w.className = 'win7'; w.id = 'flash-settings';
-    w.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.15);color:#000';
+    w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.15);color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
     w.innerHTML = `<div class="window active" style="width:${width || 340}px"><div class="title-bar"><div class="title-bar-text"></div>` +
       `<div class="title-bar-controls"><button aria-label="Close" class="is-close"></button></div></div><div class="window-body has-space"></div></div>`;
     const win = w.firstChild; win.style.position = 'absolute';
