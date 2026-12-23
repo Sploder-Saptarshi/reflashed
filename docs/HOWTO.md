@@ -537,3 +537,15 @@ Its movie: `haxe -main Main -swf capture.swf -swf-version 11.8` from `tools/test
 ```bash
 node tools/tests/leak.js [movie.swf ...]  # WASM=<player>: play and destroy() three times, nothing may stay
 ```
+
+## Session 88: damaged files, H.264 publishing
+
+```bash
+WASM=$W/pl/air_player.opt.wasm node tools/tests/fuzz.js 0 500 *.swf                       # damaged movies; f<seed>.swf is kept when one traps or hangs
+DATA=1 STACK=30 WASM=$W/pl/air_player.wasm node tools/tests/fuzz.js 0 500 *.png *.mp3 *.flv   # damaged files that a movie loads
+# publishing: an RTMP server on port 19350 (node-media-server: { rtmp: { port: 19350 } }), ffmpeg, and
+node tools/socketproxy.js --allow localhost:19350 &
+node tools/tests/publish/run.js h264      # or main, nelly, speex; NOENC=1: a browser without VideoEncoder
+```
+
+`tools/tests/avm1/wheel.as` (put into a movie as in Session 80) prints what `onMouseWheel` gets.

@@ -319,6 +319,22 @@
       } catch (e) { if (gen === v.gen) v.fail(e); }
       f.close(); if (gen === v.gen) vdecWake(v);
     };
+    // the browser's H.264 encoder (host_venc_*), one for each published camera
+    const vencs = new Map();
+    const vencClose = (e) => { e.failed = true; try { if (e.enc && e.enc.state !== 'closed') e.enc.close(); } catch (err) { /* closed by its own error */ } };
+    const vencFail = (e, err) => { if (e.failed) return; if (!e.head && e.tries.length) { e.n = 0; vencStart(e); } else { vencClose(e); log('[video] no H.264 encoder: ' + (err && err.message || err)); } };
+    const vencStart = (e) => {
+      const cfg = e.tries.shift(), enc = e.enc = new VideoEncoder({ error: (err) => { if (e.enc === enc) vencFail(e, err); }, output: (c, meta) => {
+        if (e.enc !== enc || e.failed) return;
+        const key = c.type === 'key', time = Math.round(c.timestamp / 1000) + e.t0, d = meta && meta.decoderConfig && meta.decoderConfig.description;
+        // FLV: frame type and codec 7, then AVCDecoderConfigurationRecord (0) or NAL units (1), composition time 0
+        const add = (type, n, fill) => { const b = new Uint8Array(5 + n); b[0] = key ? 0x17 : 0x27; b[1] = type; fill(b.subarray(5)); e.out.push({ time, data: b }); };
+        if (d) { const h = d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength), same = e.head && e.head.length === h.length && h.every((x, k) => x === e.head[k]);
+          if (!same) { e.head = h.slice(); add(0, h.length, (b) => b.set(h)); } }
+        if (e.head) add(1, c.byteLength, (b) => c.copyTo(b));
+      } });
+      try { enc.configure(cfg); } catch (err) { vencFail(e, err); }
+    };
     const audio = new Map(); let audioIds = 0, actx, closed = false;
     // at the player's own rate, so the buffers join without being resampled one by one
     // everything goes through one volume control: setVolume, 0 to 1 (<flash-wasm-player>.volume)
@@ -589,6 +605,40 @@
       host_vdec_end: (id) => { const v = vdecs.get(id), g = v.gen; if (v.failed) return; v.ended = true; v.dec.flush().then(() => { if (g === v.gen && v.ended) { v.done = true; vdecWake(v); } }).catch(() => {}); },
       host_vdec_seek: (id, minTs) => { const v = vdecs.get(id); v.minTs = minTs; v.gen++; v.ready = []; v.sent = []; v.ended = v.done = false; if (v.failed) return; try { v.dec.reset(); v.dec.configure(v.cfg); } catch (e) { v.fail(e); } },
       host_vdec_close: (id) => { const v = vdecs.get(id); vdecs.delete(id); if (!v) return; v.gen++; v.failed = v.failed || true; try { if (v.dec && v.dec.state !== 'closed') v.dec.close(); } catch (e) { /* closed by its own error */ } },
+      // A published camera in H.264 (plat/h264pub.c), on the browser's encoder (WebCodecs). `v` is the player's VideoState
+      // {camera, w, h, fps, pixels (BGRA, the bottom row first), bytes a pixel}. Messages wait in `out` as FLV tag bodies.
+      // Returns 0 where there is no encoder: the player then sends Sorenson H.263, as it does without H264VideoStreamSettings
+      host_venc_frame: (who, profile, level, v, interval, bandwidth, quality, time) => {
+        const i = new Int32Array(mem.buffer, v, 6), w = i[1], h = i[2], fps = new Float32Array(mem.buffer, v, 4)[3] || 15, W = w & ~1, H = h & ~1;
+        if (typeof VideoEncoder === 'undefined' || i[5] !== 4 || W < 2 || H < 2) return 0;
+        const want = [str(profile), str(level), w, h, fps, interval, bandwidth, quality].join();
+        let e = vencs.get(who);
+        if (!e || (e.want !== want && !e.failed)) {
+          if (e) vencClose(e);
+          e = { want, enc: null, out: [], head: null, n: 0, tries: null, failed: false, row: null, cfg: null };
+          const idc = /main/i.test(str(profile)) ? '4d40' : '42e0', hex = (n) => n.toString(16).padStart(2, '0'), mbs = ((W + 15) >> 4) * ((H + 15) >> 4);
+          // the level asked for, or the lowest that holds the picture (H.264 table A-1: macroblocks in a picture and in a second)
+          const need = [[10, 99, 1485], [11, 396, 3000], [12, 396, 6000], [13, 396, 11880], [21, 792, 19800], [22, 1620, 20250], [30, 1620, 40500], [31, 3600, 108000], [32, 5120, 216000], [40, 8192, 245760], [50, 22080, 589824], [51, 36864, 983040]]
+            .find((l) => mbs <= l[1] && mbs * fps <= l[2]) || [51];
+          const levels = [Math.max(Math.round(parseFloat(str(level).replace(/b$/i, '')) * 10) || 0, need[0]), 31, 51].filter((l, k, a) => l >= need[0] && a.indexOf(l) === k);
+          // the camera's bandwidth in bytes a second; 0 = whatever its quality (0 to 100) takes
+          const bitrate = Math.round(bandwidth > 0 ? bandwidth * 8 : W * H * fps * 0.12 * Math.pow(2, ((quality || 80) - 80) / 20));
+          e.tries = levels.map((l) => ({ codec: 'avc1.' + idc + hex(l), width: W, height: H, bitrate, framerate: fps, latencyMode: 'realtime', bitrateMode: bandwidth > 0 ? 'constant' : 'variable', avc: { format: 'avc' } }));
+          vencs.set(who, e); vencStart(e);
+        }
+        if (e.failed) return 0;
+        if (e.enc.encodeQueueSize > 2) return 1;   // the encoder is behind: this picture is dropped
+        const src = i[4], n = w * 4, b = e.row || (e.row = new Uint8Array(W * H * 4)), m = u8();
+        for (let y = 0; y < H; y++) { const at = src + (h - 1 - y) * n; b.set(m.subarray(at, at + W * 4), y * W * 4); }
+        try {
+          const f = new VideoFrame(b, { format: 'BGRX', codedWidth: W, codedHeight: H, timestamp: (e.t0 === undefined ? (e.t0 = time, 0) : time - e.t0) * 1000 });
+          e.enc.encode(f, { keyFrame: e.n++ % Math.max(interval, 1) === 0 }); f.close();
+        } catch (err) { vencFail(e, err); return e.failed ? 0 : 1; }
+        return 1;
+      },
+      host_venc_next: (who, time) => { const e = vencs.get(who); if (!e || (e.failed && !e.out.length)) return -1; if (!e.out.length) return 0; new Int32Array(mem.buffer, time, 1)[0] = e.out[0].time; return e.out[0].data.length; },
+      host_venc_take: (who, to) => { const m = vencs.get(who).out.shift(); u8().set(m.data, to); },
+      host_venc_close: (who) => { const e = vencs.get(who); vencs.delete(who); if (e) vencClose(e); },
       // Audio Queue output (objc/fw/Audio.m): each stream schedules AudioBuffers back to back on one AudioContext;
       // without a running context (no Web Audio, or autoplay blocked) the wall clock stands in, so the queue drains
       // at the real rate and the player's sound timing still advances
@@ -920,7 +970,7 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     // nothing the browser keeps alive (a port or timer with a handler) may point here afterwards: it would hold the wasm memory
-    const close = () => { closed = true; for (const [n, f] of eiAdded) if (o.eiTarget[n] === f) delete o.eiTarget[n]; if (eiAdded.size) o.eiTarget.__eiCbs = null; eiAdded.clear(); clearInterval(cursorTimer); if (chan) { chan.port1.onmessage = null; chan.port1.close(); chan.port2.close(); } if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    const close = () => { closed = true; for (const [n, f] of eiAdded) if (o.eiTarget[n] === f) delete o.eiTarget[n]; if (eiAdded.size) o.eiTarget.__eiCbs = null; eiAdded.clear(); clearInterval(cursorTimer); if (chan) { chan.port1.onmessage = null; chan.port1.close(); chan.port2.close(); } if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); for (const id of [...vencs.keys()]) imports.env.host_venc_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
     return { fullscreen: () => isFull, captureReady, capture, privacyChanged: () => { if (capture) capture.privacyChanged(); }, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };

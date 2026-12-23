@@ -49,6 +49,7 @@ Three places, the later ones winning:
 | `urlRewrites` | none | `[['http://old.example/', '/files/'], [/\?v=\d+/, '']]` (the first that matches) or a function `(url) => url` |
 | `fetch` | none | a function like the browser's `fetch(url, init)` that makes the movie's requests (own headers, a cache, ...) |
 | `upgradeToHttps` | `true` | on an https page load `http:` addresses over https |
+| `scriptStuck` | `'ask'` | an ActionScript 1 or 2 script that runs for 15 seconds: `'ask'` with Flash Player's question, `'stop'`, `'continue'`, or a function `({ url }) => true` to stop it. (ActionScript 3 gets error #1502, as in Flash) |
 | `baseUrl` | the page | what relative addresses in a movie are relative to; see below |
 | `fonts` | built in | `{ 'Font name': 'address of a TrueType file' }`, for device text |
 | `hwVideo` | `true` | the browser's H.264 decoder where it has one |

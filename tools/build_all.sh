@@ -7,7 +7,7 @@
 # --no-nt  skip the second player for browsers without wasm tail calls (Firefox 115-120)
 # --no-apt don't install packages
 # Finished steps are remembered in <work>/done; run the script again to go on after a failure, or delete a step's file
-# there to redo it. After a git pull, run it again: steps whose sources changed are redone. Made for Ubuntu 24.04 (LLVM 18); four cores need about half an hour.
+# there to redo it. After a git pull, run it again: steps whose sources changed are redone. Made for Ubuntu 24.04 (LLVM 18); four cores need 10 to 30 minutes.
 set -eo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); T=$R/tools/air; B=$HOME/air-build; FP35=; NT=1; APT=1
 while [ $# -gt 0 ]; do case $1 in

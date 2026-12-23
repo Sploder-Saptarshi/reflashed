@@ -58,7 +58,7 @@ st3dtri60 pixel, eitest 14/14 (`INIT=../../tools/tests/eitest_init.js WAIT=7000 
 
 ## Known gaps
 
-H.264 encoding of a published camera (Sorenson is sent), DRM video, AS2 onMouseWheel scroll targets,
+DRM video, H.264 publishing in browsers without `VideoEncoder` (Sorenson is sent),
 browsers without wasm exceptions or SIMD (Safari before 16.4; Safari 14 work paused). Browsers without wasm tail calls
 (Firefox 115-120) get `air_player_nt.wasm` (`airwasm/player/variant.sh $W nt`, Session 72). ActionScript Workers need JSPI (Chrome 137, Firefox 153), else
 `Worker.isSupported` is false; sockets and RTMP need a WebSocket proxy (`tools/socketproxy.js`).

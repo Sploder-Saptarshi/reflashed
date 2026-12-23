@@ -2340,7 +2340,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
   the page's CSP forbids blob scripts.
 - `getEnhancedMicrophone()` takes the sound from the other Microphone objects, which hear `Microphone.Unavailable`: documented behaviour.
 - Published to an RTMP server through tools/socketproxy.js and read back with ffmpeg: Sorenson H.263, Nellymoser and Speex are right.
-  `H264VideoStreamSettings` is ignored, as in AIR on phones: Sorenson is sent.
+  `H264VideoStreamSettings`: Session 88.
 - A C declaration with another return type links with a warning and *traps when called*. There were three (SetVariable, SetStage3DPlane,
   SBitmapCore::PICreate); player/build.sh fails on them now.
 
@@ -2404,3 +2404,26 @@ pictures, movies, sounds and texts on another site give the events and status co
 
 **Out of memory**: AIR shuts the player down from inside itself and waits for its own thread, so the page hung. The movie stops now
 (`CorePlayer::OutOfMemoryShutdown`, plat/stuck.c). Adobe's process ends there.
+
+**Damaged movies** (`tools/tests/fuzz.js`): copies of 772 movies with 1 to 12 random changes each. The first 1600 or so found the two hangs above
+(endless script, out of memory) and no traps; 1200 more with both fixed found nothing.
+
+**Damaged files that movies load** (`DATA=1 node tools/tests/fuzz.js`, through `tools/tests/fuzzdata/fuzzdata.swf`): PNG, JPEG, GIF, SWF, MP3, FLV,
+MP4 and plain data for zlib, AMF, XML, JSON, CSS, regular expressions and shaders. A PNG whose data is cut or wrong stopped the movie:
+`SObject::BuildEdges` asks the fill's bitmap whether its edges snap to pixels, but a bitmap that does not decode has turned the fill into a
+plain colour by then, and the pointer was colour bytes. The answer was not used (Session 75 switched the snapping off, as on Windows), so
+irpatch.txt takes the question out. ruffle.html's harness prints the stack of a trap with `STACK=30`.
+
+**H.264 publishing** (`plat/h264pub.c`, `host_venc_*` in airhost.js). AIR's phones have `NetStream.videoStreamSettings` without code behind it.
+- The settings live in `GC::AllocRCRoot` memory, one per NetStream, dropped by its destructor. An RCObject held from a plain GCRoot would be
+  freed by the reference counter.
+- `SorensonVideoCompressor::CreateVideoMessage` is asked for a message per picture. With H.264 settings on its NetStream the picture goes to WebCodecs'
+  `VideoEncoder`, and what the encoder has finished comes back: the AVC sequence header first, then pictures, each with the time it was taken. `HaveMessage`
+  (false in AIR) makes the camera ask until the queue is empty, so a message is usually one picture late.
+- Profile and level are the movie's; a level too low for the picture is raised, an encoder that refuses is tried with 3.1 and 5.1. Odd sizes lose
+  a row or column. Bandwidth 0 means "whatever the quality takes": 0.12 bits a pixel at quality 80, doubling every 20.
+- Without an encoder Sorenson goes out as before.
+- Read back from an RTMP server with ffmpeg: baseline and main are right, 15 pictures a second, a key frame every 15.
+
+**The mouse wheel in AS2**: text fields did not scroll at all, since they have no DisplayObject and the wheel stopped there; now it goes to the field's
+RichEdit in both languages. `Mouse` listeners get the clip under the mouse as second argument (`SObject::GetOwnerThread` of `DisplayList::HitTest`).

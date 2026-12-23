@@ -463,3 +463,15 @@ PlayerAvmCore /^define .*@_ZN7avmplus13PlayerAvmCore20ExecuteQueuedScriptsEv/,/^
 EventDispatcherGlue $a declare void @air_enter_timeout(ptr, ptr)
 ExternalInterfaceGlue $a declare void @air_enter_timeout(ptr, ptr)
 PlayerAvmCore $a declare void @air_enter_timeout(ptr, ptr)
+# sobject: BuildEdges looks at the fill's bitmap to decide on the snapping that is off (above); a bitmap that does not decode has
+# turned the fill into a plain colour by then, and the bitmap's field holds colour bytes (Session 88, damaged PNGs)
+sobject /^define .*@_ZN7SObject10BuildEdgesEP10STransformPK10Scale9Infobb\(/,/^}/{/i8, ptr %[0-9]+, i32 228$/{n;s/^  (%[0-9]+) = load i8, ptr %[0-9]+,? ?(align [0-9]+)?.*$/  \1 = add i8 0, 0/}}
+# H.264 publishing (plat/h264pub.c, Session 88): the settings a NetStream is given, and the messages of a published camera
+SorensonCodec s/^define (.*)@_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi\(/define \1@air_orig_CreateVideoMessage(/
+SorensonCodec $a declare ptr @_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi(ptr, ptr, ptr)
+SorensonCodec s/^define (.*)@_ZN23SorensonVideoCompressorD2Ev\((.*)$/&\n  call void @air_compressor_gone(ptr %0)/
+SorensonCodec $a declare void @air_compressor_gone(ptr)
+SorensonCodec s/^define linkonce_odr (.*)@_ZN15VideoCompressor11HaveMessageEv\(/define \1@air_orig_HaveMessage(/
+SorensonCodec $a declare zeroext i1 @_ZN15VideoCompressor11HaveMessageEv(ptr)
+netstreamglue s/^define (.*)@_ZN7avmplus15NetStreamObjectD2Ev\((.*)$/&\n  call void @air_netstream_gone(ptr %0)/
+netstreamglue $a declare void @air_netstream_gone(ptr)

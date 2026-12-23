@@ -14,7 +14,7 @@
     // what the movie may do: its site's SharedObjects ('ask' as Flash Player over 100 KB, 'allow', 'deny' or a number of bytes; kept in store: 'local', 'session' or 'none'), camera and
     // microphone ('ask', 'allow', 'deny'), links ('allow', 'confirm', 'deny' or a function), TCP and RTMP (a WebSocket proxy: tools/socketproxy.js), Workers
     storage: 'ask', store: 'local', camera: 'ask', openUrl: 'allow', socketProxy: null, workers: true,
-    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, volume: 1, showLoading: true, baseUrl: null,
+    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, volume: 1, showLoading: true, baseUrl: null, scriptStuck: 'ask',
     // the HTML parameters, for movies whose markup does not give them: flashVars, scale, salign, bgcolor, menu, wmode, quality, base, play, loop, allowScriptAccess, ...
   };
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
@@ -176,7 +176,9 @@
         return location.protocol === 'https:' && /^http:/i.test(u) && this.option('upgradeToHttps') !== false && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(u) ? 'https:' + u.slice(5) : u;
       }
       _options() {   // what config says, as AIRPlayer.start's options
+        const stuck = this.option('scriptStuck');   // AVM1's scripts over 15 seconds
         const o = {}, st = this.option('storage'), store = this.option('store'), cam = this.option('camera'), open = this.option('openUrl'), FS = () => window.FlashSettings;
+        if (typeof stuck === 'function') o.scriptStuck = () => stuck({ url: this.swfUrl }); else if (stuck === 'stop' || stuck === 'continue') o.scriptStuck = () => stuck === 'stop';
         // the visitor's own "None" in the Settings panel stays
         if (st === 'allow' || typeof st === 'number') o.storageLimit = (u) => { const user = FS() ? FS().limitBytes(u) : 0; return user === 0 ? 0 : st === 'allow' || user < 0 ? -1 : Math.max(st, user); };
         else if (st === 'deny') o.storageLimit = () => 0;

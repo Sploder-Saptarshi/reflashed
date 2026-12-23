@@ -112,8 +112,8 @@ int air_ctxmenu_wanted(void) { return cm_seen; }
    and a TextField there with mouseWheelEnabled scrolls by it. */
 int _ZN11DisplayList9HitButtonEP6SPOINTb(void *dl, int *pt, _Bool b);
 void *_ZN7SObject16GetDisplayObjectEv(void *so);
-int _ZN7avmplus15TextFieldObject11get_scrollVEv(void *t);
-void _ZN7avmplus15TextFieldObject11set_scrollVEi(void *t, int v);
+void _ZN8RichEdit15SetVScrollIndexEi(void *re, int line); void _ZN7SObject6ModifyEiPb(void *so, int how, _Bool *b);
+#define RE_VSCROLL 68        /* RichEdit: the first line shown, from 0 */
 /* TextField.mouseWheelEnabled: AIR for iOS's accessors are stubs (false, nothing kept); here it is true unless a movie
    turned it off for that field (a short list of such fields) */
 static void *wheel_off[64]; static int wheel_off_n;
@@ -146,6 +146,8 @@ void _ZN15NativeTextField12DispatchProcEP10NativeInfo(NativeInfo *ni) {
 void *_ZN10ScriptAtomC1Ev(int *a); void *_ZN10ScriptAtomD1Ev(int *a);
 void _ZN10ScriptAtom9SetNumberEdP10CorePlayer(int *a, double d, void *cp);
 _Bool _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(void *cp, const char *obj, const char *fn, int *args, int n, _Bool a, _Bool b, void *dl);
+char *_ZN11DisplayList7HitTestEP6SPOINT(void *dl, int *pt); void _ZN10ScriptAtom12SetMovieClipEN4MMgc5GCAPI5GCRefI12ScriptThreadEE(int *a, void *thread);
+void *_ZN7SObject14GetOwnerThreadEv(void *so);
 static void wheel(void *v, int x, int y, int delta) {
     void *dl = *(void **)((char *)v + 36), *cp = *(void **)((char *)v + 32);
     if (!dl || !cp || !delta) return;
@@ -153,19 +155,20 @@ static void wheel(void *v, int x, int y, int delta) {
     void *so = (void *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0);
     if (!so) so = *(void **)((char *)dl + DL_ROOT);
     void *d = so ? _ZN7SObject16GetDisplayObjectEv(so) : NULL;
-    if (!d) return;
     _Bool cancelled = 0;
-    air_orig_DispatchMouseEvent(d, (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), K_MOUSE_WHEEL),
+    if (d) air_orig_DispatchMouseEvent(d, (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), K_MOUSE_WHEEL),
                                 1, 0, x, y, NULL, delta, 0, &cancelled, 0);
-    /* ActionScript 2: Mouse listeners' onMouseWheel(delta) */
-    int atom; _ZN10ScriptAtomC1Ev(&atom); _ZN10ScriptAtom9SetNumberEdP10CorePlayer(&atom, delta, cp);
-    _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(cp, "Mouse", "onMouseWheel", &atom, 1, 0, 1, dl);
-    _ZN10ScriptAtomD1Ev(&atom);
-    void *ch = *(void **)((char *)so + SO_CHAR);
-    if (ch && *(int *)((char *)ch + CH_TYPE) == 9 && _ZN7avmplus15TextFieldObject21get_mouseWheelEnabledEv(d) && !(rich_edit(so) && *(int *)(rich_edit(so) + 8) & RE_WHEEL_OFF)) {   /* an edit text */
-        int sv = _ZN7avmplus15TextFieldObject11get_scrollVEv(d) - delta;
-        _ZN7avmplus15TextFieldObject11set_scrollVEi(d, sv < 1 ? 1 : sv);
+    void *ch = so ? *(void **)((char *)so + SO_CHAR) : NULL; char *re = rich_edit(so);
+    if (ch && re && *(int *)((char *)ch + CH_TYPE) == 9 && (!d || _ZN7avmplus15TextFieldObject21get_mouseWheelEnabledEv(d)) && !(*(int *)(re + 8) & RE_WHEEL_OFF)) {   /* an edit text; AS2's have no display object */
+        int line = *(int *)(re + RE_VSCROLL) - delta;
+        _ZN8RichEdit15SetVScrollIndexEi(re, line < 0 ? 0 : line); _ZN7SObject6ModifyEiPb(so, 1, NULL);   /* TextField.scrollV = */
     }
+    /* ActionScript 2: Mouse listeners' onMouseWheel(delta, the clip under the mouse), after the text has scrolled (View::MouseWheel) */
+    int args[2]; _ZN10ScriptAtomC1Ev(&args[0]); _ZN10ScriptAtomC1Ev(&args[1]); _ZN10ScriptAtom9SetNumberEdP10CorePlayer(&args[0], delta, cp);
+    int at[2] = { x, y }; char *top = _ZN11DisplayList7HitTestEP6SPOINT(dl, at); void *thread = top ? _ZN7SObject14GetOwnerThreadEv(top) : NULL;
+    if (thread) _ZN10ScriptAtom12SetMovieClipEN4MMgc5GCAPI5GCRefI12ScriptThreadEE(&args[1], thread);
+    _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(cp, "Mouse", "onMouseWheel", args, 2, 0, 1, dl);
+    _ZN10ScriptAtomD1Ev(&args[1]); _ZN10ScriptAtomD1Ev(&args[0]);
 }
 /* a right press on text, as Flash Player's: on a selectable field without the focus it gives it the focus and the caret
    (View::RightMouseDown does that) and shows no menu; on the focused field the menu is the Edit menu */

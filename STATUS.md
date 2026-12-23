@@ -6,7 +6,7 @@ and Safari 16.4 and later; as a script for web pages, a site and a browser exten
 
 Commands: docs/HOWTO.md. How things work and why: docs/NOTES.md. Options for web pages: docs/API.md.
 
-Known gaps: H.264 encoding of a published camera (Sorenson is sent), DRM video, AS2 onMouseWheel scroll targets, Safari before 16.4.
+Known gaps: DRM video, H.264 publishing in browsers without VideoEncoder (Sorenson is sent), Safari before 16.4.
 
 One line per session. Sessions 1 to 58 (a recompilation of Flash Player 32's x86 plug-in, removed in Session 70) are in this file
 at commit 008201f.
@@ -40,4 +40,4 @@ at commit 008201f.
 - Session 85: a Chrome and Firefox extension (extension/): plays Flash on any page in place of Flash Player and Ruffle, on strict pages too, with cross-site loads by Flash's own rules and a socket proxy setting.
 - Session 86: camera and microphone: Flash Player's privacy question, then the browser's; pictures, sound, echo cancellation, status events, the Settings panel's tabs, publishing over RTMP (Sorenson, Nellymoser, Speex).
 - Session 87: less memory: a destroyed player is freed completely (72 MB stayed per restart), a movie's file is kept once, big blurs need no second full-size buffer, large blocks are given back when freed; no waiting for the GPU in multisampled drawing.
-- Session 88: movies written to break the player (25 AS2, 90 AS3 cases) behave as in Adobe's; files on other sites load from servers that only allow simple requests; build_all.sh picks up changed sources; scripts that never end stop after 15 seconds, as in Flash; running out of memory stops the movie, not the page.
+- Session 88: movies written to break the player (25 AS2, 90 AS3 cases) behave as in Adobe's; files on other sites load from servers that only allow simple requests; build_all.sh picks up changed sources; scripts that never end stop after 15 seconds, as in Flash; running out of memory stops the movie, not the page; damaged PNG files no longer stop a movie; cameras publish H.264 (H264VideoStreamSettings) through the browser's encoder; the wheel scrolls AS2 text and names its target clip.
