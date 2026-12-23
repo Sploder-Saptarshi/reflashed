@@ -40,13 +40,19 @@ void *_ZN7avmplus16LoaderInfoObject13get_loaderURLEv(void *self) { return map(se
 
 int air_orig_GetContextForURLCore(void *t, void *url, int a, _Bool b, _Bool c, int opt, int sp, _Bool d, int dl, _Bool e);
 void _ZN13UrlResolution3SetEPKcPKS_b(void *u, const char *s, const void *base, _Bool f);
+// A file the visitor opened (its address is file:///<name>) is trusted, as every movie the standalone player opens: without that
+// a movie with the "use network" bit has no local files and the others no network, and many refuse to start.
+unsigned char *_ZN11CoreGlobals19GetLocalEnforcementEv(void *globals);
 int _ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb(
     void *t, void *url, int a, _Bool b, _Bool c, int opt, int sp, _Bool d, int dl, _Bool e) {
   const char *u = url ? *(const char **)url : 0;   // UrlResolution: its URL text first
   if (u && pre(u, "app:/")) {
     static char buf[4096];
     int n = host_map_url(u, slen(u), buf, sizeof buf);
-    if (n > 0 && n < (int)sizeof buf && !pre(buf, "app:")) _ZN13UrlResolution3SetEPKcPKS_b(url, buf, 0, 0);
+    if (n > 0 && n < (int)sizeof buf && !pre(buf, "app:")) {
+      _ZN13UrlResolution3SetEPKcPKS_b(url, buf, 0, 0);
+      if (pre(buf, "file:")) _ZN11CoreGlobals19GetLocalEnforcementEv(*(void **)t)[0] = 0;
+    }
   }
   return air_orig_GetContextForURLCore(t, url, a, b, c, opt, sp, d, dl, e);
 }

@@ -19,7 +19,10 @@
 //   o.storageLimit(url) bytes a movie's site may keep in SharedObjects (-1 none; default: the Settings panel's, 100 KB)
 //   o.socketProxy   where TCP connections go, as WebSockets (see tools/socketproxy.js): a URL with {host}, {port} and {tls}, a list
 //                   [{ host, port, proxyUrl }], or a function (host, port, tls) giving a URL or null; default: refused
-//   o.params        the HTML parameters { scale, salign, bgcolor, menu, wmode, base, play, loop }, as the page has them
+//   o.params        the HTML parameters { scale, salign, bgcolor, menu, wmode, base, play, loop }, as the page has them; forceScale, forceAlign: the movie cannot change those
+//   o.frameRate     frames a second, whatever the movie says    o.playerVersion the version number the movie sees (32)
+//   o.scriptSeconds how long a script may run (15)              o.wheel  'page': the wheel scrolls the page too
+//   o.gamepad       a pad's buttons as keys: { south: 32, 'dpad-left': 37, ... } (Ruffle's names, key codes)      o.onFrame()   after each turn
 //   o.baseUrl       the page's base address: relative addresses in the movie are the page's, as in the browser (default: the SWF's)
 //   o.rewriteUrl(url) where a load really goes (the movie sees the address it asked for)
 //   o.fonts         device fonts: { 'Font name': 'url of a TrueType file' }, before the built-in ones
@@ -40,6 +43,10 @@
     } else for (const [k, v] of new URLSearchParams(text)) add(k, v);
     document.body.append(f); HTMLFormElement.prototype.submit.call(f); f.remove();
   };
+  // a key's name by its code, on a US keyboard
+  const NAMES = { 8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Control', 18: 'Alt', 20: 'CapsLock', 27: 'Escape', 32: ' ', 33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 45: 'Insert', 46: 'Delete',
+    106: '*', 107: '+', 109: '-', 110: '.', 111: '/', 186: ';', 187: '=', 188: ',', 189: '-', 190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 222: "'" };
+  const keyName = (c) => NAMES[c] || (c > 47 && c < 58 ? String.fromCharCode(c) : c > 64 && c < 91 ? String.fromCharCode(c + 32) : c > 95 && c < 106 ? String(c - 96) : c > 111 && c < 124 ? 'F' + (c - 111) : '');
   const topUrl = () => { try { return window.top.location.href; } catch (e) { const a = location.ancestorOrigins; return a && a.length ? a[a.length - 1] + '/' : ''; } };
   const fetchSyncBytes = (url) => {
     const r = new XMLHttpRequest(); r.open('GET', url, false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send();
@@ -51,6 +58,7 @@
   // Arial, Times New Roman and Courier New), loaded on first use with a synchronous request (the player asks in the
   // middle of laying out text). One cache for every player on the page.
   const fontFiles = new Map();
+  const DEVICE = [[/^helvetica/, '_sans'], [/^timesnewromanps/, '_serif'], [/^couriernewps/, '_typewriter']];   // what AIR for iOS asks for in their place
   const makeFontTables = (base, log, fontLog, own, assetSync) => {
     const mine = new Map(Object.entries(own || {}).map(([k, v]) => [k.toLowerCase(), v]));
     const cache = new Map();
@@ -58,7 +66,7 @@
       if (cache.has(name)) return cache.get(name);
       const n = name.toLowerCase(), bold = /bold|black|heavy|semibold|demi/.test(n), italic = /italic|oblique/.test(n);
       const fam = /courier|mono|typewriter|consol|menlo|monaco|lucida console/.test(n) ? 'Mono' : (/times|serif|georgia|garamond|palatino|cambria|book|roman/.test(n) && !/sans/.test(n)) ? 'Serif' : 'Sans';
-      const custom = mine.get(n) || mine.get(n.replace(/[-,\s]*(bold|italic|oblique|regular)+/g, '').trim());
+      const custom = mine.get(n) || mine.get(n.replace(/[-,\s]*(bold|italic|oblique|regular)+/g, '').trim()) || mine.get(DEVICE.find(([r]) => r.test(n))?.[1]);
       const file = custom ? new URL(custom, document.baseURI).href : new URL(`fonts/Liberation${fam}-${bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular'}.ttf`, base).href;
       let t = fontFiles.get(file);
       if (!t) {
@@ -142,7 +150,7 @@
       textInput: (on) => textInput(on),
       openURL: o.openURL || (o.confirmURL ? (u, ...a) => { if (window.confirm('This Flash movie wants to open\n' + u)) navigate(u, ...a); } : navigate), socketProxy: o.socketProxy, workers: o.workers, rewriteUrl: o.rewriteUrl,
       pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking, o.projector ? 'true' : o.allowFullScreen, o.projector ? 'true' : o.allowFullScreenInteractive, o.projector ? 'true' : '',
-        P.scale, P.salign, P.bgcolor, P.menu, P.wmode, base === '.' ? '' : base || o.baseUrl, base === '.' ? '' : base, P.play, P.loop, o.quality].map((v) => (v === undefined || v === null ? '' : String(v)))[k],
+        P.scale, P.salign, P.bgcolor, P.menu, P.wmode, base === '.' ? '' : base || o.baseUrl, base === '.' ? '' : base, P.play, P.loop, o.quality, P.forceScale ? '1' : '', P.forceAlign ? '1' : '', o.scriptSeconds, o.playerVersion].map((v) => (v === undefined || v === null ? '' : String(v)))[k],
       fullscreen: (on) => fullscreen(on), fscommand,
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
@@ -157,7 +165,7 @@
     });
     const devices = host.captureReady();   // the page's cameras and microphones, looked up while the player compiles
     const inst = o.wasm instanceof WebAssembly.Module ? await WebAssembly.instantiate(o.wasm, host.imports) : (await WebAssembly.instantiate(o.wasm, host.imports)).instance;
-    host.attach(inst);
+    host.attach(inst); player.exports = inst.exports;
     if (o.glLog) host.stats().log = [];
     host.bundle(name, swf); swf = null; if (o.swfAgain) o.swf = null;
     await devices;
@@ -171,10 +179,12 @@
       f.srcdoc = '<!doctype html><style>@page{margin:1cm}body{margin:0}img{max-width:100%;max-height:100vh}</style><img>'; document.body.appendChild(f);
       f.onload = async () => { const w = f.contentWindow, i = w.document.querySelector('img'); i.src = url; try { await i.decode(); } catch (e) { /* prints what there is */ } w.onafterprint = () => f.remove(); w.focus(); w.print(); };
     };
+    const turn = (few) => { if (o.frameRate && player.exports.air_page_rate) player.exports.air_page_rate(+o.frameRate); if (pads) pads(); return host.frame(few); };
+    let pads = null;
     const loop = () => {
       if (!player.running) return;
-      const next = () => { drawn = performance.now(); player.frames++; if (wantPrint && --wantPrint <= 0) printPicture(); if (player.quit) player.stop(); else requestAnimationFrame(loop); };
-      try { const t = performance.now(), r = host.frame(); player.busyMs += performance.now() - t; if (r && r.then) r.then(next, died); else next(); }   // a promise when there are workers
+      const next = () => { drawn = performance.now(); player.frames++; if (o.onFrame) o.onFrame(); if (wantPrint && --wantPrint <= 0) printPicture(); if (player.quit) player.stop(); else requestAnimationFrame(loop); };
+      try { const t = performance.now(), r = turn(); player.busyMs += performance.now() - t; if (r && r.then) r.then(next, died); else next(); }   // a promise when there are workers
       catch (e) { died(e); }
     };
     // A hidden page (another tab, a minimised or covered window, a frame scrolled away) gets no animation frames, but a movie
@@ -186,7 +196,7 @@
       if (!player.running || beating || idle < 60) return;
       const full = idle >= 100, done = () => { beating = false; if (full) { drawn = performance.now(); player.frames++; } if (player.quit) player.stop(); };
       beating = true;
-      try { const r = host.frame(!full); player.busyMs += performance.now() - t; if (r && r.then) r.then(done, (e) => { beating = false; died(e); }); else done(); }
+      try { const r = turn(!full); player.busyMs += performance.now() - t; if (r && r.then) r.then(done, (e) => { beating = false; died(e); }); else done(); }
       catch (e) { beating = false; died(e); }
     };
     host.setOnSound(beat);
@@ -251,6 +261,19 @@
     });
     for (const t of keys === window ? [document] : targets) on(t, 'paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && !modal()) { host.setClipboard(t); e.preventDefault(); } });
     onKeys('keyup', (e) => { if (e.keyCode) host.keyState(e.keyCode, false); const h = held.get(phys(e)); if (h) { held.delete(phys(e)); if (!host.key(false, e.key, mods(e), h[1], e.keyCode || h[2])) host.key(false, h[0], mods(e), h[1], h[2]); e.preventDefault(); } });
+    // a key that no keyboard sent: a pad's button, or a page's own controls (player.press)
+    player.press = (down, key, code) => {
+      if (player.stopped || menuOpen || modal()) return; key = key || keyName(code); if (code) host.keyState(code, down);
+      if (key && host.key(down, key, 0, code > 95 && code < 106 ? 3 : 0, code || 0)) { const id = 'press' + (code || key); if (down) held.set(id, [key, 0, code]); else held.delete(id); }
+    };
+    if (o.gamepad && navigator.getGamepads) {
+      const BUTTONS = ['south', 'east', 'west', 'north', 'left-trigger', 'right-trigger', 'left-trigger-2', 'right-trigger-2', 'select', 'start', , , 'dpad-up', 'dpad-down', 'dpad-left', 'dpad-right'], on = new Map();
+      pads = () => {
+        let list; try { list = navigator.getGamepads(); } catch (e) { pads = null; return; }   // the page's permissions policy
+        for (const [i, n] of BUTTONS.entries()) { const code = +o.gamepad[n]; if (!code) continue;
+          const down = document.hasFocus() && [...list].some((p) => p && p.buttons[i] && p.buttons[i].pressed); if (down !== !!on.get(n)) { on.set(n, down); player.press(down, '', code); } }
+      };
+    }
     // the focus: the page's window has it when the movie takes the whole page's keys, else the movie's element. Losing it
     // releases what was held, and the movie hears deactivate and activate (many games pause on them); the player's own
     // menu and Settings panel do not count as elsewhere
@@ -287,7 +310,7 @@
     // the wheel: Flash's delta is in lines, up positive (3 a notch, as on Windows); the page does not scroll under the movie
     let wheelAcc = 0;
     on(canvas, 'wheel', (e) => {
-      e.preventDefault(); if (menuOpen) return;
+      if (o.wheel !== 'page') e.preventDefault(); if (menuOpen) return;
       wheelAcc += e.deltaMode === 1 ? -e.deltaY : e.deltaMode === 2 ? -e.deltaY * 30 : -e.deltaY / 33.3;
       const d = Math.trunc(wheelAcc); if (!d) return; wheelAcc -= d;
       const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); host.mouse(7, px, py, d);
@@ -299,27 +322,33 @@
     const menuState = player.menuState = { quality: { autolow: 'low', autohigh: 'high' }[o.quality] || o.quality || 'high' };
     const showMenu = async (m, cx, cy) => {
       const CM = window.FlashContextMenu; if (!CM) return;
-      const items = [], bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
+      const items = [], line = () => { const l = items[items.length - 1]; if (l && !l.divider && !l.line) l.divider = true; else items.push({ line: true }); }, bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
       // the focused text field's Edit menu (Flash Player for Windows leaves the movie's own items out of it)
       const edit = !!m.edit, sys = navigator.clipboard && navigator.clipboard.readText;
       if (edit) {
         ['Cut', 'Copy', 'Paste', 'Delete', 'Select All'].forEach((label, i) => items.push({ id: 'edit:' + i, label, divider: i > 2, enabled: !!(m.edit >> i & 1) && (i !== 2 || !!sys || !!host.getClipboard()) }));
-      } else for (const c of m.items) { if (c.separator && items.length) items[items.length - 1].divider = true; items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
-      if (items.length) items[items.length - 1].divider = true;
-      const n0 = items.length;
-      if (!edit && bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: st.zoomed }, { id: 'zoom100', label: '100%', check: true, checked: st.at100 }, { id: 'showAll', label: 'Show All', check: true, checked: !st.zoomed && !st.at100, divider: true });
-      if (!edit && bi & 4) items.push({ id: 'q', label: 'Quality', divider: true, children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
-      if (!edit && frames > 1) {
-        if (bi & 8) items.push({ id: 'play', label: 'Play', check: true, checked: st.playing });
-        if (bi & 16) items.push({ id: 'loop', label: 'Loop', check: true, checked: st.loop });
-        if (items.length > n0 && (bi & 24)) items[items.length - 1].divider = true;
-        if (bi & 32) items.push({ id: 'rewind', label: 'Rewind' });
-        if (bi & 64) items.push({ id: 'forward', label: 'Forward' }, { id: 'back', label: 'Back' });
-        if (bi & 96) items[items.length - 1].divider = true;
+      } else for (const c of m.items) { if (c.separator && items.length) line(); items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
+      if (items.length) line();
+      // which groups a separator goes between depends on the switches alone (CorePlayer::AddBuiltInMenuItems): with Zoom,
+      // Quality and Print off, a movie of one frame has a line and nothing above it, as in Flash Player
+      const zoom = bi & 2, quality = bi & 4, run = bi & 24, step = bi & 96, at = host.cmd(100 + 19);   // +76: the current frame, from 0
+      if (!edit) {
+        if (zoom) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: st.zoomed }, { id: 'zoom100', label: '100%', check: true, checked: st.at100 }, { id: 'showAll', label: 'Show All', check: true, checked: !st.zoomed && !st.at100 });
+        if (zoom && quality) line();
+        if (quality) items.push({ id: 'q', label: 'Quality', children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
+        if (frames > 1) {
+          if (run && (zoom || quality)) line();
+          if (bi & 8) items.push({ id: 'play', label: 'Play', check: true, checked: st.playing });
+          if (bi & 16) items.push({ id: 'loop', label: 'Loop', check: true, checked: st.loop });
+          if (step && (zoom || quality || run)) line();
+          if (bi & 32) items.push({ id: 'rewind', label: 'Rewind', enabled: at > 0 });
+          if (bi & 64) items.push({ id: 'forward', label: 'Forward', enabled: at < frames - 1 }, { id: 'back', label: 'Back', enabled: at > 0 });
+        }
+        if (bi & 128) { if (bi & 126) line(); items.push({ id: 'print', label: 'Print...' }); }
+        if (bi & 254) line();
       }
-      if (!edit && bi & 128) items.push({ id: 'print', label: 'Print...', divider: true });
       items.push({ id: 'settings', label: 'Settings...', enabled: !window.FlashSettings || window.FlashSettings.canDisplay(player) }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Reflashed...' });
-      player.menu = items.map((i) => i.id);
+      player.menu = items.filter((i) => i.id).map((i) => i.id);
       menuOpen = true;
       const it = await CM.show(cx, cy, items).finally(() => { menuOpen = false; });
       canvas.dataset.menu = it ? it.id : 'cancel';

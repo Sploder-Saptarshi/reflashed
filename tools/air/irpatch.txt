@@ -438,6 +438,9 @@ splayer s/^define (.*)@_ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI
 splayer $a declare void @_ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEE(ptr noalias sret(%class.UrlResolution), ptr, ptr, [1 x i32])
 splayer s/^define (.*)@_ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb\(/define \1@air_orig_ResolveURL2(/
 splayer $a declare void @_ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb(ptr noalias sret(%class.UrlResolution), ptr, ptr, [1 x i32], i1 zeroext)
+# splayer: every change of the scale mode or alignment ends in this call; pages can fix both (forceScale, forceAlign: airwasm/plat/pageapi.c)
+splayer s/^define (.*)@_ZN11DisplayList9SetCameraEi\(/define \1@air_orig_SetCamera(/
+splayer $a declare void @_ZN11DisplayList9SetCameraEi(ptr, i32)
 # ... and what AIR resolves against the SWF before that (virtual ResolveURL, slot 98) goes through ResolveURL2 (slot 100) too; NetStream keeps the SWF's address
 splayer /^define .*@_ZN10CorePlayer(13DoURLRequestsE|9LoadLayerE)/,/^\}/s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
 splayer /^define .*@_ZN13FlashSecurity20CheckRequestSecurityE/,/^\}/s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/

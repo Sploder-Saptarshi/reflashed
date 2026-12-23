@@ -25,7 +25,7 @@ async function show(src, name, address, set = {}, params = {}) {
   me.addEventListener('loadedmetadata', fit);
   try { await me.load(src, { params: { ...params, allowscriptaccess: 'never' } }); for (const b of ['size', 'full']) $(b).hidden = false; me.canvas.focus(); } catch (e) { /* the player shows it */ }
 }
-async function file(f) { if (f) show({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name }, f.name); }
+async function file(f) { if (f) show({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, url: 'file:///' + encodeURIComponent(f.name) }, f.name); }
 async function address() {
   let u = location.href.split('#').slice(1).join('#'), f = {}; if (!u) return;
   if (/^(%7B|\{)/i.test(u)) { try { f = JSON.parse(decodeURIComponent(u)); } catch (e) { return; } u = String(f.url); document.body.classList.add('frame'); }

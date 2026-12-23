@@ -50,8 +50,15 @@ Three places, the later ones winning:
 | `fetch` | none | a function like the browser's `fetch(url, init)` that makes the movie's requests (own headers, a cache, ...) |
 | `upgradeToHttps` | `true` | on an https page load `http:` addresses over https |
 | `scriptStuck` | `'ask'` | an ActionScript 1 or 2 script that runs for 15 seconds: `'ask'` with Flash Player's question, `'stop'`, `'continue'`, or a function `({ url }) => true` to stop it. (ActionScript 3 gets error #1502, as in Flash) |
+| `forceScale`, `forceAlign` | `false` | keep `scale` (or `salign`) as the page gives it: the movie's own `Stage.scaleMode` (or `Stage.align`) has no effect. Ruffle's options; Flash had none like them |
+| `letterbox` | `'off'` | `'on'`: black bars over what lies outside the movie's stage (Flash shows it) while the movie is scaled with `showAll` and centred |
+| `frameRate` | the movie's | frames a second, whatever the movie says |
+| `playerVersion` | `32` | the version number a movie sees (`Capabilities.version`, `$version`) |
+| `scriptSeconds` | `15` | how long a script may run before Flash's question (ActionScript 1 and 2) or error #1502 (ActionScript 3) |
+| `wheel` | the movie's | `'page'`: the wheel also scrolls the page |
+| `gamepad` | none | a pad's buttons as keys: `{ south: 32, 'dpad-left': 37 }` (Ruffle's button names, Flash's key codes) |
 | `baseUrl` | the page | what relative addresses in a movie are relative to; see below |
-| `fonts` | built in | `{ 'Font name': 'address of a TrueType file' }`, for device text |
+| `fonts` | built in | `{ 'Font name': 'address of a TrueType file' }`, for device text; also `_sans`, `_serif` and `_typewriter` |
 | `hwVideo` | `true` | the browser's H.264 decoder where it has one |
 | `jit` | `true` | compile ActionScript 3; `false`: interpret it |
 | `trace` | `false` | send `trace()` output to `reflashed-trace` events |

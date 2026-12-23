@@ -919,16 +919,30 @@
       if (type === 0 && l && l[0] === 'm' && l[1] === 0) { l[2] = mx; l[3] = my; l[4] = buttons; return; }
       keyQueue.push(['m', type, mx, my, buttons, onMenu]);
     };
+    // Captions of a movie's own items, by Flash Player 32's rules (CorePlayer::ProcessCaption): trimmed, at most 100
+    // characters; dropped when empty, the same as an earlier one or as one of the player's own commands, or naming the
+    // player. Up to SWF 10 the start of a command's name ("Zoom") is dropped too. '&' marks an access key. The first 15 count.
+    const OWN = ['Save', 'Zoom In', 'Zoom Out', '100%', 'Show All', 'Quality', 'Play', 'Loop', 'Rewind', 'Forward', 'Back', 'Movie not loaded', 'Settings', 'About', 'Print', 'Show Redraw Regions',
+      'Debugger', 'Undo', 'Cut', 'Copy', 'Paste', 'Delete', 'Select All', 'Open', 'Open in new window', 'Copy link location'].map((s) => s.toLowerCase());
+    const OWN_NOW = new Set([...OWN.filter((s) => s !== 'save' && s !== 'undo' && s !== 'about'), 'global settings']);
+    const caption = (s, seen, version) => {
+      s = s.replace(/^[\0-\x20\x7f]+|[\0-\x20\x7f]+$/g, '').slice(0, 100);
+      const plain = s.replace(/&/g, ''), low = plain.toLowerCase();
+      if (!plain || OWN_NOW.has(low.replace(/\.+$/, '')) || (version < 11 && (OWN.some((o) => o.startsWith(low)) || /^(print|settings)\./.test(low)))) return null;
+      if (seen.has(plain) || /macromedia|flash player|settings|adobe/.test(low)) return null;
+      seen.add(plain);
+      return s.replace(/&(.?)/g, '$1');
+    };
     const readMenu = () => {
       if (!x.air_ctxmenu_wanted || !x.air_ctxmenu_wanted()) return null;
-      const p = x.air_ctxmenu_items(), menu = { builtins: 255, items: [], custom: !!p, edit: x.air_ctxmenu_edit ? x.air_ctxmenu_edit() : 0 };   // edit: textdraw.c air_edit_items
+      const p = x.air_ctxmenu_items(), menu = { builtins: 255, items: [], edit: x.air_ctxmenu_edit ? x.air_ctxmenu_edit() : 0 };   // edit: textdraw.c air_edit_items
       if (!p) return menu;
-      const u8 = new Uint8Array(x.memory.buffer); let e = p; while (u8[e]) e++;
-      const lines = new TextDecoder().decode(u8.subarray(p, e)).split('\n');
-      menu.builtins = +lines[0].slice(1);
+      const lines = str(p).split('\n'), [bits, version] = lines[0].slice(1).split(' '), seen = new Set();
+      menu.builtins = +bits;
       for (const ln of lines.slice(1)) {
-        if (!ln) continue; const [i, f, cap] = ln.split('\t');
-        if (+f & 4) menu.items.push({ index: +i, caption: cap || '', separator: !!(+f & 1), enabled: !!(+f & 2) });
+        if (!ln || seen.size === 15) continue;
+        const [i, f, text] = ln.split('\t'), cap = caption(text, seen, +version);
+        if (cap !== null && +f & 4) menu.items.push({ index: +i, caption: cap, separator: !!(+f & 1), enabled: !!(+f & 2) });
       }
       return menu;
     };

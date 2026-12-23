@@ -2645,3 +2645,20 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
 - **Open**: a movie whose camera zoom needs filtered bitmaps of 320 MB each (vfxtest.swf) runs out of memory at frame ~244. Adobe's 32-bit Flash Player 32 does too, in the same scene.
   About 1 GB is needed there and 2 GB is the limit, so free memory in pieces is the likely reason (not confirmed).
   Firefox before 113 has no `DecompressionStream`: a compressed movie without a size of its own in the page is shown at 320x240.
+
+## Session 99: the reduced context menu, movies from the computer, Ruffle's options
+
+- **Which menu a right-click opens** now follows Flash Player 32 (`CorePlayer::DoContextMenu`, `FindCustomContextMenu`, `AddCustomMenuItemsAS2`; plat/ctxmenu.c). We never looked at `Stage.showMenu`,
+  `stage.showDefaultContextMenu`, an ActionScript 1 or 2 `menu` (AIR has no code for it) or the main movie's own menu when nothing is under the mouse, so such movies got the full menu. The nearest object with a menu, up through its parents,
+  then the main movie's (version 7: only when nothing is under the mouse). `showMenu = false` hides the built-in items and keeps the movie's.
+- **No menu at all over an ActionScript 1 or 2 button**, or a clip with `onRelease`: AIR sends the event to the ActionScript 3 object under the mouse and these have none. It goes to the nearest parent that has one.
+- **Captions** as Flash's: `&` marks a letter (`&&` is one), names that belong to the player are refused (Settings, Print, Zoom, ...), at least 2 characters, at most 100, at most 15 items, a separator can come first in the menu.
+  `tools/tests/menus.js` has 50 right-clicks on 26 small movies; the items were compared by eye with the menus of Adobe's projector. Not there: `ContextMenu.link` and `clipboardMenu` (ActionScript 3).
+- **"Open a file"**: SonicSpindrift.swf asks where it runs and stops when it is neither its site nor a local file. It had the page's address; now `file:///<name>` and the sandbox `localTrusted`,
+  as in Adobe's projector (plat/sandbox.c). The extension still refuses such a movie files of the computer and the local network (policy.js).
+- **A tiny movie on Newgrounds** (Super Mario 63): its page asks Ruffle for `forceScale`, which we dropped, so the movie's own `noScale` held. Flash has no such parameter: Adobe's plug-in would show it just as small.
+- **Ruffle's other options**, from its 0.8 sources: `letterbox`, `frameRate`, `playerVersion`, `maxExecutionDuration`, `scrollingBehavior`, `gamepadButtonMapping`, `urlRewriteRules` with exact addresses, `fontSources`, `defaultFonts`,
+  `backgroundExecutionMode`, `fullScreenAspectRatio`, defaults in `loadedConfig`, and keys that a page makes itself (on-screen buttons). The new ones are options of our own player too (docs/API.md).
+  Without a meaning here: `preferredRenderer`, `deviceFontRenderer`, `logLevel`, `publicPath`, `warnOnUnsupportedContent`, `unmuteOverlay`, `compatibilityRules`, `playerRuntime`. `window.RufflePlayer` is the extension's: a site that hosts Reflashed itself uses docs/API.md.
+- **shooter.php** (sploder.net): the obstacle's flash and the X laser compared with Adobe's projector. Both flash the same pictures; with X held for 25 seconds the ray flickers alike and the strength drains alike. No difference found, nothing changed.
+- Not a bug: `getStackTrace()` is null for movies below SWF 18, as in the release Flash Player. The debug projector, our reference, always has one, and Haxe's own library fails without it.

@@ -221,10 +221,11 @@ void air_main_deadlock(void) { if (air_main_core) { air_main_core->raiseInterrup
 // PlayerAvmCore's timer thread (ScriptTimeoutProc) as a look at its deadline. Its fields: 2036 the deadline, 2044 a script runs, 2045 the clock stands
 uint32_t GetProcessTime();
 extern "C" bool air_timeout_off(AvmCore*) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
+extern "C" int air_script_extra; int air_script_extra;   // milliseconds more than usual (plat/pageapi.c)
 extern "C" void air_script_timeout(void* core)
 {
     char* c = (char*)core;
-    if (c && c[2044] && !c[2045] && GetProcessTime() > *(uint32_t*)(c + 2036) && !air_timeout_off((AvmCore*)core)) ((AvmCore*)core)->raiseInterrupt(AvmCore::ScriptTimeout);
+    if (c && c[2044] && !c[2045] && (int64_t)GetProcessTime() > (int64_t)*(uint32_t*)(c + 2036) + air_script_extra && !air_timeout_off((AvmCore*)core)) ((AvmCore*)core)->raiseInterrupt(AvmCore::ScriptTimeout);
 }
 void AvmCore::handleInterruptToplevel(Toplevel* toplevel, bool canUnwindStack)   // (AIR's is weak: tools/air/weaken.txt)
 {

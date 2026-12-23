@@ -1,6 +1,6 @@
 // Windows 7 style context menu and the layer our windows are in, built from the vendored, unmodified 7.css (web/vendor/7css/7.scoped.css, MIT).
 // Markup follows the 7.css docs: <div class="win7"><ul role="menu" class="can-hover"><li role="menuitem" tabindex="0"><button>..</button></li> ... class "has-divider" on <li> = separator.
-// items: [{ id, label, enabled:false, checked:true (a tick; with check or group), divider:true (separator after), children:[...] }]
+// items: [{ id, label, enabled:false, checked:true (a tick; with check or group), divider:true (separator after), children:[...] }, { line:true } (a separator by itself)]
 (function () {
   let host = null, closer = null;
   // The page's styles stay out of the menu and the windows (airsettings.js), whatever they say: each is in a shadow tree of its own, with its style
@@ -39,7 +39,7 @@
   function build(items, pick, top) {
     const ul = document.createElement('ul'); ul.setAttribute('role', 'menu'); if (top) ul.className = 'can-hover';
     for (const it of items) {
-      const li = document.createElement('li'); li.setAttribute('role', 'menuitem'); li.tabIndex = 0; if (it.enabled === false) li.setAttribute('aria-disabled', 'true'); const pk = it.enabled === false ? () => {} : pick; if (it.divider) li.classList.add('has-divider');
+      const li = document.createElement('li'); if (it.line) { li.setAttribute('role', 'separator'); ul.appendChild(li); continue; } li.setAttribute('role', 'menuitem'); li.tabIndex = 0; if (it.enabled === false) li.setAttribute('aria-disabled', 'true'); const pk = it.enabled === false ? () => {} : pick; if (it.divider) li.classList.add('has-divider');
       if (it.children) { li.setAttribute('aria-haspopup', 'true'); li.append(it.label); li.appendChild(build(it.children, pick, false)); }
       else if (it.group || it.check) { const id = 'w7m' + Math.random().toString(36).slice(2), i = document.createElement('input'), l = document.createElement('label'); i.type = 'checkbox'; i.id = id; i.checked = !!it.checked; l.htmlFor = id; l.textContent = it.label; li.append(i, l); li.addEventListener('click', (e) => { e.preventDefault(); pk(it, li); }); }
       else { const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label; li.appendChild(b); li.addEventListener('click', () => pk(it, li)); }

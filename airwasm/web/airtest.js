@@ -64,7 +64,7 @@ const srv = http.createServer((q, r) => {
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
     // after a right CLICK: print the context menu's items; MENUPICK=<label> clicks the item with that text
     if (process.env.CLICK && /right/.test(process.env.CLICK)) {
-      console.log('menu:', JSON.stringify(await pg.evaluate(() => { const h = document.getElementById('flash-ctxmenu-host'), m = h && h.shadowRoot.firstChild; return m ? [...m.querySelectorAll('li')].map((l) => (l.getAttribute('aria-disabled') ? '-' : '') + (l.querySelector(':scope > button, :scope > label') || l.firstChild).textContent + (l.querySelector(':scope > input:checked') ? '*' : '')) : null; })));
+      console.log('menu:', JSON.stringify(await pg.evaluate(() => { const h = document.getElementById('flash-ctxmenu-host'), m = h && h.shadowRoot.firstChild; return m ? [...m.querySelectorAll('li')].map((l) => l.getAttribute('role') === 'separator' ? '|' : (l.getAttribute('aria-disabled') ? '-' : '') + (l.querySelector(':scope > button, :scope > label') || l.firstChild).textContent + (l.querySelector(':scope > input:checked') ? '*' : '')) : null; })));
       if (process.env.MENUPICK) {
         await pg.evaluate((t) => { for (const l of ((document.getElementById('flash-ctxmenu-host') || {}).shadowRoot || document).querySelectorAll('li')) if (l.textContent === t) { (l.querySelector('button,label') || l).click(); return; } }, process.env.MENUPICK);
         await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
@@ -85,6 +85,15 @@ const srv = http.createServer((q, r) => {
       const pm = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
       console.log(`mem: t=${((i + 1) * ms / 1000).toFixed(0)}s frames=${m[0]} wasm=${(m[1] / 1048576).toFixed(0)}MB jsheap=${(m[2] / 1048576).toFixed(1)}MB jsheapTotal=${(pm.JSHeapTotalSize / 1048576).toFixed(1)}MB${m[3] ? ' error=' + m[3] : ''}`);
     }
+  }
+  // HOLD=key+key:sec: hold keys down for that long, repeating the last one as a keyboard does (after 500 ms, 30 a second)
+  if (process.env.HOLD) {
+    const [ks, sec] = process.env.HOLD.split(':'), keys = ks.split('+');
+    for (const k of keys) await pg.keyboard.down(k);
+    const t1 = Date.now(); await pg.waitForTimeout(500);
+    while (Date.now() - t1 < sec * 1000) { await pg.keyboard.down(keys[keys.length - 1]); await pg.waitForTimeout(33); }
+    await pg.screenshot({ path: out.replace(/\.png$/, '_hold.png') });
+    for (const k of keys) await pg.keyboard.up(k);
   }
   // KEYAT=sec:key,sec:key: press keys (KeyboardEvent key names) that many seconds after the player starts
   if (process.env.KEYAT) {

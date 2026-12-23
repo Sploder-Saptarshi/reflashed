@@ -1,6 +1,6 @@
 // The pages the extension tests use: start(ruffleDir) -> { base, close() }; a second server is "another site", without CORS headers
 const http = require('http'), fs = require('fs'), path = require('path');
-const T = path.join(__dirname, '..'); let RUF = null;
+const T = path.join(__dirname, '..'), FONTS = path.join(__dirname, '../../../airwasm/web/fonts'); let RUF = null;
 const EMBED = '<embed id="m" src="/pageapi.swf" width="200" height="100" allowscriptaccess="always">', ST3D = '<embed id="m" src="/st3dtri60.swf" width="200" height="200">';
 let other = 0;
 const pages = {
@@ -8,6 +8,10 @@ const pages = {
   '/csp': [ST3D, { 'content-security-policy': "default-src 'none'; script-src 'self'; object-src 'self'; style-src 'none'" }],
   '/ruffle': ['<script src="/ruffle/ruffle.js"></script>' + EMBED],
   '/ruffleapi': ['<div id="c"></div><script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={autoplay:"on",salign:"tl"};window.addEventListener("load",()=>{const p=window.RufflePlayer.newest().createPlayer();p.id="m";p.style.width="200px";p.style.height="100px";document.getElementById("c").appendChild(p);p.ruffle().load({url:"/pageapi.swf",parameters:{a:"1"}})})</script><script src="/ruffle/ruffle.js"></script>'],
+  // as Newgrounds loads its movies; then every option that has an effect here
+  '/ruffleopt': () => ['<div id="c"></div><script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={polyfills:false};window.go=(id,o,own)=>{const p=RufflePlayer.newest().createPlayer();p.id=id;p.style.width="300px";p.style.height="100px";document.getElementById("c").appendChild(p);if(own)p.config=own;return p.ruffle().load({url:"/ruffleopt.swf",allowScriptAccess:true,autoplay:"on",...o})};' +
+    'window.addEventListener("load",()=>{go("m",{allowFullScreen:true,forceScale:true,scale:"showAll",letterbox:"on",warnOnUnsupportedContent:false,publicPath:"/x/",parameters:{a:"1 & 2"}});go("n",{});' +
+    'go("o",{url:"/old/ruffleopt.swf?x=1",urlRewriteRules:[["/ruffleopt.swf","/wrong"],[location.origin+"/old/ruffleopt.swf?x=1","/ruffleopt.swf"]],frameRate:50,playerVersion:9,maxExecutionDuration:{secs:40,nanos:0},contextMenu:"rightClickOnly",gamepadButtonMapping:{south:32},scrollingBehavior:"always",parameters:"show=1",fontSources:["/fonts/LiberationMono-Regular.ttf"],defaultFonts:{sans:["No Such Font","Liberation Mono"]}},{letterbox:"on"})})</script>'],
   '/archive': ['<div id="c"></div><script>const F=window.fetch;window.fetch=async(r,o)=>{const u=typeof r==="string"?r:r.url||String(r);return/virtual\\.swf/.test(u)?F("/pageapi.swf"):F(r,o)};window.addEventListener("load",()=>{const p=window.RufflePlayer.newest().createPlayer();p.id="m";p.style.width="200px";p.style.height="100px";p.addEventListener("loadedmetadata",()=>{window.meta=p.ruffle().metadata});document.getElementById("c").appendChild(p);p.ruffle().load({url:"/virtual.swf"}).then(()=>{window.done=true})})</script>'],
   '/forms': ['<script>window.RufflePlayer={config:{}}</script><embed src="/st3dtri60.swf" width="50" height="50"><ruffle-embed id="m" src="/pageapi.swf" width="200" height="100"></ruffle-embed><video width="100" height="50"><embed id="v" src="/pageapi.swf"></video><embed id="y" type="application/x-shockwave-flash" src="https://www.youtube.com/v/x" width="100" height="50">'],
   '/cross': () => [`<embed id="m" src="http://127.0.0.1:${other}/pageapi.swf" width="200" height="100" allowscriptaccess="always">`],
@@ -17,7 +21,7 @@ const pages = {
 const serve = () => http.createServer((q, r) => {
   const u = q.url.split('?')[0], pg = typeof pages[u] === 'function' ? pages[u]() : pages[u];
   if (pg) { r.writeHead(200, { 'content-type': 'text/html', ...pg[1] }); return r.end('<!doctype html><title>t</title><body>' + pg[0]); }
-  const f = u.startsWith('/ruffle/') && RUF ? path.join(RUF, path.basename(u)) : path.join(T, path.basename(u));
+  const f = u.startsWith('/fonts/') ? path.join(FONTS, path.basename(u)) : u.startsWith('/ruffle/') && RUF ? path.join(RUF, path.basename(u)) : path.join(T, path.basename(u));
   if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': /\.swf$/.test(f) ? 'application/x-shockwave-flash' : /\.js$/.test(f) ? 'text/javascript' : /\.wasm$/.test(f) ? 'application/wasm' : 'text/plain' }); fs.createReadStream(f).pipe(r);
 });

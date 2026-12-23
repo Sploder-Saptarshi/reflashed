@@ -14,7 +14,7 @@
     // what the movie may do: its site's SharedObjects ('ask' as Flash Player over 100 KB, 'allow', 'deny' or a number of bytes; kept in store: 'local', 'session' or 'none'), camera and
     // microphone ('ask', 'allow', 'deny'), links ('allow', 'confirm', 'deny' or a function), TCP and RTMP (a WebSocket proxy: tools/socketproxy.js), Workers
     storage: 'ask', store: 'local', camera: 'ask', openUrl: 'allow', socketProxy: null, workers: true,
-    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, globalSettings: null, volume: 1, showLoading: true, baseUrl: null, scriptStuck: 'ask',
+    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, globalSettings: null, volume: 1, forceScale: false, forceAlign: false, letterbox: 'off', frameRate: null, playerVersion: null, scriptSeconds: null, wheel: null, gamepad: null, showLoading: true, baseUrl: null, scriptStuck: 'ask',
     // the HTML parameters, for movies whose markup does not give them: flashVars, scale, salign, bgcolor, menu, wmode, quality, base, play, loop, allowScriptAccess, ...
   };
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
@@ -60,7 +60,7 @@
     return !v([1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 6, 64, 25, 11, 11]) || !v([1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]); };
   // its download, for the loading screens: counted on a copy of the answer (compiling the answer itself keeps the browser's cache of compiled code).
   // A compressed answer does not say how long it gets; tools/make_site.sh writes that here
-  const WASM_BYTES = { 'air_player.wasm': 13755093, 'air_player_nt.wasm': 13752481 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
+  const WASM_BYTES = { 'air_player.wasm': 13767192, 'air_player_nt.wasm': 13757652 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
   const count = async (r) => { const d = r.body.getReader(); for (let last = 0; ;) { const { done, value } = await d.read(); if (done) break; wasm.n += value.length; const t = performance.now(); if (t - last > 80) { last = t; tick(); } } if (!wasm.total) wasm.total = wasm.n; tick(); };
   const airModule = () => once('airwasm', async () => { const m = await getModule(); wasm.done = true; tick(); return m; });
   const getModule = async () => { if (old()) throw new Error(NEEDS); const n = airWasmName(); if (host) return host.module(n); wasm.n = 0; wasm.t = performance.now(); const r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);
@@ -264,7 +264,9 @@
         o.onFSCommand = (n, a) => { const id = this.id || this.getAttribute('name'); for (const f of [this.onFSCommand, ...(this._fs || []), id && window[id + '_DoFSCommand']]) if (typeof f === 'function') f.call(this, n, a); };
         if (typeof open === 'function') o.openURL = open; else if (open === 'deny') o.openURL = () => {}; else if (open === 'confirm') o.confirmURL = true;
         const gs = host ? host.settings : this.option('globalSettings'); if (typeof gs === 'function') o.globalSettings = gs;
-        for (const k of ['socketProxy', 'fonts', 'pageUrl']) if (this.option(k)) o[k] = this.option(k);
+        for (const k of ['socketProxy', 'fonts', 'pageUrl', 'frameRate', 'playerVersion', 'scriptSeconds', 'wheel', 'gamepad']) if (this.option(k)) o[k] = this.option(k);
+        if (o.scriptSeconds && !o.scriptStuck) { let n = 0, at = 0; o.scriptStuck = () => { const t = performance.now(); n = t - at < 17e3 ? n + 15 : 15; at = t; return n >= o.scriptSeconds; }; }   // asked every 15 seconds
+        if (this.option('letterbox') === 'on') o.onFrame = () => this._bars();
         if (this.option('workers') === false) o.workers = false; if (this.option('contextMenu') === false) o.menu = false;
         o.rewriteUrl = (u) => this._rewrite(u); if (host) { o.fetch = host.fetch; o.compile = host.compile; o.assetSync = host.assetSync; o.asset = host.asset; } if (typeof this.option('fetch') === 'function') o.fetch = this.option('fetch'); return o;
       }
@@ -281,7 +283,7 @@
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]); this._progress('start');
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfAgain: this._again, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, allowFullScreen: params.allowfullscreen, allowFullScreenInteractive: params.allowfullscreeninteractive, fullscreenElement: this, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
-            ...this._options(), params: { scale: params.scale, salign: params.salign, bgcolor: params.bgcolor, menu: params.menu, wmode: params.wmode, base: params.base, play: params.play, loop: params.loop }, baseUrl: this.option('baseUrl') || document.baseURI, volume: this.volume,
+            ...this._options(), params: { scale: params.scale, salign: params.salign, bgcolor: params.bgcolor, menu: params.menu, wmode: params.wmode, base: params.base, play: params.play, loop: params.loop, forceScale: this.option('forceScale') === true, forceAlign: this.option('forceAlign') === true }, baseUrl: this.option('baseUrl') || document.baseURI, volume: this.volume,
             jit: !(this.option('jit') === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || this.option('hwVideo'), test: Q.has('test'), asTrace: !!this.option('trace') || !!this._tracer || Q.has('astrace'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
           if (this._again && bytes.length > 1 << 20) this._bytes = null;   // the player lets go of a big movie once it has read it
@@ -290,7 +292,14 @@
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
       async probe(x, y) { const i = this.instance; if (!i) return null;
         const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); }
-      destroy() { const i = this.instance; this.instance = null; const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings-host'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
+      // letterbox 'on': black over what lies outside the stage. As Ruffle, only while the movie is shown whole and in the middle: one that sets another scale mode or alignment fills the page's room itself
+      _bars() {
+        const i = this.instance, v = this._lastView, m = this.swfSize, x = i && i.player.exports; let w = 0, h = 0;
+        if (x && v && m && !(x.air_page_scale() & 255) && !/^transparent$/i.test(this.params.wmode || '')) { const k = Math.min(v.w / m.w, v.h / m.h); w = Math.max(0, (v.w - m.w * k) / 2); h = Math.max(0, (v.h - m.h * k) / 2); }
+        const key = w.toFixed(2) + ' ' + h.toFixed(2); if (key === this._barsAt) return; this._barsAt = key; const s = this.shadowRoot.querySelector('.stage'); for (const b of s.querySelectorAll('.bar')) b.remove();
+        for (const side of w > .5 ? ['left', 'right'] : h > .5 ? ['top', 'bottom'] : []) { const b = document.createElement('div'); b.className = 'bar'; b.style.cssText = `position:absolute;background:#000;pointer-events:none;${w > .5 ? `top:0;bottom:0;width:${w}px` : `left:0;right:0;height:${h}px`};${side}:0`; s.append(b); }
+      }
+      destroy() { const i = this.instance; this.instance = null; if (this._barsAt) this._bars(); const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings-host'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, ReflashedPlayer); if (host) host.define(ReflashedPlayer);
   }

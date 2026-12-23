@@ -23,7 +23,7 @@ async function run(bytes, name, url) {
   try { await me.load({ bytes, name, url }); } catch (e) { /* shown in the status */ }
   if (pl !== me) me.destroy();   // replaced while it loaded
 }
-async function runFile(f) { if (f) run(new Uint8Array(await f.arrayBuffer()), f.name); }
+async function runFile(f) { if (f) run(new Uint8Array(await f.arrayBuffer()), f.name, 'file:///' + encodeURIComponent(f.name)); }
 document.getElementById('pick').addEventListener('change', (e) => { runFile(e.target.files[0]); e.target.value = ''; });   // the same file again counts as a new pick
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); runFile(e.dataTransfer.files[0]); });

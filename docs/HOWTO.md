@@ -622,3 +622,11 @@ The site has `.br` copies beside its scripts, tables and fonts. `serve.py` sends
 - `node tools/tests/extension/run.js <out>/chrome` has pages for a site's own `fetch()` (`ONLY=archive`) and for `<ruffle-embed>`, `<video>` and YouTube (`ONLY=forms`).
 - `airwasm/player/release.sh` needs `wasm-dis` (Binaryen, beside `wasm-opt`) and stops with "use a shuffle there" if a bitselect has a constant mask.
 - A Firefox bug in optimised wasm shows from the start with `javascript.options.wasm_baselinejit` set to `false`.
+
+## Session 99: the context menu against Flash's
+
+```bash
+node tools/tests/menus.js            # 50 right-clicks on 26 small movies (about a minute; needs python3, and haxe for the ActionScript 3 ones); menus.txt has what Flash shows
+CLICK=230,230,right MENUPICK=Box TESTDIR=<dir> node airwasm/web/airtest.js x.swf out.png    # (in airwasm/web) prints a menu and chooses an item; HOLD=key+key:seconds holds keys
+ONLY=ruffleopt RUFFLE_JS=... node tools/tests/extension/run.js build/extension/chrome       # Ruffle's options; ONLY=file: a movie from the computer
+```

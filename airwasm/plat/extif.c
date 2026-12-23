@@ -96,13 +96,22 @@ struct mouse { int type, x, y, buttons; };
 int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);
 _Bool air_orig_DispatchMouseEvent(void *o, void *type, _Bool b, _Bool c, double x, double y, void *rel, int d, int e, _Bool *f, _Bool g);
 _Bool _ZN7avmplus21EventDispatcherObject20HasAnyEventListenersEPNS_6StringEb(void *o, void *type, _Bool b);
-static void *cm_watch, *cm_down, *cm_click; static int cm_seen, cm_taken;
+static void *cm_watch, *cm_down, *cm_click; static int cm_seen, cm_taken, cm_heard; static void *cm_target;
+void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target);
 _Bool _ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb(
     void *o, void *type, _Bool b, _Bool c, double x, double y, void *rel, int d, int e, _Bool *f, _Bool g) {
     /* Flash Player's DispatchMouseEvent has one step AIR's lacks: a rightMouseDown whose path has a rightClick listener
        counts as handled, so the movie gets the click and the player shows no menu */
     if (cm_watch && type == cm_down && _ZN7avmplus21EventDispatcherObject20HasAnyEventListenersEPNS_6StringEb(o, cm_click, 0)) cm_taken = 1;
-    if (cm_watch && type == cm_watch) { if (cm_taken) return 0; cm_seen = 1; }
+    if (cm_watch && type == cm_down && _ZN7avmplus21EventDispatcherObject20HasAnyEventListenersEPNS_6StringEb(o, cm_down, 0)) cm_heard = 1;
+    if (cm_watch && type == cm_watch) {
+        if (cm_taken) return 0;
+        cm_seen = 1; _Bool off = f && *f; cm_target = o;
+        _Bool r = air_orig_DispatchMouseEvent(o, type, b, c, x, y, rel, d, e, &off, g);
+        if (off) cm_target = NULL;
+        if (f) *f = off;
+        return r;
+    }
     return air_orig_DispatchMouseEvent(o, type, b, c, x, y, rel, d, e, f, g);
 }
 /* after a right button press: 1 if Flash Player would open its context menu (see air_ctxmenu_items for the movie's) */
@@ -192,6 +201,8 @@ static void *field(void *so) {   /* a selectable text field's RichEdit */
 static int cm_edit;          /* the last right press was on the focused field: its Edit menu's items (textdraw.c), else 0 */
 int air_ctxmenu_edit(void) { return cm_edit; }
 void _ZN10coreplayer4View13CancelCaptureEb(void *v, _Bool leave);
+void *_ZN7SObject16GetDisplayObjectEv(void *so);
+#define SO_PARENT 12         /* SObject */
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
@@ -205,14 +216,27 @@ static void do_mouse(void *p) {
         void *cp = *(void **)((char *)v + 32);
 #define NAME(k) ((void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(*(void **)((char *)cp + 60), k))
         cm_watch = NAME(54); cm_down = NAME(49); cm_click = NAME(13);   /* contextMenu, rightMouseDown, rightClick */
-        cm_seen = cm_taken = cm_edit = 0;
+        cm_seen = cm_taken = cm_heard = cm_edit = 0; cm_target = NULL;
         void *dl = *(void **)((char *)v + 36), *had = focus(dl);
         _ZN10coreplayer4View14RightMouseDownEiii(v, m->x, m->y, clicks);
+        /* A button of ActionScript 1 or 2 (a clip with onRelease too) has no ActionScript 3 object, and AIR then sends no event:
+           Flash Player shows the menu there as well. The nearest parent that has an object gets the event. */
+        if (!cm_seen && !cm_taken && !cm_heard && (dl = *(void **)((char *)v + 36))) {
+            int pt[2] = { m->x, m->y };
+            char *so = (char *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0), *ch = so ? *(char **)(so + SO_CHAR) : NULL;
+            if (ch && *(int *)(ch + CH_TYPE) != 9 && !_ZN7SObject16GetDisplayObjectEv(so)) {
+                void *o = NULL; while ((so = *(char **)(so + SO_PARENT)) && !(o = _ZN7SObject16GetDisplayObjectEv(so))) ;
+                _Bool f = 0;
+                if (o) _ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb(o, cm_watch, 1, 1, m->x, m->y, NULL, 0, 0, &f, 0);
+                else cm_seen = 1;
+            }
+        }
         cm_watch = NULL;
         if (cm_seen && (dl = *(void **)((char *)v + 36))) {
             int pt[2] = { m->x, m->y };
             void *so = (void *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0), *re = field(so);
             if (re && focus(dl) == so) { if (had == so) cm_edit = air_edit_items(re); else cm_seen = 0; }
+            if (cm_seen) air_ctxmenu_open(cp, dl, m->x, m->y, cm_target);
         }
         break; }
     case 4: _ZN10coreplayer4View12RightMouseUpEiii(v, m->x, m->y, clicks); break;

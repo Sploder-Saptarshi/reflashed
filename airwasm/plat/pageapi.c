@@ -66,13 +66,40 @@ int air_view_mode(char *view) {
   return dl && dl[4] ? 5 : _ZNK10coreplayer4View13GetRenderModeEv(view);
 }
 
+/* forceScale and forceAlign, Ruffle's options, which sites set for it (Newgrounds): the page's scale mode or alignment stays, whatever the
+ * movie sets. Flash had no such thing. Every setter writes the word, then calls SetCamera. */
+static int held, hold;   /* the bits that stay (15 scale mode, 240 alignment), and what they are */
+void air_orig_SetCamera(void *dl, int quality);
+void _ZN11DisplayList9SetCameraEi(void *dl, int quality) {
+    int *w = (int *)((char *)dl + DL_SCALE);
+    if (held && (*w ^ hold) & held) { int all = held == 255; *w = (*w & ~held) | hold; if (all) return; }
+    air_orig_SetCamera(dl, quality);
+}
+
+/* More of Ruffle's options, for sites that set them: a frame rate in place of the movie's own (airplayer.js gives it before every turn),
+ * a longer or shorter limit for scripts (jit/airjit.cpp has ActionScript 3's, airhost.js ActionScript 1's), another version number */
+static char *page_cp;
+extern int air_script_extra;
+extern char air_fp_version[15];   /* desktop.c */
+#define SP_RATE 528           /* ScriptPlayer: frames a second, then milliseconds a frame (Stage.frameRate's setter) */
+__attribute__((export_name("air_page_rate"))) void air_page_rate(double fps) {
+    char *root = page_cp ? *(char **)(page_cp + CP_SPLAYER) : NULL; if (!root || fps < .01) return;
+    double v[2] = { fps, 1000 / fps }; __builtin_memcpy(root + SP_RATE, v, sizeof v);
+}
+/* the word at DL_SCALE: black bars (letterbox) are the page's */
+__attribute__((export_name("air_page_scale"))) int air_page_scale(void) { char *dl = page_cp ? *(char **)(page_cp + CP_DISPLAY) : NULL; return dl ? *(int *)(dl + DL_SCALE) : 0; }
+static int number(const char *s) { int v = 0; for (; *s >= '0' && *s <= '9' && v < 100000; s++) v = v * 10 + *s - '0'; return v; }
+
 /* before the movie's first frame (navigate.c); its own scripts can change them later */
 void air_page_look(void *cp) {
-    char b[64], *dl = *(char **)((char *)cp + CP_DISPLAY); uint32_t rgb; if (!dl) return;
+    char b[64], *dl = *(char **)((char *)cp + CP_DISPLAY); uint32_t rgb; page_cp = cp; if (!dl) return;
+    if (host_page_param(19, b, sizeof b) > 0) air_script_extra = (number(b) - 15) * 1000;
+    if (host_page_param(20, b, sizeof b) > 0) { int v = number(b), i = 4; if (v > 0 && v < 100) { if (v > 9) air_fp_version[i++] = '0' + v / 10; air_fp_version[i++] = '0' + v % 10; __builtin_memcpy(air_fp_version + i, ",0,0,0", 7); } }
     static char base[4096];
     if (host_page_param(13, base, sizeof base) > 0) { *(char **)((char *)cp + CP_BASE) = _Z9CreateStrPKc(base); ((char *)cp)[CP_HAS_BASE] = 1; }
     if (host_page_param(7, b, sizeof b) > 0) *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & ~15) | scale_bits(b);
     if (host_page_param(8, b, sizeof b) > 0) *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & 15) | align_bits(b);
+    held = (host_page_param(17, b, sizeof b) > 0 ? 15 : 0) | (host_page_param(18, b, sizeof b) > 0 ? 240 : 0); hold = *(int *)(dl + DL_SCALE) & held;
     if (host_page_param(11, b, sizeof b) > 0 && is(b, "transparent")) _ZN11DisplayList24setTransparentBackgroundEb(dl, 1);   /* and no bgcolor */
     else if (host_page_param(9, b, sizeof b) > 0 && color(b, &rgb)) _ZN11DisplayList18SetBackgroundColorE4SRGBi(dl, rgb, 2);   /* before the movie's own (1) */
     if (host_page_param(10, b, sizeof b) > 0 && off(b)) dl[DL_MENU] = 0;
@@ -136,8 +163,8 @@ static void run(void *core, void *p) {
         *(char **)(req + 32) = _Z9CreateStrPKc(c->a); *(char **)(req + 36) = _Z9CreateStrPKc(c->b); *(void **)(req + 68) = context(root);
         c->res = _ZN10CorePlayer13AddURLRequestEP10URLRequest(cp, req); break; }
     case 12: { uint32_t rgb; if (color(c->a, &rgb)) _ZN11DisplayList18SetBackgroundColorE4SRGBi(dl, rgb, 2); break; }
-    case 13: *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & ~15) | scale_bits(c->a); _ZN11DisplayList9SetCameraEi(dl, 2); break;
-    case 14: *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & 15) | align_bits(c->a); _ZN11DisplayList9SetCameraEi(dl, 2); break;
+    case 13: *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & ~15) | scale_bits(c->a); hold = *(int *)(dl + DL_SCALE) & held; _ZN11DisplayList9SetCameraEi(dl, 2); break;
+    case 14: *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & 15) | align_bits(c->a); hold = *(int *)(dl + DL_SCALE) & held; _ZN11DisplayList9SetCameraEi(dl, 2); break;
     case 15: *(uint16_t *)(root + ST_FLAGS) = (*(uint16_t *)(root + ST_FLAGS) & ~1) | !!c->n; break;
     case 20: c->res = *(int *)(t + ST_FRAME); break;
     case 21: { char *l = _ZN12ScriptThread14FindFrameLabelEi(t, *(int *)(t + ST_FRAME)); if (l) c->text = _Z9CreateStrPKc(l); break; }
