@@ -63,11 +63,11 @@ every frame), Composite3dSlab, texSubImage2D.
 
 **isle's level transitions** came out wrong because the WebGL layer refused ReadPixels in BGRA.
 
-**zook's blur scenes.** Layers up to 8221x5259 at quality 3, mostly transparent. platform/graphics/blur.c is AIR's box
-blur four rows at a time in SIMD, now skipping transparent spans; platform/graphics/bitmap_blit.c is PixelBlit32Ato32 in
-SIMD. Both are byte-identical to AIR's (tests/native). About 3.0-3.5 -> 4 fps in the scene on four cores without a
-graphics card; Adobe's Linux projector does about 2 there. Filters run on the CPU in both. What is left: blur 46%, blits
-18%, clearing and freeing the layers 20%; Flash can split filters over threads, we have one.
+**zook's blur scenes.** Layers up to 8221x5259 at quality 3, mostly transparent. platform/graphics/box_blur.h is AIR's
+box blur four rows at a time in SIMD, now skipping transparent spans; platform/graphics/bitmap_blit.c is
+PixelBlit32Ato32 in SIMD. Both are byte-identical to AIR's (tests/native). About 3.0-3.5 -> 4 fps in the scene on four
+cores without a graphics card; Adobe's Linux projector does about 2 there. Filters run on the CPU in both. What is left:
+blur 46%, blits 18%, clearing and freeing the layers 20%; Flash can split filters over threads, we have one.
 
 ## Geometry; the "software" Stage3D
 
@@ -104,9 +104,9 @@ gradients and convolution follow Windows' code: 79 of 80 pictures equal, the oth
 
 ## Blur in place; waiting for the GPU
 
-**Blur** (`platform/graphics/blur.c`): AIR turns the picture, blurs the rows, and turns it back, with a second full-size
-buffer. Large pictures go in bands of columns instead, the same pixels. wasm memory never shrinks, so the peak is what
-counts: 701 -> 626 MB in a game that blurs a 165 MB picture.
+**Blur** (`platform/graphics/box_blur_bands.c`): AIR turns the picture, blurs the rows, and turns it back, with a second
+full-size buffer. Large pictures go in bands of columns instead, the same pixels. wasm memory never shrinks, so the peak
+is what counts: 701 -> 626 MB in a game that blurs a 165 MB picture.
 
 **GPU stalls**: resolving a multisampled picture asked WebGL for the renderbuffer's size (getRenderbufferParameter and
 getFramebufferAttachmentParameter wait for the GPU process). gles.ts notes sizes and attachments as they are set: script
@@ -122,7 +122,7 @@ scenes, a checksum each, two builds compared; 9,000 scenes, none different). `Bi
 9.33 -> 9.17. Adobe's projector is still faster on the stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in
 arrays from one arena; faster on stacked shapes, slower in the game below.
 
-**The one-channel box blur** (alpha of drop shadows, glows, bevels; `run1` in `platform/graphics/blur.c`) handles 16
+**The one-channel box blur** (alpha of drop shadows, glows, bevels; `platform/graphics/box_blur_alpha.c`) handles 16
 rows at a time: 300x200 0.103 -> 0.027 ms, 60x60 0.004 -> 0.001. 12,000 random cases give AIR's bytes.
 
 **A game that slows down in one place** (a Sploder platformer, its level edited so that the player starts there):

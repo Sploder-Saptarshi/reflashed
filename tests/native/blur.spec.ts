@@ -1,4 +1,4 @@
-// native/platform/graphics/blur.c against AIR's own BoxBlurPass: random images, sizes, radii, qualities and strides give the same
+// native/platform/graphics/box_blur_*.c against AIR's own BoxBlurPass: random images, sizes, radii, qualities and strides give the same
 // bytes. A pass blurs the rows and turns the image: its columns are the result's rows.
 
 import { test } from '@playwright/test';
@@ -21,7 +21,7 @@ let native: NativeModule;
 
 test.beforeAll(() => {
   const module = link({
-    sources: ['graphics/blur.c'],
+    sources: ['graphics/box_blur_color.c', 'graphics/box_blur_alpha.c', 'graphics/box_blur_bands.c'],
     objects: ['bmpfilters'],
     exports: [AIR, OURS, AIR_CHANNEL, OURS_CHANNEL, BLUR_TEMP, BLUR_BANDS],
   });
