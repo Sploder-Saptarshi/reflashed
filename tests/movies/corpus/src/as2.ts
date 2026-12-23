@@ -11,10 +11,10 @@ import {
   place,
   showFrame,
   type Tag,
-} from '../../lib/swf/writer';
-import { fromRoot } from '../../../scripts/paths';
+} from '../../../lib/swf/writer';
+import { fromRoot } from '../../../../scripts/paths';
 
-const source = (name: string) => readFileSync(fromRoot(`tests/corpus/src/${name}.as`), 'utf8');
+const source = (name: string) => readFileSync(fromRoot(`tests/movies/corpus/src/${name}.as`), 'utf8');
 
 const movieOf = (name: string, version: number, symbols: Tag[] = []) =>
   movie({ version }, [

@@ -9,7 +9,7 @@
 - **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the files' times and a checkout makes every file new, so the
   workflow dates all sources back and then touches those that differ from the commit the cache was built from.
 - **wasm-opt's inlining costs stack.** By default it puts every function that has one caller into it. The functions that read and write nested objects (AMF3) then have so
-  many locals that 3,000 levels overflow Chrome's 984 KB, but only in code that V8 has not optimised yet: `tests/adobe/stress.swf` failed now and then on a busy machine.
+  many locals that 3,000 levels overflow Chrome's 984 KB, but only in code that V8 has not optimised yet: `tests/movies/adobe/stress.swf` failed now and then on a busy machine.
   `release.sh` limits the inlining. `--js-flags=--liftoff-only` shows such an overflow every time, `--stack-size=<KB>` how much is left.
 - **Functions of ours that nothing calls** show when the linker is asked: `--gc-sections --print-gc-sections` in `player.sh`'s link. What it lists may still be called where
   the compiler has inlined it, so look for the name too.
@@ -37,7 +37,7 @@ players; Ruffle's outputs are a debug player's.
 **A Ruffle test that fails** is worth comparing with Adobe's 32-bit Windows debug projector in Wine first: about a quarter of them print there exactly what we print (they
 were recorded on another player version or a Mac, need a server, or go by `file://` rules).
 
-`tests/adobe/` holds small movies with Adobe's trace output beside them. The output has no `Main.hx:<line>:` in front, so that the sources can be reformatted.
+`tests/movies/adobe/` holds small movies with Adobe's trace output beside them. The output has no `Main.hx:<line>:` in front, so that the sources can be reformatted.
 
 ## Random input
 

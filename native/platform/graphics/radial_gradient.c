@@ -1,8 +1,8 @@
 /* Radial gradients as Flash Player for Windows draws them. AIR's ARM code drops the fraction of x and y
  * before it takes the distance, and estimates square roots with NEON's instructions; Windows adds up the
  * squared distance in floats, pixel after pixel, and estimates its root with SSE's rsqrtss and rcpss. Read
- * from the 32-bit debug projector; tests/adobe/src/convolve compares them. native/retarget/ir-patches.txt
- * renames AIR's. */
+ * from the 32-bit debug projector; tests/movies/adobe/src/convolve compares them.
+ * native/retarget/ir-patches.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 #include "../../air-names.h"

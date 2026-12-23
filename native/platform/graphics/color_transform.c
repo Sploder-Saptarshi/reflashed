@@ -3,7 +3,7 @@
  * rows of 16 pixels or more in single floats, four pixels at a time, dividing by alpha with rcpps, and only
  * the last n % 4 pixels (or a short row) by table. Translucent pixels show the difference (up to 36 levels),
  * opaque ones by 1. Read from Flash Player 35's x86_64 code and the same in the Windows projector;
- * tests/adobe/src/colortransform compares them. native/retarget/ir-patches.txt renames AIR's. */
+ * tests/movies/adobe/src/colortransform compares them. native/retarget/ir-patches.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 #include "../../air-names.h"

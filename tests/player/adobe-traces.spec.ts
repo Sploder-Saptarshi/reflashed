@@ -1,4 +1,4 @@
-// What movies trace here against Adobe's player: tests/adobe has each movie with the recording beside it.
+// What movies trace here against Adobe's player: tests/movies/adobe has each movie with the recording beside it.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -6,7 +6,7 @@ import { fromRoot } from '../../scripts/paths';
 import { expect, test } from '../lib/test';
 import { serveTracePage, TRACE_PAGE } from '../ruffle/serve';
 
-const ADOBE = fromRoot('tests/adobe');
+const ADOBE = fromRoot('tests/movies/adobe');
 const TIME_ZONES: Record<string, string> = { dates: 'Europe/Berlin' };
 const LONG: Record<string, number> = { endless: 1100 };
 
@@ -34,7 +34,7 @@ for (const name of recordings) {
       serveTracePage(server);
       await page.goto(server.url(TRACE_PAGE));
       const { out } = await page.evaluate((job) => window.run(job), {
-        url: `adobe/${name}.swf`,
+        url: `movies/adobe/${name}.swf`,
         ticks: LONG[name] ?? 72,
         long: name in LONG,
         fps: 24,

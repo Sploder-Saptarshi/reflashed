@@ -1,5 +1,5 @@
 // movie: swf=11 size=640:480 fps=30
-// Still frame for pixel checks (native pphost vs WASM, hand-written raster routines): render.hx's
+// Still frame for pixel checks (of the hand-written raster routines): render.hx's
 // scene with fixed positions and angles, no text, no animation.
 import flash.display.*;
 import flash.geom.Matrix;

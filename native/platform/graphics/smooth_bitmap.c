@@ -1,10 +1,10 @@
 /* CRaster::Blt32to32BA and Blt32toIBA: a row of a smoothed 32 bit bitmap, sampled like the Windows Flash
  * Player's SIMD code, which has four ways of doing it (read from its code, checked with
- * tests/adobe/src/bitmaps): LEVEL    dy 0 and all of the row between two columns: down first, then sideways,
- * 8 bit fractions, each step rounded down; SLANTED  the other way round, for Blt32to32BA; WEIGHTS  one weight
- * a corner from 7 bit fractions, all of the row: slanted in Blt32toIBA, short rows in both; CORNERS  one
- * weight a corner from 8 bit fractions, as AIR for iOS does all of it: what LEVEL's and SLANTED's groups of
- *            four leave over, and bitmaps one pixel wide or high. */
+ * tests/movies/adobe/src/bitmaps): LEVEL    dy 0 and all of the row between two columns: down first, then
+ * sideways, 8 bit fractions, each step rounded down; SLANTED  the other way round, for Blt32to32BA; WEIGHTS
+ * one weight a corner from 7 bit fractions, all of the row: slanted in Blt32toIBA, short rows in both;
+ * CORNERS  one weight a corner from 8 bit fractions, as AIR for iOS does all of it: what LEVEL's and
+ * SLANTED's groups of four leave over, and bitmaps one pixel wide or high. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 #include "../../air-names.h"

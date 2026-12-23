@@ -137,7 +137,7 @@ SharedArrayBuffer and no special headers are needed; two workers do not run at o
 
 ## Movies written to break the player; scripts that never end
 
-**Movies written to break the player**, compared with Adobe's: `tests/adobe/as2stress` (25 AS2 frame scripts: circular prototypes,
+**Movies written to break the player**, compared with Adobe's: `tests/movies/adobe/as2stress` (25 AS2 frame scripts: circular prototypes,
 clips removed inside their own events, watch/addProperty loops, ...) and `stress.swf` (about 90 AS3 cases: display list cycles, NaN and huge
 sizes, malformed ByteArrays, AMF, JSON, regular expressions, an exception in every frame). All print what Adobe's prints; two empty traces are
 right (Adobe's stops the script as well). The comparison leaves out the error texts and stacks that only the debug player has.
@@ -154,6 +154,6 @@ right (Adobe's stops the script as well). The comparison leaves out the error te
   both back (`reflashed_enter_timeout` in `platform/system/script_timeout.c`). The end of the scope, the deadline and the errors were still there.
 - AS3: error #1502, which a script can catch, then #1503, which it cannot. The JIT counts loop turns down (`reflashed_poll_left`), and looks
   at the clock at 0 (`reflashed_slice_poll`, `reflashed_script_timeout`); the interpreter polls likewise. Cost: nothing measurable in most loops, about 10% in the
-  tightest vector loop. Recursion without a loop is not stopped, and is not in Adobe's player either. `tests/adobe/endless.swf` prints what Adobe's prints.
+  tightest vector loop. Recursion without a loop is not stopped, and is not in Adobe's player either. `tests/movies/adobe/endless.swf` prints what Adobe's prints.
 - AS2: the question "A script in this movie is causing Adobe Flash Player to run slowly" (`confirm`; the host option `scriptStuck` replaces it).
   A frame that may not show dialogs gets the answer "yes".

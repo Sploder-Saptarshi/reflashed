@@ -1,4 +1,4 @@
-// The movies of tests/corpus test one part of the player each (their source: tests/corpus/src) and paint the result:
+// The movies of tests/movies/corpus test one part of the player each (their source: tests/movies/corpus/src) and paint the result:
 // green (0, 204, 0), or (204, <number of the check that failed>, <error>). AS2 movies are called as2_*.
 
 import { readdirSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { fromRoot } from '../../scripts/paths';
 import { openMovie, type Pixel, stageState } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
-const movies = readdirSync(fromRoot('tests/corpus'))
+const movies = readdirSync(fromRoot('tests/movies/corpus'))
   .filter((file) => file.endsWith('.swf'))
   .map((file) => file.slice(0, -'.swf'.length));
 
@@ -25,7 +25,7 @@ for (const [compiler, options] of [
   test.describe(compiler, () => {
     for (const movie of movies) {
       test(movie, async ({ page, server }) => {
-        await openMovie(page, server, `/corpus/${movie}.swf`, options);
+        await openMovie(page, server, `/movies/corpus/${movie}.swf`, options);
         await expect
           .poll(
             async () => {

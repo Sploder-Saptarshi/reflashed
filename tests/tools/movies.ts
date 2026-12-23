@@ -3,7 +3,7 @@
 //   npm run movies                 all that are committed, over them (ten seconds)
 //   npm run movies -- drag m3d     these
 //
-// The sources are in tests/{movies,corpus,adobe}/src: Haxe for ActionScript 3 (needs haxe 4: apt-get install haxe), and
+// The sources are in the src/ beside the movies: Haxe for ActionScript 3 (needs haxe 4: apt-get install haxe), and
 // *.ts with ActionScript 1 or 2, which tests/lib/swf compiles.
 //
 // Movies that no automatic test plays (benchmarks, comparisons by eye) are not committed: they go to build/movies/, and
@@ -20,8 +20,8 @@ import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fromRoot } from '../../scripts/paths';
-import { as2loader } from '../adobe/src/as2loader';
-import { as2Movies } from '../corpus/src/as2';
+import { as2loader } from '../movies/adobe/src/as2loader';
+import { as2Movies } from '../movies/corpus/src/as2';
 import { avm1Movies } from '../movies/src/avm1';
 import { basicMovies } from '../movies/src/basic';
 import { drag2 } from '../movies/src/drag2';
@@ -88,12 +88,12 @@ async function haxeMovies(folder: string): Promise<Movie[]> {
 
 const all = [
   ...(await haxeMovies('tests/movies')),
-  ...(await haxeMovies('tests/corpus')),
-  ...(await haxeMovies('tests/adobe')),
+  ...(await haxeMovies('tests/movies/corpus')),
+  ...(await haxeMovies('tests/movies/adobe')),
   ...written('tests/movies', { ...basicMovies, pageapi, drag2 }),
-  ...written('tests/corpus', as2Movies),
-  ...written('tests/adobe', { as2loader }),
-  ...written('tests/avm1', avm1Movies),
+  ...written('tests/movies/corpus', as2Movies),
+  ...written('tests/movies/adobe', { as2loader }),
+  ...written('tests/movies/avm1', avm1Movies),
 ];
 
 const names = process.argv.slice(2);

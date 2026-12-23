@@ -30,10 +30,7 @@ export const typeOf = (file: string) => TYPES[path.extname(file)] ?? 'applicatio
 type Folders = [prefix: string, folder: string][];
 
 const FOLDERS: Folders = [
-  ...['movies', 'corpus', 'adobe', 'avm1'].map((name): [string, string] => [
-    `/${name}/`,
-    fromRoot('tests', name),
-  ]),
+  ['/movies/', fromRoot('tests/movies')],
   ['/', WEB],
 ];
 

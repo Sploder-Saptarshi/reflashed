@@ -55,7 +55,7 @@ planes match the projector to the pixel. On the desktop GPU planes appear only i
   doubles (armv7 iOS), as every C mirror of an AIR object must.
 
 **NetStream.** 100 ms default buffer and 30 s behind the playhead, as on the desktop (iOS: 3 s). Event order and API
-results match (videoapi.hx, videoev.hx, AS2: avm1/videoev.as) up to timing: the order of Play.Start and Buffer.Full at
+results match (videoapi.hx, videoev.hx, AS2: videoev-as2.as) up to timing: the order of Play.Start and Buffer.Full at
 the start and `time` within 0.1-0.3 s vary on the projector from run to run too. The projector must have a sound device
 for this (a PulseAudio null sink will do): without one `audioCodec` is 128 and it sends extra Buffer.Full events.
 

@@ -169,7 +169,8 @@ optimising compiler.
 
 ## Test movies
 
-Their sources are in `src/` beside them: Haxe for ActionScript 3; for ActionScript 1 and 2, TypeScript that writes the SWF
+`tests/movies/` has them by how they are judged: `corpus/` movies paint green when all is well, `adobe/` have what Adobe's player traced beside them,
+`avm1/` test one bytecode each, and those in the folder itself belong to the tests that name them. Their sources are in `src/` beside them: Haxe for ActionScript 3; for ActionScript 1 and 2, TypeScript that writes the SWF
 (`tests/lib/swf`) and scripts that it compiles. Haxe 4 is needed (`apt-get install haxe`).
 
 ```bash
@@ -186,7 +187,7 @@ The first lines of a Haxe source say how to build it:
 `name` (the file's, if absent) allows for several movies from one source. Haxe sets `stage.align` to the top left corner by itself; `defs=dontWaitStage`
 prevents that. The sources are formatted by [haxe-formatter](https://github.com/HaxeCheckstyle/haxe-formatter) with `tests/hxformat.json`.
 
-`tests/adobe/as2stress` has a README of its own. The scripts `tests/avm1/{videoev,videosmooth,wheel}.as` have no test: put them into
+`tests/movies/adobe/as2stress` has a README of its own. The scripts `tests/movies/src/*-as2.as` have no test: put them into
 a movie's first frame with [FFDec](https://github.com/jindrapetrik/jpexs-decompiler) to compare players by hand.
 
 Not committed, for comparing speed or pixels between two builds: `fxbench` (blend modes and filters), `rasterfuzz` (random
@@ -249,7 +250,7 @@ XDG_RUNTIME_DIR=/run/user/$UID WINEPREFIX=~/flash-wine WINEARCH=win32 DISPLAY=:7
 `xdotool` operates it, `import -window root shot.png` takes a picture. A release projector traces nothing: the debugger
 writes `flashlog.txt`, or let the movie store its log in a SharedObject.
 
-Expected output goes beside the movie: `tests/adobe/<name>.txt`.
+Expected output goes beside the movie: `tests/movies/adobe/<name>.txt`.
 
 ## Video, sockets, RTMP
 

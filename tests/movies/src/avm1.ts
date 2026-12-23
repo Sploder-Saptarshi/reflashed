@@ -1,4 +1,4 @@
-// tests/avm1/t_*.swf: single instructions of ActionScript 1. Each movie goes to its red frame, and to its green one when
+// tests/movies/avm1/t_*.swf: single instructions of ActionScript 1. Each movie goes to its red frame, and to its green one when
 // the condition holds (which it does not in t_false).
 
 import { actions, backgroundColour, box, change, movie, place, showFrame } from '../../lib/swf/writer';
