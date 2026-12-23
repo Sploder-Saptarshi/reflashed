@@ -267,6 +267,7 @@ compile_lifter() { # <source>
 
 fp35_lift() {
   mkdir -p "$fp35/lifter" "$W/avm1"
+  rm -f "${fp35:?}"/lifter/*.o
   each compile_lifter "$NATIVE"/avm1/fp35lift/*.cpp
   clang++ "$fp35"/lifter/*.o -o "$fp35/fp35lift" $(llvm-config-18 --ldflags --libs all --system-libs)
   rm -f "${fp35:?}/fp35.bc"
