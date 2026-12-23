@@ -31,9 +31,9 @@
         else list[k] = old.map((x) => now.find((y) => y.deviceId === x.deviceId) || x).concat(now.filter((y) => !old.some((x) => x.deviceId === y.deviceId)));
       }
     }
-    const watch = async (k) => {   // the browser may already have an answer for this site
+    const watched = [], watch = async (k) => {   // the browser may already have an answer for this site
       try {
-        const s = await navigator.permissions.query({ name: KINDS[k][1] }); if (perm[k] === 'prompt') perm[k] = s.state;
+        const s = await navigator.permissions.query({ name: KINDS[k][1] }); if (closed) return; watched.push(s); if (perm[k] === 'prompt') perm[k] = s.state;
         s.onchange = () => { if (closed || prompting & k) return; const was = perm[k]; perm[k] = s.state; if (s.state === 'denied') release(k); if ((was === 'granted') !== (s.state === 'granted') && o.privacy() === 'allow') { changed |= k; sync(); } };
       } catch (e) { /* not known here (Firefox, Safari): asked when a movie wants the device */ }
     };
@@ -177,7 +177,7 @@
       },
       host_mic_close: (id) => { const m = mics.get(id); if (m) { mics.delete(id); stopMic(m, true); } },
     };
-    const close = () => { closed = true; release(CAMERA); release(MIC); cams.clear(); mics.clear(); if (md && md.removeEventListener) md.removeEventListener('devicechange', refresh); };
+    const close = () => { closed = true; for (const s of watched) s.onchange = null; release(CAMERA); release(MIC); cams.clear(); mics.clear(); if (md && md.removeEventListener) md.removeEventListener('devicechange', refresh); };
     return { env, ready, privacyChanged, close, micName: () => (list[MIC].length ? name(MIC, 0) : ''), get active() { return { cameras: [...cams.values()].filter((c) => c.track).length, microphones: [...mics.values()].filter((m) => m.track).length }; } };
   }
   const api = { makeAIRCapture };

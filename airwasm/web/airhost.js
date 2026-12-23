@@ -175,7 +175,7 @@
     const putStr = (p, n, s) => { const b = enc.encode(s); const k = Math.min(b.length, n - 1); u8().set(b.subarray(0, k), p); u8()[p + k] = 0; };
     const alloc = (bytes) => { const q = x.malloc(bytes.length || 1); u8().set(bytes, q); return q; };
     const log = o.log || ((s) => console.log(s)), verbose = o.verbose;
-    const held = [], saving = new Map(); let fileDialogs = 0;   // held: files whose bytes stay here; saving: the paths of FileReference.save and download
+    let movieHeld = 0; const held = [], saving = new Map(); let fileDialogs = 0;   // held: files whose bytes stay here; saving: the paths of FileReference.save and download
     const cursors = new Map(); let cursorTimer = 0;
     // up to n waiting bytes of r.chunks into memory
     const take = (r, p, n) => { let k = 0; while (k < n && r.chunks.length) { const c = r.chunks[0], t = Math.min(c.length, n - k); u8().set(c.subarray(0, t), p + k); k += t; if (t === c.length) r.chunks.shift(); else r.chunks[0] = c.subarray(t); } return k; };
@@ -244,6 +244,7 @@
         return toXML(fn.apply(self, args));
       } catch (e) { log('[ExternalInterface] ' + e.message); return '<undefined/>'; }
     };
+    const eiAdded = new Map();   // callback name -> the function put on o.eiTarget
     const eiAddCallback = (name) => {
       const t = o.eiTarget; if (!t) return;
       (t.__eiCbs || (t.__eiCbs = new Set())).add(name);   // <flash-wasm-player>.callbacks
@@ -254,6 +255,7 @@
         try { r = x.air_ei_callin(p); } finally { x.free(p); }
         return r ? fromXML(parseXML(str(r))) : undefined;
       };
+      eiAdded.set(name, t[name]);
     };
     const jitStats = { n: 0, rejected: 0, merged: 0, modules: 0 };
     // Browsers give every wasm module its own pages of executable memory, and Firefox has room for some 16,000 modules
@@ -632,7 +634,11 @@
       host_lc_ticks: () => Math.floor(Date.now() * 0.06) >>> 0,
       host_ei_result: (p, n) => { u8().set(enc.encode(eiResult).subarray(0, n), p); },
       // the mouse cursor (plat/cursor.c): WindowCursorType -> CSS
-      host_file_read: (id, pos, p, n) => { u8().set(held[id - 1].subarray(pos, pos + n), p); },
+      host_file_read: (id, pos, p, n) => {
+        let b = held[id - 1]; if (!b) { b = o.swfAgain() || new Uint8Array(0); log('the movie is read again: fetched again'); }
+        u8().set(b.subarray(pos, pos + n), p);
+        if (id === movieHeld && o.swfAgain) held[id - 1] = pos + n >= b.length ? null : b;   // read to its end: the player has its own copy now
+      },
       host_cursor: (t) => {
         clearInterval(cursorTimer); if (!o.canvas) return;
         const own = cursors.get(t - 100), css = (f) => { o.canvas.style.cursor = f || { 0: 'none', 2: 'pointer', 3: 'grab', 4: 'text' }[t] || 'default'; };
@@ -721,7 +727,7 @@
     function bundle(swfName, swf, opts = {}) {
       const ver = Math.max(swf[3] || 0, 44), mode = opts.renderMode || 'direct';
       // a big movie stays here (plat/vfs.c reads it in pieces): the player keeps its own decompressed copy, and wasm memory ends at 2 GB
-      if (swf.length > 1 << 20) { held.push(swf); const pp = alloc(enc.encode(BUNDLE + '/' + swfName + '\0')); x.fw_vfs_add_held(pp, held.length, swf.length); x.free(pp); }
+      if (swf.length > 1 << 20) { movieHeld = held.push(swf); const pp = alloc(enc.encode(BUNDLE + '/' + swfName + '\0')); x.fw_vfs_add_held(pp, held.length, swf.length); x.free(pp); }
       else addFile(BUNDLE + '/' + swfName, swf);
       addFile(BUNDLE + '/META-INF/AIR/application.xml', enc.encode(`<?xml version="1.0" encoding="utf-8"?>
 <application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
@@ -902,7 +908,8 @@
     }
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
-    const close = () => { closed = true; if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    // nothing the browser keeps alive (a port or timer with a handler) may point here afterwards: it would hold the wasm memory
+    const close = () => { closed = true; for (const [n, f] of eiAdded) if (o.eiTarget[n] === f) delete o.eiTarget[n]; if (eiAdded.size) o.eiTarget.__eiCbs = null; eiAdded.clear(); clearInterval(cursorTimer); if (chan) { chan.port1.onmessage = null; chan.port1.close(); chan.port2.close(); } if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
     return { fullscreen: () => isFull, captureReady, capture, privacyChanged: () => { if (capture) capture.privacyChanged(); }, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };

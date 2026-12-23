@@ -731,3 +731,9 @@ node airwasm/web/capturetest.js          # WASM=<player> SETTINGS_SWF=<settings.
 ```
 
 Its movie: `haxe -main Main -swf capture.swf -swf-version 11.8` from `tools/tests/hx/capture.hx` (copied to `Main.hx`).
+
+## Session 87: memory
+
+```bash
+node tools/tests/leak.js [movie.swf ...]  # WASM=<player>: play and destroy() three times, nothing may stay
+```

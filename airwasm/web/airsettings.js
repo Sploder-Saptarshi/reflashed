@@ -140,7 +140,7 @@
     };
     const px = (n) => Math.round(n * dpr) / dpr;
     try {
-      swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfUrl: url, appSandbox: true, name: 'settings.swf', store: null,
+      swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfAgain: null, swfUrl: url, appSandbox: true, name: 'settings.swf', store: null,
         size: () => [px(W), px(H)], flashVars: new URLSearchParams(vars).toString(), eiTarget: {}, objectId: '', keys: c, menu: false, privacy: () => 'allow', capturePrompt: (kind) => kind === 1, openURL: respond, allowScriptAccess: 'always', allowNetworking: 'all', log: () => {}, onError: () => close() }));
       if (open_ !== w) closeSwf(); else c.focus();
     } catch (e) { close(); return false; }

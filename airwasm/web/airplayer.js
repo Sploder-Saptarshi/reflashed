@@ -4,6 +4,7 @@
 //
 // AIRPlayer.start(canvas, o) -> player object, running:
 //   o.swf           SWF bytes (ArrayBuffer or Uint8Array)       o.swfUrl   its absolute URL (relative loads, storage)
+//   o.swfAgain      optional address of the same bytes: a big movie is then dropped once the player has read it
 //   o.name          file name for the bundle (default from swfUrl or movie.swf)
 //   o.wasm          air_player.wasm: ArrayBuffer or WebAssembly.Module
 //   o.sigs          gles2_sigs.json merged with gl_extra.json
@@ -106,7 +107,7 @@
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: clear, preserveDrawingBuffer: !!o.test });
     if (!gl) throw new Error('WebGL2 is not available');
     player.gl = gl;
-    const swf = o.swf instanceof Uint8Array ? o.swf : new Uint8Array(o.swf), swfUrl = o.swfUrl || location.href;
+    let swf = o.swf instanceof Uint8Array ? o.swf : new Uint8Array(o.swf); const swfUrl = o.swfUrl || location.href;
     const name = (o.name || swfUrl.split(/[?#]/)[0].split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_');
     // the drawing buffer is the stage's CSS size times the device pixel ratio, set once at the start: the player then
     // reallocates its drawable on resizes, and setting canvas.width again would clear the screen until the next frame
@@ -133,7 +134,7 @@
     const m2d = document.createElement('canvas').getContext('2d');
     const base = P.base === '.' || !P.base ? P.base : new URL(String(P.base).replace(/\/?$/, '/'), o.baseUrl || swfUrl).href;
     const host = player.host = makeAIRHost({
-      gl, canvas, sigs: o.sigs, makeGLES2, makeAIRGL, log, screen: screen0,
+      swfAgain: o.swfAgain && (() => fetchSyncBytes(o.swfAgain)), gl, canvas, sigs: o.sigs, makeGLES2, makeAIRGL, log, screen: screen0,
       fetchSync: o.fetchSync || ((rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } }),   // a file next to the SWF loaded by a relative URL
       fontTables: makeFontTables(o.assets || location.href, log, o.fontLog, o.fonts, o.assetSync),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
@@ -158,7 +159,7 @@
     const inst = o.wasm instanceof WebAssembly.Module ? await WebAssembly.instantiate(o.wasm, host.imports) : (await WebAssembly.instantiate(o.wasm, host.imports)).instance;
     host.attach(inst);
     if (o.glLog) host.stats().log = [];
-    host.bundle(name, swf);
+    host.bundle(name, swf); swf = null; if (o.swfAgain) o.swf = null;
     await devices;
     log('main -> ' + host.boot());
     player.ready = true;
@@ -320,6 +321,7 @@
       if (player.stopped) return;
       player.running = false; player.stopped = true; if (window.FlashSettings && window.FlashSettings.closeFor) window.FlashSettings.closeFor(player); for (const f of player._off || []) f(); player._off = [];
       try { host.close(); } catch (e) { /* closed */ }
+      for (const k of Object.keys(gl)) delete gl[k];   // functions put over the context's own refer to the player
       try { const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) { /* gone */ }
     };
     player.pause = () => { player.running = false; };   // the movie stands still (timers and sound included) until resume()

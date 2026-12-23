@@ -150,8 +150,10 @@
             const u = new URL(src, location.href); this.swfUrl = u.href; name = (u.pathname.split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_'); if (!/\.swf$/i.test(name)) name += '.swf';
             if (u.search && !/(^|&)flashvars=/.test(u.search.slice(1))) { const q = u.search.slice(1); this.params.flashvars = this.params.flashvars ? this.params.flashvars + '&' + q : q; }   // Flash sees URL query vars in loaderInfo.parameters
             this._set('loading', 'swf'); this._progress('Loading ' + name + '...', 0.1); const r = await this._fetch(this._rewrite(u.href)); if (!r.ok) throw new Error(u.pathname + ': HTTP ' + r.status);
-            const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (total) this._progress('Loading ' + name + '...', 0.1 + 0.3 * n / total); }
-            bytes = new Uint8Array(n); let o = 0; for (const p of parts) { bytes.set(p, o); o += p.length; } }
+            const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), z = r.headers.get('content-encoding'); let n = 0, b = new Uint8Array(!z && total || 65536);   // read into one array: two copies of a big movie are a lot
+            for (;;) { const { done, value } = await rd.read(); if (done) break; if (n + value.length > b.length) { const g = new Uint8Array(Math.max(2 * b.length, n + value.length)); g.set(b.subarray(0, n)); b = g; } b.set(value, n); n += value.length; if (total) this._progress('Loading ' + name + '...', 0.1 + 0.3 * n / total); }
+            bytes = n === b.length ? b : b.slice(0, n); }
+          this._again = !(src && src.bytes) && !host && typeof this.option('fetch') !== 'function' && /^https?:/.test(this.swfUrl) ? this._rewrite(this.swfUrl) : null;
           try { await sizeLib(); this._setSwfSize(await window.SwfSize.parse(bytes)); } catch (_) { /* keep the placeholder size */ }
           if (!this.swfBase) this.swfBase = this.params.base ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/') : (this.swfUrl || location.href);
           await rt; this._bytes = bytes; this._name = name;
@@ -162,7 +164,7 @@
         } catch (e) { this._error(e); throw e; }
       }
       async play() {
-        if (this.state === 'running') return this; if (this.state === 'starting') return this._starting; if (!this._bytes) throw new Error('nothing loaded');
+        if (this.state === 'running') return this; if (this.state === 'starting') return this._starting; if (!this._bytes && !this._again) throw new Error('nothing loaded');
         this._set('starting'); this._progress('Starting player (compiling, can take several seconds)...', 0.5);
         return (this._starting = serial(async () => { try { await this._start(); this._overlay(null); this._set('running', this._name); return this; } catch (e) { this._error(e); throw e; } }));
       }
@@ -188,7 +190,8 @@
         o.rewriteUrl = (u) => this._rewrite(u); if (host) { o.fetch = host.fetch; o.compile = host.compile; o.assetSync = host.assetSync; o.asset = host.asset; } if (typeof this.option('fetch') === 'function') o.fetch = this.option('fetch'); return o;
       }
       async _start() {
-        const bytes = this._bytes, name = this._name, params = Object.assign({}, this.params);
+        let bytes = this._bytes; if (!bytes) { const r = await this._fetch(this._again); if (!r.ok) throw new Error(this._again + ': HTTP ' + r.status); bytes = new Uint8Array(await r.arrayBuffer()); }   // started again after destroy()
+        const name = this._name, params = Object.assign({}, this.params);
         if (this.canvas.dataset.used) { const n = this.canvas.cloneNode(false); delete n.dataset.used; n.width = VW; n.height = VH; this.canvas.replaceWith(n); this.canvas = n; }   // a stopped player's WebGL context is gone for good
         const c = this.canvas; c.dataset.used = '1';
         if (/^transparent$/i.test(params.wmode || '')) this.style.background = 'transparent';
@@ -197,11 +200,12 @@
         const Q = new URLSearchParams(location.search);
         {
           const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
-          const player = await window.AIRPlayer.start(c, { swf: bytes, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
+          const player = await window.AIRPlayer.start(c, { swf: bytes, swfAgain: this._again, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, allowFullScreen: params.allowfullscreen, allowFullScreenInteractive: params.allowfullscreeninteractive, fullscreenElement: this, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
             ...this._options(), params: { scale: params.scale, salign: params.salign, bgcolor: params.bgcolor, menu: params.menu, wmode: params.wmode, base: params.base, play: params.play, loop: params.loop }, baseUrl: this.option('baseUrl') || document.baseURI, volume: this.volume,
             jit: !(this.option('jit') === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || this.option('hwVideo'), test: Q.has('test'), asTrace: !!this.option('trace') || Q.has('astrace'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
+          if (this._again && bytes.length > 1 << 20) this._bytes = null;   // the player lets go of a big movie once it has read it
           this.instance = { backend: 'air', player, canvas: c }; this._fit(); }
       }
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)

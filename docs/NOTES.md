@@ -2342,3 +2342,19 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
   SBitmapCore::PICreate); player/build.sh fails on them now.
 
 Test: `node airwasm/web/capturetest.js` (35 checks with Chromium's fake devices).
+
+## Session 87: memory and CPU
+
+**After `destroy()` nothing may point at the player**, or its whole wasm memory stays (72 MB per restart in a small game). What did:
+an open MessagePort with a handler (the threads' `chan`), the cursor timer, a function put over `gl.getError` (the element keeps its
+canvas, the canvas its context, the context our closure), `PermissionStatus.onchange`, and the ExternalInterface callbacks, which are
+methods on the element: they go away with the movie now. Test: `node tools/tests/leak.js [movies]` (WeakRefs after a forced collection).
+With a big canvas the process still grows for about a dozen restarts and then stays level (measured over 18): every player is
+collected by then, so it is probably Chromium keeping the buffers of recent WebGL contexts.
+
+**The movie's file** is not kept twice: the player has it in its own memory, so the element and `host_file_read` drop theirs (over 1 MB) and
+fetch it again (from the browser's cache) if the movie is started again.
+
+**Blur** (`plat/blur.c`): AIR turns the picture, blurs the rows, and turns it back, with a second full-size buffer. Large pictures go in bands
+of columns instead, the same pixels (`tools/tests/blurcmp.sh`, "bands"). wasm memory never shrinks, so the peak is what counts: 701 -> 626 MB
+in a game that blurs a 165 MB picture.

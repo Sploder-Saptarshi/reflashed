@@ -78,10 +78,7 @@ static void extent(const uint8_t *r0, const uint8_t *r1, const uint8_t *r2, cons
 
 #define LINES 4   /* strips written together: 64 bytes, a cache line, of each output row */
 
-void _ZL11BoxBlurPassPhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w, uint32_t h, double blur, int quality) {
-    if (!w || !h) return;
-    blur_params p; _Bool on = _ZL13getBlurParamsdiR13blur_params_t(blur, (int)w, &p);
-    if (on && quality <= 0) return;
+static void pass(const uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w, uint32_t h, const blur_params p, const _Bool on, int quality) {
     uint32_t cols = (w + 3) & ~3u, strips = (h + 3) / 4;
     char *buf = malloc((size_t)cols * 16 * (2 + LINES) + strips * 8 + 64); if (!buf) return;
     v128_t *a = (v128_t *)(((uintptr_t)buf + 63) & ~63u), *b = a + cols, *out = b + cols;
@@ -138,4 +135,60 @@ void _ZL11BoxBlurPassPhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int d
         }
     }
     free(buf);
+}
+
+void _ZL11BoxBlurPassPhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w, uint32_t h, double blur, int quality) {
+    if (!w || !h) return;
+    blur_params p; _Bool on = _ZL13getBlurParamsdiR13blur_params_t(blur, (int)w, &p);
+    if (!on || quality > 0) pass(src, srcStride, dst, dstStride, w, h, p, on, quality);
+}
+
+/* BlurFilter::DoSimpleBlur: both passes, by way of a turned picture as big as the whole. For big pictures (a blurred
+ * background can have 40 million pixels) that one is made a band of columns at a time: the blur of a column needs no more
+ * than its neighbours within reach, and the sums are whole numbers, so the pixels are the same. air_blur_temp gives the
+ * filter a token block in place of the big one, the first call is only noted, and the second does the work. */
+#define BIG_TEMP (8u << 20)
+void *_ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE(void *heap, unsigned long n, int opts);
+static struct { uint8_t *src; int stride; double blur; int quality; void *token; } first;
+void *air_blur_temp(void *heap, unsigned long n, int opts) {
+    void *p = _ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE(heap, n > BIG_TEMP ? 16 : n, opts);
+    first.token = n > BIG_TEMP ? p : 0; return p;
+}
+static void down(uint8_t *dst, int ds, uint32_t h, uint32_t w, double blur, int quality);
+/* both of its calls: across from the picture into the turned one, and from there down into the result */
+void air_blur_pass(uint8_t *src, int ss, uint8_t *dst, int ds, uint32_t w, uint32_t h, double blur, int quality) {
+    if (first.token && dst == first.token) { first.src = src; first.stride = ss; first.blur = blur; first.quality = quality; }
+    else if (first.token && src == first.token) down(dst, ds, w, h, blur, quality);
+    else _ZL11BoxBlurPassPhiS_ijjdi(src, ss, dst, ds, w, h, blur, quality);
+}
+static void down(uint8_t *dst, int ds, uint32_t h, uint32_t w, double blur, int quality) {
+    uint8_t *src = first.src; int ss = first.stride; first.token = 0;
+    if (!w || !h || quality <= 0 || first.quality <= 0) return;
+    blur_params p; _Bool on = _ZL13getBlurParamsdiR13blur_params_t(first.blur, (int)w, &p);
+    uint32_t reach = on ? p.n * (uint32_t)quality : 0, band = reach * 4 > 1024 ? reach * 4 : 1024;
+    _Bool whole = (on && (!p.n || p.middle != w - 2 * p.n)) || band >= w, overlap = src < dst + (size_t)ds * h && dst < src + (size_t)ss * h;
+    /* onto itself (the usual case): a band is read from a copy, which keeps the columns that the band before it has overwritten */
+    _Bool itself = overlap && src == dst && ss == ds;
+    if (overlap && !itself) whole = 1;
+    if (whole) { band = w; itself = 0; }
+    uint32_t most = (band + 2 * reach < w ? band + 2 * reach : w) + 16, cl = 0, cr = 0;   /* the copy holds columns cl to cr */
+    uint8_t *t = malloc((size_t)most * 4 * h * (itself ? 2 : 1)), *c = t + (size_t)most * 4 * h; if (!t) return;
+    for (uint32_t x = 0; x < w; x += band) {
+        uint32_t end = w - x > band ? x + band : w, l = !whole && x > reach ? (x - reach) & ~3u : 0, r = w - end > reach ? end + reach : w;
+        if (!whole && on && r - l < 2 * p.n + 8) l = r - 2 * p.n - 8;   /* the window must fit (band >= w otherwise) */
+        blur_params q = p; if (on) q.middle = p.middle - (w - (r - l));
+        const uint8_t *from = src + 4 * (size_t)l; int fs = ss;
+        if (itself) {
+            fs = (int)(4 * most);
+            for (uint32_t y = 0; y < h; y++) {
+                uint8_t *row = c + (size_t)y * fs;
+                if (cr > l) __builtin_memmove(row, row + 4 * (size_t)(l - cl), 4 * (size_t)(cr - l));
+                __builtin_memcpy(row + 4 * (size_t)((cr > l ? cr : l) - l), src + (size_t)y * ss + 4 * (size_t)(cr > l ? cr : l), 4 * (size_t)(r - (cr > l ? cr : l)));
+            }
+            cl = l; cr = r; from = c;
+        }
+        pass(from, fs, t, (int)(4 * h), r - l, h, q, on, quality);
+        _ZL11BoxBlurPassPhiS_ijjdi(t + (size_t)(x - l) * 4 * h, (int)(4 * h), dst + 4 * (size_t)x, ds, h, end - x, blur, quality);
+    }
+    free(t);
 }
