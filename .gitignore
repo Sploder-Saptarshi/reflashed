@@ -13,3 +13,4 @@ tools/air/TraceFn.so
 site/js/
 tools/air/FieldUse.so
 tools/air/LayoutDump.so
+site/*.br
