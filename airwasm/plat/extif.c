@@ -152,7 +152,7 @@ static void wheel(void *v, int x, int y, int delta) {
     void *dl = *(void **)((char *)v + 36), *cp = *(void **)((char *)v + 32);
     if (!dl || !cp || !delta) return;
     int pt[2] = { x, y };
-    void *so = (void *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0);
+    void *volatile so = (void *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, pt, 0);   /* volatile: on the stack, where the collector sees it while the movie's handler runs */
     if (!so) so = *(void **)((char *)dl + DL_ROOT);
     void *d = so ? _ZN7SObject16GetDisplayObjectEv(so) : NULL;
     _Bool cancelled = 0;
@@ -165,7 +165,7 @@ static void wheel(void *v, int x, int y, int delta) {
     }
     /* ActionScript 2: Mouse listeners' onMouseWheel(delta, the clip under the mouse), after the text has scrolled (View::MouseWheel) */
     int args[2]; _ZN10ScriptAtomC1Ev(&args[0]); _ZN10ScriptAtomC1Ev(&args[1]); _ZN10ScriptAtom9SetNumberEdP10CorePlayer(&args[0], delta, cp);
-    int at[2] = { x, y }; char *top = _ZN11DisplayList7HitTestEP6SPOINT(dl, at); void *thread = top ? _ZN7SObject14GetOwnerThreadEv(top) : NULL;
+    int at[2] = { x, y }; char *top = _ZN11DisplayList7HitTestEP6SPOINT(dl, at); void *volatile thread = top ? _ZN7SObject14GetOwnerThreadEv(top) : NULL;
     if (thread) _ZN10ScriptAtom12SetMovieClipEN4MMgc5GCAPI5GCRefI12ScriptThreadEE(&args[1], thread);
     _ZN10CorePlayer21InvokeListenerScriptsEPKcS1_P10ScriptAtomibbN4MMgc5GCAPI5GCRefI11DisplayListEE(cp, "Mouse", "onMouseWheel", args, 2, 0, 1, dl);
     _ZN10ScriptAtomD1Ev(&args[1]); _ZN10ScriptAtomD1Ev(&args[0]);
