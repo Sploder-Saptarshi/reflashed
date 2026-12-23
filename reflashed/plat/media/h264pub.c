@@ -91,7 +91,7 @@ void *NetStreamObject_get_videoStreamSettings(char *s) {
   return p ? p->settings[0] : 0;
 }
 
-void air_netstream_gone(char *s) {
+void reflashed_netstream_gone(char *s) {
   for (Pub **at = &pubs; *at; at = &(*at)->next) {
     if ((*at)->stream == s) {
       Pub *p = *at;
@@ -171,7 +171,7 @@ void *SorensonVideoCompressor_CreateVideoMessage(void *c, VideoState *v, int *q)
   return m;
 }
 
-void air_compressor_gone(void *c) {
+void reflashed_compressor_gone(void *c) {
   if (pubs) {
     host_venc_close(c);
   }

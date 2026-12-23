@@ -11,7 +11,7 @@
                                                     |
                      objc/ (Apple's frameworks), plat/ (platform), rt/
                                                     |
-                                             air_player.wasm
+                                             reflashed.wasm
                                                     |  imported functions
                                        src/player/host/ (TypeScript)
                                                     |
@@ -76,9 +76,12 @@ movie.
 ## Two builds
 
 WebAssembly's tail calls make the player 6 to 10% faster, but Chrome before 112, Firefox before 121 and Safari
-lack them or crash in them. They get a second build, `air_player_nt.wasm`. The element chooses.
+lack them or crash in them. They get a second build, `reflashed_nt.wasm`. The element chooses.
 
 ## The extension (`extension/`)
 
 It puts the same scripts into every page, before the page's own. [extension/README.md](../extension/README.md) says what runs
 where and what a movie may load.
+
+`page/` runs in the page and asks (`channel.ts`); `answering.ts` is the side that has rights and answers. The extension's
+content script is one such side, the [userscript](../userscript/README.md) the other.

@@ -1,16 +1,17 @@
 // flash.ui.ContextMenu, ContextMenuItem and ContextMenuBuiltInItems: AIR for iOS ships these AS3 classes as
 // stubs (isSupported false, every property null), though the C++ ContextMenuObject and ContextMenuItemObject
 // are compiled in. reflashed/abc/patch_avmglue.py makes their properties native in its copy of avmglue's ABC
-// and gives the two constructors real bodies; these thunks bind the properties (lconn.c's air_fillInMethods
-// registers them). Field offsets are AIR's armv7 layout. The built-in item switches (save, zoom, quality,
+// and gives the two constructors real bodies; these thunks bind the properties (lconn.c's
+// reflashed_fillInMethods registers them). Field offsets are AIR's armv7 layout. The built-in item switches
+// (save, zoom, quality,
 // ...) have no field in AIR's object: they are kept here, per object, and src/player/host/menu.ts (via
-// air_ctxmenu_*) reads them when the menu opens.
+// reflashed_ctxmenu_*) reads them when the menu opens.
 #include <stdint.h>
 #include <stddef.h>
 #include "../../air-names.h"
 
 typedef uintptr_t (*GprMethodProc)(void *env, int32_t argc, uint32_t *argv);
-extern const int air_cm_ids[38];  // generated (patch_avmglue.py), in the order of thunks[] below
+extern const int reflashed_cm_ids[38];  // generated (patch_avmglue.py), in the order of thunks[] below
 
 void *ContextMenuObject_get_builtInItems(void *o);
 void GC_WriteBarrierRC(void *address, const void *value);
@@ -60,7 +61,7 @@ static int bi_find(void *o, int make) {
 }
 
 // for the menu
-unsigned air_ctxmenu_builtins(void *o) {
+unsigned reflashed_ctxmenu_builtins(void *o) {
   int i = o ? bi_find(o, 0) : -1;
   return i < 0 ? 0xff : bi[i].bits;
 }
@@ -122,7 +123,7 @@ static uintptr_t t_cap_set(void *e, int32_t argc, uint32_t *argv) {
   return UNDEF;
 }
 
-void *air_ctxmenu_caption(void *item) {
+void *reflashed_ctxmenu_caption(void *item) {
   int a = *(int *)((char *)item + MI_DATA);
   return (a & 7) == 2 ? (void *)(uintptr_t)(a & ~7) : 0;
 }
@@ -163,7 +164,7 @@ static uintptr_t t_en_set(void *e, int32_t argc, uint32_t *argv) {
 
 #define BIT(n)                                                           \
   static uintptr_t t_b##n##_get(void *e, int32_t argc, uint32_t *argv) { \
-    return (air_ctxmenu_builtins(THIS) >> n) & 1;                        \
+    return (reflashed_ctxmenu_builtins(THIS) >> n) & 1;                  \
   }                                                                      \
   static uintptr_t t_b##n##_set(void *e, int32_t argc, uint32_t *argv) { \
     int i = bi_find(THIS, 1);                                            \
@@ -187,7 +188,7 @@ BIT(7)
 // for rightMouseDown); InteractiveObject.onContextMenuEvent, on the nearest object with a contextMenu,
 // sets itself as the menu's owner (CorePlayer+1652), then calls menu.dispatchContextMenuSelect(e) and
 // menu.display(stage, x, y), which land here. The page (src/player/host/menu.ts) then asks
-// air_ctxmenu_items() for what to show, and air_ctxmenu_select_item() runs an item.
+// reflashed_ctxmenu_items() for what to show, and reflashed_ctxmenu_select_item() runs an item.
 void *PlayerScriptObject_splayer(void *o);
 int PlayerAvmCore_constant(void *core, int c);
 _Bool EventDispatcherObject_DispatchMenuEvent(void *o, void *type, _Bool bubbles, _Bool cancelable,
@@ -205,7 +206,7 @@ void *StUTF8String_destroy(void *st);
 #define K_MENU_ITEM_SELECT 40
 #define K_MENU_SELECT 41
 #define EV_TARGET 20  // EventObject: target
-static void *cm_menu;  // the menu that asked to be shown, until air_ctxmenu_open reads it
+static void *cm_menu;  // the menu that asked to be shown, until reflashed_ctxmenu_open reads it
 
 static void *avmcore(void *cp) {
   return *(void **)((char *)cp + CP_AVMCORE);
@@ -241,7 +242,7 @@ static uintptr_t t_display(void *e, int32_t argc, uint32_t *argv) {
 // property, which AIR has no code for: it is found here, its onSelect(clip, menu) called, and its items read.
 // In ActionScript 3 the event above finds it, except the main movie's when the mouse is over nothing.
 // Stage.showMenu / showDefaultContextMenu false hides the built-in items (up to Print...) and keeps the
-// movie's own. extif.c calls air_ctxmenu_open after a right press that opens a menu.
+// movie's own. extif.c calls reflashed_ctxmenu_open after a right press that opens a menu.
 void *GCRoot_construct(void *root, void *gc, const void *p, size_t n);
 int CorePlayer_GetWeakRefForScriptObject(void *cp, void *o);
 _Bool CorePlayer_GetVariableOf(void *cp, int weak, const char *name, int *out, uint32_t flags, void *o);
@@ -432,7 +433,7 @@ static void as2_items(void *cp, char *dl, void *m, void *clip) {
 static void as3_items(void *cp, char *dl, void *m) {
   cm_shown = m;
   cm_shown_core = cp;
-  head(air_ctxmenu_builtins(ContextMenuObject_get_builtInItems(m)), cp, dl);
+  head(reflashed_ctxmenu_builtins(ContextMenuObject_get_builtInItems(m)), cp, dl);
   void *arr = AT(m, CM_CUSTOM);
   uint32_t len = arr ? ArrayObject_getLength(arr) : 0;
   for (uint32_t i = 0; i < len && i < MAXI; i++) {
@@ -444,7 +445,7 @@ static void as3_items(void *cp, char *dl, void *m) {
     if (!IS_CMI(it)) {
       continue;
     }
-    void *cap = air_ctxmenu_caption(it);
+    void *cap = reflashed_ctxmenu_caption(it);
 
     struct {
       char *p;
@@ -463,7 +464,7 @@ static void as3_items(void *cp, char *dl, void *m) {
 
 // target: what the contextMenu event went to (NULL when a listener cancelled it: then the movie's menu is as
 // the event left it)
-void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
+void reflashed_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
   cm_n = 0;
   cm_open = 1;
   as2_cp = NULL;
@@ -530,14 +531,14 @@ void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
 // the menu to open as text for the page: "B<built-in bits> <the movie's version>\n", then
 // "<index>\t<flags>\t<caption>\n" per custom item, flags bit 0 separatorBefore, bit 1 enabled, bit 2 visible.
 // The page (src/player/host/menu.ts) applies the caption rules.
-const char *air_ctxmenu_items(void) {
+const char *reflashed_ctxmenu_items(void) {
   int o = cm_open;
   cm_open = 0;
   return o ? cm_text : NULL;
 }
 
 // run custom item <index> of the menu last read (MenuItemEventManagerAS2's and AS3's DispatchSelectEvent)
-int air_ctxmenu_select_item(int index) {
+int reflashed_ctxmenu_select_item(int index) {
   if (as2_cp) {
     if (index < 0 || index >= MAXI || !as2.fn[index]) {
       return 0;
@@ -581,7 +582,7 @@ static uintptr_t t_adm(void *e, int32_t argc, uint32_t *argv) {
   return (uintptr_t)AudioDeviceManagerClass_createInstanceProc(THIS);
 }
 
-const GprMethodProc air_cm_thunks[38] = {
+const GprMethodProc reflashed_cm_thunks[38] = {
     t_bi_get,   t_bi_set,  t_ci_get,  t_ci_set,  t_hide,    t_cap_get, t_cap_set, t_sep_get,
     t_sep_set,  t_vis_get, t_vis_set, t_en_get,  t_en_set,  t_b0_get,  t_b0_set,  t_b1_get,
     t_b1_set,   t_b2_get,  t_b2_set,  t_b3_get,  t_b3_set,  t_b4_get,  t_b4_set,  t_b5_get,

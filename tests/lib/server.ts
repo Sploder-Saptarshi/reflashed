@@ -38,8 +38,8 @@ const FOLDERS: Folders = [
 ];
 
 const PLAYERS: Record<string, string> = {
-  '/assets/air_player.wasm': PLAYER_WASM,
-  '/assets/air_player_nt.wasm': PLAYER_WASM_NT,
+  '/assets/reflashed.wasm': PLAYER_WASM,
+  '/assets/reflashed_nt.wasm': PLAYER_WASM_NT,
 };
 
 export async function readBody(request: IncomingMessage): Promise<Buffer> {

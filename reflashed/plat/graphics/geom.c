@@ -5,13 +5,13 @@
 // CorePlayer's constructor sets it.
 #include "../../air-names.h"
 
-int air_newest_api = 76;
+int reflashed_newest_api = 76;
 // GetBoundingBox and LocalToGlobalBoundingBox ask the version of the object's own movie: up to SWF 10 the
 // bounds come from the objects' matrices as they are now, later ones from what was last laid out.
 int SObject_CalcSObjectVersion(int obj);
 
-int air_bounds_api(int obj) {
-  return SObject_CalcSObjectVersion(obj) > 10 ? air_newest_api : 1;
+int reflashed_bounds_api(int obj) {
+  return SObject_CalcSObjectVersion(obj) > 10 ? reflashed_newest_api : 1;
 }
 
 // LocalToGlobalBoundingBox (hitTestObject, hitTestPoint without shapeFlag): the raster's antialiasing factor
@@ -128,6 +128,6 @@ int SObject_GetDisplay(int o) {
   return d ? d : *(int *)(SObject_GetCorePlayer(o) + 364);
 }
 
-char *air_object_core(char *core, int o) {
+char *reflashed_object_core(char *core, int o) {
   return core || !o ? core : SObject_GetCorePlayer(o);
 }

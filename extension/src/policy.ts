@@ -8,7 +8,26 @@
 // - nothing from this computer or the local network, unless the page itself is there.
 
 import { fromBase64, toBase64 } from '../../src/common/base64';
-import { type FetchPart, type FetchRequest } from './messages';
+import type { PageFetchAnswer } from './channel';
+import { collectParts, type FetchPart, type FetchRequest } from './messages';
+
+/** How the rules reach the web: the extension's way, or a userscript manager's. */
+export interface Access {
+  /** Without the rights and limits of any page. */
+  fetch(url: string, init: RequestInit): Promise<Response>;
+  /** The sites that a document's movies came from. */
+  movieSites(document: string): Promise<string[]>;
+  setMovieSites(document: string, sites: string[]): Promise<void>;
+}
+
+const EXTENSION: Access = {
+  fetch: (url, init) => fetch(url, init),
+  movieSites: async (document) => {
+    const stored = await chrome.storage.session.get({ [document]: [] });
+    return stored[document] as string[];
+  },
+  setMovieSites: (document, sites) => chrome.storage.session.set({ [document]: sites }),
+};
 
 /** Who asks: a chrome.runtime.MessageSender, or the extension's own player page for a movie. */
 export interface Requester {
@@ -108,7 +127,7 @@ function grants(xml: string, page: URL, from: URL): boolean {
 const POLICY_FILE_LIFE_MS = 300_000;
 const policyFiles = new Map<string, { at: number; xml: string }>();
 
-async function policyFile(origin: string): Promise<string> {
+async function policyFile(origin: string, access: Access): Promise<string> {
   const known = policyFiles.get(origin);
   if (known && Date.now() - known.at < POLICY_FILE_LIFE_MS) {
     return known.xml;
@@ -116,7 +135,7 @@ async function policyFile(origin: string): Promise<string> {
 
   let xml = '';
   try {
-    const response = await fetch(origin + '/crossdomain.xml', { credentials: 'omit' });
+    const response = await access.fetch(origin + '/crossdomain.xml', { credentials: 'omit' });
     if (response.ok && new URL(response.url).origin === origin) {
       xml = (await response.text()).slice(0, 100_000);
     }
@@ -137,16 +156,10 @@ const pageOf = (from: Requester) =>
 const documentKey = (from: Requester) =>
   `swf:${from.tab?.id}:${from.documentId || `${from.frameId} ${from.origin || pageOf(from).origin}`}`;
 
-async function movieSites(from: Requester): Promise<string[]> {
-  const key = documentKey(from);
-  const stored = await chrome.storage.session.get({ [key]: [] });
-  return stored[key] as string[];
-}
-
-async function addMovieSite(from: Requester, origin: string): Promise<void> {
-  const sites = await movieSites(from);
+async function addMovieSite(document: string, origin: string, access: Access): Promise<void> {
+  const sites = await access.movieSites(document);
   if (!sites.includes(origin)) {
-    await chrome.storage.session.set({ [documentKey(from)]: [...sites, origin].slice(-20) });
+    await access.setMovieSites(document, [...sites, origin].slice(-20));
   }
 }
 
@@ -158,7 +171,9 @@ export async function serveFetch(
   request: FetchRequest,
   from: Requester,
   send: (part: FetchPart) => void,
+  access = EXTENSION,
 ): Promise<void> {
+  const document = documentKey(from);
   const url = new URL(request.url);
   const page = pageOf(from);
   const method = String(request.method || 'GET').toUpperCase();
@@ -173,8 +188,8 @@ export async function serveFetch(
 
   const mayRead = async (at: URL) =>
     at.origin === page.origin ||
-    (await movieSites(from)).includes(at.origin) ||
-    grants(await policyFile(at.origin), page, at);
+    (await access.movieSites(document)).includes(at.origin) ||
+    grants(await policyFile(at.origin, access), page, at);
 
   const readable = await mayRead(url);
   if (!readable && method !== 'GET') {
@@ -191,7 +206,7 @@ export async function serveFetch(
     }
   }
 
-  const response = await fetch(url.href, {
+  const response = await access.fetch(url.href, {
     method,
     headers,
     body: method === 'POST' && request.body ? fromBase64(request.body) : undefined,
@@ -222,7 +237,7 @@ export async function serveFetch(
   const start = await readStart(reader);
   const media = response.ok && isMedia(start.bytes);
   if (media && isSwf(start.bytes)) {
-    await addMovieSite(from, end.origin);
+    await addMovieSite(document, end.origin, access);
   }
 
   const allowed =
@@ -256,6 +271,17 @@ export async function serveFetch(
   }
 
   send({ end: true });
+}
+
+/** The same with the answer in one piece. */
+export async function fetchByRules(
+  request: FetchRequest,
+  from: Requester,
+  access?: Access,
+): Promise<PageFetchAnswer> {
+  const parts = collectParts();
+  await serveFetch(request, from, parts.add, access);
+  return parts.answer();
 }
 
 /** An answer's first bytes: enough to know a file's type by, or all there are. */

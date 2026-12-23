@@ -56,7 +56,7 @@ export function createRuntime(
     host_objc_mutation: () => {
       throw new Error('collection mutated while enumerated');
     },
-    air_asm_trap: (id: number) => {
+    reflashed_asm_trap: (id: number) => {
       throw new Error('ARM asm with no port, id ' + id);
     },
 

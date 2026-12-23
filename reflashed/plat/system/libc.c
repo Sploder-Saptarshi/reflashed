@@ -708,7 +708,7 @@ void __cxa_throw(void *obj, void *type, void (*dtor)(void *)) {
 // AIR_TRACE set
 IMPORT("host_trace") void host_trace(const char *name);
 
-void air_trace(const char *name) {
+void reflashed_trace(const char *name) {
   host_trace(name);
 }
 

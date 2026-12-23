@@ -2,8 +2,8 @@
 // PostScript name. Pages cannot read the system's fonts, so each name stands for one of the Liberation fonts (they have
 // the measures of Arial, Times New Roman and Courier New), or one that the page gives.
 
+import { fetchBytesSync } from '../common/fetch-sync';
 import { errorMessage } from './host/context';
-import { fetchBytesSync } from './page';
 import { readTables, type TableMap } from './truetype';
 
 /** A font's tables, by the name the player asks with. Empty when it cannot be had. */
@@ -13,7 +13,7 @@ interface FontOptions {
   /** The folder with fonts/. */
   assets: string;
   /** In place of `assets`. */
-  readAsset?: (name: string) => Uint8Array;
+  readAsset?: (name: string) => Uint8Array | null;
   /** The page's own: addresses by names. */
   own?: Record<string, string>;
   log: (text: string) => void;

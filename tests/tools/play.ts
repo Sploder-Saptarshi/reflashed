@@ -19,7 +19,7 @@
 // --init <file.js>      : runs on the page first
 // --dpr <n>             : device pixels for each of the page's
 // --log                 : what the page logs
-// REFLASHED_WASM=<air_player.wasm> plays on another build of the player. What movies report (report?m=...) is printed.
+// REFLASHED_WASM=<reflashed.wasm> plays on another build of the player. What movies report (report?m=...) is printed.
 
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';

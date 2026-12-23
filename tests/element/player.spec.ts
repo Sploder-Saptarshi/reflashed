@@ -33,7 +33,7 @@ for (const tailCalls of [true, false]) {
 
       const players: string[] = [];
       page.on('request', (request) => {
-        const [name] = /air_player\w*\.wasm/.exec(request.url()) ?? [];
+        const [name] = /reflashed\w*\.wasm/.exec(request.url()) ?? [];
         if (name) {
           players.push(name);
         }
@@ -58,7 +58,7 @@ for (const tailCalls of [true, false]) {
 
       expect(await page.evaluate(() => [window.movie.readyState, window.movie.volume])).toEqual([0, 1]);
       await page.evaluate(() => window.movie.load('/movies/eitest.swf'));
-      expect(players[0]).toBe(tailCalls ? 'air_player.wasm' : 'air_player_nt.wasm');
+      expect(players[0]).toBe(tailCalls ? 'reflashed.wasm' : 'reflashed_nt.wasm');
       expect(await page.evaluate(() => [window.movie.readyState, window.movie.isPlaying])).toEqual([4, true]);
       expect(await page.evaluate(() => window.movie.metadata)).toMatchObject({ w: 320, h: 240 });
       await expect.poll(events).toContain('movie ready');

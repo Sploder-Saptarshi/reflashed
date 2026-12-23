@@ -4,11 +4,11 @@
 
 void *air_orig_CreateContext3DRenderStage(void *player, void *view, int mode, int profile, _Bool *pending,
                                           int n);
-void air_stage3d_multi(void *view, int n);  // plat/graphics/stage3ds.c
+void reflashed_stage3d_multi(void *view, int n);  // plat/graphics/stage3ds.c
 
 void *CTPlayer_CreateContext3DRenderStage(void *player, void *view, int mode, int profile, _Bool *pending,
                                           int n) {
-  air_stage3d_multi(view, n);
+  reflashed_stage3d_multi(view, n);
   return air_orig_CreateContext3DRenderStage(player, view, mode == 2 || mode == 4 ? mode : 0, profile,
                                              pending, n);
 }

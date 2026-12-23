@@ -1406,7 +1406,7 @@ void *_ZN7avmplus20ShaderRenderInstance9DuplicateEv(Instance *o) {
 }
 
 // ScriptObject's destructor, as ShaderDataObject's calls it
-void *air_shaderdata_dtor(void *d) {
+void *reflashed_shaderdata_dtor(void *d) {
   HBC::destroy(hbcOf((ScriptObject *)d));
   hbcOf((ScriptObject *)d) = 0;
   return _ZN7avmplus12ScriptObjectD2Ev(d);

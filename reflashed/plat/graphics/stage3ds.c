@@ -96,7 +96,7 @@ void View_DisposeStage3Ds(void *v) {
 }
 
 // OpenGLES2DisplayContext::ReleaseGLContextResources: asks for Stage3D 0 to dispose of its context
-void *air_stage3d_release(void *v, int i) {
+void *reflashed_stage3d_release(void *v, int i) {
   for (int k = N - 1; k; k--) {
     dispose(obj[k]);
   }
@@ -127,7 +127,7 @@ void View_DispatchAllStage3DEvents(void *v) {
 // moves to a texture
 void Context3DObject_configureBackBufferInternal(void *);
 
-void air_stage3d_multi(void *v, int i) {
+void reflashed_stage3d_multi(void *v, int i) {
   if (!i || multi) {
     return;
   }
@@ -280,7 +280,7 @@ _Bool Context3D_OpenGLES2Context3D_StartGLRendering(void *t, _Bool dirty) {
 _Bool Stage3DObject_IsEnabled(void *);
 void Stage3DObject_GetTransformedViewPort(SRECT *, void *, void *view);
 
-void *air_stage3d_any(void *v, int i) {
+void *reflashed_stage3d_any(void *v, int i) {
   for (; i < N; i++) {
     void *o = View_GetStage3D(v, i);
     if (o && Stage3DObject_IsEnabled(o)) {
@@ -290,7 +290,7 @@ void *air_stage3d_any(void *v, int i) {
   return AT(v, 96);
 }
 
-void air_stage3d_ports(SRECT *r, void *first, void *view) {
+void reflashed_stage3d_ports(SRECT *r, void *first, void *view) {
   Stage3DObject_GetTransformedViewPort(r, first, view);
   for (int i = 1; i < N; i++) {
     if (obj[i] && obj[i] != first && Stage3DObject_IsEnabled(obj[i])) {

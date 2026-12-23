@@ -15,7 +15,7 @@ export interface Menu {
   /** Bits: save, zoom, quality, play, loop, rewind, forward and back, print. */
   builtins: number;
   items: MenuItem[];
-  /** Bits of the commands for the text under the mouse (textdraw.c, air_edit_items). */
+  /** Bits of the commands for the text under the mouse (textdraw.c, reflashed_edit_items). */
   edit: number;
 }
 
@@ -99,12 +99,12 @@ function processCaption(text: string, earlier: Set<string>, swfVersion: number):
  */
 export function readMenu({ memory }: HostContext): Menu | null {
   const { exports } = memory;
-  if (!exports.air_ctxmenu_wanted()) {
+  if (!exports.reflashed_ctxmenu_wanted()) {
     return null;
   }
 
-  const text = exports.air_ctxmenu_items();
-  const menu: Menu = { builtins: ALL_BUILTINS, items: [], edit: exports.air_ctxmenu_edit() };
+  const text = exports.reflashed_ctxmenu_items();
+  const menu: Menu = { builtins: ALL_BUILTINS, items: [], edit: exports.reflashed_ctxmenu_edit() };
   if (!text) {
     return menu;
   }

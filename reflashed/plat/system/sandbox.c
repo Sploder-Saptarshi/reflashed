@@ -114,7 +114,7 @@ int SecurityContextTable_GetContextForURLCore(void *t, void *url, int a, _Bool b
 void GC_WriteBarrier(const void *addr, const void *value);
 static void *root_env;
 
-void air_root_domainenv(void **slot, void *env) {
+void reflashed_root_domainenv(void **slot, void *env) {
   if (*slot) {
     if (!root_env) {
       root_env = *slot;
@@ -155,7 +155,7 @@ int PlayerAvmCore_getDefaultAPI(void *core) {
 // SWF's version (ScriptPlayer::SwfBugCompatibility -> CalcBugCompatibilityVersion, lazily). ir-patches.txt
 // points initCommon's two calls here, so the lazy path runs. E.g. gotoAndStop("") on a label-less clip throws
 // #2109 only for SWF 11 and up.
-void air_init_bugcompat(void *player, int version) {
+void reflashed_init_bugcompat(void *player, int version) {
   (void)player;
   (void)version;
 }

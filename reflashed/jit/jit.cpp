@@ -1,4 +1,4 @@
-/* airjit.cpp: glue that puts the avmplus JIT front end (CodegenLIR) beside AIR 32's interpreter library.
+/* jit.cpp: glue that puts the avmplus JIT front end (CodegenLIR) beside AIR 32's interpreter library.
  *
  * AIR's BaseExecMgr has no JIT. We keep its code and swap one virtual, verifyMethod, in the object's vtable:
  * a method the JIT can take is verified with the JIT's own verifier (CodegenLIR as the code writer) and its
@@ -39,16 +39,16 @@ uint32_t JITNoise::getValue32() {
 }  // namespace avmplus
 
 // never called: wasmback.cpp emits its own
-extern "C" int airjit_setjmp_marker(void *, int) {
+extern "C" int reflashed_jit_setjmp_marker(void *, int) {
   return 0;
 }
 
 /* --- stats and switches, read by the host --- */
 extern "C" {
-int airjit_enabled = 1;
-int airjit_trace = 0;
+int reflashed_jit_enabled = 1;
+int reflashed_jit_trace = 0;
 // [0] compiled, [1] interpreted (JIT declined), [2] JIT failed, [3] interface lookups
-uint32_t airjit_stats[4];
+uint32_t reflashed_jit_stats[4];
 }
 
 /* --- interface calls (AIR has no IMT) --- */
@@ -62,7 +62,7 @@ struct IfaceSite {
 
 static IfaceSite *g_sites = NULL;
 
-void *airjit_newIfaceSite(MethodInfo *m) {
+void *reflashed_jit_newIfaceSite(MethodInfo *m) {
   IfaceSite *s = new (PoolObject::codeMgr->allocator) IfaceSite();
   s->vt = NULL;
   s->env = NULL;
@@ -75,7 +75,7 @@ void *airjit_newIfaceSite(MethodInfo *m) {
 // JIT calls to a method that returns a Number (CodegenLIR, REFLASHED_JIT): a new MethodEnv's entry is
 // BaseExecMgr::delegateInvoke, which returns an Atom; in wasm an indirect call must match the callee's type,
 // so resolve the entry first (as delegateInvoke does), then call it as a Number-returning function.
-double airjit_dcall(MethodEnv *env, int32_t argc, uint32_t *ap) {
+double reflashed_jit_dcall(MethodEnv *env, int32_t argc, uint32_t *ap) {
   if (env->_implGPR == BaseExecMgr::delegateInvoke) {
     env->_implGPR = env->method->_implGPR;
   }
@@ -84,12 +84,12 @@ double airjit_dcall(MethodEnv *env, int32_t argc, uint32_t *ap) {
 
 // Find the receiver's implementation of interface method im: look the interface method's name up in the
 // interface's bindings, then the same name and namespace in the receiver's traits.
-MethodEnv *airjit_iface(VTable *vtable, void *site) {
+MethodEnv *reflashed_jit_iface(VTable *vtable, void *site) {
   IfaceSite *s = (IfaceSite *)site;
   if (s->vt == vtable) {
     return s->env;
   }
-  airjit_stats[3]++;
+  reflashed_jit_stats[3]++;
   MethodInfo *im = s->im;
   Traits *itraits = im->declaringTraits();
   TraitsBindingsp itb = itraits->getTraitsBindings();
@@ -166,7 +166,7 @@ static double initInterpFPR(MethodEnv *env, int argc, uint32_t *ap) {
 
 /* --- verification --- */
 typedef void (*VerifyMethodFn)(BaseExecMgr *, MethodInfo *, Toplevel *, AbcEnv *);
-static VerifyMethodFn air_verifyMethod;
+static VerifyMethodFn reflashed_verifyMethod;
 static void *g_vtable[16];
 
 static void jitVerifyCommon(BaseExecMgr *self, MethodInfo *m, MethodSignaturep ms, Toplevel *toplevel,
@@ -187,7 +187,7 @@ static void jitVerifyCommon(BaseExecMgr *self, MethodInfo *m, MethodSignaturep m
 }
 
 static bool tryJit(BaseExecMgr *self, MethodInfo *m, Toplevel *toplevel, AbcEnv *abc_env) {
-  if (!airjit_enabled || m->isNative() || m->hasFailedJit()) {
+  if (!reflashed_jit_enabled || m->isNative() || m->hasFailedJit()) {
     return false;
   }
   m->resolveSignature(toplevel);
@@ -203,7 +203,7 @@ static bool tryJit(BaseExecMgr *self, MethodInfo *m, Toplevel *toplevel, AbcEnv 
   }
   if (!code) {
     m->setHasFailedJit();
-    airjit_stats[2]++;
+    reflashed_jit_stats[2]++;
     return false;
   }
   m->_isInterpImpl = 0;
@@ -217,20 +217,20 @@ static bool tryJit(BaseExecMgr *self, MethodInfo *m, Toplevel *toplevel, AbcEnv 
     inv = InvokerCompiler::compile(m);
   }
   m->_invoker = inv ? inv : BaseExecMgr::invokeGeneric;
-  airjit_stats[0]++;
+  reflashed_jit_stats[0]++;
   return true;
 }
 
 extern "C" int printf(const char *, ...);
 
 static void verifyMethod(BaseExecMgr *self, MethodInfo *m, Toplevel *toplevel, AbcEnv *abc_env) {
-  if (airjit_trace & 3) {
-    printf("airjit: verify %p native=%d\n", (void *)m, (int)m->isNative());
+  if (reflashed_jit_trace & 3) {
+    printf("jit: verify %p native=%d\n", (void *)m, (int)m->isNative());
   }
   if (tryJit(self, m, toplevel, abc_env)) {
     return;
   }
-  air_verifyMethod(self, m, toplevel, abc_env);
+  reflashed_verifyMethod(self, m, toplevel, abc_env);
   if (m->_isInterpImpl) {
     // AIR leaves _implGPR NULL for interpreted methods; JIT code calls through it with unboxed args.
     MethodSignaturep ms = m->getMethodSignature();
@@ -241,7 +241,7 @@ static void verifyMethod(BaseExecMgr *self, MethodInfo *m, Toplevel *toplevel, A
       m->_implGPR = fpr ? (GprMethodProc)interpFPR : interpGPR;
     }
     if (!m->isNative()) {
-      airjit_stats[1]++;
+      reflashed_jit_stats[1]++;
     }
   }
 }
@@ -264,51 +264,52 @@ public:
 
 /* There is one thread, so what Flash does from others is done from the check at every loop's back edge: a
    script is stopped after 15 seconds (#1502, then #1503), and workers (plat/system/green.c) get their turn.
-   Compiled code counts in air_poll_left and comes to handleInterruptToplevel once in a while; the interpreter
-   comes at every turn, because `interrupted` is left at SafepointPoll. */
+   Compiled code counts in reflashed_poll_left and comes to handleInterruptToplevel once in a while; the
+   interpreter comes at every turn, because `interrupted` is left at SafepointPoll. */
 extern "C" {
-bool air_is_main(void);
-void air_thread_core(void *core);
-bool air_slice_poll(void);
-void air_yield_gate(void);
+bool reflashed_is_main(void);
+void reflashed_thread_core(void *core);
+bool reflashed_slice_poll(void);
+void reflashed_yield_gate(void);
 
 // GC -> CorePlayer
-void *air_core_player(void *core) {
+void *reflashed_core_player(void *core) {
   return core ? *(void **)((char *)((AvmCore *)core)->gc + 836) : 0;
 }
 
-void air_core_arm(void *core) {
+void reflashed_core_arm(void *core) {
   AvmCore *c = (AvmCore *)core;
   if (c->interrupted == AvmCore::NotInterrupted) {
     c->interrupted = AvmCore::SafepointPoll;
   }
 }
 
-AvmCore *air_main_core;
-extern int air_poll_left;
+AvmCore *reflashed_main_core;
+extern int reflashed_poll_left;
 
 // a wait on the main thread that nothing can end (the page called straight into the player): the script ends
 // as after a timeout
-void air_main_deadlock(void) {
-  if (air_main_core) {
-    air_main_core->raiseInterrupt(AvmCore::ScriptTimeout);
-    air_poll_left = 0;
+void reflashed_main_deadlock(void) {
+  if (reflashed_main_core) {
+    reflashed_main_core->raiseInterrupt(AvmCore::ScriptTimeout);
+    reflashed_poll_left = 0;
   }
 }
 }
 // PlayerAvmCore's timer thread (ScriptTimeoutProc) as a look at its deadline. Its fields: 2036 the deadline,
 // 2044 a script runs, 2045 the clock stands
 uint32_t GetProcessTime();
-extern "C" bool air_timeout_off(AvmCore *) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
+extern "C" bool
+reflashed_timeout_off(AvmCore *) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
 // milliseconds more than usual (plat/page/pageapi.c)
-extern "C" int air_script_extra;
-int air_script_extra;
+extern "C" int reflashed_script_extra;
+int reflashed_script_extra;
 
-extern "C" void air_script_timeout(void *core) {
+extern "C" void reflashed_script_timeout(void *core) {
   char *c = (char *)core;
   if (c && c[2044] && !c[2045] &&
-      (int64_t)GetProcessTime() > (int64_t) * (uint32_t *)(c + 2036) + air_script_extra &&
-      !air_timeout_off((AvmCore *)core)) {
+      (int64_t)GetProcessTime() > (int64_t) * (uint32_t *)(c + 2036) + reflashed_script_extra &&
+      !reflashed_timeout_off((AvmCore *)core)) {
     ((AvmCore *)core)->raiseInterrupt(AvmCore::ScriptTimeout);
   }
 }
@@ -317,8 +318,8 @@ extern "C" void air_script_timeout(void *core) {
 void AvmCore::handleInterruptToplevel(Toplevel *toplevel, bool canUnwindStack) {
   AvmCore *core = toplevel->core();
   if (core->interrupted == SafepointPoll || core->interrupted == NotInterrupted) {
-    if (air_slice_poll()) {
-      air_yield_gate();
+    if (reflashed_slice_poll()) {
+      reflashed_yield_gate();
     }
     InterruptReason reason = core->pending_interrupt != NotInterrupted ? core->pending_interrupt
                                                                        : core->interrupted;
@@ -346,7 +347,7 @@ void AvmCore::setStackLimit(uintptr_t p) {
   }
 }
 
-extern "C" void airjit_init(AvmCore *core) {
+extern "C" void reflashed_jit_init(AvmCore *core) {
   nanojit::Config &nj = avmplus::Config::njconfig;
   nj.cseopt = true;
   nj.soft_float = false;
@@ -360,8 +361,8 @@ extern "C" void airjit_init(AvmCore *core) {
     PoolObject::codeMgr = mmfx_new(CodeMgr(&nj));
   }
   new JitSweepCallback(core->GetGC());
-  air_thread_core(core);
-  air_core_arm(core);
+  reflashed_thread_core(core);
+  reflashed_core_arm(core);
 
   // Swap BaseExecMgr::verifyMethod (the last slot of the primary vtable) for ours. core->exec is the
   // ExecMgr base at +4; the primary vtable belongs to the whole BaseExecMgr.
@@ -374,18 +375,18 @@ extern "C" void airjit_init(AvmCore *core) {
   for (int i = 0; i < nslots; i++) {
     g_vtable[i] = vptr[i];
   }
-  air_verifyMethod = (VerifyMethodFn)vptr[nslots - 1];
+  reflashed_verifyMethod = (VerifyMethodFn)vptr[nslots - 1];
   g_vtable[nslots - 1] = (void *)verifyMethod;
   *(void ***)bem = g_vtable;
-  if (airjit_trace & 3) {
-    printf("airjit: init, exec %p vtable %p slot %p\n", (void *)bem, (void *)vptr, vptr[nslots - 1]);
+  if (reflashed_jit_trace & 3) {
+    printf("jit: init, exec %p vtable %p slot %p\n", (void *)bem, (void *)vptr, vptr[nslots - 1]);
   }
 }
 
 /* Test/diagnostic entry: JIT-compile every not-yet-verified method of the builtin pool (and install the
    code), so the front end and the back end see the whole builtin library. Returns compiled count; failures go
-   to airjit_stats[2] (and are reported with airjit_trace). */
-extern "C" int airjit_compile_all(Toplevel *toplevel) {
+   to reflashed_jit_stats[2] (and are reported with reflashed_jit_trace). */
+extern "C" int reflashed_jit_compile_all(Toplevel *toplevel) {
   AvmCore *core = toplevel->core();
   BaseExecMgr *bem = static_cast<BaseExecMgr *>(core->exec);
   PoolObject *pool = core->builtinPool;
@@ -404,15 +405,15 @@ extern "C" int airjit_compile_all(Toplevel *toplevel) {
     TRY(core, kCatchAction_Ignore) {
       if (tryJit(bem, m, toplevel, abcEnv)) {
         n++;
-      } else if (airjit_trace & 3) {
-        printf("airjit: builtin method %u not compiled\n", i);
+      } else if (reflashed_jit_trace & 3) {
+        printf("jit: builtin method %u not compiled\n", i);
       }
     }
     CATCH(Exception * e) {
       (void)e;
-      airjit_stats[2]++;
-      if (airjit_trace & 3) {
-        printf("airjit: builtin method %u threw while compiling\n", i);
+      reflashed_jit_stats[2]++;
+      if (reflashed_jit_trace & 3) {
+        printf("jit: builtin method %u threw while compiling\n", i);
       }
     }
     END_CATCH
@@ -423,22 +424,22 @@ extern "C" int airjit_compile_all(Toplevel *toplevel) {
 
 /* The AIR player's PlayerAvmCore calls this in place of AvmCore::initBuiltinPool
    (reflashed/retarget/ir-patches.txt), so the JIT is in place before the first method is verified. */
-extern "C" void airjit_initBuiltinPool(AvmCore *core, int builtinVersion) {
-  if (air_is_main()) {
-    air_main_core = core;
+extern "C" void reflashed_jit_initBuiltinPool(AvmCore *core, int builtinVersion) {
+  if (reflashed_is_main()) {
+    reflashed_main_core = core;
   }
   core->initBuiltinPool(builtinVersion);
-  airjit_init(core);
+  reflashed_jit_init(core);
 }
 
 /* Uncaught ActionScript errors: AIR's release player only turns them into an UncaughtErrorEvent, so the
    browser build also prints them ("[as3] uncaught ..."). PlayerAvmCore's calls to _uncaughtException come
    here (reflashed/retarget/ir-patches.txt). */
-extern "C" void airjit_uncaught_real(AvmCore *, Exception *, void *, void *, void *) __asm__(
+extern "C" void reflashed_jit_uncaught_real(AvmCore *, Exception *, void *, void *, void *) __asm__(
     "_ZN7avmplus13PlayerAvmCore18_uncaughtExceptionEPNS_"
     "9ExceptionEP15SecurityContextPNS_14PlayerToplevelEP12ScriptPlayer");
 
-extern "C" void airjit_uncaught(AvmCore *core, Exception *e, void *sc, void *tl, void *sp) {
+extern "C" void reflashed_jit_uncaught(AvmCore *core, Exception *e, void *sc, void *tl, void *sp) {
   // terminate() closed the channel a worker waited for: it runs no more
   if (core->interrupted == AvmCore::ExternalInterrupt ||
       core->pending_interrupt == AvmCore::ExternalInterrupt) {
@@ -457,17 +458,17 @@ extern "C" void airjit_uncaught(AvmCore *core, Exception *e, void *sc, void *tl,
     END_CATCH END_TRY StUTF8String u(s ? s : core->kEmptyString);
     printf("[as3] uncaught %s\n", u.c_str());
   }
-  airjit_uncaught_real(core, e, sc, tl, sp);
+  reflashed_jit_uncaught_real(core, e, sc, tl, sp);
 }
 
-/* Every error the engine throws, caught or not, when airjit_trace has bit 4: "[as3] throw <id> <args>"
-   (AvmCore's definition of throwErrorV is renamed to airjit_throwErrorV_real by
+/* Every error the engine throws, caught or not, when reflashed_jit_trace has bit 4: "[as3] throw <id> <args>"
+   (AvmCore's definition of throwErrorV is renamed to reflashed_jit_throwErrorV_real by
    reflashed/retarget/ir-patches.txt). */
-extern "C" void airjit_throwErrorV_real(AvmCore *, ClassClosure *, int, String *, String *, String *);
+extern "C" void reflashed_jit_throwErrorV_real(AvmCore *, ClassClosure *, int, String *, String *, String *);
 
 __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure *type, int id, String *a1, String *a2,
                                                 String *a3) {
-  if (airjit_trace & 4) {
+  if (reflashed_jit_trace & 4) {
     StUTF8String s1(a1 ? a1 : kEmptyString), s2(a2 ? a2 : kEmptyString), s3(a3 ? a3 : kEmptyString);
     printf("[as3] throw %d [%s] [%s] [%s]\n", id, s1.c_str(), s2.c_str(), s3.c_str());
     int k = 0;  // the ActionScript methods on the stack (innermost first)
@@ -481,20 +482,20 @@ __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure *type, int id, Stri
       printf("[as3]   at %s\n", u.c_str());
     }
   }
-  airjit_throwErrorV_real(this, type, id, a1, a2, a3);
+  reflashed_jit_throwErrorV_real(this, type, id, a1, a2, a3);
 }
 
 /* Every ABC a movie brings comes through here (AvmCore's call to AbcParser::decodeAbc,
    reflashed/retarget/ir-patches.txt): the page is told when one names createWorker, since the main thread can
    wait for a worker only in a turn that began on a stack of its own (src/player/host/threads.ts). */
 extern "C" __attribute__((import_module("env"), import_name("host_thread_code"))) void host_thread_code(void);
-extern "C" PoolObject *
-air_decode_abc_real(AvmCore *, ScriptBuffer *, Toplevel *, Domain *, const NativeInitializer *,
-                    uint32_t) __asm__("_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_"
-                                      "8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE");
+extern "C" PoolObject *reflashed_decode_abc_real(
+    AvmCore *, ScriptBuffer *, Toplevel *, Domain *, const NativeInitializer *,
+    uint32_t) __asm__("_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_"
+                      "8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE");
 
-extern "C" PoolObject *air_decode_abc(AvmCore *core, ScriptBuffer *code, Toplevel *tl, Domain *d,
-                                      const NativeInitializer *natives, uint32_t api) {
+extern "C" PoolObject *reflashed_decode_abc(AvmCore *core, ScriptBuffer *code, Toplevel *tl, Domain *d,
+                                            const NativeInitializer *natives, uint32_t api) {
   static bool told = false;
   if (!natives && !told) {
     // as the constant pool has it, its length first
@@ -510,5 +511,5 @@ extern "C" PoolObject *air_decode_abc(AvmCore *core, ScriptBuffer *code, Topleve
       p++;
     }
   }
-  return air_decode_abc_real(core, code, tl, d, natives, api);
+  return reflashed_decode_abc_real(core, code, tl, d, natives, api);
 }

@@ -80,14 +80,14 @@ void CSoundDecomp_createFilter(Decomp *t, double out, double in, int phases) {
       }
       float g = (float)(1 / sum);
       for (int i = 0; i < TAPS; i++) {
-        *k++ *= g;  // NOLINT(clang-analyzer-core.uninitialized.Assign): written just above
+        *k++ *= g;
       }
       if (k == b->k + n) {
         return;  // 1/phases isn't exact, so the last step can come round once more
       }
     }
     for (int i = 0; i < TAPS; i++) {
-      *k++ = b->k[i];
+      *k++ = b->k[i];  // NOLINT(clang-analyzer-core.uninitialized.Assign): the first of the banks above
     }
   }
   if (t->bank) {

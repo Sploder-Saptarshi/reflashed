@@ -11,7 +11,7 @@ void _ZN7SObject9FreeCacheEv(void *so);
 void _ZN11DisplayList14OnFocusChangedEN4MMgc5GCAPI5GCRefI7SObjectEEPN7avmplus6StringE(void *dl, unsigned so,
                                                                                       void *);
 
-void air_destroy_focus(void *so) {
+void reflashed_destroy_focus(void *so) {
   enum { GC_PLAYER = 836, DL_ROOT = 328, DL_FOCUS = 864, CP_DESTROYED = 2165, CP_DESTROYING = 2399 };
 
   _ZN7SObject9FreeCacheEv(so);

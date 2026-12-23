@@ -283,8 +283,8 @@ void BoxBlurPass(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint3
 /* BlurFilter::DoSimpleBlur: both passes, by way of a turned picture as big as the whole. For big pictures (a
  * blurred background can have 40 million pixels) that one is made a band of columns at a time: the blur of a
  * column needs no more than its neighbours within reach, and the sums are whole numbers, so the pixels are
- * the same. air_blur_temp gives the filter a token block in place of the big one, the first call is only
- * noted, and the second does the work. */
+ * the same. reflashed_blur_temp gives the filter a token block in place of the big one, the first call is
+ * only noted, and the second does the work. */
 #define BIG_TEMP (8u << 20)
 void *FixedMalloc_OutOfLineAlloc(void *heap, unsigned long n, int opts);
 
@@ -296,7 +296,7 @@ static struct {
   void *token;
 } first;
 
-void *air_blur_temp(void *heap, unsigned long n, int opts) {
+void *reflashed_blur_temp(void *heap, unsigned long n, int opts) {
   void *p = FixedMalloc_OutOfLineAlloc(heap, n > BIG_TEMP ? 16 : n, opts);
   first.token = n > BIG_TEMP ? p : 0;
   return p;
@@ -305,8 +305,8 @@ void *air_blur_temp(void *heap, unsigned long n, int opts) {
 static void down(uint8_t *dst, int ds, uint32_t h, uint32_t w, double blur, int quality);
 
 /* both of its calls: across from the picture into the turned one, and from there down into the result */
-void air_blur_pass(uint8_t *src, int ss, uint8_t *dst, int ds, uint32_t w, uint32_t h, double blur,
-                   int quality) {
+void reflashed_blur_pass(uint8_t *src, int ss, uint8_t *dst, int ds, uint32_t w, uint32_t h, double blur,
+                         int quality) {
   if (first.token && dst == first.token) {
     first.src = src;
     first.stride = ss;

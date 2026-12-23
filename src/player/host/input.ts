@@ -8,7 +8,7 @@ import type { Menu } from './menu';
 export const Modifier = { Shift: 1, Control: 2, Alt: 4 } as const;
 const ALL_MODIFIERS = 7;
 
-// air_key's flags; the modifiers go in from bit 3 on, the key's location from 6, its Windows code from 8
+// reflashed_key's flags; the modifiers go in from bit 3 on, the key's location from 6, its Windows code from 8
 const KEY_DOWN = 1;
 const KEY_UP = 2;
 const KEY_IS_TEXT = 1 << 16;
@@ -20,7 +20,7 @@ const KEY_CODE_SHIFT = 8;
 /** The key code of a key that an input method took. */
 const INPUT_METHOD = 229;
 
-/** air_mouse's events. */
+/** reflashed_mouse's events. */
 export const MouseEventType = {
   Move: 0,
   LeftDown: 1,
@@ -197,21 +197,21 @@ export function createInput({ memory, options }: HostContext, readMenu: () => Me
           break;
 
         case 'key':
-          yield ['air_key', event.code, Number(event.isSpecial), event.flags];
+          yield ['reflashed_key', event.code, Number(event.isSpecial), event.flags];
           break;
 
         case 'focus':
-          yield ['air_focus', Number(event.isOn)];
+          yield ['reflashed_focus', Number(event.isOn)];
           break;
 
         case 'resize':
           options.screen = event.screen;
           yield ['fw_resize'];
-          memory.exports.air_invalidate();
+          memory.exports.reflashed_invalidate();
           break;
 
         case 'mouse':
-          yield ['air_mouse', event.type, event.x | 0, event.y | 0, event.buttons];
+          yield ['reflashed_mouse', event.type, event.x | 0, event.y | 0, event.buttons];
           event.onMenu?.(readMenu());
       }
     }

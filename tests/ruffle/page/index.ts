@@ -44,7 +44,7 @@ async function get(address: string): Promise<Response> {
 
 async function loadPlayer() {
   const [wasm, sigs, extraSigs] = await Promise.all([
-    get('/assets/air_player.wasm').then((response) => response.arrayBuffer()),
+    get('/assets/reflashed.wasm').then((response) => response.arrayBuffer()),
     get('/assets/gles2_sigs.json').then((response) => response.json()),
     get('/assets/gl_extra.json').then((response) => response.json()),
   ]);
@@ -196,7 +196,7 @@ async function play(job: TraceJob, store: Store): Promise<TraceResult> {
     const [width, height, dpr = 1] = job.size ?? (header && header.w > 0 ? [header.w, header.h] : [550, 400]);
 
     window.fetch = createFetch(job, lines);
-    await window.AIRPlayer!.start(canvas, {
+    await window.ReflashedEngine!.start(canvas, {
       swf,
       swfUrl: job.file ? `file:///${job.url.replace(/.*\//, '')}` : new URL(job.url, location.href).href,
       flashVars: job.flashVars,

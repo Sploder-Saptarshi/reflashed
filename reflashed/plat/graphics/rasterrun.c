@@ -98,7 +98,7 @@ void RRun_CalcColor(Run *, int, int, u64 *);
 void *BlendStack_GetColorMap(u8 *, C *, int *);
 void ApplyColorMap(void *, u64 *, int);
 void CRaster_CompositeSolidSlab(Col *, int, int, u64 *);
-void air_blend_rgb(const u64 *s, u64 *d, int n, int mode, int solid, void *shader);
+void reflashed_blend_rgb(const u64 *s, u64 *d, int n, int mode, int solid, void *shader);
 void air_orig_BlendPixel(const u64 *s, u64 *d, int mode, void *shader);
 void air_orig_PaintSlab(C *, int);
 void air_orig_PaintAARuns(C *);
@@ -536,7 +536,7 @@ static inline void step1(Steps *t, int mode, u64 s, int row) {
     t->op[t->n].mode = mode;
     t->op[t->n++].s = s;
   } else if (row) {
-    air_blend_rgb(&s, &t->v, 1, mode, 1, 0);
+    reflashed_blend_rgb(&s, &t->v, 1, mode, 1, 0);
   } else {
     air_orig_BlendPixel(&s, &t->v, mode, 0);
   }
@@ -713,7 +713,7 @@ static __attribute__((noinline)) void blendspan(C *c, int x0, int x1, Steps *t) 
     if (!t->fixed) {
       BACK(c)(c, x0, e, b);
       for (int i = 0; i < t->n; i++) {
-        air_blend_rgb(&t->op[i].s, b, e - x0, t->op[i].mode, 1, 0);
+        reflashed_blend_rgb(&t->op[i].s, b, e - x0, t->op[i].mode, 1, 0);
       }
     }
     DRAW(c)(c, x0, e, b, 0);

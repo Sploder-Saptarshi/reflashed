@@ -403,9 +403,9 @@ struct AsmFix : PassInfoMixin<AsmFix> {
       }
     }
     unsigned nf = 0, nl = 0, nfun = 0;
-    // Snippets without a port yet become a call to air_asm_trap(id) (the host reports the id,
+    // Snippets without a port yet become a call to reflashed_asm_trap(id) (the host reports the id,
     // the pass prints the text), so the module still links and the rest of it works.
-    FunctionCallee Trap = M.getOrInsertFunction("air_asm_trap", Type::getVoidTy(M.getContext()),
+    FunctionCallee Trap = M.getOrInsertFunction("reflashed_asm_trap", Type::getVoidTy(M.getContext()),
                                                 Type::getInt32Ty(M.getContext()));
     std::vector<std::pair<CallInst *, Function *>> unfixed;
     std::set<Function *> needGraft;

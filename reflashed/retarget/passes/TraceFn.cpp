@@ -1,4 +1,4 @@
-// Pass plugin "trace-fn": a call to air_trace("<name>") at the entry of every defined function whose
+// Pass plugin "trace-fn": a call to reflashed_trace("<name>") at the entry of every defined function whose
 // (mangled) name matches the regular expression in AIR_TRACE. A debugging aid: retarget.sh runs it when
 // AIR_TRACE is set.
 //   AIR_TRACE='^_ZN10CorePlayer' bash reflashed/retarget/retarget.sh bc7/splayer.bc wa
@@ -19,10 +19,11 @@ struct TraceFn : PassInfoMixin<TraceFn> {
     }
     std::regex R(re);
     LLVMContext &C = M.getContext();
-    FunctionCallee T = M.getOrInsertFunction("air_trace", Type::getVoidTy(C), PointerType::getUnqual(C));
+    FunctionCallee T = M.getOrInsertFunction("reflashed_trace", Type::getVoidTy(C),
+                                             PointerType::getUnqual(C));
     unsigned n = 0;
     for (Function &F : M) {
-      if (F.isDeclaration() || F.getName() == "air_trace" || !std::regex_search(F.getName().str(), R)) {
+      if (F.isDeclaration() || F.getName() == "reflashed_trace" || !std::regex_search(F.getName().str(), R)) {
         continue;
       }
       IRBuilder<> B(&*F.getEntryBlock().getFirstInsertionPt());

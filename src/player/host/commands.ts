@@ -2,7 +2,7 @@
 
 import type { HostContext } from './context';
 
-/** air_player_cmd's numbers (plat/page/extif.c). */
+/** reflashed_player_cmd's numbers (plat/page/extif.c). */
 const COMMANDS = {
   zoomIn: 1,
   zoomOut: 2,
@@ -48,7 +48,7 @@ export interface PageCall {
 export function createCommands({ memory }: HostContext, isRunning: () => boolean) {
   /** A command by its name, or by its number. */
   const run = (command: CommandName | number, argument: string | number = 0): number => {
-    const { air_player_cmd: call } = memory.exports;
+    const { reflashed_player_cmd: call } = memory.exports;
     const number = typeof command === 'number' ? command : COMMANDS[command];
 
     return typeof argument === 'string'
@@ -73,7 +73,7 @@ export function createCommands({ memory }: HostContext, isRunning: () => boolean
 
     const { exports } = memory;
     const texts = [a, b].map((value) => (value == null ? 0 : memory.allocateString(value)));
-    const result: number = exports.air_page_call(
+    const result: number = exports.reflashed_page_call(
       method,
       ...texts,
       ...[n, v[0], v[1], v[2], v[3]].map((value) => value | 0),
@@ -84,7 +84,7 @@ export function createCommands({ memory }: HostContext, isRunning: () => boolean
       return result;
     }
 
-    const answer = exports.air_page_text();
+    const answer = exports.reflashed_page_text();
     return answer ? memory.string(answer) : null;
   };
 

@@ -61,28 +61,26 @@ class ChromiumTab implements Tab {
   }
 }
 
-/** This Playwright's Chromium with the extension. */
-export class Chromium implements ExtensionBrowser {
-  private constructor(
+/** This Playwright's Chromium. */
+export class PlaywrightBrowser implements ExtensionBrowser {
+  protected constructor(
     readonly context: BrowserContext,
     private readonly profile: string,
-    /** An address of the extension. */
-    readonly page: (name: string) => string,
   ) {}
 
-  static async start(): Promise<Chromium> {
+  static async start(): Promise<PlaywrightBrowser> {
+    return new PlaywrightBrowser(...(await PlaywrightBrowser.launch()));
+  }
+
+  protected static async launch(...args: string[]): Promise<[context: BrowserContext, profile: string]> {
     const profile = await mkdtemp(path.join(tmpdir(), 'reflashed-chromium-'));
-    const extension = path.join(EXTENSIONS, 'chrome');
     const context = await chromium.launchPersistentContext(profile, {
-      ...chromiumWith(AUTOPLAY, `--disable-extensions-except=${extension}`, `--load-extension=${extension}`),
+      ...chromiumWith(AUTOPLAY, ...args),
       // the headless shell has no extensions
       ...(process.env.CHROME ? {} : { channel: 'chromium' }),
       viewport: { width: 900, height: 640 },
     });
-
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-    const { host } = new URL(worker.url());
-    return new Chromium(context, profile, (name) => `chrome-extension://${host}/${name}`);
+    return [context, profile];
   }
 
   async open(url: string): Promise<ChromiumTab> {
@@ -101,6 +99,29 @@ export class Chromium implements ExtensionBrowser {
   async close(): Promise<void> {
     await this.context.close();
     await rm(this.profile, { recursive: true, force: true });
+  }
+}
+
+/** The same with the extension. */
+export class Chromium extends PlaywrightBrowser {
+  private constructor(
+    context: BrowserContext,
+    profile: string,
+    /** An address of the extension. */
+    readonly page: (name: string) => string,
+  ) {
+    super(context, profile);
+  }
+
+  static override async start(): Promise<Chromium> {
+    const extension = path.join(EXTENSIONS, 'chrome');
+    const [context, profile] = await PlaywrightBrowser.launch(
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
+    );
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const { host } = new URL(worker.url());
+    return new Chromium(context, profile, (name) => `chrome-extension://${host}/${name}`);
   }
 }
 
@@ -178,11 +199,11 @@ class WebDriverTab implements Tab {
   }
 }
 
-class WebDriverBrowser implements ExtensionBrowser {
+export class WebDriverBrowser implements ExtensionBrowser {
   private first = '';
 
   constructor(
-    private readonly driver: WebDriver,
+    readonly driver: WebDriver,
     /** The display of its own, where the mouse is moved for it. */
     private readonly display: Display | null = null,
   ) {}
@@ -293,9 +314,9 @@ export async function movieState(tab: Tab, id = 'movie'): Promise<string> {
       const says = screen && !screen.matches('[hidden], .out') ? ` ${screen.textContent}` : '';
       return movie ? `${movie.state}${says}` : 'no element';
     }, id);
-    return /^(running|error)/.test(state);
+    return state;
   };
 
-  await expect.poll(look, { timeout: 45_000 }).toBe(true);
+  await expect.poll(look, { timeout: 45_000 }).toMatch(/^(running|error)/);
   return state;
 }

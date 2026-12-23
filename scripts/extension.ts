@@ -118,7 +118,7 @@ async function buildPackage(pack: Package, wasm: string, manifest: Manifest): Pr
     wasm: pack.tailCalls ? { withTailCalls: wasm } : { withoutTailCalls: wasm },
   });
   await copyAssets(player);
-  await cp(wasm, path.join(player, 'assets', pack.tailCalls ? 'air_player.wasm' : 'air_player_nt.wasm'));
+  await cp(wasm, path.join(player, 'assets', pack.tailCalls ? 'reflashed.wasm' : 'reflashed_nt.wasm'));
   await cp(fromRoot('extension/icons'), path.join(out, 'icons'), { recursive: true });
   await cp(fromRoot('extension/ui'), path.join(out, 'ui'), { recursive: true });
 

@@ -3,14 +3,14 @@
 // top level of the thread function: TThreadWait::Wait or DoSleep. This pass marks those functions as LLVM
 // switched-resume coroutines with a suspend point at each of these calls; LLVM's own coro passes (in
 // default<O2>) do the splitting.
-//   call i1 Wait(w, ms)   ->  air_coro_wait(w, ms); suspend; air_coro_woken()
-//   call void DoSleep(ms) ->  air_coro_wait(null, ms); suspend
+//   call i1 Wait(w, ms)   ->  reflashed_coro_wait(w, ms); suspend; reflashed_coro_woken()
+//   call void DoSleep(ms) ->  reflashed_coro_wait(null, ms); suspend
 //   (a helper that sleeps itself, as FileStream::FileThreadCommandReset, is inlined into the thread first)
 //   NetConnection's threads (RTMP) sleep further down, and wait inside CTSSLSocket's connect and receive
 //   (plat/system/sock.c): there everything that may wait is inlined, DoYield is a DoSleep(0), and before
 //   connect and receive (and THttpPost::Read, for RTMP in HTTP)
-//     if (air_sock_wait_connect(s, host, port, secure) / air_sock_wait_recv(s)) suspend
-//   ret                   ->  air_coro_done(); free the frame; ret
+//     if (reflashed_sock_wait_connect(s, host, port, secure) / reflashed_sock_wait_recv(s)) suspend
+//   ret                   ->  reflashed_coro_done(); free the frame; ret
 // plat/system/threads.c keeps the list of coroutines and resumes them (frame word 0 is the resume function).
 //   opt -load-pass-plugin=./ThreadCoro.so -passes=thread-coro in.ll -o out.ll      (after freeze-layout and
 //   lowerinvoke)
@@ -155,7 +155,7 @@ struct ThreadCoro : PassInfoMixin<ThreadCoro> {
     Value *Mem = B.CreateCall(M.getOrInsertFunction("malloc", P, I32),
                               {B.CreateCall(fn(Intrinsic::coro_size, {I32}))});
     CallInst *Hdl = B.CreateCall(fn(Intrinsic::coro_begin), {Id, Mem});
-    B.CreateCall(M.getOrInsertFunction("air_coro_begin", V, P), {Hdl});
+    B.CreateCall(M.getOrInsertFunction("reflashed_coro_begin", V, P), {Hdl});
 
     // the way out: free the frame (when finished or destroyed), and the return to whoever started or resumed
     // it
@@ -168,7 +168,7 @@ struct ThreadCoro : PassInfoMixin<ThreadCoro> {
     B.CreateRetVoid();
     for (ReturnInst *R : rets) {
       B.SetInsertPoint(R);
-      B.CreateCall(M.getOrInsertFunction("air_coro_done", V));
+      B.CreateCall(M.getOrInsertFunction("reflashed_coro_done", V));
       B.CreateBr(Clean);
       R->eraseFromParent();
     }
@@ -178,14 +178,14 @@ struct ThreadCoro : PassInfoMixin<ThreadCoro> {
         Head->getTerminator()->eraseFromParent();
         BasicBlock *Hold = BasicBlock::Create(C, "coro.hold", &F, Next);
         B.SetInsertPoint(Head);
-        Value *W =
-            reads(*K)
-                ? B.CreateCall(M.getOrInsertFunction("air_http_wait_read", I1, P), {K->getArgOperand(0)})
-            : receives(*K)
-                ? B.CreateCall(M.getOrInsertFunction("air_sock_wait_recv", I1, P), {K->getArgOperand(0)})
-                : B.CreateCall(M.getOrInsertFunction("air_sock_wait_connect", I1, P, P, I32, I1),
-                               {K->getArgOperand(0), K->getArgOperand(1), K->getArgOperand(2),
-                                B.getInt1(named(*K, "_ZN11CTSSLSocket10ConnectSSLEPKcib"))});
+        Value *W = reads(*K) ? B.CreateCall(M.getOrInsertFunction("reflashed_http_wait_read", I1, P),
+                                            {K->getArgOperand(0)})
+                   : receives(*K)
+                       ? B.CreateCall(M.getOrInsertFunction("reflashed_sock_wait_recv", I1, P),
+                                      {K->getArgOperand(0)})
+                       : B.CreateCall(M.getOrInsertFunction("reflashed_sock_wait_connect", I1, P, P, I32, I1),
+                                      {K->getArgOperand(0), K->getArgOperand(1), K->getArgOperand(2),
+                                       B.getInt1(named(*K, "_ZN11CTSSLSocket10ConnectSSLEPKcib"))});
         B.CreateCondBr(W, Hold, Next);
         B.SetInsertPoint(Hold);
         SwitchInst *Sw = B.CreateSwitch(
@@ -198,7 +198,7 @@ struct ThreadCoro : PassInfoMixin<ThreadCoro> {
       BasicBlock *Head = K->getParent(), *Next = SplitBlock(Head, K->getNextNode());
       Head->getTerminator()->eraseFromParent();
       B.SetInsertPoint(K);
-      B.CreateCall(M.getOrInsertFunction("air_coro_wait", V, P, I32),
+      B.CreateCall(M.getOrInsertFunction("reflashed_coro_wait", V, P, I32),
                    {wait ? K->getArgOperand(0) : Null,
                     K->arg_empty() ? (Value *)B.getInt32(0) : K->getArgOperand(wait ? 1 : 0)});
       BasicBlock *Go = BasicBlock::Create(C, "coro.go", &F, Next);
@@ -209,7 +209,7 @@ struct ThreadCoro : PassInfoMixin<ThreadCoro> {
       Sw->addCase(B.getInt8(1), Clean);
       B.SetInsertPoint(Go);
       if (wait) {
-        K->replaceAllUsesWith(B.CreateCall(M.getOrInsertFunction("air_coro_woken", I1)));
+        K->replaceAllUsesWith(B.CreateCall(M.getOrInsertFunction("reflashed_coro_woken", I1)));
       }
       B.CreateBr(Next);
       K->eraseFromParent();

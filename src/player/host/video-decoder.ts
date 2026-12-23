@@ -1,4 +1,4 @@
-// H.264 on the browser's decoder (WebCodecs; ff/airff.c, h264_hw*), when it decodes in hardware.
+// H.264 on the browser's decoder (WebCodecs; ff/h264aac.c, h264_hw*), when it decodes in hardware.
 //
 // Pictures are copied out as they arrive and wait in `ready` for the player's decode thread. Whatever goes wrong ends
 // in `failure`: FFmpeg, in the player, then takes over.
@@ -304,7 +304,7 @@ export function createVideoDecoder(context: HostContext) {
       const wake = () => {
         const coroutine = sleepers.get(id);
         if (coroutine && !context.closed) {
-          memory.exports.air_coro_wake(coroutine);
+          memory.exports.reflashed_coro_wake(coroutine);
         }
       };
 

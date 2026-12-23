@@ -137,15 +137,15 @@ static __attribute__((always_inline)) inline void over_row(const RGBI *s, RGBI *
   }
 }
 
-void air_composite_rgb(const RGBI *s, RGBI *d, int n) {
+void reflashed_composite_rgb(const RGBI *s, RGBI *d, int n) {
   over_row(s, d, n, 1);
 }
 
-void air_composite_solid(const RGBI *s, RGBI *d, int n) {
+void reflashed_composite_solid(const RGBI *s, RGBI *d, int n) {
   over_row(s, d, n, 0);
 }
 
-void air_blend_rgb(const RGBI *s, RGBI *d, int n, int mode, int solid, void *shader) {
+void reflashed_blend_rgb(const RGBI *s, RGBI *d, int n, int mode, int solid, void *shader) {
   if (n < 1) {
     return;
   }

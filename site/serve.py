@@ -90,6 +90,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header('Cache-Control', 'no-cache')
+        # the userscript on other sites' pages takes fonts from here
+        self.send_header('Access-Control-Allow-Origin', '*')
         # cross-origin isolation, for precise timers
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')

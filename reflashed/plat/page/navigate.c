@@ -49,15 +49,15 @@ void CorePlayer_GetTopWindowPageURL(void *cp, int *status, char **out) {
 }
 
 // the HTML parameters, set before the movie runs (flashvars.c, asked for the root movie's FlashVars)
-void air_page_look(void *cp);  // pageapi.c
-int air_projector;  // Adobe's projector rather than its plug-in (tests)
+void reflashed_page_look(void *cp);  // pageapi.c
+int reflashed_projector;  // Adobe's projector rather than its plug-in (tests)
 
-void air_page_params(void *cp) {
+void reflashed_page_params(void *cp) {
   char b[32];
   // what needs a user's action works without one: CoreGlobals' switch that
   // CorePlayer::DoesExecutionResultFromUserAction looks at
   if (host_page_param(6, b, sizeof b) > 0) {
-    air_projector = 1;
+    reflashed_projector = 1;
     (*(char **)((char *)cp + 32))[227] = 1;
   }
   if (host_page_param(2, b, sizeof b) > 0) {
@@ -69,7 +69,7 @@ void air_page_params(void *cp) {
   // AIR allows both unless told otherwise
   CorePlayer_SetAllowFullScreen(cp, host_page_param(4, b, sizeof b) > 0 ? b : "false");
   CorePlayer_SetAllowFullScreenInteractive(cp, host_page_param(5, b, sizeof b) > 0 ? b : "false");
-  air_page_look(cp);
+  reflashed_page_look(cp);
 }
 
 // Flash Player's version of this check allows everything (the other checks still run)
@@ -89,10 +89,10 @@ struct URLRequest {
 
 // CorePlayer::GetURL drops fscommands (ir-patches.txt asks here instead): not NULL when it was one
 // (fullscreen.c)
-int air_fscommand(void *cp, const char *url, const char *args);
+int reflashed_fscommand(void *cp, const char *url, const char *args);
 
-const char *air_fscommand_url(const char *url, void *cp, struct URLRequest *r) {
-  return url && air_fscommand(cp, url, r->window) ? url : 0;
+const char *reflashed_fscommand_url(const char *url, void *cp, struct URLRequest *r) {
+  return url && reflashed_fscommand(cp, url, r->window) ? url : 0;
 }
 
 _Bool CTPlayer_DoNavigateToURLImpl(void *cp, struct URLRequest *r) {

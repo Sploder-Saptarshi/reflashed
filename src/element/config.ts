@@ -69,7 +69,10 @@ export interface ReflashedConfig {
 
 export type UrlRewrite = [from: string | RegExp, to: string];
 
-/** What the browser extension's page script gives (extension/src/page.ts): the files, and help on pages with a CSP. */
+/**
+ * What the page script of the browser extension or the userscript gives (extension/src/page/start.ts): the files,
+ * and help on pages with a CSP.
+ */
 export interface ExtensionHost {
   /** The visitor's own settings, filled in once `ready`. */
   user: Partial<ReflashedConfig>;
@@ -77,7 +80,7 @@ export interface ExtensionHost {
   /** Loads the player's scripts into the page. */
   scripts(): Promise<void>;
   asset(name: string): Promise<ArrayBuffer>;
-  assetSync(name: string): Uint8Array;
+  assetSync(name: string): Uint8Array | null;
   module(name: string): Promise<WebAssembly.Module>;
   compile(bytes: BufferSource): WebAssembly.Module;
   /** Plays the movie in a frame of the extension's where the page forbids WebAssembly; false: not needed. */
@@ -85,8 +88,8 @@ export interface ExtensionHost {
   fetch: Fetch;
   /** Whether the page has put its own fetch in the browser's place. */
   hooked(): boolean;
-  /** Opens the extension's options. */
-  settings(): unknown;
+  /** Opens the extension's options. A userscript has none: the player's Global Settings window opens. */
+  settings?(): unknown;
   /** Adds Ruffle's methods to the element. */
   define(player: typeof ReflashedPlayer): void;
   /** The element's tag for a page's 'object' or 'embed'. */
@@ -152,7 +155,7 @@ const DEFAULTS: ReflashedConfig = {
 /** window.Reflashed; the page may have made it, with its config, before this script ran. */
 export const Reflashed = (window.Reflashed ??= {} as ReflashedGlobal);
 
-/** The browser extension's glue, or null on a site that has the player itself. */
+/** The browser extension's or the userscript's glue, or null on a site that has the player itself. */
 export const extension = Reflashed.host ?? null;
 
 export const config = () => Reflashed.config;
@@ -173,7 +176,7 @@ export function initConfig(version: string): void {
   Reflashed.version = version;
   Reflashed.players = [];
   Reflashed.TAG = TAG;
-  if (!extension) {
+  if (!extension?.settings) {
     // the player's Global Settings window (player/settings) keeps them for this site
     try {
       ownSettings =
@@ -185,7 +188,8 @@ export function initConfig(version: string): void {
 }
 
 /** What the visitor chose, in the extension's options or in the Global Settings window: it wins over the page's. */
-export const visitorOptions = (): Partial<ReflashedConfig> => (extension ? extension.user : ownSettings);
+export const visitorOptions = (): Partial<ReflashedConfig> =>
+  extension?.settings ? extension.user : ownSettings;
 
 /** An option's name as an attribute of <reflashed-player>: socketProxy is socket-proxy. */
 export const attributeName = (option: string) => option.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());

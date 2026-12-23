@@ -1,4 +1,4 @@
-// What AIRPlayer.start() takes and gives.
+// What ReflashedEngine.start() takes and gives.
 
 import type { FlashHost } from './host';
 import type { CommandName, PageCall } from './host/commands';
@@ -73,7 +73,7 @@ export interface PlayerOptions {
   assets?: string;
   /** In place of `assets`: the browser extension's files. */
   asset?: (name: string) => Promise<ArrayBuffer>;
-  assetSync?: (name: string) => Uint8Array;
+  assetSync?: (name: string) => Uint8Array | null;
   /** Compiles the JIT's modules where the page's policy forbids it. */
   compile?: (bytes: BufferSource) => WebAssembly.Module;
   /** Device fonts, before the built-in ones: { 'Font name': 'address of a TrueType file' }. */
@@ -214,18 +214,18 @@ export interface FlashPlayer {
   menu?: string[];
 }
 
-/** air_player.wasm's exports: functions, but for its memory, table and globals. */
+/** reflashed.wasm's exports: functions, but for its memory, table and globals. */
 export type PlayerExports = {
   memory: WebAssembly.Memory;
   __indirect_function_table: WebAssembly.Table;
   __stack_pointer: WebAssembly.Global;
   __c_longjmp: WebAssembly.Tag;
   // switches, for looking for faults
-  airjit_enabled: WebAssembly.Global;
-  airjit_trace: WebAssembly.Global;
+  reflashed_jit_enabled: WebAssembly.Global;
+  reflashed_jit_trace: WebAssembly.Global;
   objc_trace: WebAssembly.Global;
   fw_vfs_trace: WebAssembly.Global;
-  air_astrace: WebAssembly.Global;
+  reflashed_astrace: WebAssembly.Global;
 } & Record<string, PlayerFunction>;
 
 export type PlayerFunction = (...args: (number | bigint)[]) => number;

@@ -584,10 +584,10 @@ long _write(int fd, const void *b, size_t n) {
   return write(fd, b, n);
 }
 
-_Bool air_sock_close(int fd);  // sock.c
+_Bool reflashed_sock_close(int fd);  // sock.c
 
 int close(int fd) {
-  if (air_sock_close(fd)) {
+  if (reflashed_sock_close(fd)) {
     return 0;
   }
   ofile *f = F(fd);

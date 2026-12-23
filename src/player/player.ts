@@ -1,6 +1,8 @@
-// One movie on a canvas: air_player.wasm, the page's side of it (host/), and what the visitor does with it.
+// One movie on a canvas: reflashed.wasm, the page's side of it (host/), and what the visitor does with it.
 
 import { Cleanup } from '../common/cleanup';
+import { fetchBytesSync } from '../common/fetch-sync';
+import { FlashSettings } from '../settings';
 import { download, showFileDialog } from './file-dialog';
 import { createFontTables } from './fonts';
 import { createFrameLoop } from './frame-loop';
@@ -10,10 +12,9 @@ import { createHost, type HostOptions } from './host';
 import { createKeyboard } from './keyboard';
 import { createMovieMenu } from './movie-menu';
 import type { FlashPlayer, OpenUrl, PlayerOptions } from './options';
-import { fetchBytesSync, localStorageOrNull, openAddress, topAddress } from './page';
+import { localStorageOrNull, openAddress, topAddress } from './page';
 import { listenToPointer } from './pointer';
 import { printPicture } from './print';
-import { FlashSettings } from '../settings';
 import { createStage } from './stage';
 
 /** Frames until Print...'s picture is taken: its new size makes a still movie draw again first. */
@@ -331,7 +332,7 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
       isRunning,
       beforeTurn: () => {
         if (options.frameRate) {
-          player.exports.air_page_rate(Number(options.frameRate));
+          player.exports.reflashed_page_rate(Number(options.frameRate));
         }
 
         pollGamepad?.();

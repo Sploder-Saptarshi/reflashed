@@ -121,7 +121,7 @@ void CorePlayer_ResolveURL2(void *out, void *cp, const char *url, Ref context, _
  * wmode=transparent */
 int View_GetRenderMode(void *view);
 
-int air_view_mode(char *view) {
+int reflashed_view_mode(char *view) {
   char *dl = *(char **)(view + 36);
   return dl && dl[4] ? 5 : View_GetRenderMode(view);
 }
@@ -146,16 +146,16 @@ void DisplayList_SetCamera(void *dl, int quality) {
 
 /* More of Ruffle's options, for sites that set them: a frame rate in place of the movie's own
  * (src/player/frame-loop.ts gives it before every turn), a longer or shorter limit for scripts
- * (jit/airjit.cpp has ActionScript 3's, src/player/host/host-options.ts ActionScript 1's), another version
+ * (jit/jit.cpp has ActionScript 3's, src/player/host/host-options.ts ActionScript 1's), another version
  * number */
 static char *page_cp;
-extern int air_script_extra;
-extern char air_fp_version[15]; /* desktop.c */
+extern int reflashed_script_extra;
+extern char reflashed_fp_version[15]; /* desktop.c */
 #define SP_RATE                                                                              \
   528 /* ScriptPlayer: frames a second, then milliseconds a frame (Stage.frameRate's setter) \
        */
 
-__attribute__((export_name("air_page_rate"))) void air_page_rate(double fps) {
+__attribute__((export_name("reflashed_page_rate"))) void reflashed_page_rate(double fps) {
   char *root = page_cp ? *(char **)(page_cp + CP_SPLAYER) : NULL;
   if (!root || fps < .01) {
     return;
@@ -165,7 +165,7 @@ __attribute__((export_name("air_page_rate"))) void air_page_rate(double fps) {
 }
 
 /* the word at DL_SCALE: black bars (letterbox) are the page's */
-__attribute__((export_name("air_page_scale"))) int air_page_scale(void) {
+__attribute__((export_name("reflashed_page_scale"))) int reflashed_page_scale(void) {
   char *dl = page_cp ? *(char **)(page_cp + CP_DISPLAY) : NULL;
   return dl ? *(int *)(dl + DL_SCALE) : 0;
 }
@@ -179,7 +179,7 @@ static int number(const char *s) {
 }
 
 /* before the movie's first frame (navigate.c); its own scripts can change them later */
-void air_page_look(void *cp) {
+void reflashed_page_look(void *cp) {
   char b[64], *dl = *(char **)((char *)cp + CP_DISPLAY);
   uint32_t rgb;
   page_cp = cp;
@@ -187,16 +187,16 @@ void air_page_look(void *cp) {
     return;
   }
   if (host_page_param(19, b, sizeof b) > 0) {
-    air_script_extra = (number(b) - 15) * 1000;
+    reflashed_script_extra = (number(b) - 15) * 1000;
   }
   if (host_page_param(20, b, sizeof b) > 0) {
     int v = number(b), i = 4;
     if (v > 0 && v < 100) {
       if (v > 9) {
-        air_fp_version[i++] = '0' + v / 10;
+        reflashed_fp_version[i++] = '0' + v / 10;
       }
-      air_fp_version[i++] = '0' + v % 10;
-      __builtin_memcpy(air_fp_version + i, ",0,0,0", 7);
+      reflashed_fp_version[i++] = '0' + v % 10;
+      __builtin_memcpy(reflashed_fp_version + i, ",0,0,0", 7);
     }
   }
   static char base[4096];
@@ -236,7 +236,7 @@ void air_page_look(void *cp) {
 }
 
 /* ---- the methods */
-int air_enter_with(void (*fn)(void *cp, void *arg), void *arg); /* extif.c */
+int reflashed_enter_with(void (*fn)(void *cp, void *arg), void *arg); /* extif.c */
 char *CorePlayer_GetVariable(void *cp, void *thread, const char *name);
 void CorePlayer_SetVariable(void *cp, void *thread, const char *name, const char *value);
 char *CorePlayer_GetPropertyStr(void *cp, void *thread, int prop);
@@ -387,18 +387,18 @@ static void run(void *core, void *p) {
 }
 static struct call last;
 
-/* op above; a, b strings, n a number, v four numbers for 9 and 10. The answer: a number, air_page_text() its
- * text (until the next call) */
-__attribute__((export_name("air_page_call"))) int air_page_call(int op, const char *a, const char *b, int n,
-                                                                int v0, int v1, int v2, int v3) {
+/* op above; a, b strings, n a number, v four numbers for 9 and 10. The answer: a number,
+ * reflashed_page_text() its text (until the next call) */
+__attribute__((export_name("reflashed_page_call"))) int
+reflashed_page_call(int op, const char *a, const char *b, int n, int v0, int v1, int v2, int v3) {
   if (last.text) {
     SystemDelete(last.text);
   }
   last = (struct call){op, n, -1, a, b, {v0, v1, v2, v3}, NULL};
-  air_enter_with(run, &last);
+  reflashed_enter_with(run, &last);
   return last.res;
 }
 
-__attribute__((export_name("air_page_text"))) const char *air_page_text(void) {
+__attribute__((export_name("reflashed_page_text"))) const char *reflashed_page_text(void) {
   return last.text;
 }

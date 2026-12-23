@@ -10,9 +10,9 @@ test.skip(!!isMissing, String(isMissing));
 const BLIT = ['air_orig_PixelBlit32Ato32', '_ZL18PixelBlit32Ato32_CRK11BlitContext'];
 const BACKGROUND = ['air_orig_GetBackground32', '_ZN7CRaster15GetBackground32EPS_iiP4RGBI'];
 const DRAW = '_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb';
-const COMPOSITE = ['air_orig_CompositeRGB', 'air_composite_rgb'];
-const COMPOSITE_SOLID = ['air_orig_CompositeSolid', 'air_composite_solid'];
-const BLEND = ['air_orig_BlendRGB', 'air_blend_rgb'];
+const COMPOSITE = ['air_orig_CompositeRGB', 'reflashed_composite_rgb'];
+const COMPOSITE_SOLID = ['air_orig_CompositeSolid', 'reflashed_composite_solid'];
+const BLEND = ['air_orig_BlendRGB', 'reflashed_blend_rgb'];
 
 const NORMAL = 0;
 const LAST_MODE = 14;

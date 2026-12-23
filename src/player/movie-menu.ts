@@ -1,5 +1,5 @@
 // Flash Player's context menu over the movie: the movie's own items, the built-in ones that its ContextMenu leaves on, then
-// Settings and About. src/windows/context-menu.ts draws it; most commands run in the player (plat/page/extif.c, air_player_cmd).
+// Settings and About. src/windows/context-menu.ts draws it; most commands run in the player (plat/page/extif.c, reflashed_player_cmd).
 
 import * as contextMenu from '../windows/context-menu';
 import type { FlashHost, Menu } from './host';

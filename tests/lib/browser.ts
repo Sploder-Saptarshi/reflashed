@@ -16,4 +16,4 @@ export const chromiumWith = (...args: string[]): LaunchOptions => ({
   args: [...SOFTWARE_WEBGL, ...args],
 });
 
-export const CHROMIUM = chromiumWith(AUTOPLAY, '--js-flags=--stack-size=60000');
+export const CHROMIUM = chromiumWith(AUTOPLAY);

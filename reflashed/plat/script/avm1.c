@@ -32,18 +32,14 @@ void __stack_chk_fail(void) {
 // FP35 does there: push the movie into the setup ScriptPlayer, finish it, stop it and run its actions.
 // reflashed/fp35/global_movie.py copies the movie out of FP35 into the work directory and the build compiles
 // it in as fp35_global_swf (Adobe's data, never in the repo).
-extern const unsigned char fp35_global_swf[] __attribute__((weak));
-extern const int fp35_global_swf_len __attribute__((weak));
+extern const unsigned char fp35_global_swf[];
+extern const int fp35_global_swf_len;
 void ScriptPlayer_PushDataBuf(void *sp, const unsigned char *data, int len, _Bool *, _Bool);
 void ScriptPlayer_PushDataComplete(void *sp);
 void ScriptThread_StopPlay(void *thread);
 void CorePlayer_ForceActions(void *cp, void *sp);
 
 void InitGlobalsWithoutScript(void *cp, void *sp, void *global) {
-  if (!&fp35_global_swf_len) {
-    printf("[avm1] no AS2 setup movie in this build: AS2 globals missing\n");
-    return;
-  }
   ScriptPlayer_PushDataBuf(sp, fp35_global_swf, fp35_global_swf_len, 0, 0);
   ScriptPlayer_PushDataComplete(sp);
   ScriptThread_StopPlay(sp);  // ScriptThread is ScriptPlayer's first base

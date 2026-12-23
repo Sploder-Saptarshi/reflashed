@@ -92,7 +92,7 @@ _Bool CorePlayer_DoCallFunction(void *cp, int so, int thread, const char *name, 
                                 u32 n, int option);
 void CorePlayer_DoActions(void *cp, _Bool b);
 void *FlashString16_construct(void *s, void *cp, const char *t, int version);
-int air_enter_with(void (*fn)(void *cp, void *arg), void *arg);  // extif.c
+int reflashed_enter_with(void (*fn)(void *cp, void *arg), void *arg);  // extif.c
 
 // ---- permission
 static int kind_of(int so) {
@@ -402,10 +402,10 @@ void PlatformCamera_PullFrame(void *cam, u32 *px) {
 }
 
 // from the run loop (objc/fw/Audio.m)
-void air_capture_poll(void) {
+void reflashed_capture_poll(void) {
   int kinds = host_av_changed();
   if (kinds) {
-    air_enter_with(changed, &kinds);
+    reflashed_enter_with(changed, &kinds);
   }
   for (int i = 0; i < MAXCAM; i++) {
     if (running[i] && host_cam_fresh(i)) {

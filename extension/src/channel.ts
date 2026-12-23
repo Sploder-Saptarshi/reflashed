@@ -1,10 +1,10 @@
-// How page.ts (the page's own world) and bridge.ts (the extension's) talk: DOM events whose name only the two know. They
-// meet at document_start, before any script of the page runs. The events are synchronous, so a question can be answered at
+// How the page's own world (page/) and the one with rights (answering.ts: the extension's content script, a userscript)
+// talk: DOM events whose name only the two know. They meet at document_start, before any script of the page runs. The events are synchronous, so a question can be answered at
 // once where the ActionScript JIT needs it.
 
-/** page.ts: is the bridge there? */
+/** The page: is anyone there? */
 export const HELLO = 'reflashed-hello';
-/** bridge.ts: yes, and the channel's name is in `detail`. */
+/** The other side: yes, and the channel's name is in `detail`. */
 export const HI = 'reflashed-hi';
 
 export const questionEvent = (channel: string) => channel + 'q';
@@ -16,7 +16,7 @@ export interface Questions {
   options(q: object): Promise<void>;
   /** The visitor's player options. */
   settings(q: object): Promise<Record<string, unknown>>;
-  /** Adds the player's script to the page. */
+  /** Runs the player's script in the page. */
   player(q: object): Promise<void>;
   asset(q: { name: string }): Promise<ArrayBuffer>;
   /** An asset, compiled. */
@@ -29,7 +29,7 @@ export interface Questions {
 /** Answered before dispatchEvent() returns. */
 export interface InstantQuestions {
   compile(q: { bytes: BufferSource }): WebAssembly.Module;
-  asset(q: { name: string }): Uint8Array;
+  asset(q: { name: string }): Uint8Array | null;
 }
 
 export interface PageFetch {

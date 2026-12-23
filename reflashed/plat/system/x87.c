@@ -136,7 +136,7 @@ static double pow2(double t) { /* 2^t as expInternal and powInternal end */
   return fscale(f2xm1(t - n) + 1, n);
 }
 
-double air_x87_log(double x) {
+double reflashed_x87_log(double x) {
   if (!(x > 0) || x == INF) {
     return x == 0 ? -INF : x == INF ? x : __builtin_nan("");
   }
@@ -145,7 +145,7 @@ double air_x87_log(double x) {
   return store(e ? add(mul(LN2, (dd){e, 0}), l) : l);
 }
 
-double air_x87_exp(double x) {
+double reflashed_x87_exp(double x) {
   if (x != x) {
     return x;
   }
@@ -159,7 +159,7 @@ double air_x87_exp(double x) {
   return pow2(t.h + t.l);
 }
 
-double air_x87_pow(double x, double y) { /* powInternal */
+double reflashed_x87_pow(double x, double y) { /* powInternal */
   if (x != x || y != y || x < 0) {
     return __builtin_nan("");
   }
@@ -176,7 +176,7 @@ double air_x87_pow(double x, double y) { /* powInternal */
   return pow2(l * y);
 }
 
-double air_x87_atan2(double y, double x) {
+double reflashed_x87_atan2(double y, double x) {
   double ax = fabs(x), ay = fabs(y);
   if (x != x || y != y) {
     return x + y;
@@ -217,14 +217,14 @@ double air_x87_atan2(double y, double x) {
   return copysign(store(r), y);
 }
 
-double air_x87_atan(double x) {
-  return air_x87_atan2(x, 1);
+double reflashed_x87_atan(double x) {
+  return reflashed_x87_atan2(x, 1);
 }
 
-double air_x87_asin(double x) {
-  return air_x87_atan2(x, __builtin_sqrt(1 - x * x));
+double reflashed_x87_asin(double x) {
+  return reflashed_x87_atan2(x, __builtin_sqrt(1 - x * x));
 }
 
-double air_x87_acos(double x) {
-  return air_x87_atan2(__builtin_sqrt(1 - x * x), x);
+double reflashed_x87_acos(double x) {
+  return reflashed_x87_atan2(__builtin_sqrt(1 - x * x), x);
 }

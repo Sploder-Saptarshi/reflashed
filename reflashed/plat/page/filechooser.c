@@ -106,7 +106,7 @@ _Bool CTPlayer_PrepareForFileSaveDialogImpl(void *cp, void *ctx, const char *fil
 }
 
 // TSafeThread::Start with BrowseInfo::RunShowFilePickerThread (threads.c)
-void air_file_dialog_start(void *thread, void (*start)(void *), void *arg) {
+void reflashed_file_dialog_start(void *thread, void (*start)(void *), void *arg) {
   dialog.thread = thread;
   dialog.start = start;
   dialog.arg = arg;
@@ -114,7 +114,7 @@ void air_file_dialog_start(void *thread, void (*start)(void *), void *arg) {
 }
 
 // the movie went, or cancel()
-void air_file_dialog_stop(void *thread) {
+void reflashed_file_dialog_stop(void *thread) {
   if (dialog.thread == thread) {
     dialog.thread = 0;
   }
@@ -122,12 +122,12 @@ void air_file_dialog_stop(void *thread) {
 
 // the save thread is started with the dialog and waits on a mutex for its outcome: is that still to come
 // (threads.c)?
-_Bool air_file_dialog_pending(void) {
+_Bool reflashed_file_dialog_pending(void) {
   return dialog.thread || (kind == SAVE && picked);
 }
 
 // from the page, when the dialog is closed: the paths (malloc'ed), or null when the user cancelled it
-EXPORT("air_file_dialog_done") void air_file_dialog_done(char *paths) {
+EXPORT("reflashed_file_dialog_done") void reflashed_file_dialog_done(char *paths) {
   if (!dialog.thread) {
     free(paths);
     return;

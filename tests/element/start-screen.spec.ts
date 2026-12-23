@@ -41,7 +41,7 @@ declare global {
 test.beforeEach(async ({ page, server }) => {
   const movie = await readFile(fromRoot('tests/movies/pageapi.swf'));
   slowly(server, decodeURIComponent(MOVIE), Buffer.concat([movie, Buffer.alloc(300_000)]));
-  slowly(server, '/assets/air_player.wasm', await readFile(PLAYER_WASM));
+  slowly(server, '/assets/reflashed.wasm', await readFile(PLAYER_WASM));
   await openPage(page, server, { background: '#456' });
 });
 

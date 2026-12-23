@@ -12,6 +12,15 @@ import { fromRoot, optionalAssets } from './paths';
 /** The oldest browsers with what the player needs (wasm SIMD and exceptions). */
 export const BROWSERS = ['chrome95', 'firefox100', 'safari16.4'];
 
+const ESBUILD_OPTIONS = {
+  bundle: true,
+  format: 'iife',
+  target: BROWSERS,
+  legalComments: 'inline',
+  loader: { '.css': 'text', '.svg': 'text' },
+  logLevel: 'warning',
+} satisfies esbuild.BuildOptions;
+
 export const PLAYER_ENTRIES = {
   reflashed: fromRoot('src/element/index.ts'),
   'js/player': fromRoot('src/player/index.ts'),
@@ -40,29 +49,35 @@ export async function bundle({
 
   const sizes: Record<string, number> = {};
   if (wasm.withTailCalls) {
-    sizes['air_player.wasm'] = await fileSize(wasm.withTailCalls);
+    sizes['reflashed.wasm'] = await fileSize(wasm.withTailCalls);
   }
 
   if (wasm.withoutTailCalls) {
-    sizes['air_player_nt.wasm'] = await fileSize(wasm.withoutTailCalls);
+    sizes['reflashed_nt.wasm'] = await fileSize(wasm.withoutTailCalls);
   }
 
   await esbuild.build({
+    ...ESBUILD_OPTIONS,
     entryPoints: entries,
     outdir: outDir,
-    bundle: true,
-    format: 'iife',
-    target: BROWSERS,
-    legalComments: 'inline',
-    loader: { '.css': 'text', '.svg': 'text' },
     minify,
     sourcemap: minify,
-    logLevel: 'warning',
     define: {
       WASM_BYTES: JSON.stringify(sizes),
       ONLY_NO_TAIL_CALLS: String(!wasm.withTailCalls),
     },
   });
+}
+
+/** One file's bundle as text, for a script that takes the player from a site. */
+export async function bundleText(entry: string, define: Record<string, string> = {}): Promise<string> {
+  const { outputFiles } = await esbuild.build({
+    ...ESBUILD_OPTIONS,
+    entryPoints: [entry],
+    write: false,
+    define: { WASM_BYTES: '{}', ONLY_NO_TAIL_CALLS: 'false', ...define },
+  });
+  return outputFiles[0].text;
 }
 
 /** Tables, fonts and the optional files. */

@@ -57,7 +57,7 @@ static void edge(uint8_t *p, int along, int step, int n, int s) {
 }
 
 /* returns the index of the picture to show */
-int air_h263_post(decoder *d, const picture *p) {
+int reflashed_h263_post(decoder *d, const picture *p) {
   int cur = d->cur;
   if (!(d->method == 2 || (d->method == 0 && p->deblock))) {
     return cur;

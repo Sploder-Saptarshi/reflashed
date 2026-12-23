@@ -35,6 +35,19 @@ older() {
   return 1
 }
 
+# remove_stale_objects <folder> <source>...: the objects in the folder that are of none of the sources, which are gone
+remove_stale_objects() {
+  local folder=$1 object source names=' '
+  shift
+  for source in "$@"; do
+    source=$(basename "$source")
+    names+="${source%.*} "
+  done
+  for object in "$folder"/*.o; do
+    [[ ! -f $object || $names == *" $(basename "$object" .o) "* ]] || rm "$object"
+  done
+}
+
 # in_parallel <command>...: runs the command for each line of stdin, which takes the place of {}
 in_parallel() {
   xargs -r -P"$(nproc)" -I{} "$@"

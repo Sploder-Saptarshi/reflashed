@@ -28,11 +28,11 @@ extern "C" void *malloc(size_t);
 extern "C" void *realloc(void *, size_t);
 extern "C" void free(void *);
 extern "C" int host_jit_compile(const uint8_t *bytes, int len);
-extern "C" int airjit_setjmp_marker(void *, int);
-extern "C" int airjit_trace;
+extern "C" int reflashed_jit_setjmp_marker(void *, int);
+extern "C" int reflashed_jit_trace;
 // [0] wasm bytes, [1] LIR instructions, [2] blocks, [3] failures
-extern "C" uint32_t airjit_wstats[4];
-uint32_t airjit_wstats[4];
+extern "C" uint32_t reflashed_jit_wstats[4];
+uint32_t reflashed_jit_wstats[4];
 
 namespace {
 
@@ -455,7 +455,7 @@ struct Gen {
     case LIR_calld: {
       const CallInfo *ci = i->callInfo();
       uint32_t argc = i->argc();
-      if (ci->_address == (uintptr_t)airjit_setjmp_marker) {
+      if (ci->_address == (uintptr_t)reflashed_jit_setjmp_marker) {
         // setjmp(jmpbuf): clear the id the interpreter's setjmp test reads, remember the buffer,
         // return 0 now and val after a longjmp to it (see the catch in finish())
         get(i->arg(argc - 1));
@@ -679,8 +679,8 @@ struct Gen {
       break;
     default:
       fail("unsupported LIR opcode");
-      if (airjit_trace & 3) {
-        printf("airjit: unsupported LIR opcode %d\n", (int)op);
+      if (reflashed_jit_trace & 3) {
+        printf("jit: unsupported LIR opcode %d\n", (int)op);
       }
       return;
     }
@@ -715,7 +715,7 @@ struct Gen {
       blockOf[k] = -1;
       allocOff[k] = -1;
     }
-    airjit_wstats[1] += nins;
+    reflashed_jit_wstats[1] += nins;
 
     // 2. uses, blocks, frame, setjmp
     nblocks = 1;
@@ -771,7 +771,7 @@ struct Gen {
         allocOff[k] = (int32_t)frameSize;
         frameSize += (uint32_t)((i->size() + 7) & ~7);
       }
-      if (i->isCall() && i->callInfo()->_address == (uintptr_t)airjit_setjmp_marker) {
+      if (i->isCall() && i->callInfo()->_address == (uintptr_t)reflashed_jit_setjmp_marker) {
         if (setjmpPos >= 0) {
           fail("two setjmps");
         }
@@ -815,7 +815,7 @@ struct Gen {
         blockOf[k] = starts ? nblocks++ : -1;
       }
     }
-    airjit_wstats[2] += nblocks;
+    reflashed_jit_wstats[2] += nblocks;
 
     // 2b. GC visibility: an int/pointer value used in another block, or after a call that may collect,
     // lives in a wasm local the collector cannot see; give it a frame slot written at its definition.
@@ -893,7 +893,7 @@ struct Gen {
           }
         }
       }
-      airjit_wstats[2] += 0;
+      reflashed_jit_wstats[2] += 0;
       (void)base;
       free(blk);
       free(callsBefore);
@@ -1348,7 +1348,7 @@ struct Gen {
 }  // namespace
 
 namespace avmplus {
-GprMethodProc airjit_assemble(Fragment *frag, MethodInfo *info, Allocator &alloc) {
+GprMethodProc reflashed_jit_assemble(Fragment *frag, MethodInfo *info, Allocator &alloc) {
   Gen g(alloc);
   bool ok = g.run(frag);
   // a method that only ever throws has no return to tell its type; its callers go by its signature
@@ -1363,17 +1363,17 @@ GprMethodProc airjit_assemble(Fragment *frag, MethodInfo *info, Allocator &alloc
   if (ok) {
     Buf m;
     g.module(m);
-    airjit_wstats[0] += m.n;
+    reflashed_jit_wstats[0] += m.n;
     int fi = host_jit_compile(m.p, (int)m.n);
     if (fi > 0) {
       result = (GprMethodProc)(uintptr_t)fi;
     } else {
-      airjit_wstats[3]++;
+      reflashed_jit_wstats[3]++;
     }
   } else {
-    airjit_wstats[3]++;
-    if (airjit_trace & 3) {
-      printf("airjit: back end declined %p: %s\n", (void *)info, g.why ? g.why : "?");
+    reflashed_jit_wstats[3]++;
+    if (reflashed_jit_trace & 3) {
+      printf("jit: back end declined %p: %s\n", (void *)info, g.why ? g.why : "?");
     }
   }
   free(g.ins);

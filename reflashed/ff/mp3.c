@@ -200,7 +200,8 @@ int PlatformMp3Decoder_Decode(Mp3 *t, short *out, int room, int *written, int *r
 // CMp3Decomp::GetDecompressedData's call to Decode comes through here (reflashed/retarget/ir-patches.txt):
 // Flash Player tops the decoder up before each frame, so that it sees the next header; AIR did so only when
 // the decoder ran dry. CMp3Decomp: offset 296 is the position in the source, 328 the source
-int air_mp3_decode(Mp3 *t, short *out, int room, int *written, int *rate, int *ch, uint8_t *d, int len) {
+int reflashed_mp3_decode(Mp3 *t, short *out, int room, int *written, int *rate, int *ch, uint8_t *d,
+                         int len) {
   int *pos = (int *)(d + 296);
   *pos += PlatformMp3Decoder_Refill(t, len - *pos, *(uint8_t **)(d + 328) + *pos);
   return PlatformMp3Decoder_Decode(t, out, room, written, rate, ch);

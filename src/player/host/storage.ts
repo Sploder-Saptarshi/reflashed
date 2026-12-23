@@ -106,7 +106,7 @@ export function createStorage(context: HostContext, files: Files) {
         isAnswered = true;
         setTimeout(() => {
           try {
-            memory.exports.air_storage_answer(id, Number(allow));
+            memory.exports.reflashed_storage_answer(id, Number(allow));
           } catch (e) {
             log('[store] ' + errorMessage(e));
           }

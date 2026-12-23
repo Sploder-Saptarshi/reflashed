@@ -68,7 +68,7 @@ static int xpos(void *re, int line, int col) {
   return (int)RichEdit_CalcXPos(re, line, col, NULL, 0, NULL) - I(re, RE_HSCROLL);
 }
 
-void air_text_line(void *re, int line, int y, struct metrics *m) {
+void reflashed_text_line(void *re, int line, int y, struct metrics *m) {
   int a, b;
   if (!selected(re, line, &a, &b)) {
     return;
@@ -96,8 +96,8 @@ void air_text_line(void *re, int line, int y, struct metrics *m) {
   }
 }
 
-void air_text_out(void *dev, float x, float y, char *ch, void *next, int n, unsigned rgb, void *ren, void *cx,
-                  void *re, int line, int col) {
+void reflashed_text_out(void *dev, float x, float y, char *ch, void *next, int n, unsigned rgb, void *ren,
+                        void *cx, void *re, int line, int col) {
 #define OUT EDevice_TextOut
   int a, b;
   if (!selected(re, line, &a, &b)) {
@@ -129,7 +129,7 @@ void air_text_out(void *dev, float x, float y, char *ch, void *next, int n, unsi
   }
 }
 
-void air_text_caret(void *re, int line, int y, struct metrics *m) {
+void reflashed_text_caret(void *re, int line, int y, struct metrics *m) {
   if (!B(re, RE_CARET) || I(re, RE_SEL0) != I(re, RE_SEL1) || (I(re, RE_FLAGS) & 0x10000)) {
     return;
   }
@@ -247,15 +247,15 @@ _Bool View_HandleKeyPress(void *view, const struct flashkey *k, _Bool b, int *n)
    Delete, 4 Select All; the enabled ones as in Flash Player: a password can't be copied, a read-only field
    can't change. Paste is left to the page (is there a clipboard?), so its bit only says the field takes one.
  */
-int air_edit_items(void *re) {
+int reflashed_edit_items(void *re) {
   int f = I(re, RE_FLAGS), sel = I(re, RE_SEL0) != I(re, RE_SEL1), secret = f & 16,
       ro = RichEdit_IsReadOnly(re);
   return (sel && !secret && !ro) | (sel && !secret) << 1 | !ro << 2 | (sel && !ro) << 3 | 1 << 4;
 }
 
-void air_edit_do(void *re, int item) {
+void reflashed_edit_do(void *re, int item) {
   static const int codes[5] = {9, 10, 11, 6, 12}; /* the keys HandleKeyPress knows: CUT COPY PASTE DEL ALL */
-  if (item < 0 || item > 4 || !(air_edit_items(re) >> item & 1)) {
+  if (item < 0 || item > 4 || !(reflashed_edit_items(re) >> item & 1)) {
     return;
   }
   struct flashkey k = {.code = codes[item], .special = 1};

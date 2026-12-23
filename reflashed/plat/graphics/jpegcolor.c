@@ -17,7 +17,7 @@ static v128_t mul(v128_t c, int16_t lo14) { /* floor(c * lo14 / 2^13), c in -128
   return wasm_i16x8_narrow_i32x4(l, h);
 }
 
-void air_ycc_rgb_convert(void *cinfo, u8 ***in, unsigned row, u8 **out, int rows) {
+void reflashed_ycc_rgb_convert(void *cinfo, u8 ***in, unsigned row, u8 **out, int rows) {
   int w = ((int *)cinfo)[25] /* output_width */;
   for (; rows > 0; rows--, row++) {
     const u8 *y = in[0][row], *b = in[1][row], *r = in[2][row];

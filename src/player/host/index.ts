@@ -1,7 +1,7 @@
 // The page's side of the player: everything it imports from JavaScript, and what the page does with it.
 // Each file here is one subject; a create...() function gives its imports and, where there is more to do, methods.
 
-import { AirGL } from '../../gl/airgl';
+import { Gles } from '../../gl/gles';
 import { createCapture } from '../capture';
 import { createAudio } from './audio';
 import { createCodePages } from './code-pages';
@@ -35,7 +35,12 @@ export type { Menu, MenuItem } from './menu';
 const DEVICES_PATIENCE = 300;
 
 /** Exports that run ActionScript, which the page calls itself: they cannot wait for a worker. */
-const DIRECT_CALLS = ['air_ei_callin', 'air_player_cmd', 'air_file_dialog_done', 'air_storage_answer'];
+const DIRECT_CALLS = [
+  'reflashed_ei_callin',
+  'reflashed_player_cmd',
+  'reflashed_file_dialog_done',
+  'reflashed_storage_answer',
+];
 
 export function createHost(options: HostOptions) {
   const context = new HostContext(options);
@@ -100,18 +105,18 @@ export function createHost(options: HostOptions) {
     }
 
     const setFlag = (
-      name: 'airjit_enabled' | 'airjit_trace' | 'objc_trace' | 'fw_vfs_trace',
+      name: 'reflashed_jit_enabled' | 'reflashed_jit_trace' | 'objc_trace' | 'fw_vfs_trace',
       value: number,
     ) => {
       memory.int32(exports[name].value)[0] = value;
     };
 
     if (options.jit === false) {
-      setFlag('airjit_enabled', 0);
+      setFlag('reflashed_jit_enabled', 0);
     }
 
     if (options.jitTrace) {
-      setFlag('airjit_trace', options.jitTrace);
+      setFlag('reflashed_jit_trace', options.jitTrace);
     }
 
     if (options.trace) {
@@ -123,10 +128,10 @@ export function createHost(options: HostOptions) {
     }
 
     if (options.asTrace) {
-      memory.bytes[exports.air_astrace.value] = 1;
+      memory.bytes[exports.reflashed_astrace.value] = 1;
     }
 
-    context.gl = new AirGL(options.gl, options.canvas, memory, options.sigs);
+    context.gl = new Gles(options.gl, options.canvas, memory, options.sigs);
   };
 
   /** The movie, and what earlier visits left. */

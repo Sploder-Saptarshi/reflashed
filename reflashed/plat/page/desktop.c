@@ -22,7 +22,7 @@ int snprintf(char *, size_t, const char *, ...);
 int host_desktop(char *buf, int n, int32_t *screen);
 
 // Capabilities.version, $version, System.capabilities.version
-char air_fp_version[15] = "WIN 32,0,0,465";
+char reflashed_fp_version[15] = "WIN 32,0,0,465";
 static char info[160] = "WIN";
 static int32_t scr[2] = {1024, 768};
 #define SYS info
@@ -34,7 +34,7 @@ static const char *maker(void) {
 
 __attribute__((constructor)) static void init(void) {
   if (host_desktop(info, sizeof info, scr) > 0) {
-    memcpy(air_fp_version, SYS, 3);
+    memcpy(reflashed_fp_version, SYS, 3);
   } else {
     memcpy(OSNAME, "Windows 10", 11);
   }
@@ -111,11 +111,11 @@ void *MultitouchClass_get_supportedGestures(void *c) {
   return 0;
 }
 
-void *air_player_string(void *cls, const char *s);
+void *reflashed_player_string(void *cls, const char *s);
 
 // without a touchscreen it stays "none"
 void *MultitouchClass_get_inputMode(void *c) {
-  return air_player_string(c, "none");
+  return reflashed_player_string(c, "none");
 }
 
 // flash.ui.Keyboard
@@ -124,7 +124,7 @@ _Bool KeyboardClass_get_hasVirtualKeyboard(void *c) {
 }
 
 void *KeyboardClass_get_physicalKeyboardType(void *c) {
-  return air_player_string(c, "alphanumeric");
+  return reflashed_player_string(c, "alphanumeric");
 }
 
 // flash.sensors.Accelerometer: Flash Player on a computer makes one, but it is muted and isSupported says no
@@ -139,7 +139,7 @@ _Bool CTAccelerometerEventSource_IsMuted(void *s) {
 // AvmCore::internStringUTF8 through the class closure's VTable -> Traits -> core (armv7 layout)
 void *AvmCore_internStringUTF8(void *core, const char *s, int n, _Bool constant, _Bool strict);
 
-void *air_player_string(void *cls, const char *s) {
+void *reflashed_player_string(void *cls, const char *s) {
   char *vt = *(char **)((char *)cls + 8), *tr = *(char **)(vt + 20);
   return AvmCore_internStringUTF8(*(void **)(tr + 4), s, -1, 0, 1);
 }

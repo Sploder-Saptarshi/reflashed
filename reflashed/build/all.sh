@@ -1,13 +1,10 @@
 #!/bin/bash
 # Builds the whole player and the site from nothing: tools, AIR SDK, avmplus, FFmpeg's decoders, the retargeting, Flash
-# Player 35's ActionScript 1 and 2, and the page's code. Made for Ubuntu 24.04 (LLVM 18); four cores need 10 to 30 minutes.
+# Player 35's ActionScript 1 and 2, and the page's code. It downloads what it needs. Made for Ubuntu 24.04 (LLVM 18); four cores need 10 to 30 minutes.
 #
 #   bash reflashed/build/all.sh [options]
 #
-#   --fp35 <file>        your copy of Flash Player 35's macOS standalone debugger: "Flash Player Debugger.app", its zip,
-#                        or the binary. It holds the ActionScript 1 and 2 code; without it the player runs ActionScript 3
-#                        only. Needed once: it is kept in the build folder.
-#   --work <folder>      where everything downloaded or built goes (default ~/air-build; about 6 GB)
+#   --work <folder>      where everything downloaded or built goes (default ~/reflashed-build; about 6 GB)
 #   --no-old-browsers    don't build the second player, for browsers without wasm tail calls (Chrome 95-111,
 #                        Firefox 100-120, Safari)
 #   --no-apt             don't install packages
@@ -17,8 +14,7 @@
 
 set -eo pipefail
 repository=$(cd "$(dirname "$0")/../.." && pwd)
-build=$HOME/air-build
-fp35_source=
+build=$HOME/reflashed-build
 old_browsers=1
 install_packages=1
 
@@ -29,7 +25,6 @@ usage() {
 
 while [ $# -gt 0 ]; do
   case $1 in
-    --fp35) fp35_source=$(realpath "$2") && shift ;;
     --work) build=$2 && shift ;;
     --no-old-browsers) old_browsers= ;;
     --no-apt) install_packages= ;;
@@ -101,13 +96,17 @@ check_tools() {
   [[ $(clang --version) == *"version 18"* ]] || fail "clang must be version 18, as the bitcode tools are"
 }
 
+# download <address> <file> <SHA-256>
+download() {
+  # curl reports an error when the file is complete already
+  curl -fSL --retry 4 -C - -o "$2" "$1" || true
+  echo "$3  $2" | sha256sum -c
+}
+
 air_sdk() {
   local archive=$build/AIRSDK_Compiler.zip
-  local checksum=0a1fc18ea9930e0d2e5931727012f64110b5630faa5d78f8572400cef5b8d28c
-  # curl reports an error when the file is complete already
-  curl -fSL --retry 4 -C - -o "$archive" \
-    https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip || true
-  echo "$checksum  $archive" | sha256sum -c
+  download https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip "$archive" \
+    0a1fc18ea9930e0d2e5931727012f64110b5630faa5d78f8572400cef5b8d28c
   unzip -q -o "$archive" lib/aot/lib/libRuntimeInterpreter.arm-air.a -d "$build/sdk"
 }
 
@@ -183,7 +182,7 @@ gc_free_functions() {
   callers+='|Audio|AV|UI|NS|SSL|SC[A-Z]|Sec|CV|CM)'
   callers+='|^(CFRunLoop|CFRelease|CFDictionaryApply|CFReadStream|CFWriteStream|CFStream|CFNotification|CFHTTP'
   callers+='|CGDataProvider|CGPDF)'
-  callers+='|^(qsort|bsearch|atexit|exit|abort|raise|signal|sem_wait|sched_yield|setjmp|_setjmp|longjmp|_longjmp|air_'
+  callers+='|^(qsort|bsearch|atexit|exit|abort|raise|signal|sem_wait|sched_yield|setjmp|_setjmp|longjmp|_longjmp|air_orig_|reflashed_'
   callers+='|pthread_(create|exit|join|kill|key_delete|cond_.*|yield.*))'
   cat "$names"/*.txt | awk '
     $(NF - 1) == "U" { used[$NF] = 1; next }
@@ -201,19 +200,15 @@ retarget_air() {
 }
 
 # The arm64 half of the debugger's binary
+# The macOS standalone debugger, 35.0.0.60: its arm64 code has names and is not optimised
 fp35_binary() {
-  local source=$fp35_source unpacked
-  unpacked=$(mktemp -d)
-  if [ -f "$source" ] && unzip -tq "$source" > /dev/null 2>&1; then
-    unzip -q "$source" -d "$unpacked"
-    source=$unpacked
-  fi
-  if [ -d "$source" ]; then
-    source=$(find "$source" -path '*/MacOS/Flash Player Debugger' -type f | head -n 1)
-  fi
-  [ -f "$source" ] || fail "no 'Contents/MacOS/Flash Player Debugger' in $fp35_source"
-  llvm-lipo-18 "$source" -thin arm64 -output "$fp35/fp35dbg_arm64"
-  rm -r "${unpacked:?}"
+  local archive=$build/FlashPlayerDebugger.zip
+  local checksum=c4612d9cc7d2ed921ef8323d2c86e4ae7d83651292206a2f15d91f7ad0b9d98e
+  local item=https://archive.org/download/flash-player-35.0.0.60-20241223
+  download "$item/$checksum/Flash%20Player%20Debugger.zip" "$archive" $checksum
+  unzip -q -o "$archive" -d "$fp35"
+  llvm-lipo-18 "$fp35/Flash Player Debugger.app/Contents/MacOS/Flash Player Debugger" -thin arm64 \
+    -output "$fp35/fp35dbg_arm64"
 }
 
 # AIR's structures, uses of fields, types, tables of virtual functions and symbols, which Flash Player 35's are matched to
@@ -316,14 +311,10 @@ step gc_free_functions "finding the functions that never collect garbage" "$RETA
 step retarget_air "retargeting AIR's 1134 modules to wasm (the long step)" \
   "$finished/llvm_passes" "$finished/gc_free_functions" "$RETARGET"/*.*
 
-if [ -n "$fp35_source" ] || [ -f "$fp35/fp35dbg_arm64" ]; then
-  step fp35_binary "reading Flash Player 35"
-  step air_facts "collecting AIR's layouts and types"
-  step fp35_fields "matching Flash Player 35's fields to AIR's" "$NATIVE"/fp35/{find,match}_fields.py
-  step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/fp35/*
-else
-  say "note: without --fp35 this player runs ActionScript 3 movies only"
-fi
+step fp35_binary "downloading Flash Player 35 and checking it"
+step air_facts "collecting AIR's layouts and types"
+step fp35_fields "matching Flash Player 35's fields to AIR's" "$NATIVE"/fp35/{find,match}_fields.py
+step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/fp35/*
 
 # These find out themselves what changed
 run jit "building the ActionScript 3 JIT"

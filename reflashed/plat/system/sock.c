@@ -3,9 +3,9 @@
 // o.socketProxy) names a WebSocket server that passes the bytes on to host:port (websockify or
 // scripts/socket-proxy.ts). Without one, connections are refused, as on a machine whose network does not let
 // them through. These are the BSD calls AIR's PlatformPrimitiveSocketTCP makes, with Darwin's values.
-// Connecting takes time, which the player gives a thread: threads.c opens the connection (air_sock_open),
-// runs that thread once it is known how it went, and connect() then takes it over. Everything after that is
-// non-blocking.
+// Connecting takes time, which the player gives a thread: threads.c opens the connection
+// (reflashed_sock_open), runs that thread once it is known how it went, and connect() then takes it over.
+// Everything after that is non-blocking.
 #include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
@@ -71,29 +71,29 @@ static int slot(int fd) {
   return fd >= 0 && fd < MAX && socks[fd].used ? fd : -1;
 }
 
-int air_sock_open(const char *host, int port, int tls) {
+int reflashed_sock_open(const char *host, int port, int tls) {
   return host ? host_sock_open(host, port, tls) : 0;
 }
 
-_Bool air_sock_waiting(int id, _Bool open) {
+_Bool reflashed_sock_waiting(int id, _Bool open) {
   return open ? host_sock_state(id) == 0 : host_sock_avail(id) == 0;
 }
 
-_Bool air_sock_pending(int id) {
+_Bool reflashed_sock_pending(int id) {
   return id && host_sock_state(id) == 0;
 }
 
-void air_sock_take(int id) {
+void reflashed_sock_take(int id) {
   opened = id;
 }
 
-void air_sock_drop(int id) {
+void reflashed_sock_drop(int id) {
   if (id) {
     host_sock_close(id);
   }
 }
 
-int air_sock_left(void) {
+int reflashed_sock_left(void) {
   int id = opened;
   opened = 0;
   return id;
@@ -204,14 +204,14 @@ int socket(int d, int t, int p) {
 int connect_(int fd, const Addr *a, unsigned n) __asm__("_connect");
 
 int connect_(int fd, const Addr *a, unsigned n) {
-  int s = slot(fd), id = air_sock_left();
+  int s = slot(fd), id = reflashed_sock_left();
   (void)n;
   if (s < 0) {
-    air_sock_drop(id);
+    reflashed_sock_drop(id);
     return fail(ENOTSOCK);
   }
   if (!id || host_sock_state(id) == 2) {
-    air_sock_drop(id);
+    reflashed_sock_drop(id);
     return fail(ECONNREFUSED);
   }
   socks[s].id = id;
@@ -336,7 +336,7 @@ int shutdown(int fd, int how) {
 }
 
 // vfs.c close()
-_Bool air_sock_close(int fd) {
+_Bool reflashed_sock_close(int fd) {
   int s = slot(fd);
   if (s < 0) {
     return 0;
@@ -376,23 +376,23 @@ int PlatformSecureSocket_InitiateSSL(void *s, const char *host) {
 // Field 1 holds the connection. Connect and receive are called when what they wait for is there, or when the
 // thread is to stop
 #define ID(s) (((int *)(s))[1])
-void air_coro_wait_sock(int id, _Bool open);  // threads.c
+void reflashed_coro_wait_sock(int id, _Bool open);  // threads.c
 
-_Bool air_sock_wait_connect(void *s, const char *host, int port, _Bool tls) {
-  air_sock_drop(ID(s));
-  ID(s) = air_sock_open(host, port, tls);
-  if (!air_sock_pending(ID(s))) {
+_Bool reflashed_sock_wait_connect(void *s, const char *host, int port, _Bool tls) {
+  reflashed_sock_drop(ID(s));
+  ID(s) = reflashed_sock_open(host, port, tls);
+  if (!reflashed_sock_pending(ID(s))) {
     return 0;
   }
-  air_coro_wait_sock(ID(s), 1);
+  reflashed_coro_wait_sock(ID(s), 1);
   return 1;
 }
 
-_Bool air_sock_wait_recv(void *s) {
+_Bool reflashed_sock_wait_recv(void *s) {
   if (!ID(s) || host_sock_avail(ID(s))) {
     return 0;
   }
-  air_coro_wait_sock(ID(s), 0);
+  reflashed_coro_wait_sock(ID(s), 0);
   return 1;
 }
 
@@ -404,7 +404,7 @@ _Bool CTSSLSocket_Connect(void *s, const char *host, int port, _Bool b) {
   if (st == 1 || st == 3) {
     return 1;
   }
-  air_sock_drop(ID(s));
+  reflashed_sock_drop(ID(s));
   ID(s) = 0;
   return 0;
 }
@@ -427,7 +427,7 @@ int CTSSLSocket_Send(void *s, const void *p, int n) {
 }
 
 _Bool CTSSLSocket_Close(void *s) {
-  air_sock_drop(ID(s));
+  reflashed_sock_drop(ID(s));
   ID(s) = 0;
   return 1;
 }

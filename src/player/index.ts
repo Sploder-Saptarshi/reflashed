@@ -5,7 +5,7 @@ import { parse } from '../element/swf-header';
 import { start } from './player';
 import { FlashSettings } from '../settings';
 
-window.AIRPlayer = { start };
+window.ReflashedEngine = { start };
 window.FlashSettings = FlashSettings;
 window.FlashContextMenu = { show, close, isOpen };
 window.SwfSize = { parse };

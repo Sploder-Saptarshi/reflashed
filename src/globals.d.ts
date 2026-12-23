@@ -2,7 +2,7 @@
 
 /** The players' sizes before compression, by file name. */
 declare const WASM_BYTES: Record<string, number>;
-/** This build has only air_player_nt.wasm. */
+/** This build has only reflashed_nt.wasm. */
 declare const ONLY_NO_TAIL_CALLS: boolean;
 
 declare module '*.svg' {
@@ -18,7 +18,7 @@ declare module '*.css' {
 // js/player.js puts these on the window; reflashed.js, which loads it, and pages use them there
 interface Window {
   Reflashed?: import('./element/config').ReflashedGlobal;
-  AIRPlayer?: {
+  ReflashedEngine?: {
     start(
       canvas: HTMLCanvasElement,
       options: import('./player/options').PlayerOptions,

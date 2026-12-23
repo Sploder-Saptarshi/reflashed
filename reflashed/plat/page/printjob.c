@@ -39,7 +39,7 @@ static void job_destroy(uint32_t obj, uint32_t data) {
   }
 }
 
-void air_as2_printjob(NativeInfo *ni) {
+void reflashed_as2_printjob(NativeInfo *ni) {
   void *o = CorePlayer_ToObject(ni->core, &ni->self);
   if (!o) {
     return;
@@ -54,7 +54,7 @@ void air_as2_printjob(NativeInfo *ni) {
     ScriptObject_SetDestroyFunc(o, job_destroy);
     // the getters are numbered 1, 3, 5... in this order
     ScriptObject_SetupNativeProperties(o, "paperHeight\0paperWidth\0pageHeight\0pageWidth\0orientation\0",
-                                       air_as2_printjob, 1);
+                                       reflashed_as2_printjob, 1);
     if (!job) {
       job = o;
     }
@@ -91,6 +91,6 @@ void air_as2_printjob(NativeInfo *ni) {
 }
 
 // Only for Adobe's own test automation: without it Flash Player's functions return at once too.
-void air_as2_stagecapture(NativeInfo *ni) {
+void reflashed_as2_stagecapture(NativeInfo *ni) {
   (void)ni;
 }

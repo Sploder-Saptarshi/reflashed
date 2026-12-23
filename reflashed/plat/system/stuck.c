@@ -9,11 +9,11 @@ bool CTPlayer_AskToKillScriptImpl(void *player, int view) {
   return host_kill_script() != 0;
 }
 
-// AVM2 throws errors #1502 and #1503 (jit/airjit.cpp, air_script_timeout). avmplus::EnterScriptTimeout's
+// AVM2 throws errors #1502 and #1503 (jit/jit.cpp, reflashed_script_timeout). avmplus::EnterScriptTimeout's
 // constructor, whose start of the clock AIR leaves out: `on` says that the destructor has to stop it.
 bool PlayerAvmCore_StartTimeout(void *core);
 
-void air_enter_timeout(
+void reflashed_enter_timeout(
     struct {
       void *core;
       bool on;
@@ -35,6 +35,6 @@ void CorePlayer_OutOfMemoryShutdown(void *player) {
 // JSON and XML check the memory stack at every level, but their levels are cheap there and dear on the
 // browser's own stack, whose end cannot be caught. ir-patches.txt gives each level some bytes more, so that
 // error #1023 comes first; this keeps them.
-void air_stack_pad(void *p) {
+void reflashed_stack_pad(void *p) {
   __asm__ volatile("" ::"r"(p));
 }

@@ -137,7 +137,7 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
 
   /** Tells the player how a dialog ended: the picked files' paths, or null. */
   const answerDialog = (paths: string[] | null) =>
-    memory.exports.air_file_dialog_done(
+    memory.exports.reflashed_file_dialog_done(
       paths ? memory.allocateString(paths.map((path) => path + '\n').join('')) : 0,
     );
 

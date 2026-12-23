@@ -3,6 +3,7 @@
 //   npm run build               build/web: the player and the test page, as the tests serve them
 //   npm run build:site          build/site and build/reflashed-site.zip: to put on a web server
 //   npm run build:extension     build/extension: Chrome and Firefox extensions, unpacked and zipped
+//   npm run build:userscript    build/reflashed.user.js: for Tampermonkey, Violentmonkey and Greasemonkey
 //
 // W (or REFLASHED_WASM) says where the native build is: see paths.ts.
 
@@ -13,6 +14,7 @@ import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { buildExtensions } from './extension';
 import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, WEB } from './paths';
 import { buildSite } from './site';
+import { buildUserscript } from './userscript';
 
 async function buildWeb(): Promise<void> {
   await bundle({
@@ -31,6 +33,7 @@ const targets: Record<string, () => Promise<void>> = {
   web: buildWeb,
   site: buildSite,
   extension: buildExtensions,
+  userscript: buildUserscript,
 };
 
 const target = process.argv[2] ?? 'web';
@@ -39,7 +42,7 @@ if (!(target in targets)) {
   process.exit(2);
 }
 
-if (target !== 'web' && !existsSync(PLAYER_WASM)) {
+if (['site', 'extension'].includes(target) && !existsSync(PLAYER_WASM)) {
   console.error(
     `no ${PLAYER_WASM}: build it first (docs/HOWTO.md), or say where it is with W or REFLASHED_WASM`,
   );

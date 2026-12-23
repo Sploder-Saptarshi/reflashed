@@ -4,9 +4,9 @@
 // scheduler (src/player/host/threads.ts) resumes it. One thread runs at a time, so memory shared between
 // isolates (shareable ByteArrays, the GC heap) needs no atomics. A thread gives up the processor when it
 // waits (mutex, condition, sleep, empty run loop) and, every few ms, from the safepoint poll at the back edge
-// of a loop (jit/airjit.cpp), so a worker that computes does not stop the movie. The main thread waits the
+// of a loop (jit/jit.cpp), so a worker that computes does not stop the movie. The main thread waits the
 // same way once there are workers: the host then calls the player through WebAssembly.promising
-// (air_main_may_wait). Browsers without JSPI: Worker.isSupported is false.
+// (reflashed_main_may_wait). Browsers without JSPI: Worker.isSupported is false.
 #include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
@@ -14,7 +14,7 @@
 IMPORT("host_now") double host_now(void);
 IMPORT("host_abort") _Noreturn void host_abort(int);
 IMPORT("host_threads") int host_threads(void);  // whether the browser can (JSPI)
-// a thread to run: the host calls air_thread_main(id)
+// a thread to run: the host calls reflashed_thread_main(id)
 IMPORT("host_thread_new") void host_thread_new(int id);
 IMPORT("host_thread_wake") void host_thread_wake(void);  // some thread can go on
 IMPORT("host_suspend") void host_suspend(int id);  // returns when the host resumes thread id
@@ -23,7 +23,7 @@ void free(void *);
 void *memset(void *, int, size_t);
 void *calloc(size_t, size_t);
 void *fw_pool_swap(void *top);  // objc/fw/NSObject.m: this thread's autorelease pools
-void *air_coro_swap(void *co);  // threads.c: the coroutine that is running
+void *reflashed_coro_swap(void *co);  // threads.c: the coroutine that is running
 uintptr_t rt_stack_high(void);
 
 enum { KEYS = 256, MAXT = 64, STACK = 1 << 20, SLICE = 5 };
@@ -52,7 +52,7 @@ static double slice_end;
 static int polls = 16;
 static double poll_at;
 // safepoint polls until the next look at the clock; compiled code counts it down itself
-int air_poll_left = 16;
+int reflashed_poll_left = 16;
 
 static inline void *sp_get(void) {
   void *p;
@@ -64,36 +64,36 @@ static inline void sp_set(void *p) {
   __asm__ volatile("local.get %0\nglobal.set __stack_pointer" : : "r"(p) : "memory");
 }
 
-_Bool air_is_main(void) {
+_Bool reflashed_is_main(void) {
   return me == threads;
 }
 
 // the run loop's key (objc/fw/CF.m): 0-th is the main one
-void *air_thread_self(void) {
+void *reflashed_thread_self(void) {
   return me;
 }
 
-void *air_thread_mainthread(void) {
+void *reflashed_thread_mainthread(void) {
   return threads;
 }
 
 // its NSThread (Foundation.m)
-void **air_thread_ns(void) {
+void **reflashed_thread_ns(void) {
   return &me->ns;
 }
 
-void air_thread_core(void *core) {
+void reflashed_thread_core(void *core) {
   me->core = core;
 }
 
 static void leave(T *t) {
   t->pool = fw_pool_swap(0);
-  t->co = air_coro_swap(0);
+  t->co = reflashed_coro_swap(0);
 }
 
 static void enter(T *t) {
   fw_pool_swap(t->pool);
-  air_coro_swap(t->co);
+  reflashed_coro_swap(t->co);
   me = t;
 }
 
@@ -164,9 +164,9 @@ static void wake(T *t) {
 // ---- the scheduler's side
 #define EXPORT(n) __attribute__((export_name(n)))
 
-// the thread that has waited longest among those that can go on; -1: none, then air_thread_due says when one
-// can
-EXPORT("air_thread_next") int air_thread_next(void) {
+// the thread that has waited longest among those that can go on; -1: none, then reflashed_thread_due says
+// when one can
+EXPORT("reflashed_thread_next") int reflashed_thread_next(void) {
   double now = host_now();
   T *best = 0;
   for (T *t = threads; t < threads + MAXT; t++) {
@@ -188,7 +188,7 @@ EXPORT("air_thread_next") int air_thread_next(void) {
   return best->id;
 }
 
-EXPORT("air_thread_due") double air_thread_due(void) {
+EXPORT("reflashed_thread_due") double reflashed_thread_due(void) {
   double d = 1e300;
   for (T *t = threads; t < threads + MAXT; t++) {
     if (t->used && !t->done && t->since) {
@@ -203,16 +203,16 @@ EXPORT("air_thread_due") double air_thread_due(void) {
   return d < 1e300 ? d : -1;
 }
 
-void air_core_arm(void *core);  // jit/airjit.cpp
+void reflashed_core_arm(void *core);  // jit/jit.cpp
 
 // whether the main thread can wait in the code the host calls now; its old answer
-EXPORT("air_main_may_wait") int air_main_may_wait(int on) {
+EXPORT("reflashed_main_may_wait") int reflashed_main_may_wait(int on) {
   int was = threads->may_wait;
   threads->may_wait = on;
   if (on && active) {
     slice_end = host_now() + 2 * SLICE;
     if (threads->core) {
-      air_core_arm(threads->core);
+      reflashed_core_arm(threads->core);
     }
   }
   return was;
@@ -239,7 +239,7 @@ __attribute__((noinline)) static void body(T *t) {
   t->result = t->fn(t->arg);
 }
 
-EXPORT("air_thread_main") __attribute__((noinline)) void air_thread_main(int id) {
+EXPORT("reflashed_thread_main") __attribute__((noinline)) void reflashed_thread_main(int id) {
   T *t = &threads[id];
   threads->sp = sp_get();
   leave(threads);
@@ -255,7 +255,7 @@ EXPORT("air_thread_main") __attribute__((noinline)) void air_thread_main(int id)
 
 // a thread died of a wasm trap: what it held stays locked, as after a crash, but the page goes on in the main
 // thread's state
-EXPORT("air_thread_died") void air_thread_died(int id) {
+EXPORT("reflashed_thread_died") void reflashed_thread_died(int id) {
   T *t = &threads[id];
   if (me == t) {
     leave(t);
@@ -265,12 +265,12 @@ EXPORT("air_thread_died") void air_thread_died(int id) {
   t->done = 1;
 }
 
-// ---- slices: called from the safepoint poll of ActionScript loops (jit/airjit.cpp); true when the thread
+// ---- slices: called from the safepoint poll of ActionScript loops (jit/jit.cpp); true when the thread
 // should give way
-void air_script_timeout(void *core);
+void reflashed_script_timeout(void *core);
 
-_Bool air_slice_poll(void) {
-  if (--air_poll_left > 0) {
+_Bool reflashed_slice_poll(void) {
+  if (--reflashed_poll_left > 0) {
     return 0;
   }
   double now = host_now();
@@ -283,9 +283,9 @@ _Bool air_slice_poll(void) {
                                                        : polls;
   }
   poll_at = now;
-  air_poll_left = polls;
+  reflashed_poll_left = polls;
   if (me == threads) {
-    air_script_timeout(me->core);
+    reflashed_script_timeout(me->core);
   }
   return active && may_wait() && now >= slice_end;
 }
@@ -364,7 +364,7 @@ int pthread_mutex_destroy(void *m) {
 }
 
 // locking it from a safepoint gate (SafepointHelper_RecursiveMutex) means: let the others run
-char air_yield_mutex[64];
+char reflashed_yield_mutex[64];
 
 int pthread_mutex_trylock(void *m) {
   if (!active) {
@@ -382,7 +382,7 @@ int pthread_mutex_lock(void *m) {
   if (!active) {
     return 0;
   }
-  if (m == air_yield_mutex) {
+  if (m == reflashed_yield_mutex) {
     yield_now();
     return 0;
   }
@@ -459,12 +459,12 @@ int pthread_cond_broadcast(void *c) {
   return 0;
 }
 
-void air_main_deadlock(void);  // jit/airjit.cpp: ends the script as after a timeout
+void reflashed_main_deadlock(void);  // jit/jit.cpp: ends the script as after a timeout
 
 static int cond_wait(void *c, void *m, double until) {
   if (!may_wait() || !active) {
     if (until >= 1e300) {
-      air_main_deadlock();
+      reflashed_main_deadlock();
     }
     return 60;
   }
@@ -507,11 +507,11 @@ int _pthread_cond_timedwait(void *c, void *m, const ts_t *t) {
   return cond_wait(c, m, host_now() + (ms > 0 ? ms : 0));
 }
 
-int air_thread_ok; /* threads.c runs this one as a coroutine */
+int reflashed_thread_ok; /* threads.c runs this one as a coroutine */
 
 int pthread_create(T **out, const void *a, void *(*f)(void *), void *arg) {
   (void)a;
-  if (air_thread_ok) {
+  if (reflashed_thread_ok) {
     return 0;
   }
   // helpers that the code does without
@@ -540,7 +540,7 @@ int pthread_create(T **out, const void *a, void *(*f)(void *), void *arg) {
     threads->used = 1;
     slice_end = host_now() + 2 * SLICE;
     if (threads->core) {
-      air_core_arm(threads->core);
+      reflashed_core_arm(threads->core);
     }
   }
   if (out) {
@@ -657,47 +657,48 @@ extern void *vmbase_SafepointRecord_m_current[2];
 void VMPI_callWithRegistersSaved(void (*)(void *, void *), void *);
 void vmbase_SafepointHelper_RecursiveMutex_lockInSafepointGate(void *, void *);
 
-void air_yield_gate(void) {  // let the others run; a safepoint task may run meanwhile
+void reflashed_yield_gate(void) {  // let the others run; a safepoint task may run meanwhile
   int *rec = pthread_getspecific(*(unsigned long *)vmbase_SafepointRecord_m_current);
   if (rec && !*rec) {
-    VMPI_callWithRegistersSaved(vmbase_SafepointHelper_RecursiveMutex_lockInSafepointGate, air_yield_mutex);
+    VMPI_callWithRegistersSaved(vmbase_SafepointHelper_RecursiveMutex_lockInSafepointGate,
+                                reflashed_yield_mutex);
   } else {
     yield_now();
   }
 }
 
-void air_loop_wake(void *t_) {
+void reflashed_loop_wake(void *t_) {
   T *t = t_;
   if (t->idle && !t->ready) {
     wake(t);
   }
 }
 
-void air_loop_stop(void *t_) {
+void reflashed_loop_stop(void *t_) {
   T *t = t_;
   t->loop_stop = 1;
-  air_loop_wake(t);
+  reflashed_loop_wake(t);
 }
 
 // A message for a player's event queue (MessageChannel, loads, state changes). AIR serves the movie's from
 // its run loop and a worker's on the main thread too; ActionScript of a worker runs on its own thread here.
-// jit/airjit.cpp
+// jit/jit.cpp
 void CorePlayer_ProcessASyncMessages(void *player, int ms);
-void *air_core_player(void *core);
+void *reflashed_core_player(void *core);
 void air_orig_notify_loop(void *, void *);
 
 void NetworkASync_PlatformNotifyPlayerRunLoop(void *self, void *player) {
   for (T *t = threads + 1; active && t < threads + MAXT; t++) {
-    if (t->used && !t->done && t->core && air_core_player(t->core) == player) {
+    if (t->used && !t->done && t->core && reflashed_core_player(t->core) == player) {
       t->async = 1;
-      air_loop_wake(t);
+      reflashed_loop_wake(t);
       return;
     }
   }
   air_orig_notify_loop(self, player);
 }
 
-void air_loop_run(void) {
+void reflashed_loop_run(void) {
   T *t = me;
   if (t == threads) {
     return;
@@ -708,7 +709,7 @@ void air_loop_run(void) {
   while (!t->loop_stop) {
     if (t->async) {
       t->async = 0;
-      void *p = air_core_player(t->core);
+      void *p = reflashed_core_player(t->core);
       if (p) {
         CorePlayer_ProcessASyncMessages(p, 3600000);
       }

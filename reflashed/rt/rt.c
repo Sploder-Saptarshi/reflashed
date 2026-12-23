@@ -1382,12 +1382,12 @@ int pthread_cond_timedwait_relative_np(void *c, void *m, const void *t) {
 }
 
 IMPORT("host_thread_create") int host_thread_create(void *(*f)(void *), void *arg);
-int air_thread_ok; /* plat/system/threads.c runs this one as a coroutine */
+int reflashed_thread_ok; /* plat/system/threads.c runs this one as a coroutine */
 
 int pthread_create(void *t, const void *a, void *(*f)(void *), void *arg) {
   (void)t;
   (void)a;
-  if (air_thread_ok) {
+  if (reflashed_thread_ok) {
     return 0;
   }
   return host_thread_create(f, arg);

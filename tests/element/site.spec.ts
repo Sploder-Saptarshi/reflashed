@@ -33,7 +33,7 @@ test.afterAll(() => {
 });
 
 test('serve.py sends brotli copies, and 304 to who has them', async () => {
-  const wasm = `${address}/assets/air_player.wasm`;
+  const wasm = `${address}/assets/reflashed.wasm`;
   const response = await fetch(wasm, { headers: { 'accept-encoding': 'br' } });
   await response.arrayBuffer();
   expect(response.headers.get('content-encoding')).toBe('br');

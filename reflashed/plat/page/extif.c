@@ -5,9 +5,9 @@
  * (<invoke name=...><arguments>...</arguments></invoke>, results as <string>, <number>, <object>, ...); the
  * host (src/player/host/external-interface.ts) turns it into page JavaScript calls and back.
  *
- * Page -> ActionScript: air_ei_callin(xml) enters the player (reflashed/retarget/keyboard_events.py mode 4)
- * and hands the request to ExternalInterfaceGlobalData::CallIn, which finds the callback that addCallback
- * registered. */
+ * Page -> ActionScript: reflashed_ei_callin(xml) enters the player (reflashed/retarget/keyboard_events.py
+ * mode 4) and hands the request to ExternalInterfaceGlobalData::CallIn, which finds the callback that
+ * addCallback registered. */
 #include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
@@ -57,12 +57,12 @@ void CTPlayer_AddCallback(void *self, const char *name) {
 }
 
 /* ---- running code inside the player (see keyboard_events.py) */
-void air_key_event(void *player, void *arg, int mode);
+void reflashed_key_event(void *player, void *arg, int mode);
 void *runtime_AIRRuntime_getRuntime(void);
 static void (*entered_fn)(void *);
 static void *entered_view; /* the stage's coreplayer::View, while a call runs entered */
 
-_Bool air_entered_cb(void *view, void *arg, void *unused) {
+_Bool reflashed_entered_cb(void *view, void *arg, void *unused) {
   (void)unused;
   entered_view = view;
   if (entered_fn) {
@@ -71,7 +71,7 @@ _Bool air_entered_cb(void *view, void *arg, void *unused) {
   return 0;
 }
 
-static int air_enter(void (*fn)(void *), void *arg) {
+static int reflashed_enter(void (*fn)(void *), void *arg) {
   char *rt = runtime_AIRRuntime_getRuntime();
   void *player = rt ? *(void **)(rt + 52) : NULL; /* AIRRuntime's CTPlayer (CorePlayer at offset 0) */
   if (!player) {
@@ -79,7 +79,7 @@ static int air_enter(void (*fn)(void *), void *arg) {
   }
   void (*prev)(void *) = entered_fn;
   entered_fn = fn;
-  air_key_event(player, arg, 4);
+  reflashed_key_event(player, arg, 4);
   entered_fn = prev;
   return 1;
 }
@@ -98,9 +98,9 @@ static void do_with(void *p) {
   }
 }
 
-int air_enter_with(void (*fn)(void *, void *), void *arg) {
+int reflashed_enter_with(void (*fn)(void *, void *), void *arg) {
   struct with w = {fn, arg};
-  return air_enter(do_with, &w);
+  return reflashed_enter(do_with, &w);
 }
 
 void *CorePlayer_GetExternalInterfaceGlobalData(void *core);
@@ -122,9 +122,9 @@ static void do_callin(void *p) {
 
 /* exported: the request XML in wasm memory -> the result XML (owned by the player; NULL when nothing
  * answered) */
-char *air_ei_callin(char *xml) {
+char *reflashed_ei_callin(char *xml) {
   struct callin c = {xml, NULL};
-  return air_enter(do_callin, &c) ? c.result : NULL;
+  return reflashed_enter(do_callin, &c) ? c.result : NULL;
 }
 
 /* ExternalInterface.objectID: the id of the element the player sits in (the caller keeps no copy) */
@@ -150,14 +150,14 @@ _Bool View_MiddleMouseUp(void *view, int x, int y, int n);
 /* the cursor for what is under the mouse now (hand over buttons and links, I-beam over text): AIR for iOS
    never asks, having no cursor, so it is worked out after every mouse event (plat/page/cursor.c shows it) */
 int View_CalculateCursor(void *view);
-void air_cursor_show(int type);
+void reflashed_cursor_show(int type);
 
 static void update_cursor(void) {
   void *v = entered_view;
   if (!v) {
     return;
   }
-  air_cursor_show(View_CalculateCursor(v));
+  reflashed_cursor_show(View_CalculateCursor(v));
 }
 
 struct mouse {
@@ -171,7 +171,7 @@ _Bool EventDispatcherObject_HasAnyEventListeners(void *o, void *type, _Bool b);
 static void *cm_watch, *cm_down, *cm_click;
 static int cm_seen, cm_taken, cm_heard;
 static void *cm_target;
-void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target);
+void reflashed_ctxmenu_open(void *cp, char *dl, int x, int y, void *target);
 
 _Bool EventDispatcherObject_DispatchMouseEvent(void *o, void *type, _Bool b, _Bool c, double x, double y,
                                                void *rel, int d, int e, _Bool *f, _Bool g) {
@@ -202,9 +202,9 @@ _Bool EventDispatcherObject_DispatchMouseEvent(void *o, void *type, _Bool b, _Bo
   return air_orig_DispatchMouseEvent(o, type, b, c, x, y, rel, d, e, f, g);
 }
 
-/* after a right button press: 1 if Flash Player would open its context menu (see air_ctxmenu_items for the
- * movie's) */
-int air_ctxmenu_wanted(void) {
+/* after a right button press: 1 if Flash Player would open its context menu (see reflashed_ctxmenu_items for
+ * the movie's) */
+int reflashed_ctxmenu_wanted(void) {
   return cm_seen;
 }
 
@@ -348,8 +348,8 @@ static void wheel(void *v, int x, int y, int delta) {
 #define AUX_EDIT 24 /* its RichEdit */
 #define RE_FLAGS 8 /* RichEdit: 4096 not selectable */
 void *GCWeakRef_get(void *ref);
-int air_edit_items(void *re);
-void air_edit_do(void *re, int item);
+int reflashed_edit_items(void *re);
+void reflashed_edit_do(void *re, int item);
 
 static void *focus(void *dl) {
   void *r = dl ? *(void **)((char *)dl + DL_FOCUS) : NULL;
@@ -373,7 +373,7 @@ static void *field(void *so) { /* a selectable text field's RichEdit */
 static int
     cm_edit; /* the last right press was on the focused field: its Edit menu's items (textdraw.c), else 0 */
 
-int air_ctxmenu_edit(void) {
+int reflashed_ctxmenu_edit(void) {
   return cm_edit;
 }
 
@@ -441,13 +441,13 @@ static void do_mouse(void *p) {
       void *so = (void *)(uintptr_t)DisplayList_HitButton(dl, pt, 0), *re = field(so);
       if (re && focus(dl) == so) {
         if (had == so) {
-          cm_edit = air_edit_items(re);
+          cm_edit = reflashed_edit_items(re);
         } else {
           cm_seen = 0;
         }
       }
       if (cm_seen) {
-        air_ctxmenu_open(cp, dl, m->x, m->y, cm_target);
+        reflashed_ctxmenu_open(cp, dl, m->x, m->y, cm_target);
       }
     }
     break;
@@ -467,9 +467,9 @@ static void do_mouse(void *p) {
 /* exported: type 0 move, 1 left down, 2 left up, 3/4 right down/up, 5/6 middle down/up, 7 wheel (buttons =
    delta in lines, up positive), 8 the mouse has left; otherwise buttons = held buttons (bit 0 left), and for
    a press or release its click count << 8 (2 double, 3 triple click) */
-int air_mouse(int type, int x, int y, int buttons) {
+int reflashed_mouse(int type, int x, int y, int buttons) {
   struct mouse m = {type, x, y, buttons};
-  return air_enter(do_mouse, &m);
+  return reflashed_enter(do_mouse, &m);
 }
 
 /* ---- after the player's element changed size (objc/fw/UIKit.m fw_resize): redraw the whole stage, as Flash
@@ -486,8 +486,8 @@ static void do_invalidate(void *p) {
   }
 }
 
-int air_invalidate(void) {
-  return air_enter(do_invalidate, NULL);
+int reflashed_invalidate(void) {
+  return reflashed_enter(do_invalidate, NULL);
 }
 
 /* ---- the context menu's built-in commands (Flash Player's Zoom In/Out, Show All, Quality, Play, Loop,
@@ -502,14 +502,14 @@ void PlayerDebugger_OnToggleLoop(void *);
 void PlayerDebugger_OnRewind(void *);
 void CorePlayer_SetQualityStr(void *cp, const char *q);
 void CorePlayer_GotoFrame(void *cp, int f);
-int air_ctxmenu_select_item(int index);
-int air_storage_usage(char *cp, int check);
+int reflashed_ctxmenu_select_item(int index);
+int reflashed_storage_usage(char *cp, int check);
 #define CP_PD 68
 #define CP_SPLAYER 428 /* ScriptPlayer* (its ScriptThread at offset 0) */
 #define ST_FLAGS 40 /* ScriptThread: bit 0 loop, bit 1 playing */
 static int cmd_code, cmd_res;
 static const char *cmd_arg;
-void air_fullscreen(void *view, int arg); /* fullscreen.c */
+void reflashed_fullscreen(void *view, int arg); /* fullscreen.c */
 
 static void do_cmd(void *p) {
   (void)p;
@@ -548,16 +548,16 @@ static void do_cmd(void *p) {
       }
     }
     break;
-  case 10: cmd_res = air_ctxmenu_select_item((int)(uintptr_t)cmd_arg); break;
+  case 10: cmd_res = reflashed_ctxmenu_select_item((int)(uintptr_t)cmd_arg); break;
   case 12: {
     void *re = field(focus(*(void **)((char *)v + 36)));
     if (re) {
-      air_edit_do(re, (int)(uintptr_t)cmd_arg);
+      reflashed_edit_do(re, (int)(uintptr_t)cmd_arg);
     }
     break;
   }
-  case 13: cmd_res = air_storage_usage(cp, (int)(uintptr_t)cmd_arg); break;
-  case 15: air_fullscreen(v, (int)(uintptr_t)cmd_arg); break;
+  case 13: cmd_res = reflashed_storage_usage(cp, (int)(uintptr_t)cmd_arg); break;
+  case 15: reflashed_fullscreen(v, (int)(uintptr_t)cmd_arg); break;
   case 11:
     cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0;
     if (dl) {
@@ -578,10 +578,10 @@ static void do_cmd(void *p) {
    (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 13 the site's storage in use (arg 1: its limit changed),
    15 full screen (arg 0 the page left it, 2 its keyboard was allowed), 11 -> state bits (bit 0 loop, bit 1
    playing, bit 16 zoomed in, bit 17 at 100%) */
-int air_player_cmd(int cmd, const char *arg) {
+int reflashed_player_cmd(int cmd, const char *arg) {
   cmd_code = cmd;
   cmd_arg = arg;
   cmd_res = 0;
-  air_enter(do_cmd, NULL);
+  reflashed_enter(do_cmd, NULL);
   return cmd_res;
 }

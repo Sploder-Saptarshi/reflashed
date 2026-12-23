@@ -20,10 +20,11 @@ fi
 sources=("$AVMPLUS"/core/{CodegenLIR,LirHelper,InvokerCompiler,Verifier,FrameState,Coder,MethodEnv}.cpp
   "$AVMPLUS"/nanojit/{LIR,Allocator,Containers,njconfig,CodeAlloc,Fragmento}.cpp
   "$AVMPLUS/MMgc/GCGlobalNew.cpp"
-  "$NATIVE"/jit/{airjit,wasmback,jitstubs}.cpp)
+  "$NATIVE"/jit/{jit,wasmback,jitstubs}.cpp)
 shared=("$AVMPLUS"/{core,nanojit,MMgc}/*.h "$NATIVE"/avmcfg/* "$NATIVE/avmplus-air32.patch"
   "$RETARGET/prepare_jit.py" "$NATIVE/build/jit.sh")
 
+remove_stale_objects "$out" "${sources[@]}"
 for source in "${sources[@]}"; do
   name=$(basename "$source" .cpp)
   if older "$out/$name.o" "$source" "${shared[@]}"; then

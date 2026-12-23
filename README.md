@@ -6,11 +6,12 @@ Plays Flash in today's browsers: ActionScript 1, 2 and 3, Stage3D, video, sound,
 Workers. It is not an emulator written anew but Adobe's own runtime, rebuilt for WebAssembly, so that movies behave as they
 did in Flash Player.
 
-It comes in three forms:
+It comes in four forms:
 
 - **a script** that replaces the Flash content of a web page: [docs/API.md](docs/API.md)
 - **a site** with a viewer, to put on a server or run locally
 - **a browser extension**: [extension/README.md](extension/README.md)
+- **a userscript** for Tampermonkey, Violentmonkey and Greasemonkey: [userscript/README.md](userscript/README.md)
 
 Chrome and Edge 95, Firefox 100 and Safari 16.4 are the oldest browsers that run it (the extension: Chrome 95, Firefox 115).
 
@@ -21,19 +22,19 @@ WebAssembly, puts its own versions of Apple's frameworks under it, and adds what
 for ActionScript 3, and ActionScript 1 and 2, lifted from Flash Player 35. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 explains the parts.
 
-Nothing of Adobe's is in this repository. The build downloads the SDK from Adobe; Flash Player 35 is your own copy.
+Nothing of Adobe's is in this repository. The build downloads the SDK from Adobe, and Flash Player 35's standalone
+debugger for macOS from archive.org.
 
 ## Building
 
 On Ubuntu 24.04, with about 7 GB of free disk space:
 
 ```bash
-bash reflashed/build/all.sh --fp35 "/path/to/Flash Player Debugger.app"
+bash reflashed/build/all.sh
 ```
 
 It installs the tools it needs, takes 10 to 30 minutes on four cores, and ends with `build/reflashed-site.zip`. Unzip that,
-run `python3 serve.py` in it and open http://localhost:8080. `--fp35` is Flash Player 35's standalone debugger for macOS (the
-app, a zip of it, or the binary inside); without it, only ActionScript 3 movies run.
+run `python3 serve.py` in it and open http://localhost:8080.
 
 [docs/HOWTO.md](docs/HOWTO.md) has everything else: rebuilding after a change, the tests, debugging a movie.
 
@@ -43,7 +44,7 @@ app, a zip of it, or the binary inside); without it, only ActionScript 3 movies 
 |---|---|
 | `src/` | what runs in the page, in TypeScript: the player's host, the `<reflashed-player>` element, WebGL, the menu and settings windows |
 | `reflashed/` | the native side, in C, C++ and Objective-C: the bitcode translation, the frameworks, the JIT ([reflashed/README.md](reflashed/README.md)) |
-| `extension/` | the browser extension |
+| `extension/`, `userscript/` | the browser extension, and the userscript made of the same code |
 | `site/` | the viewer's pages |
 | `scripts/` | bundling, packing, the socket proxy |
 | `tests/` | the tests and their movies |

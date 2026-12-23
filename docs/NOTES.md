@@ -220,7 +220,7 @@ aligned blocks). `airwasm/rt/rt.c`: allocator, string/stdio/time/ctype (`_Defaul
 offsets), single-thread pthreads, OSAtomic, C++ ABI, saveSetjmp/testSetjmp/__wasm_longjmp, math via JS
 imports; `_initialize` makes the module a reactor (otherwise wasm-ld wraps every export with constructor
 calls). Host `airwasm/host/host.cpp`: AvmCore/Toplevel/CodeContext subclasses, MMGC_ENTER, builtins,
-user domain, `air_run(abc)`. Output 2.9 MB wasm; init 20-35 ms in node.
+user domain, `reflashed_run(abc)`. Output 2.9 MB wasm; init 20-35 ms in node.
 
 **Native reference** (`airwasm/build_native.sh`, `tools/air/retarget_native.sh`, `airwasm/rt/rt_native.c`):
 the same frozen IR compiled for i386 Linux, static, no libc (raw syscalls, x87 maths, own setjmp). Found a
@@ -264,12 +264,12 @@ definition AIR already has and internalizes inline copies. AIR secrets: AIR keys
 `Secrets::avmSecrets.values[301]` and ByteArray buffers with `Secrets::byteArrayBufferKey` (not GCHeap::secret);
 headers patched (`AVM_LIST_SECRET`), and CodegenLIR's inline Vector cookie check uses it too.
 
-**Hooking in** (`airwasm/jit/airjit.cpp`): BaseExecMgr::verifyMethod is virtual (last primary vtable slot); the
+**Hooking in** (`airwasm/jit/jit.cpp`): BaseExecMgr::verifyMethod is virtual (last primary vtable slot); the
 vtable is copied with our verifyMethod after initBuiltinPool. Ours: JIT unless native/static init/failed
 before, else AIR's verifyMethod plus a JIT->interpreter entry in `_implGPR` (AIR leaves it NULL). Interface
-calls (no IMT in AIR's interpreter library): `airjit_iface` finds the concrete MethodEnv through the receiver's
+calls (no IMT in AIR's interpreter library): `reflashed_jit_iface` finds the concrete MethodEnv through the receiver's
 traits bindings, cached per call site; caches and binding caches are flushed at every GC presweep. setjmp:
-CodegenLIR's call to `airjit_setjmp_marker` becomes the back end's own wasm try/catch.
+CodegenLIR's call to `reflashed_jit_setjmp_marker` becomes the back end's own wasm try/catch.
 
 **Back end** (`airwasm/jit/wasmback.cpp`, ~500 lines): LIR in program order -> one wasm module per method
 (imports memory, table, `__stack_pointer`, the `__c_longjmp` tag), instantiated by `host_jit_compile` and put in
@@ -358,13 +358,13 @@ Picked up from Session 63 (framework Objective-C started). Goal: AIR's own iOS p
 - rt.c's weak Isolate/Sample stand-ins (engine-only harness) shadowed AIR's real definitions in the archive; built out of the player with -DAIR_PLAYER.
 - AsmFix: `mov $0, sp` (CTPlayer::ComputeStackBase) -> llvm.stacksave.
 
-**Host (airwasm/web):** airhost.js (env imports shared by node and browser: HTTP over fetch, images via a JS inflate/PNG codec, clipboard, fonts, time zone, random), airgl.js (ES3/Apple entry points over gles2.js; ES2 client-side vertex/index arrays copied to scratch buffers at draw time, element buffers shadowed for the max index; the EAGL drawable is an RGBA8 renderbuffer blitted to the canvas at presentRenderbuffer:, and a nil drawable leaves the canvas alone), air.html/air.js, airtest.js (headless Chromium, PX sample), player/run.mjs (node, mock WebGL2).
+**Host (airwasm/web):** airhost.js (env imports shared by node and browser: HTTP over fetch, images via a JS inflate/PNG codec, clipboard, fonts, time zone, random), gles.js (ES3/Apple entry points over gles2.js; ES2 client-side vertex/index arrays copied to scratch buffers at draw time, element buffers shadowed for the max index; the EAGL drawable is an RGBA8 renderbuffer blitted to the canvas at presentRenderbuffer:, and a nil drawable leaves the canvas alone), air.html/air.js, airtest.js (headless Chromium, PX sample), player/run.mjs (node, mock WebGL2).
 
 **Launch details learned:** AIR's iOS launcher (CTAppDescriptor) reads the app descriptor from Info.plist (CTInitialWindowContent etc.) with defaults "/<app>.swf"; the launch orientation is stored only when UILaunchStoryboardName is set (iOS >= 8), else it is 0 and CTViewRotationContext rotates the stage 90 degrees. UIDevice landscape-left (3) pairs with interface landscape-right (4). After each present AIR may release the drawable (renderbufferStorage:fromDrawable:nil) and reallocate it.
 
 **Results (headless Chromium, SwiftShader):** st3dtri60.swf: AGAL triangle drawn and presented every frame, 232 frames in 4.1 s (vsync-bound), centre pixel (64,65,127) = the interpolated colour expected (docs/air-st3dtri60.png). st3d.swf shows the red rectangle (204,34,34): in AIR's direct mode the display list reaches the screen only through Context3D.present, and st3d presents once, in the handler that clears the rectangle, so the composite still has it. (FP32's browser compositor redraws every frame, so it shows green.) st3d is therefore not a gate for the AIR build as written.
 
-**Debugging aids:** TraceFn pass (AIR_TRACE regex -> air_trace at function entry), objc_trace (1: first send per pair, 2: every send), objc_debug_last after a trap, fw_vfs_trace.
+**Debugging aids:** TraceFn pass (AIR_TRACE regex -> reflashed_trace at function entry), objc_trace (1: first send per pair, 2: every send), objc_debug_last after a trap, fw_vfs_trace.
 
 **Open:** AIR's SQLite module still crashes llc (one function group; the per-function bisect didn't reproduce it alone). Threads (one TSafeThread: the script-timeout watchdog) refused. Sockets/SSL, audio, input events, device fonts in the browser, JPEG for UIImage. Corpus and measurements next.
 
@@ -386,7 +386,7 @@ Fixes, in the order they came up:
   `reflashed/retarget/assembly-only.txt`; AsmFix now also counts routines *defined* in the module, so their users (the
   table init etc.) take the arm64 body, which stores the C versions.
 - **Screen framebuffer**: iOS has no window-system framebuffer, and AIR's resolve/blit passes bind 0 for "the
-  screen" (OpenGLFBO::ResolveTarget, OpenGLES2DisplayContext's blit). airgl maps BindFramebuffer(0) to the
+  screen" (OpenGLFBO::ResolveTarget, OpenGLES2DisplayContext's blit). gles maps BindFramebuffer(0) to the
   framebuffer holding EAGL's drawable. This was the cause of every corpus HANG (nothing but Stage3D reached
   the canvas).
 - **Big files**: CocoaURLStreamProvider reads files over 64 KB on a TSafeThread; `reflashed/retarget/ir-patches.txt`
@@ -395,17 +395,17 @@ Fixes, in the order they came up:
   fw_tick) hands enqueued buffers to the host while it holds < 0.2 s and returns them through the callback;
   host plays them with AudioBufferSourceNodes back to back (wall clock stands in without a running context).
 - **JIT in the player**: build.sh links `<workdir>/wj` (NOJIT=1 leaves it out); PlayerAvmCore's
-  initBuiltinPool call goes to `airjit_initBuiltinPool` (irpatch), which installs the JIT; host_jit_compile in
+  initBuiltinPool call goes to `reflashed_jit_initBuiltinPool` (irpatch), which installs the JIT; host_jit_compile in
   airhost.js. sm64: 1 fps -> 30 fps (8.8k methods compiled at startup, ~10k in game).
 - **Errors made visible**: `?jittrace=4` prints every error the engine throws (`[as3] throw <id> <args>`,
   AvmCore::throwErrorV wrapped via irpatch + jitprep KEEP); uncaught errors always print (`[as3] uncaught`).
-- **Stage3D standard profile**: AIR reads the GL major version from GL_VERSION; airgl reports
+- **Stage3D standard profile**: AIR reads the GL major version from GL_VERSION; gles reports
   "OpenGL ES 3.0 (WebGL 2.0)" (gles2.js says ES 2.0 for the FP32 build). And AIR's rule that
   configureBackBuffer's depth/stencil flag must match the descriptor (error 3709) is dropped:
   CorePlayer::IsValidDepthStencil is libc.c's (always true), and the descriptor asks for depth/stencil.
 - **Keyboard**: AIR iOS has no hardware-keyboard path. `reflashed/retarget/keyboard_events.py` copies CTPlayer::PostKeyboardEvent
-  (down+press+up in one) into `air_key_event(player, key, mode)` with the View calls gated by mode, plus
-  `air_key(code, special, mode)`; air.js sends DOM keydown/keyup (no auto-repeat) through host.key.
+  (down+press+up in one) into `reflashed_key_event(player, key, mode)` with the View calls gated by mode, plus
+  `reflashed_key(code, special, mode)`; air.js sends DOM keydown/keyup (no auto-repeat) through host.key.
 
 Next: rainbow's software path (profile), touch/mouse input, AVCaptureDevice stubs, blend_modes' NEON,
 txt_html crash, sockets; stage scaling (both games draw at the top left, unscaled).
@@ -415,14 +415,14 @@ txt_html crash, sockets; stage scaling (both games draw at the top left, unscale
 **ExternalInterface** (`airwasm/plat/extif.c`, irpatch renames): AIR iOS compiles the platform side out
 (`available()` false, CTPlayer::CallOut/EvalJS/AddCallback empty). Ours: CallOut/EvalJS go to the page
 (airhost.js: dotted name or expression, Flash's XML invoke format), AddCallback defines `player.name(...)`, which
-calls `air_ei_callin(xml)` -> ExternalInterfaceGlobalData::CallIn inside the player (air_key_event mode 4 enters
+calls `reflashed_ei_callin(xml)` -> ExternalInterfaceGlobalData::CallIn inside the player (reflashed_key_event mode 4 enters
 the player). objectID from the canvas id / `objectId` option. eitest 14/14.
 
 **LocalConnection.** AIR iOS ships flash.net.LocalConnection as an AS3 stub (empty methods, isSupported false) but
 links the C++ LocalConnectionObject. `reflashed/abc/patch_avmglue.py` (build.sh, from bc7/PlayerAvmCore) writes a copy of
 avmglue's ABC with LC's 10 methods native (bodies removed; the parser rejects native methods with bodies;
 same size, zero padded) and isSupported's pushfalse -> pushtrue; irpatch points avmglue_abc_data at the copy and
-sends the one fillInMethods call to `air_fillInMethods` (`airwasm/plat/lconn.c`), which adds thunks
+sends the one fillInMethods call to `reflashed_fillInMethods` (`airwasm/plat/lconn.c`), which adds thunks
 (GprMethodProc: argv[0] this, typed args unboxed, rest args as (argv+n, argc-n), void -> undefinedAtom 4).
 The manager in use is OsXLocalConnectionManager (OSXLocalConnection, linked whole for its Obj-C): in-process
 "shared memory", 64528-byte block at manager+36, lock time at +40, LcdLock/LcdUnlock return the depth.
@@ -436,7 +436,7 @@ recv tab + send tab got=1 (green), sender status; sender alone status=error (as 
 **FlashVars**: CTStageView sets "" ; CTPlayer::GetFlashVarsString (what ScriptPlayer::PushDataBuf asks for the
 root movie) is renamed and `airwasm/plat/flashvars.c` returns the page's (`?flashvars=` in air.html,
 `flashVars` option, string or object).
-airtest.js: PAGE2=<swf>&<query> opens a second player in another tab. Build: LINKMAP=1 writes air_player.map.
+airtest.js: PAGE2=<swf>&<query> opens a second player in another tab. Build: LINKMAP=1 writes reflashed.map.
 Gates: st3dtri60 [64,65,127,255], eitest 14/14, corpus 31/37 AS3 (unchanged).
 
 **AVM1 groundwork (user decision: keep the 32-bit build; lift Flash Player 35's arm64 AVM1 code and rewrite its
@@ -508,7 +508,7 @@ Result: 475 rows, problems 2,519 -> 0; fp35lift writes 230 functions, 13,605 ins
 `fp35__ZN10CorePlayer15HandleDoActionsEb` renamed to the real symbol, retargeted like AIR's modules; sdoactions's
 stub is made weak (weaken.txt). AIR for iOS shows "Uncompiled ActionScript ... unsupported on iOS" before it queues
 a DoAction tag (ScriptThread::DoTag calls CorePlayer's AOT-warning hook, `showAOTUncompiledABCWarning`): replaced
-by an empty function (weak in CTAIRAppController). air_player.wasm 15.05 MB (+0.14 MB).
+by an empty function (weak in CTAIRAppController). reflashed.wasm 15.05 MB (+0.14 MB).
 A trap in HandleDoActions turned out to be a stale fp35.bc in `$W/fp35` (the assert then still trapped); checked by
 a canary probe after every call (1,336 sites), which found the frame intact. air.html: `&stack=1` logs the wasm
 stack of an error.
@@ -532,7 +532,7 @@ up nothing. `reflashed/fp35/global_movie.py` takes that movie out of the FP35 bi
 (PushDataBuf, PushDataComplete, StopPlay, ForceActions). AIR's DoActions passed `undef` as HandleDoActions' flag
 (its stub ignored it): irpatch passes the real value. AS2 corpus 4/4.
 
-**Input and stage.** `air_mouse(type, x, y, buttons)` (plat/page/extif.c) drives coreplayer::View's Mouse*/RightMouse*/
+**Input and stage.** `reflashed_mouse(type, x, y, buttons)` (plat/page/extif.c) drives coreplayer::View's Mouse*/RightMouse*/
 MiddleMouse* entry points; coordinates are drawing-buffer pixels (the bundle asks for AIR's "high" display
 resolution when devicePixelRatio > 1, as a Retina iPad). Cursor: AIR never asks, so View::CalculateCursor runs
 after each mouse event and the page sets the CSS cursor (hand, I-beam). Resize: UIKit autoresizing in objc/fw and
@@ -601,7 +601,7 @@ memory flat (128, 128, 211 MB), JS heap flat; System.totalMemory steady at 7.4 M
 (air.js) and `<reflashed-player>`: src/element/ has engine 'air' (config.engine, ?engine=air), also the
 automatic choice when the browser has neither JSPI nor cross-origin isolation, since this build needs neither.
 ExternalInterface callbacks appear on the element; pause/resume/destroy/probe work. scripts/site.ts adds
-assets/air_player.wasm.br, gl_extra.json, fonts/ and js/air/.
+assets/reflashed.wasm.br, gl_extra.json, fonts/ and js/air/.
 
 Gates: corpus 41/41 (AS2 4/4) with jit and with jit=0; st3dtri60 [64,65,127,255]; eitest 14/14; lctest got=1.
 Known gaps: AS2 onMouseWheel gets no scroll target; camera and microphone have no devices; sockets do not connect.
@@ -621,12 +621,12 @@ Retarget: 1132/1133 modules (sqlite3_all still crashes llc; not linked); traps o
 **JIT fixes (the clone of avmplus had edits the committed patch lacked).**
 - InvokerCompiler::assemble still called nanojit's Assembler (no back end here: the player failed at the first
   compiled invoker with `missing _ZN7nanojit9AssemblerC1...`). With AIRWASM_JIT it now hands the fragment to
-  `airjit_assemble` like CodegenLIR does.
+  `reflashed_jit_assemble` like CodegenLIR does.
 - JIT calls to a method returning Number went through `env->_implFPR` with a `(i32,i32,i32)->f64` call_indirect,
   but a new MethodEnv's entry is `BaseExecMgr::delegateInvoke`, which returns an Atom: "function signature
   mismatch" (13 corpus movies trapped, video.swf too). Found by recording the indirect target and CallInfo
   typesig before each JIT indirect call (temporary): target delegateInvoke, typesig 4684 = D(P,I,P). Now
-  CodegenLIR calls `airjit_dcall(env, argc, ap)` (airjit.cpp) for Number results, which resolves delegateInvoke
+  CodegenLIR calls `reflashed_jit_dcall(env, argc, ap)` (jit.cpp) for Number results, which resolves delegateInvoke
   first, as delegateInvoke itself does, then calls the entry as Number-returning.
 Both are in `airwasm/avmplus-air32.patch` now. Corpus 41/41 (AS2 4/4) with the JIT; jit=0 still works.
 
@@ -636,7 +636,7 @@ not: player/build.sh linked the JIT only if `$W/wj` existed, silently building a
 otherwise. It now builds the JIT first when it is missing (NOJIT=1 still leaves it out). build_jit.sh takes
 AIR's definitions from `wa/` when the VM-only `wi/` set is absent.
 
-**Release.** air_player.opt.wasm 11.9 MB, 2.6 MB brotli. AIR-only site (index.html + demo.html with
+**Release.** reflashed.opt.wasm 11.9 MB, 2.6 MB brotli. AIR-only site (index.html + demo.html with
 `engine: 'air'`, st3dtri60/hover test SWFs) checked in headless Chromium: viewer and all four demo players run.
 
 **Flash 32 vs AIR.** Before removing the Flash 32 build: Flash 32 plays NetStream video (video.swf Sorenson +
@@ -674,7 +674,7 @@ Four user reports, each fixed in the AIR build.
   and puts one DoAction in front of frame 1 standing in for SettingsManager: `inputState` from FlashVars `is_*`,
   `CheckVisibility` (without it the movie ignores clicks), `System.security.escapeDomain` (without it the domain
   line is empty), and a 50 ms poll that reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/
-  <answer>?...")`. airsettings.js `openSwf` plays it in a second AIRPlayer over the movie (overlay `#flash-settings`,
+  <answer>?...")`. airsettings.js `openSwf` plays it in a second ReflashedEngine over the movie (overlay `#flash-settings`,
   keys go only to it while it is up, `openURL` takes the answers: `ok` closes, `klimit` sets the storage limit);
   the HTML panel stays as the fallback when settings.swf is absent. make_site.sh copies it into site/assets.
 - **Text colour.** CoreGraphics glyphs() drew red and blue swapped into BGRA contexts (`(info & 0x7000) == 0x2000`):
@@ -717,7 +717,7 @@ Gates: corpus 41/41 (JIT and `jit=0`), st3dtri60 px [64,65,127,255], eitest 14/1
   (checked with `wasm-opt --detect-features` and a scan for newer opcodes): SIMD128, bulk memory, legacy wasm
   exceptions, non-trapping float-to-int, sign extension, mutable globals. The JIT's modules use none of the newer ones.
   Without tail calls the render benchmark drops from 36.2 to 32.7-34.0 presents/s (6-10%), so there are two players:
-  `air_player.wasm` (tail calls, the default) and `air_player_nt.wasm` (`airwasm/player/variant.sh $W nt`: its own
+  `reflashed.wasm` (tail calls, the default) and `reflashed_nt.wasm` (`airwasm/player/variant.sh $W nt`: its own
   wa/ wj/ pl/ in `$W/v_nt`, `AIR_TAILCALL=0` for retarget.sh and release.sh). reflashed.js validates a
   26-byte module with one return_call and loads the nt player when the browser rejects it. The objc framework
   objects (pl/fw) are only rebuilt when their sources change: delete them when switching flags.
@@ -779,10 +779,10 @@ DiskUsageCallback, the .sol writer); what differed was the movie's address, the 
   -2 for unlimited (`host_storage_limit` -> `FlashSettings.limitBytes(url)`, per host now). The host store layer no
   longer enforces a limit of its own.
 - **Pending.** AIR's `UpdateClient` returns 0 when the data does not fit (Flash Player's request step was taken out).
-  irpatch: that case returns -1 (DispatchProc then answers "pending", already in AIR's code), and `air_so_need`
+  irpatch: that case returns -1 (DispatchProc then answers "pending", already in AIR's code), and `reflashed_so_need`
   records the bytes needed and free. sostore.c gives the SharedObject a request id (offset 168, the field
   `SharedObjectList::DiskUsageCallback` matches) and asks the page (`host_storage_request`); the answer
-  (`air_storage_answer`) calls Flash Player's DiskUsageCallback, which flushes and sends netStatus
+  (`reflashed_storage_answer`) calls Flash Player's DiskUsageCallback, which flushes and sends netStatus
   `SharedObject.Flush.Success` (status) or `SharedObject.Flush.Failed` (error). Offsets: SharedObject+4 CorePlayer,
   CorePlayer+2328 SharedObjectList.
 - **The request.** airsettings.js `requestStorage` plays the Settings movie with inputState.Mode 1 (its pop_storage
@@ -815,7 +815,7 @@ the whole built-in API to be compared with Flash Player's, so that every SWF see
   inherited them, and `haxe` overrode a Boot without `init`: #1053, then #1065 for the movie's document class.
   Found with temporary wrappers around Domain::newDomain / DomainEnv::newDomainEnv / DomainMgr::addNamedTraits /
   AvmCore::prepareActionBlock (the main movie's pool had the player pool's domain). Fix: irpatch renames those two
-  writes to `air_root_domainenv` (plat/system/sandbox.c), which keeps the domain PlayerAvmCore::GetToplevel has already made
+  writes to `reflashed_root_domainenv` (plat/system/sandbox.c), which keeps the domain PlayerAvmCore::GetToplevel has already made
   (the security domain's, a child of the player domain) and gives it to the content player.
   ApplicationDomain.currentDomain now holds the movie's classes (getQualifiedDefinitionNames was empty before).
   currentDomain.parentDomain is still null (AIR's get_parentDomain hides a toplevel's root domain; FP35's code is the
@@ -925,7 +925,7 @@ current BugCompatibility has its first PlayerBugCompatibility bit (SWF 11 and up
 SWF 9 and 10. AIR's Runtime::initCommon gives the main movie's ScriptPlayer InitBugCompatibility(34), the latest
 (AIR application content); Flash Player derives it from the SWF version (ScriptPlayer::SwfBugCompatibility,
 CalcBugCompatibilityVersion: SWF 9 -> 0, n -> n - 9). irpatch.txt points initCommon's two calls (call or invoke:
-lowerinvoke runs first) at plat/system/sandbox.c's air_init_bugcompat, which leaves it unset, so the lazy path uses the
+lowerinvoke runs first) at plat/system/sandbox.c's reflashed_init_bugcompat, which leaves it unset, so the lazy path uses the
 SWF's version. The game now plays (Mission Alpha, No Locks).
 
 Debugging: the throw trace (`&jittrace=4`) now also prints the ActionScript methods on the stack (MethodFrame chain,
@@ -940,7 +940,7 @@ Clicking an input TextField (stick-rpg's name field) stopped the player: AIR's T
 (CTTextEditController, the iOS soft-keyboard editor) puts a UITextField or UITextView over the field, and our UIKit
 had neither (stubgen's placeholder answered alloc only). UIKitControls.m now has both (UITextView a subclass of UITextField)
 as UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is
-needed: the browser's keys reach the Flash text field through air_key (CTPlayer::PostKeyboardEvent), as on the
+needed: the browser's keys reach the Flash text field through reflashed_key (CTPlayer::PostKeyboardEvent), as on the
 desktop player. airtest.js: TYPE=text types after the clicks. Gates: corpus 45/45.
 
 ## Session 79: user bug reports, checked against Adobe's projectors
@@ -1018,7 +1018,7 @@ planes match the projector to the pixel. On the desktop GPU planes appear only i
   (186 ms) in flight, opened with one full and seven 32-frame silent ones. NetStream.time follows from this.
 - AAC: the first frame is silent but counts; more than two channels are folded down by position in the stream, whatever
   layout is declared. What still differs is AAC's noise substitution and Nelly's noise fill, random in both players.
-- MP3 (ff/airmp3.c): Flash's framing rules (8 KB window, `CMpegBitStream::DoSync`): the first sync needs two matching
+- MP3 (ff/mp3.c): Flash's framing rules (8 KB window, `CMpegBitStream::DoSync`): the first sync needs two matching
   headers a frame apart, a frame whose bit reservoir is missing is silent as a whole, the last frame is played.
   Seeking matches the Windows projector (within 2 of 32768); the Linux projector differs from both.
 - Resampling (plat/graphics/resample.c): 32-tap Kaiser windowed sinc; iOS has an empty filter there. CSoundDecomp has 4-aligned
@@ -1035,12 +1035,12 @@ Still missing: camera, microphone, RTMP (sockets), DRM.
 
 ## Session 81: H.264 in hardware, faster video drawing
 
-**Hardware decoding** (ff/airff.c `h264_hw*`, airhost.js `host_vdec_*`). Where the browser decodes H.264 on the GPU
+**Hardware decoding** (ff/h264aac.c `h264_hw*`, airhost.js `host_vdec_*`). Where the browser decodes H.264 on the GPU
 (WebCodecs, `hardwareAcceleration: 'prefer-hardware'`), the stream goes there, as with Flash Player's "Enable hardware
 acceleration" (on by default) and while `NetStream.useHardwareDecoder` is true. FFmpeg does the rest:
 - 8 bit 4:2:0 progressive streams only (`ff_h264_stream_info`, ffmpeg.patch): Flash shows the others in its own way.
 - AIR's decode thread fits an asynchronous decoder: ConsumeData may answer false ("not now", it keeps the payload and asks
-  again in 5 ms), GetFrame may have nothing, and a finished picture ends the thread's sleep (`air_coro_wake`).
+  again in 5 ms), GetFrame may have nothing, and a finished picture ends the thread's sleep (`reflashed_coro_wake`).
   EOF can come while a payload is still refused, so the end is only sent after it (`held`, `eofWanted`).
 - Pictures are copied out (I420 or NV12) as they arrive, since a decoder has few. The colours stay Flash's: the matrix
   and range come from the SPS, not from the browser.
@@ -1105,8 +1105,8 @@ page's: `fileDialog` in airplayer.js opens a file input or saves a download, and
 Test: filetest.js. As with links, a movie from another site than its page needs `allowscriptaccess=always`.
 
 **Projector mode.** Ruffle's outputs come from the standalone player, which differs from a page in security and in what needs
-a user's click. `projector: true` (airplayer.js, `air_player_cmd(14)`) switches that; ruffle.html uses it, pages must not.
-It has to be set before the first frame (`air_init_bugcompat`).
+a user's click. `projector: true` (airplayer.js, `reflashed_player_cmd(14)`) switches that; ruffle.html uses it, pages must not.
+It has to be set before the first frame (`reflashed_init_bugcompat`).
 
 **Pixel Bender** (plat/mmgc/pixelbender.cpp). AIR for iOS keeps the shader interpreter (ssmir) and leaves the bytecode loader
 out, so Shader, ShaderFilter, ShaderJob, beginShaderFill and blendShader did nothing. The loader turns the bytecode into
@@ -1187,7 +1187,7 @@ SharedArrayBuffer and no special headers are needed; two workers do not run at o
 (5 ms slices), so the page stays alive while one spins.
 - Needs JSPI: Chrome/Edge 137, Firefox 153. Without it `Worker.isSupported` is false, as in players that lack workers.
 - A promising export costs a little per frame. Movies that contain no `createWorker` name in their ABCs lose it after 60
-  frames (`air_decode_abc`, `waitable` in airhost.js).
+  frames (`reflashed_decode_abc`, `waitable` in airhost.js).
 - The safepoint flag shares a word with the stack overflow check: the overflow handler took a poll for "no overflow" and
   returned, so recursion ran into the browser's own limit (irpatch.txt, handleStackOverflowToplevel).
 - CF run loop sources, observers and timers must be real Objective-C objects: ~CTIsolateRunLoop releases them.
@@ -1206,16 +1206,16 @@ as long as in Adobe's Windows projector or less. Vector shapes are still about 1
 colour transform, glow, colour matrix and smooth rotation 1.2 to 1.4 times. Radial gradients and convolution follow Windows' code:
 79 of 80 pictures equal, the other differs in one pixel by one level.
 
-**HTML parameters** (plat/page/pageapi.c, `air_page_look`): scale, salign, bgcolor, menu, wmode, quality, base, play and loop are set
+**HTML parameters** (plat/page/pageapi.c, `reflashed_page_look`): scale, salign, bgcolor, menu, wmode, quality, base, play and loop are set
 before the movie's first frame. A page's bgcolor has a higher priority than the movie's (DisplayList::SetBackgroundColor).
 - wmode=transparent: DisplayList byte 4 makes the rasterizer leave the background out, but the GL framebuffer is still cleared
-  with the movie's colour unless the view's render mode is 5 (a transparent window). `air_view_mode` answers 5 to the rasterizer
+  with the movie's colour unless the view's render mode is 5 (a transparent window). `reflashed_view_mode` answers 5 to the rasterizer
   and to clearFrameBuffer only: Stage3D asks as well and must not see it.
 - Relative addresses are resolved against the page, as the browser plug-in did, not the movie; `base` changes that. NetStream
   stays relative to the movie. The iOS code resolves through vtable slot 98 (ResolveURL); slot 100 (ResolveURL2) is the page's.
   This follows the documented behaviour and Ruffle's; no browser with the plug-in was at hand to compare.
 
-**The plug-in's JavaScript methods** (GetVariable, SetVariable, TGotoLabel, ...) go through `air_page_call`. Volume was never
+**The plug-in's JavaScript methods** (GetVariable, SetVariable, TGotoLabel, ...) go through `reflashed_page_call`. Volume was never
 connected: it is a master gain now. docs/API.md describes the configuration. Test: `PAGE=api` with web/eltest.js.
 
 ## Session 85: browser extension
@@ -1274,7 +1274,7 @@ Checked against Adobe's player: lengths over the limit (Error #1000), growing, s
 domainMemory resized while in use, large BitmapData. A 512 MB string or `new Vector.<Number>(0x1fffffff)` stops both players.
 
 **GPU stalls**: resolving a multisampled picture asked WebGL for the renderbuffer's size (getRenderbufferParameter and
-getFramebufferAttachmentParameter wait for the GPU process). airgl.js notes sizes and attachments as they are set: script time of
+getFramebufferAttachmentParameter wait for the GPU process). gles.js notes sizes and attachments as they are set: script time of
 a small game halved (8.5 -> 4.3% of a core). The rest of the glGet calls are answered by the browser without a round trip.
 
 ## Session 88: hostile movies, cross-site loads
@@ -1301,9 +1301,9 @@ pictures, movies, sounds and texts on another site give the events and status co
 
 **Scripts that never end** stop after 15 seconds as in Flash Player. AIR has this limit switched off and partly compiled out:
 - `CorePlayer`'s constructor sets "no limit" (byte 936), and `EnterScriptTimeout`'s constructor does not start the clock; irpatch.txt puts
-  both back (`air_enter_timeout` in `plat/system/stuck.c`). The end of the scope, the deadline and the errors were still there.
-- AS3: error #1502, which a script can catch, then #1503, which it cannot. The JIT counts loop turns down (`air_poll_left`), and looks
-  at the clock at 0 (`air_slice_poll`, `air_script_timeout`); the interpreter polls likewise. Cost: nothing measurable in most loops, about 10% in the
+  both back (`reflashed_enter_timeout` in `plat/system/stuck.c`). The end of the scope, the deadline and the errors were still there.
+- AS3: error #1502, which a script can catch, then #1503, which it cannot. The JIT counts loop turns down (`reflashed_poll_left`), and looks
+  at the clock at 0 (`reflashed_slice_poll`, `reflashed_script_timeout`); the interpreter polls likewise. Cost: nothing measurable in most loops, about 10% in the
   tightest vector loop. Recursion without a loop is not stopped, and is not in Adobe's player either. `tools/tests/adobe/endless.swf` prints what Adobe's prints.
 - AS2: the question "A script in this movie is causing Adobe Flash Player to run slowly" (`confirm`; the host option `scriptStuck` replaces it).
   A frame that may not show dialogs gets the answer "yes".
@@ -1510,12 +1510,12 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
   The 16.4 build ran the wasm but had no WebGL2 here, so Safari 16.4 is from its engine's features, not seen.
 - **WebKit crashes in its own compiler.** Builds 2083 (18.0), 2123 (18.2) and 2215 lost the page now and then with the tail-call player (3 of 5, 2 of 7, 2 of 2 runs), always at the
   same place in JavaScriptCore. The build without tail calls: none of 4, 2 of 10 (and one failed start), none of 3. With `JSC_useOMGJIT=0` 18.2 had no crash in 6 runs, so it is its
-  optimising compiler. 2248 ran both builds without one (2 runs each). Safari therefore always gets `air_player_nt.wasm`; 18.2 may still crash.
+  optimising compiler. 2248 ran both builds without one (2 runs each). Safari therefore always gets `reflashed_nt.wasm`; 18.2 may still crash.
 - **Firefox 100** has no `new CSSStyleSheet()`: the menu and the dialogs did not load. They fall back to a `<style>` in each shadow tree.
 - **Too old a browser** is told so in words ("Reflashed needs a newer browser: ..."), not with the compiler's error.
 - Firefox warns that wasm's `try` is deprecated. It is harmless; `try_table` would need Chrome 137, Firefox 131, Safari 18.4. Binaryen 134 converts the player
   (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates); the JIT's own `try` (wasmback.cpp) would have to change too.
-- **The mouse leaves.** Nothing told the movie: no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and hover states stayed. It is `View::CancelCapture(true)` (air_mouse type 8),
+- **The mouse leaves.** Nothing told the movie: no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and hover states stayed. It is `View::CancelCapture(true)` (reflashed_mouse type 8),
   sent once on leaving, also in the middle of a drag, as Adobe's Flash Player 32 does (then an AS2 button gets `onReleaseOutside` at once). Not for a lifted finger.
   `dragtest.js` compares every event of a drag with that player's trace: AS2 is identical; in AS3 one `mouseMove` names the stage where Flash names the root, when the
   dragged object arrives under the pointer in that same move.
@@ -1575,17 +1575,30 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
 
 ## Session 100: the code made maintainable
 
-No change in what the player does: the native side builds to the same `air_player.wasm`, byte for byte, also from scratch.
+No change in what the player does: up to the renaming at the end, the native side built to the same file, byte for byte, also
+from scratch.
 
 - **TypeScript.** Everything in the page is TypeScript modules now (`src/`), in strict mode, bundled by esbuild; so are the extension, the build scripts for the web part and
   the tests. What had grown to files of thousands of lines is split by subject.
 - **Packages in place of our own code**: Playwright Test and Selenium for the tests, `ws` in the socket proxy, `fflate`, `fast-png` and `pngjs`, `smol-toml` for Ruffle's test
-  descriptions, 7.css for the windows, `acorn` in the test movies' ActionScript compiler, node-media-server for the RTMP test. Prettier, ESLint, clang-format and ruff keep the code in shape.
+  descriptions, 7.css for the windows, `acorn` in the test movies' ActionScript compiler, node-media-server for the RTMP test. Prettier, clang-format and Ruff format the code;
+  ESLint, Ruff, ShellCheck and clang-tidy look for mistakes in it (`npm run lint`), on GitHub too.
 - **The native side** is in folders by subject (`build/`, `retarget/`, `fp35/`, `abc/`, `analysis/`, `plat/*/`), the scripts share `build/common.sh`, and names say what a thing does.
 - **The test movies** are built by `npm run movies`: the Haxe ones say in their first line how, the ActionScript 1 and 2 ones are written by TypeScript (`tests/lib/swf`) instead of Python scripts.
-- **Names**: `airwasm` is `reflashed` everywhere. Adobe's names in AIR's code stay, as does `air_player.wasm`.
+- **Names**: `airwasm`, `air_player.wasm`, `window.AIRPlayer` and the `air_*` and `airjit_*` functions of ours are `reflashed`,
+  `reflashed.wasm`, `ReflashedEngine`, `reflashed_*` and `reflashed_jit_*`. `air` is left where Adobe's AIR is meant: `air_orig_*` are
+  AIR's own functions that ours replace, `air-names.h` its mangled names.
 - **A bug found on the way**: the options `fetch`, `scriptStuck`, `scriptSeconds` and `compile` were read but had stopped reaching the player some sessions ago. They work again and have tests.
-- **Test Chromium crashes** now and then (Session 99). Playwright repeats a failed test once and calls it flaky; look closer only if the same test does it again.
+- **Test Chromium crashes** now and then (Session 99), always at the same instruction. By its machine code that is Chromium's own stack walker for sampled allocations
+  (`base::debug::TraceStackFramePointers`: it gives up at frames over 100,000 bytes), which runs past the end of a stack that V8 made for JSPI. Every movie is on one in its first 60 frames, in case
+  its first code starts a Worker (`TRIAL_FRAMES`). The tests' `--stack-size` flag had nothing to do with it (one crash in 377 runs without) and is gone. Playwright repeats a failed test once and calls it flaky;
+  look closer only if the same test does it again.
+- **The userscript** (`userscript/`) is the extension's page code with another answering side. Its page part is called with the page's window as `window`, `self` and `globalThis`, since managers give scripts
+  one of their own; Greasemonkey's scripts are in another world, so there it goes in as text. Files come from the site and not as `@resource`, which Violentmonkey would copy into every page.
+  In Firefox, Violentmonkey 2.50 and Greasemonkey 4.14 pass all the tests but the strict policy's page, where nothing showed (skipped there; not looked into). **Open, Tampermonkey 5.5.1:** a movie of another site
+  brings up its question, and after "Always allow all domains" the test still timed out; the page with its own Ruffle timed out twice and played once. No manager was tried in Chromium.
+- An error in the extension's frame for such pages left the player without a word; it shows now.
+- `all.sh` fetches Flash Player 35 itself, from archive.org, and checks it; ActionScript 1 and 2 are always built.
 - Traces recorded from Adobe's player no longer have Haxe's `Main.hx:<line>:` in front, so that sources can be reformatted.
 
 Where things went, for the older sections:
@@ -1593,6 +1606,9 @@ Where things went, for the older sections:
 | Before | Now |
 |---|---|
 | `airwasm/` | `reflashed/` |
+| `airwasm/plat/<file>.c` | `reflashed/plat/<subject>/<file>.c` |
+| `air_player.wasm`, `air_player_nt.wasm` | `reflashed.wasm`, `reflashed_nt.wasm` |
+| `ff/airff.c`, `ff/airmp3.c`, `jit/airjit.cpp`, `web/airgl.js` | `ff/h264aac.c`, `ff/mp3.c`, `jit/jit.cpp`, `src/gl/gles.ts` |
 | `tools/air/` | `reflashed/{retarget,fp35,abc,analysis}/` |
 | `reflashed/player/{build,release,variant,build_ff}.sh` | `reflashed/build/{player,release,no-tail-calls,ffmpeg}.sh` |
 | `tools/build_all.sh`, `tools/make_site.sh`, `tools/make_extension.sh` | `reflashed/build/all.sh`, `npm run build:site`, `npm run build:extension` |

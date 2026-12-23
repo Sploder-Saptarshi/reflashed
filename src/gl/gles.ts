@@ -20,7 +20,7 @@ const OBJECTS = new Set(['program', 'shader', 'buffer', 'texture', 'framebuffer'
 
 const isFloat = (type: string) => type === 'GLfloat' || type === 'GLclampf';
 
-export class AirGL {
+export class Gles {
   readonly stats: GLStats;
   private readonly args: CallArguments;
   private readonly objects = new GLObjects();

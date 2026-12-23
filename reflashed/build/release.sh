@@ -1,11 +1,11 @@
 #!/bin/bash
 # Optimises the linked player for release: about a quarter smaller, without the names of its functions.
-#   bash reflashed/build/release.sh [work folder, default $W]     -> <work folder>/pl/air_player.opt.wasm
+#   bash reflashed/build/release.sh [work folder, default $W]     -> <work folder>/pl/reflashed.opt.wasm
 
 W=${1:-$W}
 source "$(dirname "$0")/common.sh"
-player=$W/pl/air_player.wasm
-optimised=$W/pl/air_player.opt.wasm
+player=$W/pl/reflashed.wasm
+optimised=$W/pl/reflashed.opt.wasm
 
 features=(--enable-simd --enable-bulk-memory --enable-exception-handling --enable-nontrapping-float-to-int
   --enable-sign-ext --enable-mutable-globals)

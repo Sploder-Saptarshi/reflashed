@@ -1286,7 +1286,7 @@ id kCFRunLoopDefaultMode = @"kCFRunLoopDefaultMode", kCFRunLoopCommonModes = @"k
 
 void CFRunLoopWakeUp(void *rl) {
   if (rl != fw_main()) {
-    air_loop_wake(rl);
+    reflashed_loop_wake(rl);
   }
 }
 
@@ -1394,8 +1394,8 @@ void fw_run_sources(void) {
 // what a worker's run loop is made of (CTIsolateRunLoop): one observer of its entry and a repeating timer
 int fw_timer_add(double, void (*)(void *), void *);
 void fw_timers_drop(void *owner);
-void air_loop_run(void);
-void air_loop_stop(void *rl);
+void reflashed_loop_run(void);
+void reflashed_loop_stop(void *rl);
 
 typedef struct {
   CFIndex version;
@@ -1481,7 +1481,7 @@ void CFRunLoopAddTimer(void *rl, part_t *p, id mode) {
 
 void CFRunLoopStop(void *rl) {
   if (rl != fw_main()) {
-    air_loop_stop(rl);
+    reflashed_loop_stop(rl);
   }
 }
 
@@ -1491,7 +1491,7 @@ void CFRunLoopRun(void) {
   if (rl == fw_main()) {
     return;
   }
-  air_loop_run();
+  reflashed_loop_run();
 }
 
 // kCFRunLoopEntry

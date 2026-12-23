@@ -126,7 +126,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   /** Names of the ExternalInterface callbacks (player/host adds them). */
   __eiCbs?: Set<string>;
-  /** More fscommand listeners, and what receives trace(): Ruffle's API (extension/src/page.ts). */
+  /** More fscommand listeners, and what receives trace(): Ruffle's API (extension/src/page/ruffle). */
   _fs?: ((command: string, args: string) => void)[];
   _tracer?: ((text: string) => void) | null;
   /** The movie is transparent though its parameters do not say so. */
@@ -386,7 +386,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     let x = 0;
     let y = 0;
-    if (exports && view && swf && !(exports.air_page_scale() & 255) && !isTransparent(this.params)) {
+    if (exports && view && swf && !(exports.reflashed_page_scale() & 255) && !isTransparent(this.params)) {
       const scale = Math.min(view.w / swf.w, view.h / swf.h);
       x = Math.max(0, (view.w - swf.w * scale) / 2);
       y = Math.max(0, (view.h - swf.h * scale) / 2);
@@ -695,11 +695,11 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     await this._collectParams(options);
     this._fit();
-    if (!isBytes(source) && (await extension?.frame(this, new URL(source, location.href).href))) {
-      return this;
-    }
-
     try {
+      if (!isBytes(source) && (await extension?.frame(this, new URL(source, location.href).href))) {
+        return this;
+      }
+
       this._set('loading', 'runtime');
       const movie = newDownload();
       this._load = { fraction: 0, movie, stage: '' };
@@ -912,7 +912,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     const { params } = this;
     const query = new URLSearchParams(location.search);
 
-    const player = await window.AIRPlayer!.start(canvas, {
+    const player = await window.ReflashedEngine!.start(canvas, {
       swf: bytes,
       swfAgain: this._again,
       swfUrl: this.swfUrl || this.swfBase || location.href,

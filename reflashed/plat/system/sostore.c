@@ -9,10 +9,10 @@
 //    (src/player/host/storage.ts host_storage_limit -> src/settings/record.ts).
 //  - UpdateClient (renamed by reflashed/retarget/ir-patches.txt, sharedobject): AIR's returns 0 when the data
 //    does not fit; ir-patches.txt makes that case -1 ("pending", as Flash Player's) and reports the bytes
-//    needed and free (air_so_need). Then the request gets an id in the SharedObject (Flash Player's field for
-//    it) and the page asks the user (host_storage_request); its answer (air_storage_answer) goes to Flash
-//    Player's own SharedObjectList::DiskUsageCallback, which writes the data and sends the netStatus event,
-//    or sends Failed.
+//    needed and free (reflashed_so_need). Then the request gets an id in the SharedObject (Flash Player's
+//    field for it) and the page asks the user (host_storage_request); its answer (reflashed_storage_answer)
+//    goes to Flash Player's own SharedObjectList::DiskUsageCallback, which writes the data and sends the
+//    netStatus event, or sends Failed.
 #include <stdint.h>
 #include "../../air-names.h"
 
@@ -47,7 +47,7 @@ int SettingsManager_GetDiskUsageLimit(void *sm, int ctx) {
   return last_limit = host_storage_limit(last_url, n);
 }
 
-void air_so_need(int need, int avail) {
+void reflashed_so_need(int need, int avail) {
   need_bytes = need;
   free_bytes = avail;
 }
@@ -79,7 +79,7 @@ int SharedObject_UpdateClient(void *so, _Bool f, double min, _Bool b) {
 }
 
 // the user's answer to request <id>: 1 allowed (the site's limit is already raised), 0 denied
-void air_storage_answer(int id, int ok) {
+void reflashed_storage_answer(int id, int ok) {
   if (req_list) {
     SharedObjectList_DiskUsageCallback(req_list, id, ok ? req_need : 0x7fffffff);
   }
@@ -217,7 +217,7 @@ void NativeStage_DispatchProc(struct ni *n) {
 int SharedObject_GetCurrentDomainDiskUsage(void *cp, int ctx, const char *path, int medium);
 void SharedObjectList_PurgeDomainData(void *list, int ctx, const char *path);
 
-int air_storage_usage(char *cp, int check) {
+int reflashed_storage_usage(char *cp, int check) {
   char *sp = *(char **)(cp + CP_SPLAYER), *to = sp ? *(char **)(sp + ST_THREADOBJ) : 0;
   int ctx = to ? *(int *)(to + SCO_CONTEXT) : 0;
   if (!ctx) {

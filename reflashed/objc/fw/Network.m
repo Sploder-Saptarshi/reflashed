@@ -1512,15 +1512,15 @@ int CFReadStreamGetStatus(FWStream *s) {
 }
 
 // for THttpPost (RTMP in HTTP) on a coroutine, which must not wait in a loop: opening counts as open, and
-// air_stream_waiting (plat/system/threads.c) says whether there is still nothing to read; when there never
-// will be, the stream has ended
-int air_stream_status(FWStream *s) {
+// reflashed_stream_waiting (plat/system/threads.c) says whether there is still nothing to read; when there
+// never will be, the stream has ended
+int reflashed_stream_status(FWStream *s) {
   return s->_status == sOpening ? sOpen : s->_status;
 }
 
 BOOL CFReadStreamHasBytesAvailable(FWStream *);
 
-_Bool air_stream_waiting(FWStream *s) {
+_Bool reflashed_stream_waiting(FWStream *s) {
   if (s->_status == sAtEnd || s->_status == sClosed || !s->_load || CFReadStreamHasBytesAvailable(s)) {
     return NO;
   }

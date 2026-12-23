@@ -25,7 +25,7 @@ extern void *UnmanagedList_removeAt(list *l, uint32_t i);
 enum { OLD = 2048, FLAGS = 36, ARRAY = 40, COUNT = 72 };
 
 // the parent's flags, to be stored; the caller counts the child off
-uint32_t air_child_gone(char *child, uint32_t flags) {
+uint32_t reflashed_child_gone(char *child, uint32_t flags) {
   char *parent = *(char **)(child + 12), *heap = *(char **)(parent + ARRAY);
   if (flags & OLD || !heap) {
     return flags | OLD;

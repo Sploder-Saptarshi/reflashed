@@ -9,8 +9,8 @@ Run
        http://localhost:8080/demo.html (embedding demo: <object>/<embed> markup)
 
 It must be served over http (not file://). serve.py (Python 3 standard library only) sends the .wasm
-with Content-Type application/wasm and the brotli file (assets/air_player.wasm.br) with
-Content-Encoding: br. Another server works if it does the same for assets/air_player.wasm.
+with Content-Type application/wasm and the brotli file (assets/reflashed.wasm.br) with
+Content-Encoding: br. Another server works if it does the same for assets/reflashed.wasm.
 
 Pick or drop another SWF at any time. ?swf=URL loads a SWF from a URL (same-origin or
 CORS-enabled). First load downloads about 3 MB (14 MB wasm).
@@ -22,7 +22,7 @@ from Flash Player 35 and an ActionScript 3 JIT that compiles methods to wasm. Th
 ?jit=0 to the page address to run AS3 in the interpreter only (for debugging).
 
 Needs WebGL2 and WebAssembly SIMD and exception handling: Chrome/Edge 95+, Firefox 100+, Safari 16.4+; older
-ones get a message that says so. Chrome before 112, Firefox before 121 and Safari get air_player_nt.wasm, a build without wasm
+ones get a message that says so. Chrome before 112, Firefox before 121 and Safari get reflashed_nt.wasm, a build without wasm
 tail calls, about 6-10% slower. No JSPI or cross-origin isolation needed.
 
 Video (FLV, MP4, StageVideo) plays; H.264, AAC and MP3 are decoded by FFmpeg n7.1.1 (LGPL 2.1, https://ffmpeg.org,

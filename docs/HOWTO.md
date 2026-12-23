@@ -9,33 +9,34 @@
 - [Flash Player 35: ActionScript 1 and 2](#flash-player-35-actionscript-1-and-2)
 - [Adobe's players as the reference](#adobes-players-as-the-reference)
 - [Video, sockets, RTMP](#video-sockets-rtmp)
-- [Site and extension](#site-and-extension)
+- [Site, extension and userscript](#site-extension-and-userscript)
 
-Commands run in the repository's folder. `W` is the native build's work folder: `export W=~/air-build/w`, unless `all.sh` ran
+Commands run in the repository's folder. `W` is the native build's work folder: `export W=~/reflashed-build/w`, unless `all.sh` ran
 with `--work`. It holds Adobe's code and data, so nothing from it may be committed.
 
 ## Building from scratch
 
 Ubuntu 24.04, Node 18.18 or later (the tests and the linter want 22), about 7 GB of disk space, and access to
-airdownload.adobe.com, github.com and the package registries:
+airdownload.adobe.com, archive.org, github.com and the package registries:
 
 ```bash
-bash reflashed/build/all.sh --fp35 "/path/to/Flash Player Debugger.app"
+bash reflashed/build/all.sh
 ```
 
-`--fp35` is Flash Player 35's standalone debugger for macOS: the app, a zip of it, or the binary inside. It has the
-ActionScript 1 and 2 code. You can leave it out and give it in a later run. The top of the script lists the other options.
+It downloads the AIR SDK, and Flash Player 35's standalone debugger for macOS for ActionScript 1 and 2. The top of the script
+lists its options.
 
-The result is `build/reflashed-site.zip`. If a step fails, the script shows the end of its log (all are in `~/air-build/log`).
+The result is `build/reflashed-site.zip`. If a step fails, the script shows the end of its log (all are in `~/reflashed-build/log`).
 Run it again after fixing the cause: finished steps are skipped, unless their sources changed. To redo one, delete its file
-in `~/air-build/done`.
+in `~/reflashed-build/done`.
 
 ## After a change
 
 | Changed | Run |
 |---|---|
 | `src/`, `site/` | nothing: `npm test` bundles first; `npm run build:site` and `npm run build:extension` for the packages |
-| `extension/` | `npm run build:extension` |
+| `extension/` | `npm run build:extension`; `npm run build:userscript` |
+| `userscript/` | `npm run build:userscript` |
 | `reflashed/objc`, `plat`, `rt`, `ff` | `player.sh`, `release.sh` |
 | `reflashed/jit` | `jit.sh`, `player.sh`, `release.sh` |
 | `reflashed/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh` |
@@ -94,6 +95,7 @@ The extension's tests take the packages in `build/extension`, so run `npm run bu
 | `tests/element` | `<reflashed-player>`, its options and the plug-in's methods |
 | `tests/windows` | the context menu, About, Settings |
 | `tests/extension` | the extension in Chromium and Firefox |
+| `tests/userscript` | the userscript, with a stand-in for a manager and with the real ones |
 | `tests/native` | our replacements of AIR's drawing code and VP6 against AIR's and FFmpeg's, bit for bit |
 
 A test is skipped if what it needs is missing:
@@ -102,6 +104,7 @@ A test is skipped if what it needs is missing:
 |---|---|
 | `W` or `REFLASHED_WASM`, `REFLASHED_WASM_NT` | the work folder, or the two players themselves |
 | `FIREFOX`, `FIREFOX115`, `FIREFOX100`, `CHROME95` | other browsers, as paths. They need a display; `Xvfb :77 &` and `DISPLAY=:77` will do |
+| `VIOLENTMONKEY`, `TAMPERMONKEY`, `GREASEMONKEY` | the userscript managers for Firefox: `.xpi` files from addons.mozilla.org |
 | `RUFFLE` | a clone of [Ruffle](https://github.com/ruffle-rs/ruffle), for its movies |
 | `VP6_MOVIES` | more movies with VP6 video, separated by `:` |
 | `WORKERS` | how many tests run at a time |
@@ -151,12 +154,12 @@ Options of the test page, such as `--query 'jit=0&stack' --log` with `npm run pl
 
 And when building:
 
-- `LINK_MAP=1 bash reflashed/build/player.sh $W` writes `$W/pl/air_player.map`.
+- `LINK_MAP=1 bash reflashed/build/player.sh $W` writes `$W/pl/reflashed.map`.
 - `KEEP_IR=1` with `retarget.sh` keeps the module's final IR.
 - `AIR_TRACE='<regular expression>'` with `retarget.sh` logs each call of the functions whose names match. The page then
   needs `trace`.
-- The names of functions in stacks and profiles are only in `air_player.wasm`, not in `air_player.opt.wasm`:
-  `REFLASHED_WASM=$W/pl/air_player.wasm npm run play -- ...`
+- The names of functions in stacks and profiles are only in `reflashed.wasm`, not in `reflashed.opt.wasm`:
+  `REFLASHED_WASM=$W/pl/reflashed.wasm npm run play -- ...`
 
 If a fault shows only after a while in Firefox, try `javascript.options.wasm_baselinejit=false`: it may be a bug in its
 optimising compiler.
@@ -202,15 +205,15 @@ The ActionScript half of AIR's classes is changed in `reflashed/abc/`: `flash_ap
 
 ```bash
 llvm-dis-18 $W/bc7/AbcData.bc -o /tmp/abcdata.ll && llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o /tmp/avmcore.ll
-python3 -I reflashed/abc/diff_api.py /tmp/abcdata.ll /tmp/avmcore.ll ~/air-build/fp35src/fp35dbg_arm64 --swf 32
-python3 -I reflashed/abc/diff_bodies.py $W/pl/lc/avmglue_abc.c ~/air-build/fp35src/fp35dbg_arm64 avmglue
+python3 -I reflashed/abc/diff_api.py /tmp/abcdata.ll /tmp/avmcore.ll ~/reflashed-build/fp35src/fp35dbg_arm64 --swf 32
+python3 -I reflashed/abc/diff_bodies.py $W/pl/lc/avmglue_abc.c ~/reflashed-build/fp35src/fp35dbg_arm64 avmglue
 ```
 
 After a change of `avmplus-air32.patch` or `avmcfg/`, compare the structures with AIR's (`ir` is a folder with the modules
 as `.ll`):
 
 ```bash
-export AVMPLUS=~/air-build/avmplus
+export AVMPLUS=~/reflashed-build/avmplus
 hcc="bash reflashed/build/compile-avmplus.sh"
 python3 -I reflashed/analysis/force_layout.py ir reflashed/build/compile-avmplus.sh /tmp/force.cpp
 $hcc /tmp/force.cpp -fsyntax-only -Xclang -fno-access-control -Xclang -fdump-record-layouts > /tmp/force.dump
@@ -221,7 +224,7 @@ python3 -I reflashed/analysis/check_vtables.py ir reflashed/build/compile-avmplu
 ## Flash Player 35: ActionScript 1 and 2
 
 `all.sh` lifts the code when `reflashed/fp35/` has changed. The tables, the log and the result (`fp35.tsv`, `fp35lift.log`,
-`fp35.bc`) are in `~/air-build/fp35src`.
+`fp35.bc`) are in `~/reflashed-build/fp35src`.
 
 - A call that should go to another function than AIR's of the same name: `calls.tsv`.
 - A field that the matching puts in the wrong place: `layout_fixes.tsv`. `FP35DBG='<Type>+0x<offset>'` makes `lift_tables.py` say
@@ -248,11 +251,11 @@ Expected output goes beside the movie: `tests/adobe/<name>.txt`.
 ## Video, sockets, RTMP
 
 FFmpeg decodes H.264, AAC and MP3 where the browser's own decoder is not used. To change our patch, edit the clone in
-`~/air-build/ffmpeg`, then:
+`~/reflashed-build/ffmpeg`, then:
 
 ```bash
-git -C ~/air-build/ffmpeg diff > reflashed/ff/ffmpeg.patch
-git -C ~/air-build/ffmpeg checkout . && bash reflashed/build/ffmpeg.sh ~/air-build/ffmpeg $W
+git -C ~/reflashed-build/ffmpeg diff > reflashed/ff/ffmpeg.patch
+git -C ~/reflashed-build/ffmpeg checkout . && bash reflashed/build/ffmpeg.sh ~/reflashed-build/ffmpeg $W
 ```
 
 As configured, FFmpeg is LGPL 2.1 and linked into the player. Whoever hands out a built player has to keep to that
@@ -278,15 +281,16 @@ npm run socket-proxy -- --allow game.example.com:9339,843 --origin https://mysit
 
 The option `socketProxy` ([API.md](API.md)) tells the player where it is.
 
-## Site and extension
+## Site, extension and userscript
 
 ```bash
 npm run build:site           # build/site and build/reflashed-site.zip
 npm run build:extension      # build/extension: a folder and a zip for each of the four packages
+npm run build:userscript     # build/reflashed.user.js (also in the site); its player comes from REFLASHED_SITE
 npm run icons                # the extension's PNG icons, from extension/icons/reflashed.svg
 ```
 
-Both need the released player, and the one for older browsers if they are to have it. The site has `.br` copies of its large
+The first two need the released player, and the one for older browsers if they are to have it. The site has `.br` copies of its large
 files: `serve.py` sends them, as does nginx with `brotli_static on`.
 
 [API.md](API.md) has the options and methods. For site owners also:

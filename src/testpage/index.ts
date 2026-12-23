@@ -55,7 +55,7 @@ async function run(): Promise<void> {
 
   const swfUrl = new URL(query.get('swf') ?? '', location.href).href;
   const [wasm, sigs, moreSigs, swf] = await Promise.all([
-    download(query.get('wasm') || 'assets/air_player.wasm').then((r) => r.arrayBuffer()),
+    download(query.get('wasm') || 'assets/reflashed.wasm').then((r) => r.arrayBuffer()),
     download('assets/gles2_sigs.json').then((r) => r.json()),
     download('assets/gl_extra.json').then((r) => r.json()),
     download(swfUrl).then((r) => r.arrayBuffer()),
@@ -76,7 +76,7 @@ async function run(): Promise<void> {
   };
 
   const isTest = query.has('test');
-  await window.AIRPlayer!.start(canvas, {
+  await window.ReflashedEngine!.start(canvas, {
     player,
     swf,
     swfUrl,

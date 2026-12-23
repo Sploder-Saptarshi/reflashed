@@ -466,7 +466,7 @@ int fw_timer_add_for(void *owner, double at, void (*fn)(void *), void *ctx) {
   if (owner == fw_main()) {
     host_wake_at(at);
   } else {
-    air_loop_wake(owner);
+    reflashed_loop_wake(owner);
   }
   return t->id;
 }
@@ -561,8 +561,8 @@ double fw_next_timer(void) {
 // called by the host on every turn of its event loop
 double fw_tick(void) {
   // the player's background threads (plat/system/threads.c)
-  extern void air_threads_run(void);
-  air_threads_run();
+  extern void reflashed_threads_run(void);
+  reflashed_threads_run();
   return fw_loop_turn();
 }
 

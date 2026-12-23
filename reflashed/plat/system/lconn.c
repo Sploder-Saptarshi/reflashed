@@ -15,7 +15,7 @@ typedef struct {
 
 // generated (patch_avmglue.py): close connect domain send client(get,set) isPerUser(get,set) allowDomain
 // allowInsecureDomain
-extern const int air_lc_ids[10];
+extern const int reflashed_lc_ids[10];
 void NativeInitializer_fillInMethods(void *ni, const NativeMethodInfo *t);
 
 void LocalConnectionObject_close(void *o);
@@ -84,19 +84,19 @@ static const GprMethodProc thunks[10] = {t_close,      t_connect,       t_domain
                                          t_get_client, t_set_client,    t_get_peruser, t_set_peruser,
                                          t_allow,      t_allow_insecure};
 
-extern const int air_cm_ids[38];  // ContextMenu family (ctxmenu.c)
-extern const GprMethodProc air_cm_thunks[38];
+extern const int reflashed_cm_ids[38];  // ContextMenu family (ctxmenu.c)
+extern const GprMethodProc reflashed_cm_thunks[38];
 
-void air_fillInMethods(void *ni, const NativeMethodInfo *table) {
+void reflashed_fillInMethods(void *ni, const NativeMethodInfo *table) {
   static NativeMethodInfo lc[10 + 38 + 1];
   NativeInitializer_fillInMethods(ni, table);
   for (int i = 0; i < 10; i++) {
     lc[i].thunker = lc[i].samplerThunker = thunks[i];
-    lc[i].method_id = air_lc_ids[i];
+    lc[i].method_id = reflashed_lc_ids[i];
   }
   for (int i = 0; i < 38; i++) {
-    lc[10 + i].thunker = lc[10 + i].samplerThunker = air_cm_thunks[i];
-    lc[10 + i].method_id = air_cm_ids[i];
+    lc[10 + i].thunker = lc[10 + i].samplerThunker = reflashed_cm_thunks[i];
+    lc[10 + i].method_id = reflashed_cm_ids[i];
   }
   lc[10 + 38].method_id = -1;
   NativeInitializer_fillInMethods(ni, lc);

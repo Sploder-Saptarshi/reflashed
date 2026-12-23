@@ -1108,8 +1108,8 @@ static void finishLater(void (^done)(BOOL), id del, SEL stop, id ident, void *ct
 
 // ---- UITextField / UITextView: AIR's TextEditController (CTTextEditController) puts one over a Flash input
 // text field when it gets focus, for the iOS soft keyboard. In the browser the keys go to the Flash text
-// field itself (air_key, CTPlayer::PostKeyboardEvent, as on the desktop player), so these keep their settings
-// and stay out of sight.
+// field itself (reflashed_key, CTPlayer::PostKeyboardEvent, as on the desktop player), so these keep their
+// settings and stay out of sight.
 @interface UITextField : UIView {
 @public
   id _text, _delegate, _font, _color;

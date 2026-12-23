@@ -16,7 +16,7 @@ _Bool View_IsFullScreenInteractive(const void *view);
 void View_DispatchFullScreenInteractiveAcceptedEvent(void *view);
 _Bool CTPlayer_PlatformFSCommand(void *cp, const char *cmd, const char *args, _Bool fromScript);
 void host_fscommand(const char *name, const char *args, int projector);
-extern int air_projector;
+extern int reflashed_projector;
 
 void CTPlayer_SetFullScreen(void *cp, _Bool on, void *view) {
   (void)cp;
@@ -26,7 +26,7 @@ void CTPlayer_SetFullScreen(void *cp, _Bool on, void *view) {
 }
 
 /* the page left full screen, or refused it (cmd 15, arg 0); the visitor allowed the keyboard (arg 2) */
-void air_fullscreen(void *view, int arg) {
+void reflashed_fullscreen(void *view, int arg) {
   if (arg == 2) {
     if (View_IsFullScreenInteractive(view)) {
       View_DispatchFullScreenInteractiveAcceptedEvent(view);
@@ -37,13 +37,13 @@ void air_fullscreen(void *view, int arg) {
 }
 
 /* a request for "FSCommand:name": 1 when it was one */
-int air_fscommand(void *cp, const char *url, const char *args) {
+int reflashed_fscommand(void *cp, const char *url, const char *args) {
   if (strncasecmp(url, "FSCommand:", 10)) {
     return 0;
   }
-  if (air_projector) {
+  if (reflashed_projector) {
     CTPlayer_PlatformFSCommand(cp, url, args ? args : "", 1);
   }
-  host_fscommand(url + 10, args ? args : "", air_projector);
+  host_fscommand(url + 10, args ? args : "", reflashed_projector);
   return 1;
 }

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Links the player: AIR's retargeted modules (<work folder>/wa) with what stands in for iOS and what replaces or adds to
 # AIR's own code.
-#   bash reflashed/build/player.sh [work folder, default $W]     -> <work folder>/pl/air_player.wasm
-# LINK_MAP=1 also writes pl/air_player.map.
+#   bash reflashed/build/player.sh [work folder, default $W]     -> <work folder>/pl/reflashed.wasm
+# LINK_MAP=1 also writes pl/reflashed.map.
 
 W=${1:-$W}
 source "$(dirname "$0")/common.sh"
@@ -11,12 +11,9 @@ mkdir -p "$out"/{fw,plat,gen,key,lc,fp35,pb}
 
 # Apple's frameworks and the Objective-C runtime (objc/)
 build_frameworks() {
-  local source object name
+  local source name
   compile_wasm "$NATIVE/objc/objc.c" "$out/fw/objc.o"
-  for object in "$out"/fw/*.o; do # of sources that are gone
-    name=$(basename "$object" .o)
-    [ "$name" = objc ] || [ -f "$NATIVE/objc/fw/$name.m" ] || rm "$object"
-  done
+  remove_stale_objects "$out/fw" objc.c "$NATIVE"/objc/fw/*.m
   for source in "$NATIVE"/objc/fw/*.m; do
     name=$(basename "$source" .m)
     if older "$out/fw/$name.o" "$source" "$NATIVE/objc/fw/fw.h"; then
@@ -63,9 +60,9 @@ archive_air() {
 
 # A copy of CTPlayer::PostKeyboardEvent that can send a key's down and up separately
 build_keyboard_events() {
-  python3 -I "$RETARGET/keyboard_events.py" "$W/bc7/CTPlayer.bc" "$out/key/airkey.ll"
-  llvm-as-18 "$out/key/airkey.ll" -o "$out/key/airkey.bc"
-  retarget "$out/key/airkey.bc" "$out/key"
+  python3 -I "$RETARGET/keyboard_events.py" "$W/bc7/CTPlayer.bc" "$out/key/keyboard_events.ll"
+  llvm-as-18 "$out/key/keyboard_events.ll" -o "$out/key/keyboard_events.bc"
+  retarget "$out/key/keyboard_events.bc" "$out/key"
 }
 
 # AIR's built-in ActionScript classes, changed to be Flash Player's (abc/)
@@ -91,14 +88,10 @@ build_avm1() {
   compile_avmplus "$NATIVE/plat/mmgc/fp35gc.cpp" "$fp35/fp35gc.raw.bc"
   rename_symbols "$fp35/fp35gc.raw.bc" "$fp35/fp35gc.bc" 's/@fp35mm__/@/g'
   retarget "$fp35/fp35gc.bc" "$fp35"
-  avm1=("$fp35/fp35lifted.o" "$fp35/fp35gc.o")
 
   # the movie that defines ActionScript's own classes, which plat/script/avm1.c plays
-  if [ -f "$W/fp35/global.swf" ]; then
-    python3 -I "$NATIVE/build/embed.py" fp35_global_swf "$W/fp35/global.swf" "$fp35/globalswf.c"
-    compile_wasm "$fp35/globalswf.c" "$fp35/globalswf.o"
-    avm1+=("$fp35/globalswf.o")
-  fi
+  python3 -I "$NATIVE/build/embed.py" fp35_global_swf "$W/fp35/global.swf" "$fp35/globalswf.c"
+  compile_wasm "$fp35/globalswf.c" "$fp35/globalswf.o"
 }
 
 # The byte code loader of Pixel Bender's Shader classes, and focus
@@ -143,21 +136,21 @@ build_placeholders() {
 }
 
 link_failed() { # <log>
-  rm -f "$out/air_player.wasm"
+  rm -f "$out/reflashed.wasm"
   grep -v '>>>\|mismatch' "$1" | head >&2
   exit 1
 }
 
 link_player() {
   local mismatches
-  wasm-ld -o "$out/air_player.wasm" ${LINK_MAP:+-Map="$out/air_player.map"} --allow-undefined \
+  wasm-ld -o "$out/reflashed.wasm" ${LINK_MAP:+-Map="$out/reflashed.map"} --allow-undefined \
     -z stack-size=$((4 << 20)) --initial-memory=$((128 << 20)) --max-memory=$((2048 << 20)) \
     "${options[@]}" "${objects[@]}" "$out"/gen/*.o "${archives[@]}" 2> "$out/link.log" || link_failed "$out/link.log"
 
   # A call through a wrong declaration links, and traps when it is reached. (mktime: a parser in FFmpeg nothing calls)
   mismatches=$(grep -A2 'signature mismatch' "$out/link.log" | sed '/^--/d; /: mktime$/,+2d')
   if [ -n "$mismatches" ]; then
-    rm "$out/air_player.wasm"
+    rm "$out/reflashed.wasm"
     fail "$mismatches"
   fi
   grep -v 'signature mismatch\|>>> defined' "$out/link.log" | head -n 5 || true
@@ -168,18 +161,18 @@ build_platform_layer
 archive_air
 build_keyboard_events
 build_avmglue
-avm1=()
-[ ! -f "$W/fp35/fp35.bc" ] || build_avm1
+build_avm1
 build_mmgc_parts
 [ -n "$(ls "$W"/wj/*.o 2> /dev/null)" ] || bash "$NATIVE/build/jit.sh" "$W"
 build_ffmpeg_glue
 
 options=(--no-entry --growable-table $(sed '/^#/d; s/^/--export=/' "$NATIVE/build/player-exports.txt"))
 objects=("$out"/pb/{pixelbender,focus}.o "$out/fw/objc.o" $(ls "$out"/fw/*.o | grep -v '/objc.o')
-  "$out"/plat/*.o "$out/rt.o" "$out/port.o" "$out/key/airkey.o" "$out/lc/avmglue_abc.o" "${avm1[@]}"
+  "$out"/plat/*.o "$out/rt.o" "$out/port.o" "$out/key/keyboard_events.o" "$out/lc/avmglue_abc.o"
+  "$out"/fp35/{fp35lifted,fp35gc,globalswf}.o
   $(cat "$out/objc-modules.txt") "$W"/wj/*.o "${ffmpeg_glue[@]}")
 archives=("$out/libair.a" "$W"/ff/lib{avcodec,avutil,ffm,ffrt}.a)
 link=("${options[@]}" "${objects[@]}" "${archives[@]}")
 build_placeholders
 link_player
-ls -l "$out/air_player.wasm"
+ls -l "$out/reflashed.wasm"

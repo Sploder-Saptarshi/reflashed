@@ -1,6 +1,6 @@
 // The player's files, loaded when the first movie needs them and shared by every player on the page.
 //
-// js/player.js and assets/ (air_player.wasm, gles2_sigs.json, gl_extra.json, fonts/ ...) are beside this script or under
+// js/player.js and assets/ (reflashed.wasm, gles2_sigs.json, gl_extra.json, fonts/ ...) are beside this script or under
 // config.publicPath. On a page with the browser extension they come from it.
 
 import { config, extension, Reflashed } from './config';
@@ -49,7 +49,7 @@ const addScript = (url: string) =>
     document.head.append(script);
   });
 
-/** window.AIRPlayer and window.FlashSettings. */
+/** window.ReflashedEngine and window.FlashSettings. */
 export const loadPlayerScript = () =>
   once<void>('player', () => (extension ? extension.scripts() : addScript(publicPath() + 'js/player.js')));
 
@@ -72,14 +72,14 @@ const hasSimd = () =>
 const NEEDS = 'Reflashed needs a newer browser: Chrome or Edge 95, Firefox 100, Safari 16.4, or later.';
 
 /**
- * air_player.wasm uses wasm tail calls (Chrome 112, Firefox 121); air_player_nt.wasm has none and is about 6 to 10 %
+ * reflashed.wasm uses wasm tail calls (Chrome 112, Firefox 121); reflashed_nt.wasm has none and is about 6 to 10 %
  * slower. Safari always gets the second one: its versions 18 to 26.0 crash now and then in tail calls, inside
  * JavaScriptCore. Some builds of the extension have only the second.
  */
 const wasmName = () =>
   !ONLY_NO_TAIL_CALLS && hasTailCalls() && !/^Apple/.test(navigator.vendor)
-    ? 'air_player.wasm'
-    : 'air_player_nt.wasm';
+    ? 'reflashed.wasm'
+    : 'reflashed_nt.wasm';
 
 // ---- its download, for the loading screens
 

@@ -648,7 +648,7 @@ static NSThread *threadObject(void) {
   if (fw_self() == fw_main()) {
     return [self mainThread];
   }
-  void **t = air_thread_ns();
+  void **t = reflashed_thread_ns();
   if (!*t) {
     *t = threadObject();
   }

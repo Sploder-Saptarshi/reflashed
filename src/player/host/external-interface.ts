@@ -62,7 +62,7 @@ export function createExternalInterface({ memory, options, log }: HostContext) {
     const values = args.map((arg) => toFlashXml(arg)).join('');
     const answer = memory.withString(
       `<invoke name="${escapeXml(name)}" returntype="xml"><arguments>${values}</arguments></invoke>`,
-      (at) => memory.exports.air_ei_callin(at),
+      (at) => memory.exports.reflashed_ei_callin(at),
     );
 
     return answer ? fromFlashXml(parseFlashXml(memory.string(answer))) : undefined;

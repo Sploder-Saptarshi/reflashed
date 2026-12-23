@@ -73,7 +73,7 @@ void SyncVideoAdapterBase_Seek(void *t, int ms);
 void SyncVideoAdapterBase_NotifyEOF(void *t);
 _Bool CreateAndFillVideoFrame(VideoFrame *f, void *inst, void *factory, int w, int h, _Bool copy);
 void *FlashString_assign(void *s, const char *c);
-void air_coro_soon(void);  // plat/system/threads.c: the running thread's next sleep ends at once
+void reflashed_coro_soon(void);  // plat/system/threads.c: the running thread's next sleep ends at once
 
 // The browser's own decoder (WebCodecs, src/player/host/video-decoder.ts host_vdec_*): the GPU's, as Flash
 // Player's "Enable hardware acceleration" uses it, and beside the page instead of on it. It gets 8 bit 4:2:0
@@ -92,7 +92,7 @@ IMPORT("host_vdec_copy") void host_vdec_copy(int id, uint8_t *to);
 IMPORT("host_vdec_end") void host_vdec_end(int id);
 IMPORT("host_vdec_seek") void host_vdec_seek(int id, int minTs);
 IMPORT("host_vdec_close") void host_vdec_close(int id);
-void *air_coro_self(void);
+void *reflashed_coro_self(void);
 int ff_h264_stream_info(AVCodecContext *c, int *o);  // ffmpeg.patch
 
 typedef struct Chunk {
@@ -418,7 +418,7 @@ static _Bool h264_hwframe(H264 *t, VideoFrame *out) {
     t->draining = 1;
     host_vdec_end(t->hw);
   }
-  while ((r = host_vdec_take(t->hw, i, air_coro_self())) == 1) {
+  while ((r = host_vdec_take(t->hw, i, reflashed_coro_self())) == 1) {
     int cw = (i[1] + 1) >> 1, ch = (i[2] + 1) >> 1, need = i[8] + (i[3] ? 2 * cw * ch : 0);
     if (t->room < need) {
       av_free(t->flat);
@@ -530,7 +530,7 @@ static void h264_eof(H264 *t) {
   if (!t->draining) {
     t->eofWanted = 1;
   }
-  air_coro_soon();
+  reflashed_coro_soon();
 }
 
 static void h264_seek(H264 *t, int ms) {

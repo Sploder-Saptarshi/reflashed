@@ -8,7 +8,7 @@ void ActionScriptStack_Pop(Atom *ret, void *stack, _Bool *empty);
 void ActionScriptStack_Push(void *stack, const Atom *a);
 
 // Pop, convert, pop, convert. The entry under the top comes first, the sum is the same.
-void air_avm1_pop_second(Atom *ret, void *stack, _Bool *empty) {
+void reflashed_avm1_pop_second(Atom *ret, void *stack, _Bool *empty) {
   Atom top, second;
   ActionScriptStack_Pop(&top, stack, empty);
   ActionScriptStack_Pop(&second, stack, empty);

@@ -1,5 +1,8 @@
 // What the extension's parts say to each other.
 
+import { fromBase64 } from '../../src/common/base64';
+import type { PageFetchAnswer } from './channel';
+
 /** From the content script to the background script. */
 export type Message = { type: 'options' } | { type: 'player' };
 
@@ -24,6 +27,22 @@ export interface FetchHead {
 
 /** The answer: its head, its bytes in base64 pieces, and the end; or an error. */
 export type FetchPart = FetchHead | { bytes: string } | { end: true } | { error: string };
+
+/** Puts an answer's parts together again. */
+export function collectParts() {
+  let head: FetchHead | null = null;
+  const pieces: Uint8Array<ArrayBuffer>[] = [];
+  return {
+    add(part: FetchPart): void {
+      if ('bytes' in part) {
+        pieces.push(fromBase64(part.bytes));
+      } else if ('status' in part) {
+        head = part;
+      }
+    },
+    answer: async (): Promise<PageFetchAnswer> => ({ ...head!, body: await new Blob(pieces).arrayBuffer() }),
+  };
+}
 
 /** The message of anything thrown. */
 export const errorText = (e: unknown) => String((e as Error)?.message || e);

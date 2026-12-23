@@ -72,10 +72,10 @@ export function createThreads(context: HostContext) {
 
   const startThread = async (id: number) => {
     try {
-      await WebAssembly.promising(memory.exports.air_thread_main)(id);
+      await WebAssembly.promising(memory.exports.reflashed_thread_main)(id);
     } catch (e) {
       log('worker stopped: ' + ((e as Error).stack || errorMessage(e)));
-      memory.exports.air_thread_died(id);
+      memory.exports.reflashed_thread_died(id);
     }
 
     threadStopped();
@@ -90,7 +90,7 @@ export function createThreads(context: HostContext) {
       fresh.delete(id);
       start = () => void startThread(id);
     } else {
-      const next: number = memory.exports.air_thread_next();
+      const next: number = memory.exports.reflashed_thread_next();
       start = parked.get(next);
       parked.delete(next);
     }
@@ -110,7 +110,7 @@ export function createThreads(context: HostContext) {
 
   /** Comes back when the next sleeping thread is due. */
   const scheduleNext = () => {
-    const due: number = memory.exports.air_thread_due();
+    const due: number = memory.exports.reflashed_thread_due();
     clearTimeout(timer);
     if (due < 0) {
       return;
@@ -178,11 +178,11 @@ export function createThreads(context: HostContext) {
       promising.set(name, call);
     }
 
-    memory.exports.air_main_may_wait(1);
+    memory.exports.reflashed_main_may_wait(1);
     try {
       return await call(...args);
     } finally {
-      memory.exports.air_main_may_wait(0);
+      memory.exports.reflashed_main_may_wait(0);
       threadStopped();
     }
   };
@@ -195,11 +195,11 @@ export function createThreads(context: HostContext) {
         return call(...args);
       }
 
-      const before: number = memory.exports.air_main_may_wait(0);
+      const before: number = memory.exports.reflashed_main_may_wait(0);
       try {
         return call(...args);
       } finally {
-        memory.exports.air_main_may_wait(before);
+        memory.exports.reflashed_main_may_wait(before);
       }
     };
 

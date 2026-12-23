@@ -1,6 +1,6 @@
 // What the parts of the host share.
 
-import type { AirGL } from '../../gl/airgl';
+import type { Gles } from '../../gl/gles';
 import type { HostOptions } from './host-options';
 import { WasmMemory } from './memory';
 
@@ -15,7 +15,7 @@ export class HostContext {
   readonly log: (text: string) => void;
   /** performance.now() at the start; the player's clock counts from it. */
   readonly startedAt = performance.now();
-  gl!: AirGL;
+  gl!: Gles;
   /** The player has stopped for good. */
   closed = false;
 

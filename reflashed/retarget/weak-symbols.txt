@@ -90,7 +90,7 @@ splayer _ZN10CorePlayer16GetFocusedWindowEv
 # Worker.isSupported (reflashed/plat/system/green.c)
 WorkerDomainProfile _ZNK10coreplayer18WorkerDomainCommon15IsSupportedImplEv
 WorkerProfile _ZNK10coreplayer12WorkerCommon15IsSupportedImplEv
-# workers' time slices (reflashed/jit/airjit.cpp)
+# workers' time slices (reflashed/jit/jit.cpp)
 AvmCore _ZN7avmplus7AvmCore23handleInterruptToplevelE
 AvmCore _ZN7avmplus7AvmCore13setStackLimitE
 # camera and microphone (reflashed/plat/media/capture.c)

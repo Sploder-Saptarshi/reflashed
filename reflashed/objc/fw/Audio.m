@@ -309,8 +309,8 @@ int AudioQueueGetPropertySize(AQ *q, uint32_t id, uint32_t *size) {
 }
 
 // hand the buffers that have been heard back for refilling
-void air_threads_ahead(void);  // plat/system/threads.c
-void air_capture_poll(void);  // plat/media/capture.c
+void reflashed_threads_ahead(void);  // plat/system/threads.c
+void reflashed_capture_poll(void);  // plat/media/capture.c
 
 static void record(AQ *q) {
   while (q->running && q->nq) {
@@ -332,7 +332,7 @@ static void record(AQ *q) {
 }
 
 void fw_audio_poll(void) {
-  air_capture_poll();
+  reflashed_capture_poll();
   for (AQ *q = queues, *next; q; q = next) {
     next = q->next;
     if (q->in) {
@@ -346,7 +346,7 @@ void fw_audio_poll(void) {
       memmove(q->queued, q->queued + 1, (size_t)(--q->nq) * sizeof *q->queued);
       q->sent--;
       if (q->cb) {
-        air_threads_ahead();
+        reflashed_threads_ahead();
         q->cb(q->user, q, b);
       }
     }

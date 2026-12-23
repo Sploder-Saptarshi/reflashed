@@ -8,7 +8,7 @@ struct obj {
   int events;
 };
 
-struct obj *air_proto_events(struct obj **first) {
+struct obj *reflashed_proto_events(struct obj **first) {
   struct obj *o = *first;
   for (int i = 0; o && i < 256; i++, o = o->proto) {
     if (o->events) {

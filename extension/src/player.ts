@@ -4,13 +4,13 @@
 // A movie here must not get the extension's rights: it loads by policy.ts with the rights of the site it came from, and it
 // has no scripts to call.
 
-import { fromBase64, toBase64 } from '../../src/common/base64';
+import { toBase64 } from '../../src/common/base64';
 import type { ReflashedConfig, ReflashedGlobal } from '../../src/element/config';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import type { Fetch } from '../../src/player/options';
 import { byId } from './dom';
-import { errorText, type FetchHead, makeResponse } from './messages';
-import { type Requester, serveFetch } from './policy';
+import { errorText, makeResponse } from './messages';
+import { fetchByRules, type Requester } from './policy';
 import { getSettings } from './settings';
 
 /** What the address says when a page's frame shows this. */
@@ -62,27 +62,18 @@ function movieFetch(address?: string): Fetch {
   };
 
   return async (url, init = {}) => {
-    let head: FetchHead | null = null;
-    const pieces: Uint8Array<ArrayBuffer>[] = [];
-    const body = init.body ? new Uint8Array(await new Response(init.body).arrayBuffer()) : null;
+    const sent = init.body ? new Uint8Array(await new Response(init.body).arrayBuffer()) : null;
 
-    await serveFetch(
+    const { body, ...head } = await fetchByRules(
       {
         url: new URL(url, address).href,
         method: init.method,
         headers: { ...(init.headers as Record<string, string>) },
-        body: body ? toBase64(body) : undefined,
+        body: sent ? toBase64(sent) : undefined,
       },
       from,
-      (part) => {
-        if ('bytes' in part) {
-          pieces.push(fromBase64(part.bytes));
-        } else if ('status' in part) {
-          head = part;
-        }
-      },
     );
-    return makeResponse(head!, new Blob(pieces), init.method);
+    return makeResponse(head, body, init.method);
   };
 }
 

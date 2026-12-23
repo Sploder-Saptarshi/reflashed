@@ -19,13 +19,13 @@ lifted from Flash Player 35, and an ActionScript 3 JIT.
 ## Layout
 
 - `src/`: the page's side, TypeScript. `element/`, `player/` (`host/` has the functions the wasm imports), `gl/`, `windows/`, `settings/`.
-- `reflashed/`: the native side; `reflashed/README.md` lists its folders. Build output goes to `$W/pl/air_player.wasm`.
-- `extension/`, `site/`, `scripts/`, `tests/`.
+- `reflashed/`: the native side; `reflashed/README.md` lists its folders. Build output goes to `$W/pl/reflashed.wasm`.
+- `extension/` (its `src/page/` is the userscript's too), `userscript/`, `site/`, `scripts/`, `tests/`.
 
 ## Commands
 
 ```bash
-export W=~/air-build/w CHROME=<chromium>            # W: after reflashed/build/all.sh
+export W=~/reflashed-build/w CHROME=<chromium>            # W: after reflashed/build/all.sh
 bash reflashed/build/player.sh $W && bash reflashed/build/release.sh $W      # after a change of reflashed/objc, plat, rt
 W=$W bash reflashed/retarget/retarget.sh $W/bc7/<module>.bc $W/wa            # after a change of ir-patches.txt; then the line above
 npm run typecheck && npm run lint && npm run format
@@ -43,5 +43,5 @@ the diff shows), a line to `STATUS.md`, and update `docs/HOWTO.md` and `docs/ARC
 ## Known gaps
 
 DRM video; H.264 publishing in browsers without `VideoEncoder` (Sorenson is sent); browsers without wasm exceptions or SIMD.
-Browsers without wasm tail calls (Chrome before 112, Firefox before 121) and Safari get `air_player_nt.wasm`. ActionScript
+Browsers without wasm tail calls (Chrome before 112, Firefox before 121) and Safari get `reflashed_nt.wasm`. ActionScript
 Workers need JSPI (Chrome 137, Firefox 153). Sockets and RTMP need a WebSocket proxy (`npm run socket-proxy`).

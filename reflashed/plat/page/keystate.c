@@ -3,9 +3,9 @@
    touch device has no keyboard state to read and an app is alone on its screen. Here the page keeps the state
    of each key code from the DOM's events (src/player/host/input.ts keyState: Flash key codes are the
    browser's keyCode values, 32 the space bar, 65 'A', 37-40 the arrows, and 1, 2 and 4 the mouse buttons),
-   and tells when the player gets or loses the focus (air_focus: the activate and deactivate events, and the
-   focus leaves the movie's text field or button). As on the desktop player a key is not down while the focus
-   is elsewhere. weak-symbols.txt makes AIR's copies weak. */
+   and tells when the player gets or loses the focus (reflashed_focus: the activate and deactivate events, and
+   the focus leaves the movie's text field or button). As on the desktop player a key is not down while the
+   focus is elsewhere. weak-symbols.txt makes AIR's copies weak. */
 #include "../../air-names.h"
 
 int host_key_down(int code);
@@ -33,7 +33,7 @@ void *runtime_AIRRuntime_getRuntime(void);
 void CTPlayer_Activate(void *player, _Bool on);
 
 /* exported: the player got (1) or lost (0) the focus */
-void air_focus(int on) {
+void reflashed_focus(int on) {
   char *rt = runtime_AIRRuntime_getRuntime();
   void *player = rt ? *(void **)(rt + 52) : 0;
   focused = on != 0;

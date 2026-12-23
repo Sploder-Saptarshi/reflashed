@@ -9,8 +9,8 @@ const AIR = 'air_orig_BoxBlurPass';
 const OURS = '_ZL11BoxBlurPassPhiS_ijjdi';
 const AIR_CHANNEL = 'air_orig_BoxBlurPassByte';
 const OURS_CHANNEL = '_ZL15BoxBlurPassBytePhiS_ijjdi';
-const BLUR_TEMP = 'air_blur_temp';
-const BLUR_BANDS = 'air_blur_pass';
+const BLUR_TEMP = 'reflashed_blur_temp';
+const BLUR_BANDS = 'reflashed_blur_pass';
 
 const UNTOUCHED = 0x5a;
 const MARGIN = 64;

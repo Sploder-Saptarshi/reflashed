@@ -3,9 +3,9 @@
 // return): the connection is opened when the thread is started and the thread runs, to completion, once it is
 // open or was refused (sock.c). The file, data-feed, decode (AsyncAVDecoder), VP6, microphone and ShaderJob
 // threads are coroutines (reflashed/retarget/passes/ThreadCoro.cpp): each runs until it would sleep and is
-// resumed from the run loop (air_threads_run) when it was kicked or its time is up. When the main thread
-// itself waits (TSafeThread::Stop, TThreadWait::Wait), the coroutines run meanwhile, as they would beside it.
-// AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_*
+// resumed from the run loop (reflashed_threads_run) when it was kicked or its time is up. When the main
+// thread itself waits (TSafeThread::Stop, TThreadWait::Wait), the coroutines run meanwhile, as they would
+// beside it. AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_*
 // (reflashed/retarget/ir-patches.txt).
 #include "../../air-names.h"
 
@@ -19,12 +19,12 @@ void NetConnectionIO_RunWriteThreadBody(void *arg);
 void NetConnectionIO_RunReadThreadBody(void *arg);
 void PlatformSecureSocket_ThreadMain(void *arg);
 // sock.c
-int air_sock_open(const char *host, int port, int tls);
-_Bool air_sock_pending(int id);
-_Bool air_sock_waiting(int id, _Bool open);
-void air_sock_take(int id);
-void air_sock_drop(int id);
-int air_sock_left(void);
+int reflashed_sock_open(const char *host, int port, int tls);
+_Bool reflashed_sock_pending(int id);
+_Bool reflashed_sock_waiting(int id, _Bool open);
+void reflashed_sock_take(int id);
+void reflashed_sock_drop(int id);
+int reflashed_sock_left(void);
 void FileStream_FileThreadFunc(void *arg);
 void NetStream_DataFeedThreadEntryFunc(void *arg);
 void AsyncAVDecoder_StaticVideoThreadStartProc(void *arg);
@@ -36,13 +36,13 @@ void FileReference_RunLocalLoadThreadBody(void *arg);
 void FileReference_RunLocalSaveThreadBody(void *arg);
 void BrowseInfo_RunShowFilePickerThread(void *arg);
 // filechooser.c
-void air_file_dialog_start(void *t, void (*f)(void *), void *arg);
-void air_file_dialog_stop(void *t);
-_Bool air_file_dialog_pending(void);
+void reflashed_file_dialog_start(void *t, void (*f)(void *), void *arg);
+void reflashed_file_dialog_stop(void *t);
+_Bool reflashed_file_dialog_pending(void);
 void ThreadList_Remove(void *list, void *t);
 void air_orig_TSafeThreadStart(void *t, void (*f)(void *), void *arg, int pri, const char *name,
                                unsigned stack, void *list);
-extern int air_thread_ok;  // green.c: pthread_create answers 0 (started) instead of EAGAIN
+extern int reflashed_thread_ok;  // green.c: pthread_create answers 0 (started) instead of EAGAIN
 
 // armv7 layouts: TSafeThread {quit 132, running 204, suspended 292, list 296}, TThreadWait {kicked 76}
 #define QUIT(t) (*(u8 *)((char *)(t) + 132))
@@ -74,39 +74,39 @@ static Co *cur, *top = cos;  // top: the end of the slots used so far
 #define CONNECT(f) ((f) == PlatformSocket_ThreadMain || (f) == PlatformSecureSocket_ThreadMain)
 
 // green.c: another thread goes on
-void *air_coro_swap(void *co) {
+void *reflashed_coro_swap(void *co) {
   Co *was = cur;
   cur = co;
   return was;
 }
 
-void air_coro_begin(void *frame) {
+void reflashed_coro_begin(void *frame) {
   cur->frame = frame;
 }
 
-void air_coro_wait(void *w, int ms) {
+void reflashed_coro_wait(void *w, int ms) {
   cur->wait = w;
   cur->until = cur->soon ? 0 : ms == -1 ? 1e300 : host_now() + (unsigned)ms;
   cur->soon = 0;
 }
 
 // sock.c
-void air_coro_wait_sock(int id, _Bool open) {
+void reflashed_coro_wait_sock(int id, _Bool open) {
   cur->wait = 0;
   cur->until = 0;
   cur->on = id;
   cur->open = open;
 }
 
-_Bool air_stream_waiting(void *stream);  // objc/fw/Network.m
+_Bool reflashed_stream_waiting(void *stream);  // objc/fw/Network.m
 
 // before THttpPost::Read (+8 its stream, +100 it is cancelled): whether to wait for an answer
 static _Bool http_waits(char *post) {
   void *s = *(void **)(post + 8);
-  return s && !post[100] && air_stream_waiting(s);
+  return s && !post[100] && reflashed_stream_waiting(s);
 }
 
-_Bool air_http_wait_read(void *post) {
+_Bool reflashed_http_wait_read(void *post) {
   if (!http_waits(post)) {
     return 0;
   }
@@ -116,26 +116,26 @@ _Bool air_http_wait_read(void *post) {
   return 1;
 }
 
-// from inside a thread: its next sleep ends at once (ff/airff.c)
-void air_coro_soon(void) {
+// from inside a thread: its next sleep ends at once (ff/h264aac.c)
+void reflashed_coro_soon(void) {
   if (cur) {
     cur->soon = 1;
   }
 }
 
-void *air_coro_self(void) {
+void *reflashed_coro_self(void) {
   return cur;
 }
 
 // from the page: what the thread waits for is there (host_vdec_*)
-void air_coro_wake(void *c) {
+void reflashed_coro_wake(void *c) {
   if (c) {
     ((Co *)c)->until = 0;
   }
 }
 
 // TThreadWait::Wait's answer: false when kicked, true when the time ran out
-_Bool air_coro_woken(void) {
+_Bool reflashed_coro_woken(void) {
   void *w = cur->wait;
   if (w && KICKED(w)) {
     KICKED(w) = 0;
@@ -144,7 +144,7 @@ _Bool air_coro_woken(void) {
   return 1;
 }
 
-void air_coro_done(void) {
+void reflashed_coro_done(void) {
   void *t = cur->thread, *l = LIST(t);
   if (cur->start == FileReference_RunLocalSaveThreadBody && SAVE(cur->arg) && !QUIT(t)) {
     host_vfs_changed(SAVEPATH(cur->arg), 3);
@@ -163,17 +163,17 @@ static _Bool ready(Co *c, double now) {
   }
   // it waits for the dialog
   if (!c->frame && c->start == FileReference_RunLocalSaveThreadBody && !SAVE(c->arg) &&
-      air_file_dialog_pending()) {
+      reflashed_file_dialog_pending()) {
     return 0;
   }
-  if (c->sock && air_sock_pending(c->sock)) {
+  if (c->sock && reflashed_sock_pending(c->sock)) {
     return 0;
   }
   if (c->http && !QUIT(c->thread)) {
     return !http_waits(c->http);
   }
   if (c->on && !QUIT(c->thread)) {
-    return !air_sock_waiting(c->on, c->open);
+    return !reflashed_sock_waiting(c->on, c->open);
   }
   return !c->frame || (c->wait && KICKED(c->wait)) || now >= c->until;
 }
@@ -185,11 +185,11 @@ static void run(Co *c) {
   c->on = 0;
   c->http = 0;
   if (CONNECT(c->start)) {
-    air_sock_take(c->sock);
+    reflashed_sock_take(c->sock);
     c->sock = 0;
     c->start(c->arg);
-    air_sock_drop(air_sock_left());
-    air_coro_done();
+    reflashed_sock_drop(reflashed_sock_left());
+    reflashed_coro_done();
   } else if (!c->frame) {
     c->start(c->arg);
   } else {
@@ -215,7 +215,7 @@ static _Bool step(void) {
 // from the run loop, before the timers and before the sound is mixed. The rounds let one thread's work reach
 // the next (file -> feed -> decode) in the same turn; the time limit leaves a slow decode room for the frame
 // itself
-void air_threads_run(void) {
+void reflashed_threads_run(void) {
   double end = host_now() + 12;
   for (int i = 0; i < 8 && step() && host_now() < end; i++)
     ;
@@ -223,7 +223,7 @@ void air_threads_run(void) {
 
 // Before a sound buffer is refilled (objc/fw/Audio.m): after a slow frame several are due at once, and beside
 // real threads the decoders would have worked meanwhile, so their short sleeps count as over
-void air_threads_ahead(void) {
+void reflashed_threads_ahead(void) {
   double soon = host_now() + 25;
   if (cur) {
     return;
@@ -233,13 +233,13 @@ void air_threads_ahead(void) {
       c->until = 0;
     }
   }
-  air_threads_run();
+  reflashed_threads_run();
 }
 
 void TSafeThread_Start(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack,
                        void *list) {
   if (f == BrowseInfo_RunShowFilePickerThread) {
-    air_file_dialog_start(t, f, arg);
+    reflashed_file_dialog_start(t, f, arg);
     return;
   }
   Co *c = 0;
@@ -255,14 +255,15 @@ void TSafeThread_Start(void *t, void (*f)(void *), void *arg, int pri, const cha
       }
     }
   }
-  air_thread_ok = c != 0;
+  reflashed_thread_ok = c != 0;
   air_orig_TSafeThreadStart(t, f, arg, pri, name, stack, list);
-  air_thread_ok = 0;
+  reflashed_thread_ok = 0;
   if (c && RUNNING(t)) {
     *c = (Co){.thread = t,
               .start = f,
               .arg = arg,
-              .sock = CONNECT(f) ? air_sock_open(HOST(arg), PORT(arg), f != PlatformSocket_ThreadMain) : 0};
+              .sock = CONNECT(f) ? reflashed_sock_open(HOST(arg), PORT(arg), f != PlatformSocket_ThreadMain)
+                                 : 0};
     if (c >= top) {
       top = c + 1;
     }
@@ -273,7 +274,7 @@ void TSafeThread_Start(void *t, void (*f)(void *), void *arg, int pri, const cha
 // kicked it, as if its sleep had just ended, so the page never sits out a wait
 _Bool TSafeThread_Stop(void *t, int ms) {
   if (!RUNNING(t)) {
-    air_file_dialog_stop(t);
+    reflashed_file_dialog_stop(t);
     return 1;
   }
   QUIT(t) = 1;
@@ -290,7 +291,7 @@ _Bool TSafeThread_Stop(void *t, int ms) {
     }
     // never ran
     if (!c->frame) {
-      air_sock_drop(c->sock);
+      reflashed_sock_drop(c->sock);
       c->sock = 0;
       c->thread = 0;
       RUNNING(t) = 0;

@@ -48,5 +48,5 @@ call	_ZN20FunctionScriptObject21SetRegisterParametersEP19DebugRegisterRecord	-	v
 # The order of a+b and a*b: C++ leaves it open, and the Mac compiler converts the right operand first where Flash Player
 # for Windows converts the left one (Ruffle's avm1/add, swf4_actions_coercion_order). ActionAdd2 starts with the right
 # one on both. plat/script/avm1order.c
-site	_ZN10CorePlayer15HandleDoActionsEb+0x3358	-	air_avm1_pop_second	-	ActionAdd
-site	_ZN10CorePlayer15HandleDoActionsEb+0x3778	-	air_avm1_pop_second	-	ActionMultiply
+site	_ZN10CorePlayer15HandleDoActionsEb+0x3358	-	reflashed_avm1_pop_second	-	ActionAdd
+site	_ZN10CorePlayer15HandleDoActionsEb+0x3778	-	reflashed_avm1_pop_second	-	ActionMultiply

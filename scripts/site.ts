@@ -6,6 +6,7 @@ import path from 'node:path';
 import { brotli, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, SITE } from './paths';
+import { buildUserscript } from './userscript';
 
 /** serve.py sends the brotli copies, as does any server set up for ready .br files; the others use the plain ones. */
 const COMPRESSED_TYPES = /\.(js|css|json|ttf|html|svg)$/;
@@ -34,8 +35,8 @@ export async function buildSite(): Promise<void> {
   }
 
   const players = [
-    [PLAYER_WASM, 'air_player.wasm'],
-    ...(withoutTailCalls ? [[withoutTailCalls, 'air_player_nt.wasm']] : []),
+    [PLAYER_WASM, 'reflashed.wasm'],
+    ...(withoutTailCalls ? [[withoutTailCalls, 'reflashed_nt.wasm']] : []),
   ];
   await Promise.all([
     ...players.map(async ([file, name]) =>
@@ -44,6 +45,7 @@ export async function buildSite(): Promise<void> {
     ...(await listFiles(SITE)).filter((file) => COMPRESSED_TYPES.test(file)).map(addBrotliCopy),
   ]);
 
+  await buildUserscript(path.join(SITE, 'reflashed.user.js'));
   await zipFolder(SITE, fromRoot('build/reflashed-site.zip'), 'reflashed-site/');
 }
 
