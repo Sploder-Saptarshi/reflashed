@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the whole player and the site from nothing: tools, AIR SDK, avmplus, FFmpeg's decoders, the retargeting, Flash
-# Player 35's ActionScript 1 and 2, and the page's code. It downloads what it needs. Made for Ubuntu 24.04 (LLVM 18); four cores need 10 to 30 minutes.
+# Player 35's ActionScript 1 and 2, and the page's code. It downloads what it needs. Made for Ubuntu 24.04 (LLVM 18); four cores need 10 to 20 minutes.
 #
 #   bash reflashed/build/all.sh [options]
 #
@@ -196,10 +196,10 @@ gc_free_functions() {
 }
 
 retarget_air() {
+  [ -z "$old_browsers" ] || export WITHOUT_TAIL_CALLS=$W/v_nt/wa
   bash "$RETARGET/all-modules.sh" "$W"
 }
 
-# The arm64 half of the debugger's binary
 # The macOS standalone debugger, 35.0.0.60: its arm64 code has names and is not optimised
 fp35_binary() {
   local archive=$build/FlashPlayerDebugger.zip
@@ -302,19 +302,30 @@ site() {
 
 [ -z "$install_packages" ] || step packages "installing packages"
 check_tools
+# The two chains below need nothing of each other. The one for Flash Player 35 has long steps that use one processor.
+air_steps() {
+  step ffmpeg "building FFmpeg's H.264, AAC and MP3 decoders" "$NATIVE/ff/ffmpeg.patch" "$NATIVE/build/ffmpeg.sh"
+  step gc_free_functions "finding the functions that never collect garbage" "$RETARGET/gc_graph.py"
+  step retarget_air "retargeting AIR's 1134 modules to wasm (the long step)" \
+    "$finished/llvm_passes" "$finished/gc_free_functions" "$RETARGET"/*.*
+}
+
+fp35_steps() {
+  step fp35_binary "downloading Flash Player 35 and checking it"
+  step air_facts "collecting AIR's layouts and types"
+  step fp35_fields "matching Flash Player 35's fields to AIR's" "$NATIVE"/fp35/{find,match}_fields.py
+  step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/fp35/*
+}
+
+call() {
+  "$1"
+}
+
 step air_sdk "downloading the AIR SDK (Adobe) and checking it"
 step avmplus "getting avmplus" "$NATIVE/avmplus-air32.patch"
 step llvm_passes "building the LLVM passes" "$RETARGET"/passes/*
 step air_bitcode "unpacking AIR's bitcode"
-step ffmpeg "building FFmpeg's H.264, AAC and MP3 decoders" "$NATIVE/ff/ffmpeg.patch" "$NATIVE/build/ffmpeg.sh"
-step gc_free_functions "finding the functions that never collect garbage" "$RETARGET/gc_graph.py"
-step retarget_air "retargeting AIR's 1134 modules to wasm (the long step)" \
-  "$finished/llvm_passes" "$finished/gc_free_functions" "$RETARGET"/*.*
-
-step fp35_binary "downloading Flash Player 35 and checking it"
-step air_facts "collecting AIR's layouts and types"
-step fp35_fields "matching Flash Player 35's fields to AIR's" "$NATIVE"/fp35/{find,match}_fields.py
-step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/fp35/*
+each call air_steps fp35_steps
 
 # These find out themselves what changed
 run jit "building the ActionScript 3 JIT"

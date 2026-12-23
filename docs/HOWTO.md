@@ -61,6 +61,9 @@ Older browsers get a second player. Build it before a release, or when you test 
 bash reflashed/build/no-tail-calls.sh $W
 ```
 
+On GitHub, a commit with `[build]` in its message builds all of this from the sources (`.github/workflows/build.yml`), tests it and
+puts the site, the extensions and the userscript on the run's page, under Artifacts. "Run workflow" on the Actions page does too.
+
 Before a commit:
 
 ```bash

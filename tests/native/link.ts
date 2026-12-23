@@ -42,7 +42,7 @@ export function link({ sources, objects, exports, memory = 64 }: Parts): WebAsse
   const folder = mkdtempSync(path.join(tmpdir(), 'reflashed-native-'));
   try {
     const compiled = sources.map((source) => {
-      const object = path.join(folder, `${source}.o`);
+      const object = path.join(folder, `${path.basename(source)}.o`);
       execFileSync('clang', [...COMPILER_FLAGS, '-c', fromRoot('reflashed/plat', source), '-o', object]);
       return object;
     });

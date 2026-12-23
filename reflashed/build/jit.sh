@@ -25,11 +25,14 @@ shared=("$AVMPLUS"/{core,nanojit,MMgc}/*.h "$NATIVE"/avmcfg/* "$NATIVE/avmplus-a
   "$RETARGET/prepare_jit.py" "$NATIVE/build/jit.sh")
 
 remove_stale_objects "$out" "${sources[@]}"
-for source in "${sources[@]}"; do
+
+build() { # <source>
+  local source=$1 name
   name=$(basename "$source" .cpp)
   if older "$out/$name.o" "$source" "${shared[@]}"; then
     FEATURES=air-features-jit.h compile_avmplus "$source" "$out/bc/$name.raw.bc" -Xclang -fno-access-control
     python3 -I "$RETARGET/prepare_jit.py" "$out/bc/$name.raw.bc" "$air_symbols" "$out/bc/$name.bc"
     retarget "$out/bc/$name.bc" "$out"
   fi
-done
+}
+each build "${sources[@]}"

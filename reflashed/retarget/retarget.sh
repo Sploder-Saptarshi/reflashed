@@ -3,9 +3,10 @@
 #   W=<work folder> bash reflashed/retarget/retarget.sh <module.bc> <folder>
 # Writes <folder>/<module>.o and <module>.log. When a step fails, <module>.fail holds its name instead.
 #
-# KEEP_IR=1        keeps the final IR, <module>.ll
+# KEEP_IR=1        keeps the final IR, <module>.ll, as text
 # NO_GC_SPILL=1    leaves GcSpill out, for code that holds nothing the garbage collector must see
 # AIR_TAILCALL=0   no tail calls (return_call): see build/no-tail-calls.sh
+# WITHOUT_TAIL_CALLS=<folder>   writes the object without tail calls too, there: only the last step differs
 # AIR_TRACE=<re>   logs each call of the functions the expression matches (passes/TraceFn.cpp)
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -77,22 +78,31 @@ esac
 
 # 3. Apple optimised for armv7 and size. Again for wasm32 and speed: loops become SIMD128, inlining follows wasm's costs
 sed -i -E '/^attributes #/ { s/ (optsize|minsize)\b//g; s/= \{ +\}/= { "air-none" }/ }' "$ir"
-change_ir optimise opt-18 -mtriple=wasm32-unknown-unknown -mattr=+simd128,+bulk-memory,+sign-ext \
-  --data-layout="e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" \
-  -passes="default<O2>" "$ir" -S -o "$output.next.ll"
-
-# 4. MMgc looks for pointers on the stack, which it cannot do in wasm's locals: they are kept in memory across calls
+#    MMgc looks for pointers on the stack, which it cannot do in wasm's locals: GcSpill keeps them in memory across calls
+pipeline='default<O2>'
 if [ -z "$NO_GC_SPILL" ]; then
   export GCSPILL_SKIP=$here/no-spill.txt
-  change_ir gc-spill opt-18 -load-pass-plugin="$passes/GcSpill.so" -passes=gc-spill "$ir" -S -o "$output.next.ll"
+  pipeline+=,gc-spill
 fi
+# Bitcode, unless somebody wants to read it: printing and parsing text takes time
+change_ir optimise opt-18 -load-pass-plugin="$passes/GcSpill.so" -passes="$pipeline" \
+  -mtriple=wasm32-unknown-unknown -mattr=+simd128,+bulk-memory,+sign-ext \
+  --data-layout="e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" \
+  "$ir" ${KEEP_IR:+-S} -o "$output.next.ll"
 
-# 5. Machine code. setjmp and longjmp (avmplus's TRY and CATCH) use wasm's exceptions.
+# 4. Machine code. setjmp and longjmp (avmplus's TRY and CATCH) use wasm's exceptions.
 # No nontrapping-fptoint here: see wasm32.sed
 features=+simd128,+bulk-memory,+exception-handling,+sign-ext
-[ "$AIR_TAILCALL" = 0 ] || features+=,+tail-call
-llc-18 -O2 -mattr=$features -exception-model=wasm -wasm-enable-sjlj -filetype=obj "$ir" -o "$output.o" \
-  2>> "$output.log" || give_up llc
+machine_code() { # <object> <features>
+  llc-18 -O2 -mattr="$2" -exception-model=wasm -wasm-enable-sjlj -filetype=obj "$ir" -o "$1" 2>> "$output.log" ||
+    give_up llc
+}
+if [ "$AIR_TAILCALL" = 0 ]; then
+  machine_code "$output.o" $features
+else
+  machine_code "$output.o" $features,+tail-call
+fi
+[ -z "$WITHOUT_TAIL_CALLS" ] || machine_code "$WITHOUT_TAIL_CALLS/$module.o" $features
 
 sed -i '/not a recognized feature/d' "$output.log"
 [ -n "$KEEP_IR" ] || rm -f "$ir"

@@ -1,0 +1,90 @@
+# Builds the player and everything that is made of it, when a commit's message has [build] in it, or by hand (Run workflow).
+# The run's page then has the site, the extensions and the userscript as artifacts.
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[build]') }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      NATIVE: /home/runner/reflashed-build
+      W: /home/runner/reflashed-build/w
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # all.sh's work folder, without the downloads it has unpacked. The nearest earlier one will do: all.sh redoes what changed.
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            /home/runner/reflashed-build/*
+            !/home/runner/reflashed-build/*.zip
+          key: native-${{ hashFiles('reflashed/**') }}
+          restore-keys: native-
+
+      # all.sh goes by the files' times, and a checkout makes all of them new
+      - name: Date the sources by what changed since the cached build
+        run: |
+          rm -f "$NATIVE/done/packages"
+          built=$(cat "$NATIVE/commit" 2> /dev/null || true)
+          if [ -n "$built" ] && git cat-file -e "$built^{commit}"; then
+            git ls-files -z | xargs -0 touch -d 2000-01-01
+            git diff -z --name-only --diff-filter=d "$built" HEAD | xargs -0 -r touch
+          fi
+
+      - name: Build the player and the site
+        run: |
+          bash reflashed/build/all.sh --work "$NATIVE"
+          git rev-parse HEAD > "$NATIVE/commit"
+      - name: Build the extensions and the userscript
+        run: npm run build:extension && npm run build:userscript
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: ${{ env.NATIVE }}/log
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            /home/runner/reflashed-build/*
+            !/home/runner/reflashed-build/*.zip
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # each file as it is, under its own name
+      - uses: actions/upload-artifact@v7
+        with: { path: build/reflashed-site.zip, archive: false, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: build/extension/reflashed-chrome.zip, archive: false, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: build/extension/reflashed-chrome95.zip, archive: false, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: build/extension/reflashed-firefox.zip, archive: false, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: build/extension/reflashed-firefox115.zip, archive: false, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: build/reflashed.user.js, archive: false, if-no-files-found: error }
+
+      - name: Test
+        run: |
+          npx playwright install --with-deps chromium
+          npm test -- corpus drawing external-interface

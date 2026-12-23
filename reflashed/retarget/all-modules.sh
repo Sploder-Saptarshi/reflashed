@@ -2,11 +2,13 @@
 # Retargets those of AIR's modules (<work folder>/bc7) that have no current object: a minute or two for all
 # of them, on four cores.
 #   bash reflashed/retarget/all-modules.sh <work folder> [<folder for the objects, default <work folder>/wa>]
+# WITHOUT_TAIL_CALLS=<folder> makes the objects for older browsers at the same time (retarget.sh).
 
 W=$1
 source "$(dirname "$0")/../build/common.sh"
 objects=${2:-$W/wa}
-mkdir -p "$objects"
+folders=("$objects" ${WITHOUT_TAIL_CALLS:+"$WITHOUT_TAIL_CALLS"})
+mkdir -p "${folders[@]}"
 
 shared=("$RETARGET"/{retarget.sh,wasm32.sed,assembly-only.txt,no-spill.txt} "$RETARGET"/*.py
   "$PASSES"/{FreezeLayout,AsmFix,ObjcLower,GcSpill,ThreadCoro}.so)
@@ -17,15 +19,18 @@ listed=" $(awk '!/^#/ { print $1 }' "${lists[@]}" | sort -u | tr '\n' ' ') "
 unused=sqlite3_all
 
 outdated() {
-  local bitcode module inputs
+  local bitcode module inputs folder
   for bitcode in "$W"/bc7/*.bc; do
     module=$(basename "$bitcode" .bc)
     [ "$module" != "$unused" ] || continue
     inputs=("$bitcode" "${shared[@]}")
     [[ $listed != *" $module "* ]] || inputs+=("${lists[@]}")
-    if [ -f "$objects/$module.fail" ] || older "$objects/$module.o" "${inputs[@]}"; then
-      echo "$bitcode"
-    fi
+    for folder in "${folders[@]}"; do
+      if [ -f "$folder/$module.fail" ] || older "$folder/$module.o" "${inputs[@]}"; then
+        echo "$bitcode"
+        break
+      fi
+    done
   done
 }
 outdated | in_parallel bash "$RETARGET/retarget.sh" {} "$objects"

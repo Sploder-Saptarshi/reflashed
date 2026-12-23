@@ -48,6 +48,26 @@ remove_stale_objects() {
   done
 }
 
+# each <function> <item>...: calls the function for each item, as many at a time as there are processors
+each() {
+  local action=$1 item running=0 processors
+  processors=$(nproc)
+  shift
+  for item in "$@"; do
+    if ((running == processors)); then
+      wait -n
+      running=$((running - 1))
+    fi
+    "$action" "$item" &
+    running=$((running + 1))
+  done
+  # one at a time: a plain "wait" forgets failures
+  while ((running > 0)); do
+    wait -n
+    running=$((running - 1))
+  done
+}
+
 # in_parallel <command>...: runs the command for each line of stdin, which takes the place of {}
 in_parallel() {
   xargs -r -P"$(nproc)" -I{} "$@"

@@ -1,4 +1,4 @@
-// Pass plugin "thread-coro": the player's background threads as coroutines (docs/NOTES.md, Session 80).
+// Pass plugin "thread-coro": the player's background threads as coroutines.
 // The page has one thread. AIR's file, data-feed and decode threads are loops that sleep in one place, at the
 // top level of the thread function: TThreadWait::Wait or DoSleep. This pass marks those functions as LLVM
 // switched-resume coroutines with a suspend point at each of these calls; LLVM's own coro passes (in

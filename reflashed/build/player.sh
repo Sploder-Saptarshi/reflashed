@@ -9,34 +9,37 @@ source "$(dirname "$0")/common.sh"
 out=$W/pl
 mkdir -p "$out"/{fw,plat,gen,key,lc,fp35,pb}
 
+build_framework() { # <source>
+  local source=$1 name
+  name=$(basename "$source" .m)
+  if older "$out/fw/$name.o" "$source" "$NATIVE/objc/fw/fw.h"; then
+    compile_objc "$source" "$out/fw/$name.bc"
+    retarget_without_gc_spill "$out/fw/$name.bc" "$out/fw"
+  fi
+}
+
 # Apple's frameworks and the Objective-C runtime (objc/)
 build_frameworks() {
-  local source name
   compile_wasm "$NATIVE/objc/objc.c" "$out/fw/objc.o"
   remove_stale_objects "$out/fw" objc.c "$NATIVE"/objc/fw/*.m
-  for source in "$NATIVE"/objc/fw/*.m; do
-    name=$(basename "$source" .m)
-    if older "$out/fw/$name.o" "$source" "$NATIVE/objc/fw/fw.h"; then
-      compile_objc "$source" "$out/fw/$name.bc"
-      retarget_without_gc_spill "$out/fw/$name.bc" "$out/fw"
-    fi
-  done
+  each build_framework "$NATIVE"/objc/fw/*.m
+}
+
+build_platform_cpp() { # <source>
+  local name
+  name=$(basename "$1" .cpp)
+  compile_ios_cpp "$1" "$out/plat/$name.bc"
+  retarget_without_gc_spill "$out/plat/$name.bc" "$out/plat"
 }
 
 # The connection to the page, and the parts of the player that AIR leaves out or that are faster here (plat/)
 build_platform_layer() {
-  local source name
   rm -f "${out:?}"/plat/*.o
   python3 -I "$NATIVE/build/gl_entry_points.py" "$NATIVE/../src/gl/gles2_sigs.json" \
     "$NATIVE/plat/graphics/gl_extra.json" "$out/plat/gl.c"
   printf '%s\n' "$out/plat/gl.c" "$NATIVE"/plat/*/*.c |
     in_parallel sh -c 'folder=$0; clang "$@" -c {} -o "$folder/$(basename {} .c).o"' "$out/plat" "${WASM_FLAGS[@]}"
-  for source in "$NATIVE"/plat/*/*.cpp; do
-    [[ $source != */mmgc/* ]] || continue
-    name=$(basename "$source" .cpp)
-    compile_ios_cpp "$source" "$out/plat/$name.bc"
-    retarget_without_gc_spill "$out/plat/$name.bc" "$out/plat"
-  done
+  each build_platform_cpp $(ls "$NATIVE"/plat/*/*.cpp | grep -v /mmgc/)
   clang "${WASM_FLAGS[@]}" -DAIR_PLAYER -c "$NATIVE/rt/rt.c" -o "$out/rt.o"
   clang++ "${WASM_FLAGS[@]}" -fno-exceptions -fno-rtti -c "$NATIVE/rt/port.cpp" -o "$out/port.o"
 }
@@ -95,12 +98,9 @@ build_avm1() {
 }
 
 # The byte code loader of Pixel Bender's Shader classes, and focus
-build_mmgc_parts() {
-  local name
-  for name in pixelbender focus; do
-    compile_avmplus "$NATIVE/plat/mmgc/$name.cpp" "$out/pb/$name.bc" -Xclang -fno-access-control
-    retarget "$out/pb/$name.bc" "$out/pb"
-  done
+build_mmgc_part() { # <name>
+  compile_avmplus "$NATIVE/plat/mmgc/$1.cpp" "$out/pb/$1.bc" -Xclang -fno-access-control
+  retarget "$out/pb/$1.bc" "$out/pb"
 }
 
 # H.264, AAC and MP3 (ff/), over FFmpeg's decoders
@@ -115,10 +115,16 @@ build_ffmpeg_glue() {
   done
 }
 
+build_placeholder() { # <source>
+  local name
+  name=$(basename "$1" .m)
+  compile_objc "$1" "$out/gen/$name.bc"
+  retarget_without_gc_spill "$out/gen/$name.bc" "$out/gen"
+}
+
 # Stand-ins for what nothing defines yet: empty classes and zero data. Functions stay imports, which the page reports by
 # name when they are called.
 build_placeholders() {
-  local source name
   rm -f "${out:?}"/gen/*
   wasm-ld -o "$out/probe.wasm" --no-demangle --error-limit=0 "${link[@]}" 2> "$out/undef.log" || true
   wasm-ld -o "$out/probe.wasm" --allow-undefined "${link[@]}" 2> "$out/probe.log" || link_failed "$out/probe.log"
@@ -127,11 +133,7 @@ build_placeholders() {
     for (const { kind, name } of WebAssembly.Module.imports(module)) if (kind == 'function') console.log(name);
   " > "$out/funcs.txt"
   python3 -I "$NATIVE/build/placeholders.py" "$out/undef.log" "$out/funcs.txt" "$out/gen"
-  for source in "$out"/gen/*.m; do
-    name=$(basename "$source" .m)
-    compile_objc "$source" "$out/gen/$name.bc"
-    retarget_without_gc_spill "$out/gen/$name.bc" "$out/gen"
-  done
+  each build_placeholder "$out"/gen/*.m
   compile_wasm "$out/gen/_data.c" "$out/gen/_data.o"
 }
 
@@ -143,15 +145,22 @@ link_failed() { # <log>
 
 link_player() {
   local mismatches
-  wasm-ld -o "$out/reflashed.wasm" ${LINK_MAP:+-Map="$out/reflashed.map"} --allow-undefined \
+  wasm-ld -o "$out/linked.wasm" ${LINK_MAP:+-Map="$out/reflashed.map"} --allow-undefined \
     -z stack-size=$((4 << 20)) --initial-memory=$((128 << 20)) --max-memory=$((2048 << 20)) \
     "${options[@]}" "${objects[@]}" "$out"/gen/*.o "${archives[@]}" 2> "$out/link.log" || link_failed "$out/link.log"
 
   # A call through a wrong declaration links, and traps when it is reached. (mktime: a parser in FFmpeg nothing calls)
   mismatches=$(grep -A2 'signature mismatch' "$out/link.log" | sed '/^--/d; /: mktime$/,+2d')
   if [ -n "$mismatches" ]; then
-    rm "$out/reflashed.wasm"
+    rm "$out/linked.wasm"
     fail "$mismatches"
+  fi
+
+  # release.sh has nothing to do while the player is the same
+  if cmp -s "$out/linked.wasm" "$out/reflashed.wasm"; then
+    rm "$out/linked.wasm"
+  else
+    mv "$out/linked.wasm" "$out/reflashed.wasm"
   fi
   grep -v 'signature mismatch\|>>> defined' "$out/link.log" | head -n 5 || true
 }
@@ -162,7 +171,7 @@ archive_air
 build_keyboard_events
 build_avmglue
 build_avm1
-build_mmgc_parts
+each build_mmgc_part pixelbender focus
 [ -n "$(ls "$W"/wj/*.o 2> /dev/null)" ] || bash "$NATIVE/build/jit.sh" "$W"
 build_ffmpeg_glue
 
