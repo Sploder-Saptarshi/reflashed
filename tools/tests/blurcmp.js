@@ -26,6 +26,16 @@ for (let c = 0; c < cases && !bad; c++) {
   for (let i = 0; i < out[0].length; i++) if (out[0][i] !== out[1][i]) { console.log('DIFF', { c, w, h, ss, ds, q, blur, kind, i, orig: out[0][i], ours: out[1][i] }); bad = 1; break; }
 }
 console.log(bad ? 'FAIL' : `${cases} cases identical`);
+// one channel
+const orig1 = x.air_orig_BoxBlurPassByte, ours1 = x._ZL15BoxBlurPassBytePhiS_ijjdi;
+for (let c = 0; c < 12000 && !bad; c++) {
+  const w = 1 + rnd(c % 7 ? 90 : 700), h = 1 + rnd(c % 3 ? 20 : 60), ss = w + rnd(9), ds = h + rnd(9), q = 1 + rnd(4), blur = rnd(3) ? rnd(26000) / 100 : rnd(3) ? 1 + rnd(255) : 2 ** rnd(8), kind = rnd(5), flat = rnd(256), by = rnd(h), bh = 1 + rnd(20);
+  const src = base, d1 = src + ss * h + 64;
+  for (let i = 0; i < ss * h; i++) { const Y = (i / ss) | 0; u8[src + i] = kind === 0 ? rnd(256) : kind === 1 ? 255 : kind === 2 ? flat : kind === 3 ? (rnd(8) ? 0 : rnd(256)) : Y >= by && Y < by + bh ? rnd(256) : 0; }
+  const out = [orig1, ours1].map((f) => { u8.fill(0x5a, d1, d1 + ds * w + 64); run(f, w, h, ss, ds, blur, q, src, d1); return Buffer.from(u8.slice(d1, d1 + ds * w + 64)); });
+  if (out[0].compare(out[1])) { const i = out[0].findIndex((v, k) => v !== out[1][k]); console.log('DIFF in one channel', { c, w, h, ss, ds, q, blur, kind, i, orig: out[0][i], ours: out[1][i] }); bad = 1; }
+}
+console.log(bad ? 'FAIL' : 'one channel: 12000 cases identical');
 // both passes of the blur filter by bands of columns, against AIR's by way of a whole turned picture
 for (let c = 0; c < 300 && !bad; c++) {
   const w = 1025 + rnd(3000), h = 1 + rnd(60), ss = 4 * (w + rnd(4)), ds = 4 * (w + rnd(4)), q = 1 + rnd(4), bx = rnd(4) ? rnd(26000) / 100 : 2 ** rnd(8), by = rnd(4) ? rnd(9000) / 100 : 1, thin = rnd(3), self = rnd(2);
@@ -40,6 +50,7 @@ for (let c = 0; c < 300 && !bad; c++) {
 console.log(bad ? 'FAIL' : 'bands identical');
 const w = 720, h = 1280, src = base, dst = src + w * h * 4 + 64; for (let i = 0; i < w * h * 4; i++) u8[src + i] = i % 4 === 3 ? 255 : rnd(256);
 for (const [n, f] of [['AIR', orig], ['ours', ours]]) { let best = 1e9; for (let k = 0; k < 8; k++) { const t = performance.now(); run(f, w, h, w * 4, h * 4, 40.5, 2, src, dst); best = Math.min(best, performance.now() - t); } console.log(n, best.toFixed(1) + ' ms (720x1280, blur 40.5, quality 2, one pass)'); }
+for (const [W, H, q] of [[300, 200, 2], [60, 60, 1]]) for (const [n, f] of [['AIR', orig1], ['ours', ours1]]) { let best = 1e9; for (let k = 0; k < 30; k++) { const t = performance.now(); run(f, W, H, W, H, 8, q, src, dst); best = Math.min(best, performance.now() - t); } console.log(n, best.toFixed(3) + ` ms (one channel ${W}x${H}, blur 8, quality ${q}, one pass)`); }
 // a layer as RECOVER_zook has: big, a fifth of it covered
 { const w = 3600, h = 2600, src = base, dst = src + w * h * 4 + 64, need = dst + w * h * 4 + (1 << 20); if (need > x.memory.buffer.byteLength) x.memory.grow((need - x.memory.buffer.byteLength + 65535) >> 16);
   const v = new Uint32Array(x.memory.buffer); for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) v[(src >> 2) + y * w + i] = (y % 650) < 300 && (i % 1800) < 700 ? 0xff804020 : 0;

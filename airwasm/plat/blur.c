@@ -192,3 +192,64 @@ static void down(uint8_t *dst, int ds, uint32_t h, uint32_t w, double blur, int 
     }
     free(t);
 }
+
+/* The same pass on one channel (AIR's BoxBlurPassByte: the alpha that drop shadows, glows and bevels blur), sixteen rows at a time. */
+static inline void transpose16(v128_t *r) {
+    v128_t t[16];
+#define ROUND(a, b) for (int i = 0; i < 8; i++) { b[2 * i] = wasm_i8x16_shuffle(a[i], a[i + 8], 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23); \
+        b[2 * i + 1] = wasm_i8x16_shuffle(a[i], a[i + 8], 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31); }
+    ROUND(r, t) ROUND(t, r) ROUND(r, t) ROUND(t, r)
+}
+static inline v128_t divide1(v128_t lo, v128_t hi, v128_t mul, uint32_t shift) {
+    if (shift) { v128_t m = wasm_i16x8_const_splat(255); return wasm_u8x16_narrow_i16x8(wasm_v128_and(wasm_u16x8_shr(lo, shift), m), wasm_v128_and(wasm_u16x8_shr(hi, shift), m)); }
+#define PART(half, v) wasm_u32x4_shr(wasm_i32x4_mul(wasm_u32x4_extend_##half##_u16x8(v), mul), 24)
+    return wasm_u8x16_narrow_i16x8(wasm_i16x8_narrow_i32x4(PART(low, lo), PART(high, lo)), wasm_i16x8_narrow_i32x4(PART(low, hi), PART(high, hi)));
+}
+static inline __attribute__((always_inline)) void run1(const v128_t *src, uint8_t *dst, int step, int rows, uint32_t w, const blur_params *p, const uint32_t shift) {
+    const v128_t mul = wasm_i32x4_splat((int)p->mul), wIn = wasm_i16x8_splat((short)p->wIn), wOut = wasm_i16x8_splat((short)p->wOut), start = wasm_i16x8_splat((short)p->start);
+    const uint32_t n = p->n, shl = p->shl;
+    v128_t flo = LO(src[0]), fhi = HI(src[0]), slo = wasm_i16x8_mul(flo, start), shi = wasm_i16x8_mul(fhi, start);
+    for (uint32_t i = 0; i < n; i++) {
+        slo = wasm_i16x8_add(slo, wasm_i16x8_shl(wasm_i16x8_sub(LO(src[i]), flo), shl));
+        shi = wasm_i16x8_add(shi, wasm_i16x8_shl(wasm_i16x8_sub(HI(src[i]), fhi), shl));
+    }
+#define STEP1(IN, OUT) do { \
+        v128_t in = (IN), ou = (OUT), il = LO(in), ih = HI(in), ol = LO(ou), oh = HI(ou); \
+        v128_t v = divide1(wasm_i16x8_sub(wasm_i16x8_add(slo, wasm_i16x8_mul(il, wIn)), wasm_i16x8_mul(ol, wOut)), \
+                           wasm_i16x8_sub(wasm_i16x8_add(shi, wasm_i16x8_mul(ih, wIn)), wasm_i16x8_mul(oh, wOut)), mul, shift); \
+        if (rows == 16) wasm_v128_store(dst, v); else { uint8_t t[16]; wasm_v128_store(t, v); for (int r = 0; r < rows; r++) dst[r] = t[r]; } \
+        slo = wasm_i16x8_add(slo, wasm_i16x8_shl(wasm_i16x8_sub(il, ol), shl)); shi = wasm_i16x8_add(shi, wasm_i16x8_shl(wasm_i16x8_sub(ih, oh), shl)); \
+        dst += step; } while (0)
+    for (uint32_t i = 0; i < n; i++) STEP1(src[i + n], src[0]);
+    for (uint32_t i = 0; i < p->middle; i++) STEP1(src[i + p->span], src[i]);
+    for (uint32_t i = w - 2 * n; i < w - n; i++) STEP1(src[w - 1], src[i]);
+}
+void _ZL15BoxBlurPassBytePhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w, uint32_t h, double blur, int quality) {
+    if (!w || !h) return;
+    blur_params p; _Bool on = _ZL13getBlurParamsdiR13blur_params_t(blur, (int)w, &p);
+    if (on && quality <= 0) return;
+    uint32_t cols = (w + 15) & ~15u; v128_t *buf = malloc((size_t)cols * 32 + 16); if (!buf) return;
+    v128_t *a = (v128_t *)(((uintptr_t)buf + 15) & ~15u), *b = a + cols;
+    for (uint32_t y = 0; y < h; y += 16, dst += 16, src += 16 * (size_t)srcStride) {
+        int rows = h - y < 16 ? (int)(h - y) : 16; const uint8_t *r[16]; v128_t any = wasm_i32x4_const_splat(0);
+        for (int k = 0; k < 16; k++) r[k] = src + (size_t)(k < rows ? k : 0) * srcStride;
+        uint32_t x = 0;
+        for (; x + 16 <= w; x += 16) {
+            v128_t o = a[x] = wasm_v128_load(r[0] + x);
+            for (int k = 1; k < 16; k++) { v128_t v = wasm_v128_load(r[k] + x); a[x + k] = v; o = wasm_v128_or(o, v); }
+            if (wasm_v128_any_true(o)) { transpose16(a + x); any = wasm_v128_or(any, o); }
+        }
+        for (; x < w; x++) { uint8_t t[16]; for (int k = 0; k < 16; k++) t[k] = r[k][x]; a[x] = wasm_v128_load(t); any = wasm_v128_or(any, a[x]); }
+        if (!on || !wasm_v128_any_true(any)) {                                      /* too small to blur, or nothing there: copied */
+            uint8_t *d = dst; for (x = 0; x < w; x++, d += dstStride) __builtin_memcpy(d, a + x, rows);
+            continue;
+        }
+        v128_t *s = a, *t = b;
+        for (int q = 0; q < quality; q++) {
+            int last = q == quality - 1, step = last ? dstStride : 16, rr = last ? rows : 16; uint8_t *d = last ? dst : (uint8_t *)t;
+            if (p.shift) run1(s, d, step, rr, w, &p, p.shift); else if (rr == 16) run1(s, d, step, 16, w, &p, 0); else run1(s, d, step, rr, w, &p, 0);
+            v128_t *z = s; s = t; t = z;
+        }
+    }
+    free(buf);
+}

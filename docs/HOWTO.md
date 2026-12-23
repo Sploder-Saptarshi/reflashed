@@ -552,3 +552,13 @@ node tools/tests/publish/run.js h264      # or main, nelly, speex; NOENC=1: a br
 ```
 
 `tools/tests/avm1/wheel.as` (put into a movie as in Session 80) prints what `onMouseWheel` gets.
+
+## Session 89: vector shapes
+
+```bash
+cd tools/tests/rasterfuzz && haxe -main Main -swf /tmp/rasterfuzz.swf -swf-version 11.4 -D swf-use-doabc   # flashVars from=0&count=1500
+haxe -main Tiles -swf /tmp/tiles.swf -swf-version 11.8       # times ordinary art, traces its checksum
+bash tools/tests/blurcmp.sh $W                               # also the one-channel blur now
+```
+
+`rasterfuzz.swf` traces `scene:checksum`; run it in two builds of the player and compare the sorted lines.

@@ -112,6 +112,8 @@ Runtime $a declare void @air_init_bugcompat(ptr, i32)
 bmpfilters s/^define internal fastcc void @_ZL11BoxBlurPassPhiS_ijjdi\(/define fastcc void @air_orig_BoxBlurPass(/
 bmpfilters s/^define internal fastcc (zeroext i1 @_ZL13getBlurParamsdiR13blur_params_t\()/define fastcc \1/
 bmpfilters $a declare fastcc void @_ZL11BoxBlurPassPhiS_ijjdi(ptr, i32, ptr, i32, i32, i32, double, i32)
+bmpfilters s/^define internal fastcc void @_ZL15BoxBlurPassBytePhiS_ijjdi\(/define fastcc void @air_orig_BoxBlurPassByte(/
+bmpfilters $a declare fastcc void @_ZL15BoxBlurPassBytePhiS_ijjdi(ptr, i32, ptr, i32, i32, i32, double, i32)
 # the blur filter without a turned copy of the whole picture (the same file)
 bmpfilters /^define .*@_ZN10BlurFilter12DoSimpleBlurE/,/^}/ s/call ptr @_ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE\(/call ptr @air_blur_temp(/
 bmpfilters /^define .*@_ZN10BlurFilter12DoSimpleBlurE/,/^}/ s/call fastcc void @_ZL11BoxBlurPassPhiS_ijjdi\((.*double)/call void @air_blur_pass(\1/

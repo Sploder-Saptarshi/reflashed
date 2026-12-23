@@ -2456,3 +2456,21 @@ has its own values for what a page may say about `ul` and `li` and so do the dia
 ExternalInterface. With `autoplay: 'auto'` it waited for a click nobody could make. A movie that cannot be clicked (under 16 pixels, transparent,
 `pointer-events: none`, left of or above the page) starts at once now; its sound still waits for a gesture. The creator's own bug, the same in Adobe's
 player: after "Test Flash" `BackgroundEffect.skip` is 2 and a still effect (stars) in the background dialog is drawn only every second time.
+
+## Session 89: vector shapes, a slow game scene
+
+**Antialiased shapes** (`plat/rasterrun.c`): the span routines of AIR's rasteriser in SIMD, the same pixels (`tools/tests/rasterfuzz`: random vector
+scenes, a checksum each, two builds compared; 9,000 scenes, none different). `BitmapData.draw` of 60 stacked shapes 16 -> 15.3 ms, in a layer
+23 -> 18, multiply 24 -> 19.7, add 23.5 -> 19.7, overlay 25 -> 21.5; ordinary art (`Tiles.hx`) 9.33 -> 9.17. Adobe's projector is still faster on the
+stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one arena; faster on stacked shapes, slower in the game below.
+
+**The one-channel box blur** (alpha of drop shadows, glows, bevels; `run1` in `plat/blur.c`) handles 16 rows at a time: 300x200 0.103 -> 0.027 ms,
+60x60 0.004 -> 0.001. 12,000 random cases give AIR's bytes (`tools/tests/blurcmp.sh`).
+
+**A game that slows down in one place** (a Sploder platformer, its level edited so that the player starts there):
+- No leak: over 120 seconds of walking the wasm memory stayed the same, the JS heap at 5-7 MB and the time per picture level.
+- The cost belongs to the place. The game redraws backdrop, tiles and filtered characters with `BitmapData.draw` each frame: 15-16 ms a picture beside
+  the sign, 24-26 ms at the worst spot, of the 33 ms that 30 fps allow. A CPU slowed by 1.25 gives 24 fps there, by 1.5 20, by 2 14.
+- The collector (MMgc, incremental) runs about every 5 seconds for 0.7 seconds, 100 ms in all, up to 19 ms in one frame; those are the longest frames
+  (37-41 ms, the middle one 20). That is AIR's own pacing, left alone.
+- About 5 ms a picture under "(program)" in headless Chromium is its software compositor reading pixels back, which a machine with a GPU does not do.
