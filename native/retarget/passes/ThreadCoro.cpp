@@ -7,8 +7,8 @@
 //   call void DoSleep(ms) ->  reflashed_coro_wait(null, ms); suspend
 //   (a helper that sleeps itself, as FileStream::FileThreadCommandReset, is inlined into the thread first)
 //   NetConnection's threads (RTMP) sleep further down, and wait inside CTSSLSocket's connect and receive
-//   (platform/system/sockets.c): there everything that may wait is inlined, DoYield is a DoSleep(0), and
-//   before connect and receive (and THttpPost::Read, for RTMP in HTTP)
+//   (platform/system/player_sockets.c): there everything that may wait is inlined, DoYield is a DoSleep(0),
+//   and before connect and receive (and THttpPost::Read, for RTMP in HTTP)
 //     if (reflashed_sock_wait_connect(s, host, port, secure) / reflashed_sock_wait_recv(s)) suspend
 //   ret                   ->  reflashed_coro_done(); free the frame; ret
 // platform/threads/background_threads.c keeps the list of coroutines and resumes them (frame word 0 is the

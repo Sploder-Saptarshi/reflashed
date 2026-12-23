@@ -125,7 +125,7 @@ libraries (.swz) load with their digest and signature check (platform/system/sig
 within Flash's time, fullScreenSourceRect, Escape. fscommand goes to the page (`onFSCommand`, `<id>_DoFSCommand`). The
 user-action rule holds for clipboard writes and pop-ups as well.
 
-**Sockets** (platform/system/sockets.c, src/player/host/). Socket, SecureSocket, XMLSocket and RTMP(S) go through a
+**Sockets** (platform/system/sockets.h, src/player/host/). Socket, SecureSocket, XMLSocket and RTMP(S) go through a
 WebSocket proxy (`scripts/socket-proxy.ts` or websockify); TLS is the proxy's work, its certificate result is passed on.
 Policy files are asked for on port 843 and the socket's own port as in Flash. RTMPT and RTMPS over HTTPS use fetch and
 need CORS. AIR's RTMP code waits in blocking loops: they are coroutines (ThreadCoro.cpp). iOS asks SCNetworkReachability

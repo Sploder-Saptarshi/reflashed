@@ -7,11 +7,12 @@
 //
 // A socket's connect runs on a thread too (PlatformSocket::ThreadMain resolves the name, connects and
 // returns). The connection is opened when the thread is started, and the thread runs, in one go, once it is
-// open or was refused (system/sockets.c).
+// open or was refused (system/sockets.h).
 //
 // AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_*
 // (native/retarget/ir-patches.txt).
 #include "../../air-names.h"
+#include "../system/sockets.h"
 
 __attribute__((import_module("env"), import_name("host_now"))) double host_now(void);
 void host_vfs_changed(const char *path, int what);
@@ -33,14 +34,6 @@ void PlatformSocket_ThreadMain(void *);
 void PlatformSecureSocket_ThreadMain(void *);
 // and the one that shows a file dialog
 void BrowseInfo_RunShowFilePickerThread(void *);
-
-// system/sockets.c
-int reflashed_sock_open(const char *host, int port, int tls);
-_Bool reflashed_sock_pending(int id);
-_Bool reflashed_sock_waiting(int id, _Bool open);
-void reflashed_sock_take(int id);
-void reflashed_sock_drop(int id);
-int reflashed_sock_left(void);
 
 // page/file_dialogs.c
 void reflashed_file_dialog_start(void *thread, void (*start)(void *), void *argument);
@@ -162,7 +155,7 @@ void reflashed_coro_done(void) {
   QUIT(thread) = 0;
 }
 
-// system/sockets.c
+// system/player_sockets.c
 void reflashed_coro_wait_sock(int connection, _Bool until_open) {
   current->wait = 0;
   current->until = 0;
