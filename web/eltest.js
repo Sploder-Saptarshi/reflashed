@@ -27,7 +27,7 @@ const srv = http.createServer((q, r) => { if (/\/report\?/.test(q.url)) { consol
   if (process.env.STEPS) { for (let i = 0; i < 200 && !(await pg.evaluate(() => window.READY)); i++) await pg.waitForTimeout(300);
     for (const st of process.env.STEPS.split(';')) { const k = st[0], v = st.slice(2);
       if (k === 'w') await pg.waitForTimeout(+v); else if (k === 'z') { const [a, b] = v.split(',').map(Number); await pg.evaluate(([a, b]) => { const e = document.getElementById('p'); e.style.width = a + 'px'; e.style.height = b + 'px'; }, [a, b]); }
-      else if (k === 'r') { const [x, y] = v.split(',').map(Number); await pg.mouse.click(x, y, { button: 'right' }); await pg.waitForTimeout(1200); console.log('menu:', JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll('.win7 [role=menuitem]')].map((e) => e.textContent.trim())))); }
+      else if (k === 'r') { const [x, y] = v.split(',').map(Number); await pg.mouse.click(x, y, { button: 'right' }); await pg.waitForTimeout(1200); console.log('menu:', JSON.stringify(await pg.evaluate(() => [...((document.getElementById('flash-ctxmenu-host') || {}).shadowRoot || document).querySelectorAll('[role=menuitem]')].map((e) => e.textContent.trim())))); }
       else if (k === 'c') { const [x, y] = v.split(',').map(Number); await pg.mouse.click(x, y); }
       else if (k === 'm') { for (const t of v.split('>')) { await pg.locator('.win7 [role=menuitem] >> text="' + t + '"').first().click(); await pg.waitForTimeout(600); } }
       else if (k === 's') await pg.screenshot({ path: v });

@@ -190,7 +190,7 @@
     const held = new Map(), phys = (e) => e.code || e.key;
     // the Settings panel is modal: while it is up, only its own player gets keys (it sits beside the canvas, in the
     // element's shadow root under <reflashed-player>)
-    const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
+    const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings-host'); return !!m && !(keys !== window && m.contains(keys)); };
     // while the context menu is open the movie keeps running but gets no keys or mouse events, as on the desktop player
     // (only the releases of what was already down)
     const imeAt = (e) => { ime.style.left = e.clientX + 'px'; ime.style.top = e.clientY + 'px'; };   // the input method's window opens by the text

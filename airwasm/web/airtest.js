@@ -64,9 +64,9 @@ const srv = http.createServer((q, r) => {
     await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
     // after a right CLICK: print the context menu's items; MENUPICK=<label> clicks the item with that text
     if (process.env.CLICK && /right/.test(process.env.CLICK)) {
-      console.log('menu:', JSON.stringify(await pg.evaluate(() => { const m = document.getElementById('flash-ctxmenu'); return m ? [...m.querySelectorAll('li')].map((l) => (l.getAttribute('aria-disabled') ? '-' : '') + (l.querySelector(':scope > button, :scope > label') || l.firstChild).textContent + (l.querySelector(':scope > input:checked') ? '*' : '')) : null; })));
+      console.log('menu:', JSON.stringify(await pg.evaluate(() => { const h = document.getElementById('flash-ctxmenu-host'), m = h && h.shadowRoot.firstChild; return m ? [...m.querySelectorAll('li')].map((l) => (l.getAttribute('aria-disabled') ? '-' : '') + (l.querySelector(':scope > button, :scope > label') || l.firstChild).textContent + (l.querySelector(':scope > input:checked') ? '*' : '')) : null; })));
       if (process.env.MENUPICK) {
-        await pg.evaluate((t) => { for (const l of document.querySelectorAll('#flash-ctxmenu li')) if (l.textContent === t) { (l.querySelector('button,label') || l).click(); return; } }, process.env.MENUPICK);
+        await pg.evaluate((t) => { for (const l of ((document.getElementById('flash-ctxmenu-host') || {}).shadowRoot || document).querySelectorAll('li')) if (l.textContent === t) { (l.querySelector('button,label') || l).click(); return; } }, process.env.MENUPICK);
         await pg.waitForTimeout(+process.env.MOUSEWAIT || 1500);
         console.log('menu pick:', await pg.evaluate(() => document.getElementById('stage').dataset.menu));
       }

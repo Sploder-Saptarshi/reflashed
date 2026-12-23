@@ -10,7 +10,7 @@
   const RF = window.Reflashed = window.Reflashed || {};
   const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'reflashed-player', VW = 320, VH = 240;   // VW x VH: placeholder box until the SWF header is read (then: SWF size, or the embed's width/height)
   const host = RF.host || null; delete RF.host;   // the browser extension's glue (extension/src/page.js): it fetches the player's files and compiles for pages that would not let us
-  const DEFAULTS = { polyfills: true, favorFlash: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, jit: null, hwVideo: true, verbose: false, trace: false, preloadRuntime: true,
+  const DEFAULTS = { polyfills: true, favorFlash: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, jit: null, hwVideo: true, verbose: false, trace: false,
     // what the movie may do: its site's SharedObjects ('ask' as Flash Player over 100 KB, 'allow', 'deny' or a number of bytes; kept in store: 'local', 'session' or 'none'), camera and
     // microphone ('ask', 'allow', 'deny'), links ('allow', 'confirm', 'deny' or a function), TCP and RTMP (a WebSocket proxy: tools/socketproxy.js), Workers
     storage: 'ask', store: 'local', camera: 'ask', openUrl: 'allow', socketProxy: null, workers: true,
@@ -45,8 +45,7 @@
   const loaded = {};
   const once = (k, f) => loaded[k] || (loaded[k] = f().catch((e) => { delete loaded[k]; throw e; }));
   const script = (u) => once('s:' + u, () => new Promise((ok, no) => { const e = document.createElement('script'); e.src = u; e.onload = ok; e.onerror = () => no(new Error('cannot load ' + u)); document.head.appendChild(e); }));
-  const css = (u) => once('c:' + u, () => new Promise((ok) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.onload = l.onerror = ok; document.head.appendChild(l); }));
-  function runtime() { return once('rt', async () => { if (host) return host.scripts(); css(JS('vendor/7css/7.scoped.css')); await script(JS('ctxmenu.js'));
+  function runtime() { return once('rt', async () => { if (host) return host.scripts(); await script(JS('ctxmenu.js'));
     for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); }); }
   const sizeLib = () => (host ? runtime() : script(JS('swfsize.js')));   // SwfSize.parse(bytes): FrameSize from the SWF header
   // the compiled module and the GL signature tables, shared by every player on the page
@@ -264,7 +263,7 @@
       // RGBA at backbuffer pixel (x, y) from the top-left, default the centre (tests)
       async probe(x, y) { const i = this.instance; if (!i) return null;
         const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); }
-      destroy() { const i = this.instance; this.instance = null; const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
+      destroy() { const i = this.instance; this.instance = null; const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings-host'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
     customElements.define(TAG, ReflashedPlayer);
   }
@@ -302,7 +301,6 @@
   // ---- activation
   if (!RF.deactivated) {
     if (cfg().spoofPlugin !== false) spoofPlugin();
-    if (cfg().preloadRuntime !== false && !host) css(JS('vendor/7css/7.scoped.css'));
     let t = 0; const later = () => { clearTimeout(t); t = setTimeout(() => scan(), 10); };
     const go = () => { scan(); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (/^(object|embed)$/.test(n.localName) || n.querySelector('object,embed'))) { later(); return; } }).observe(document.documentElement, { childList: true, subtree: true }); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true }); else go();

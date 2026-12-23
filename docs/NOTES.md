@@ -2556,9 +2556,25 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
 - The screen goes without a fade, once the movie has drawn its first frame. A fade begun when the movie starts is cut by that first frame, which can
   block the page for a second (sploder.net/make/plat.php): the screen could show again after it.
 - A movie that starts by itself now loads the player beside the movie, not after it. Event `reflashed-progress` for pages with their own screen.
-- **The About box and the page's styles**: `body p { text-align: justify }` (sploder.net) reached its text. Its elements start from `all: initial` now, the
-  other windows' text from the rules in web/ctxmenu.css. The last line breaks after "and/or" and ends left of the button's edge, as in the recording.
+- About's last line breaks after "and/or" and ends left of the button's edge, as in the recording.
 - **Firefox 115**: 115.15 refuses an extension whose manifest has `data_collection_permissions` (115.47 only warns); `AMO=1 tools/make_extension.sh` adds it
   for addons.mozilla.org. Turn updates off for a test copy (`distribution/policies.json`, `DisableAppUpdate`): ours had become 153. Its automation sends no
   pointer events, so the menu's test there uses xdotool.
 - Test: `tools/tests/startscreen.js` (12 sizes from a slow server).
+
+## Session 94: our windows apart from the page
+
+- **A shadow tree for each** (`layer` in web/ctxmenu.js): the menu, its fading item, the dialogs and the Settings panel are each in a `<reflashed-window>`
+  whose shadow tree has 7.css and ctxmenu.css as one shared style sheet object. `:host { all: initial !important }` beats the page's own `!important`,
+  and the host is a popover, so the browser's top layer keeps it clear of transforms, filters, clipping and z-index around it (browsers without
+  popovers: `display: contents` on the root element). Page rules such as `body p { text-align: justify }` (sploder.net) reached About before.
+- The movie's element, SetVariable and the like, ExternalInterface and LocalConnection do not go through these trees (tests: eltest, api, lcpage).
+- Outside the trees events have the host as their target and `document.activeElement` is the host: use `composedPath()` and the root's `activeElement`.
+  Ids inside are as before; the host has the id with `-host`.
+- **Content-Security-Policy**: the extension brings the sheets as a script (`winstyle.js`, made by make_extension.sh), no longer by `insertCSS`, which
+  does not reach shadow trees; inline styles in markup are set by script (`el`); where `data:` pictures are forbidden the tick, the X and the lists'
+  arrow are drawn with gradients and clip paths (class `drawn`).
+- **About's OK button** was Windows' classic one under 7.css's blue glow, and had no pressed state. In the recording (pictures 3018-3027) it has no glow
+  and is 71 pixels wide (ours had become 75); pressed, its edges are flat and its text is a pixel right and down.
+- Tests: `menustyle.js` compares the menu and the windows on a bare page with pages that have hostile rules, inherited styles, a transformed and blurred
+  body and a strict policy; `menuwin.js` presses the button.

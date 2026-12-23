@@ -1,10 +1,25 @@
-// Windows 7 style context menu for the PPAPI player, built from the vendored, unmodified 7.css (web/vendor/7css/7.scoped.css, MIT).
+// Windows 7 style context menu and the layer our windows are in, built from the vendored, unmodified 7.css (web/vendor/7css/7.scoped.css, MIT).
 // Markup follows the 7.css docs: <div class="win7"><ul role="menu" class="can-hover"><li role="menuitem" tabindex="0"><button>..</button></li> ... class "has-divider" on <li> = separator.
 // items: [{ id, label, enabled:false, checked:true (a tick; with check or group), divider:true (separator after), children:[...] }]
 (function () {
   let host = null, closer = null;
-  // Windows 7 metrics sheet (ctxmenu.css next to this script), added after 7.css so it wins; every host page / the polyfill gets it from here.
-  try { const cs = document.currentScript; if (cs && cs.src && !document.getElementById('flash-ctxmenu-css')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.id = 'flash-ctxmenu-css'; l.href = cs.src.replace(/ctxmenu\.js([?#].*)?$/, 'ctxmenu.css'); document.head.appendChild(l); } } catch (_) {}
+  // The page's styles stay out of the menu and the windows (airsettings.js), whatever they say: each is in a shadow tree of its own, with its style
+  // sheets, and in the browser's top layer (popover) where there is one, so that nothing around it clips, moves, fades or covers it either.
+  // Only these are in there: the movie's element, its scripting methods and ExternalInterface do not go through them. The sheets are 7.css and
+  // ctxmenu.css, from next to this script; the extension gives their text (tools/make_extension.sh, winstyle.js), as a page may forbid fetching.
+  const HOST = ':host{all:initial!important;direction:ltr!important;unicode-bidi:isolate!important;display:contents!important}:host::before,:host::after{display:none!important;content:none!important}' +
+    ':host(:popover-open){display:block!important;position:fixed!important;left:0!important;top:0!important;width:0!important;height:0!important;overflow:visible!important}';
+  const sheet = new CSSStyleSheet(), given = window.ReflashedWindowCSS, src = document.currentScript && document.currentScript.src; delete window.ReflashedWindowCSS; sheet.replaceSync(HOST);
+  const text = async (f) => { const r = await fetch(new URL(f, src || document.baseURI)); if (!r.ok) throw new Error(f + ': ' + r.status); return r.text(); };
+  const ready = given ? Promise.resolve(sheet.replaceSync(HOST + given)) : Promise.all([text('vendor/7css/7.scoped.css'), text('ctxmenu.css')]).then((c) => { sheet.replaceSync(HOST + c.join('\n')); }).catch((e) => console.warn('[Reflashed] ' + e.message));
+  // a page may forbid data: pictures too (the ticks, the X, a list's arrow): the class "drawn" has them drawn (ctxmenu.css)
+  let pictures = null; const picture = () => pictures || (pictures = new Promise((ok) => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='; }));
+  // el in a new layer over the page (or in the element parent: no top layer). Its host has el's id and "-host"; remove() takes both away
+  function layer(el, parent) {
+    const h = document.createElement('reflashed-window'), root = h.attachShadow({ mode: 'open' }); h.id = el.id + '-host'; root.adoptedStyleSheets = [sheet]; root.append(el); picture().then((is) => { if (!is) el.classList.add('drawn'); });
+    (parent || document.documentElement).append(h); if (!parent && h.showPopover) try { h.popover = 'manual'; h.showPopover(); } catch (e) { h.removeAttribute('popover'); }
+    el.remove = () => h.remove(); return root;
+  }
   // Browser zoom counter-scale: a native menu keeps its physical size at any page zoom. Page zoom changes devicePixelRatio exactly like a HiDPI screen does, so dpr alone cannot tell them apart. Two detectors, first match wins:
   //  1. Chromium family: outerWidth is in unzoomed window px and innerWidth in CSS px, so outerWidth / innerWidth = page zoom. Trusted only when the ratio is a browser zoom preset (+-3%) AND dpr / zoom is a plausible OS scale
   //     (1, 1.25, 1.5 ... 5): docked devtools, side panels, popups give off-preset or implausible values and are ignored. Works when the page is loaded already zoomed.
@@ -36,7 +51,7 @@
   function fade(li, w) {
     const r = li.getBoundingClientRect(), g = w.cloneNode(false), ul = document.createElement('ul'), z = r.width / li.offsetWidth || 1, c = li.cloneNode(true);
     g.className = 'win7 picked'; g.id = 'flash-ctxmenu-picked'; g.dataset.zoom = w.dataset.zoom; ul.setAttribute('role', 'menu'); c.classList.remove('has-divider'); ul.style.width = li.offsetWidth + 'px'; ul.appendChild(c); g.appendChild(ul);
-    g.style.left = r.left + 'px'; g.style.top = r.top + 'px'; g.style.transformOrigin = '0 0'; g.style.transform = z !== 1 ? 'scale(' + z + ')' : ''; document.body.appendChild(g); setTimeout(() => g.remove(), 260);
+    g.style.left = r.left + 'px'; g.style.top = r.top + 'px'; g.style.transformOrigin = '0 0'; g.style.transform = z !== 1 ? 'scale(' + z + ')' : ''; layer(g); setTimeout(() => g.remove(), 260);
   }
   // show(x, y, items) -> Promise<item|null>; closes on outside click, Esc, blur, resize
   function show(x, y, items) {
@@ -45,10 +60,10 @@
       const w = document.createElement('div'); w.className = 'win7'; w.id = 'flash-ctxmenu'; w.style.cssText = 'position:fixed;z-index:2147483647;left:0;top:0;visibility:hidden';
       let done = false; const fin = (v) => { if (done) return; done = true; close(); res(v); };
       const z = zoomFactor(); if (z !== 1) { w.style.transformOrigin = '0 0'; w.style.transform = 'scale(' + (1 / z) + ')'; } w.dataset.zoom = z;   // counter-scale: same physical size at any browser zoom
-      w.appendChild(build(items, (it, li) => { fade(li, w); fin(it); }, true)); document.body.appendChild(w); host = w;
+      w.appendChild(build(items, (it, li) => { fade(li, w); fin(it); }, true)); layer(w); host = w;
       const r = w.getBoundingClientRect(); w.style.left = Math.max(0, Math.min(x, innerWidth - r.width - 2)) + 'px'; w.style.top = Math.max(0, Math.min(y, innerHeight - r.height - 2)) + 'px'; w.style.visibility = '';
-      const out = (e) => { if (!w.contains(e.target)) { fin(null); } }, key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(null); } };
-      const ev = [['pointerdown', out, true], ['contextmenu', (e) => { if (!w.contains(e.target)) fin(null); else e.preventDefault(); }, true], ['keydown', key, true], ['blur', () => fin(null), false], ['resize', () => fin(null), false], ['wheel', () => fin(null), { passive: true }]];
+      const out = (e) => { if (!e.composedPath().includes(w)) { fin(null); } }, key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(null); } };
+      const ev = [['pointerdown', out, true], ['contextmenu', (e) => { if (!e.composedPath().includes(w)) fin(null); else e.preventDefault(); }, true], ['keydown', key, true], ['blur', () => fin(null), false], ['resize', () => fin(null), false], ['wheel', () => fin(null), { passive: true }]];
       setTimeout(() => { if (done) return; for (const [n, f, o] of ev) window.addEventListener(n, f, o); }, 0);
       closer = () => { for (const [n, f, o] of ev) window.removeEventListener(n, f, o); }; w.addEventListener('contextmenu', (e) => e.preventDefault());
     });
@@ -73,5 +88,5 @@
       out.push(it); }
     return out; }
   async function showFlash(tree, x, y, canvas) { const it = await show(x, y, flashItems(tree)); if (canvas && canvas.dataset) canvas.dataset.menu = it ? 'flash:' + it.id + ':' + it.label : 'cancel'; return it; }
-  window.FlashContextMenu = { zoomFactor, zoom: null, baseDpr: null, showFlash, flashItems, show, showDefault, close, get open() { return !!host; } };
+  window.FlashContextMenu = { zoomFactor, zoom: null, baseDpr: null, showFlash, flashItems, show, showDefault, close, layer, ready, get open() { return !!host; } };
 })();

@@ -62,10 +62,10 @@
   function dialog(title, body, width, player) {
     close();
     const w = document.createElement('div'); w.className = 'win7 flash-window'; w.id = 'flash-settings';
-    w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;pointer-events:none;-webkit-user-select:none;user-select:none;cursor:default;color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
-    w.innerHTML = `<div class="window active" style="width:${width || 340}px"><div class="title-bar"><div class="title-bar-text"></div>` +
+    w.style.cssText = 'position:fixed;inset:0;z-index:2147483646;pointer-events:none;-webkit-user-select:none;user-select:none;cursor:default;color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';
+    w.innerHTML = `<div class="window active"><div class="title-bar"><div class="title-bar-text"></div>` +
       `<div class="title-bar-controls"><button aria-label="Close" class="is-close"></button></div></div><div class="window-body has-space"></div></div>`;
-    const win = w.firstChild; win.style.position = 'absolute'; win.style.pointerEvents = 'auto';
+    const win = w.firstChild; win.style.position = 'absolute'; win.style.width = (width || 340) + 'px'; win.style.pointerEvents = 'auto';
     w.querySelector('.title-bar-text').textContent = title;
     w.querySelector('.window-body').appendChild(body);
     w.querySelector('.is-close').addEventListener('click', close);
@@ -89,7 +89,7 @@
     const cv = player && player.canvas, shield = document.createElement('div'); shield.style.cssText = 'position:absolute;pointer-events:auto;touch-action:none'; shield.hidden = !cv; w.insertBefore(shield, win);
     const cover = () => { if (!cv) return; const r = cv.getBoundingClientRect(); Object.assign(shield.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
     let blink = 0, last = win;   // last: what has the focus in the window, for when it comes back
-    const inside = () => w.contains(document.activeElement), look = () => { if (!blink) win.classList.toggle('active', inside() && document.hasFocus()); };
+    const at = () => w.getRootNode().activeElement, inside = () => !!at(), look = () => { if (!blink) win.classList.toggle('active', inside() && document.hasFocus()); };
     const activate = () => { if (!inside()) (last.isConnected ? last : win).focus({ preventScroll: true }); look(); };
     shield.addEventListener('pointerdown', (e) => {
       e.preventDefault(); activate(); if (blink) return;
@@ -97,10 +97,11 @@
     });
     win.addEventListener('pointerdown', () => activate());
     const page = {
-      pointerdown: (e) => { if (!w.contains(e.target)) { if (inside()) document.activeElement.blur(); look(); } },   // also where the click itself moves no focus
-      focusin: (e) => { if (w.contains(e.target)) last = e.target; else if (cv && (e.target === cv || e.target === cv.getRootNode().host)) activate(); look(); },   // the player cannot have the focus now
+      pointerdown: (e) => { if (!e.composedPath().includes(w)) { if (inside()) at().blur(); look(); } },   // also where the click itself moves no focus
+      focusin: (e) => { if (e.composedPath().includes(w)) return; if (cv && (e.target === cv || e.target === cv.getRootNode().host)) activate(); look(); },   // the player cannot have the focus now
       focusout: () => setTimeout(look), scroll: cover,
     };
+    w.addEventListener('focusin', (e) => { last = e.target; look(); });
     for (const t in page) document.addEventListener(t, page[t], true);
     const winFocus = () => look(), winBlur = () => { drop(); setTimeout(look); }; window.addEventListener('focus', winFocus); window.addEventListener('blur', winBlur);
     w.addEventListener('mousedown', (e) => { if (!edits(e.target) && !e.target.closest('button,label')) e.preventDefault(); });   // the focus stays in the window
@@ -109,15 +110,16 @@
     w.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); if (drag) drop(true); else close(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !edits(e.target)) e.preventDefault();   // would select the page
-      else if (e.key === 'Tab') { const f = [...win.querySelectorAll('button:not(.is-close),input,select')].filter((x) => x.offsetParent && !x.disabled), n = f.length, i = f.indexOf(document.activeElement); if (n && (e.shiftKey ? i <= 0 : i === n - 1)) { e.preventDefault(); f[e.shiftKey ? n - 1 : 0].focus(); } }
+      else if (e.key === 'Tab') { const f = [...win.querySelectorAll('button:not(.is-close),input,select')].filter((x) => x.offsetParent && !x.disabled), n = f.length, i = f.indexOf(at()); if (n && (e.shiftKey ? i <= 0 : i === n - 1)) { e.preventDefault(); f[e.shiftKey ? n - 1 : 0].focus(); } }
     });
     // where it was put: the middle of the player until it is dragged. A smaller page pushes it in, a larger one gives its place back
     let put = null; const fit = () => { cover(); if (drag) return; if (put) move(put[0], put[1]); else w.place(); };
     const ro = cv && window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(cv);
     window.addEventListener('resize', fit);
-    w.remove = ((rm) => () => { const had = inside(); window.removeEventListener('resize', fit); window.removeEventListener('focus', winFocus); window.removeEventListener('blur', winBlur); for (const t in page) document.removeEventListener(t, page[t], true); if (ro) ro.disconnect(); clearInterval(blink); shield.remove(); w.id = 'flash-settings-closing'; w.style.pointerEvents = win.style.pointerEvents = 'none'; const a = win.isConnected && animate(win, CLOSE); if (a) a.onfinish = a.oncancel = () => rm.call(w); else rm.call(w); if (had && player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
+    const root = window.FlashContextMenu.layer(w);
+    w.remove = ((rm) => () => { const had = inside(); window.removeEventListener('resize', fit); window.removeEventListener('focus', winFocus); window.removeEventListener('blur', winBlur); for (const t in page) document.removeEventListener(t, page[t], true); if (ro) ro.disconnect(); clearInterval(blink); shield.remove(); w.id = 'flash-settings-closing'; root.host.id = w.id + '-host'; w.style.pointerEvents = win.style.pointerEvents = 'none'; const a = win.isConnected && animate(win, CLOSE); if (a) a.onfinish = a.oncancel = () => rm.call(w); else rm.call(w); if (had && player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
     w.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.body.appendChild(w); open_ = w; w.player = player; win.tabIndex = -1; win.style.outline = 'none'; win.focus({ preventScroll: true });
+    open_ = w; w.player = player; win.tabIndex = -1; win.style.outline = 'none'; win.focus({ preventScroll: true });
     w.place = () => {
       const r = player && player.canvas ? player.canvas.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
       const b = { width: win.offsetWidth, height: win.offsetHeight };
@@ -131,7 +133,7 @@
     const pick = (t) => { for (const b of tabs) { const on = b === t; b.setAttribute('aria-selected', on); body.querySelector('#' + b.getAttribute('aria-controls')).hidden = !on; } };
     tabs.forEach((b) => b.addEventListener('click', () => pick(b))); pick(tabs[first]);
   }
-  const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
+  const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.replace(/ style="/g, ' data-style="'); for (const e of d.querySelectorAll('[data-style]')) { e.style.cssText = e.dataset.style; e.removeAttribute('data-style'); } return d; };   // by script: a page's Content-Security-Policy may forbid style attributes
 
   // Flash Player's own Settings panel: the settings movie built into Flash Player 35 (tools/air/fp35settings.py ->
   // assets/settings.swf, Adobe's data, built per workspace) played by a second AIR player on a 215 x 138 canvas centred
@@ -167,7 +169,7 @@
     // pixels; follows the area's size
     const snap = (v) => Math.round(v * dpr) / dpr;
     const note = document.createElement('div');   // over the tab's empty corner
-    note.style.cssText = 'all:initial;-webkit-user-select:none;user-select:none;direction:ltr;position:absolute;pointer-events:none;overflow:hidden;height:46px;color:#555;font:9px/11px Arial,"Liberation Sans",sans-serif';
+    note.style.cssText = '-webkit-user-select:none;user-select:none;position:absolute;pointer-events:none;overflow:hidden;height:46px;color:#555;font:9px/11px Arial,"Liberation Sans",sans-serif';
     const place = () => { const b = cv.getBoundingClientRect(), x = snap(Math.floor((b.width - W) / 2)), y = snap(Math.floor((b.height - H) / 2));
       Object.assign(w.style, { left: cv.offsetLeft + 'px', top: cv.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
       Object.assign(c.style, { left: x + 'px', top: y + 'px' }); Object.assign(shadow.style, { left: x + 3 + 'px', top: y + 3 + 'px' }); };
@@ -178,7 +180,7 @@
     for (const t of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'wheel', 'touchstart', 'touchend'])
       w.addEventListener(t, (e) => { e.stopPropagation(); if (e.target !== c && (t === 'pointerdown' || t === 'mousedown')) { e.preventDefault(); c.focus(); } }, { passive: false });
     for (const t of ['keydown', 'keyup', 'keypress']) w.addEventListener(t, (e) => e.stopPropagation());
-    box.appendChild(w); open_ = w; w.player = player;
+    window.FlashContextMenu.layer(w, box); open_ = w; w.player = player;
     let timer = 0;
     w.remove = ((rm) => () => { clearInterval(timer); if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
     const swfUrl = so.swfUrl || location.href, host = hostOf(swfUrl), sec = isSecure(swfUrl);
@@ -283,7 +285,7 @@
       const hs = sites(), box = $('.fs-sites'); box.textContent = ''; let n = 0;
       for (const h of hs) {
         const d = domain(h), u = used(h)[0], r = document.createElement('div'); n += u; r.className = 'fs-site'; r.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 6px;border-bottom:1px solid #e3e3e3';
-        r.innerHTML = '<b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400"></b><span style="width:62px;text-align:right"></span><select title="Camera and microphone" aria-label="Camera and microphone" style="width:104px"><option value="ask">camera: ask</option><option value="allow">camera: allow</option><option value="deny">camera: deny</option></select><button type="button" style="min-width:62px">Delete</button>';
+        r.append(...el('<b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400"></b><span style="width:62px;text-align:right"></span><select title="Camera and microphone" aria-label="Camera and microphone" style="width:104px"><option value="ask">camera: ask</option><option value="allow">camera: allow</option><option value="deny">camera: deny</option></select><button type="button" style="min-width:62px">Delete</button>').childNodes);
         r.firstChild.textContent = r.firstChild.title = h; r.children[1].textContent = kb(u);
         const sec = d.alwaysSecure ? 'Secure' : '', cam = r.children[2]; cam.value = d['always' + sec] ? (d['allow' + sec] ? 'allow' : 'deny') : 'ask';
         cam.addEventListener('change', () => { const on = cam.value !== 'ask', ok = cam.value === 'allow'; setDomain(h, { always: on, alwaysSecure: on, allow: ok, allowSecure: ok }); delete session[h]; delete session[h + 'Secure']; if (player) tellPrivacy(player); });
@@ -367,7 +369,7 @@
   // controls keep the classic look. The icon is Reflashed's (extension/icons/reflashed.svg); what this player adds is on the first line and in its tooltip.
   function about(player) {
     const js = player && player.host && player.host.jitStats, at = (x, y, w, h) => `position:absolute;margin:0;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-    const F = "all:initial;cursor:inherit;font:11px/13px 'Microsoft Sans Serif','MS Sans Serif',Tahoma,Arial,'Liberation Sans',sans-serif;color:#000;white-space:normal;";
+    const F = "font:11px/13px 'Microsoft Sans Serif','MS Sans Serif',Tahoma,Arial,'Liberation Sans',sans-serif;color:#000;white-space:normal;";
     const body = el(`<svg style="${at(12, 13, 30, 29)}" viewBox="0 0 256 256"><defs><linearGradient id="fs-ab" gradientUnits="userSpaceOnUse" x1="83.6" y1="8.2" x2="172.4" y2="248"><stop stop-color="#01752b"/><stop offset=".48" stop-color="#065b25"/><stop offset="1" stop-color="#053a18"/></linearGradient>
 <radialGradient id="fs-ac" gradientUnits="userSpaceOnUse" cx="34" cy="40" r="197.2"><stop offset=".06" stop-color="#009e3a" stop-opacity=".85"/><stop offset=".32" stop-color="#009e3a" stop-opacity=".65"/><stop offset=".69" stop-color="#009e3a" stop-opacity=".35"/><stop offset="1" stop-color="#137738" stop-opacity="0"/></radialGradient></defs>
 <path fill="url(#fs-ab)" d="M0 0h256v256H0z"/><path fill="url(#fs-ac)" d="M0 0h256v256H0z"/><path fill="#fff" d="M216.4 146.25 222.6 102.45 207.35 108.45 204.2 104.05Q164.7 44 50.55 90.45L29.4 98.65 130.3 193.7 150.75 172.05 87.3 112.2Q104.55 106.55 119 104.35 160.2 98.05 178.5 119.75L165.5 124.85Z"/></svg>
@@ -375,10 +377,11 @@
 <p style="${F}${at(48, 31, 207, 13)}">Compatible with Flash Player 32.0.0.465</p>
 <p style="${F}${at(48, 50, 444, 13)}">Copyright 1996-2020 Adobe.&nbsp; All Rights Reserved.</p>
 <p class="fs-tm" style="${F}white-space:nowrap;${at(48, 70, 444, 26)}"><span>Adobe and Flash are either trademarks or registered trademarks in the United States and/or</span><br>other countries.</p>
-<button type="button" class="fs-ok" style="${F}${at(418, 11, 71, 23)};box-sizing:border-box;text-align:center;line-height:19px;background:#f0f0f0;border:1px solid #646464;box-shadow:inset 1px 1px #fff,inset -1px -1px #696969,inset -2px -2px #a0a0a0">OK</button>`);
+<button type="button" class="fs-ok classic" style="${F}${at(418, 11, 71, 23)}">OK</button>`);
     body.style.cssText = 'position:relative;width:500px;height:117px';
     body.querySelector('.fs-name').title = `Reflashed: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;
     const ok = body.querySelector('.fs-ok'); ok.addEventListener('click', close);
+    for (const t of ['keydown', 'keyup', 'blur']) ok.addEventListener(t, (e) => ok.classList.toggle('down', t === 'keydown' && e.key === ' '));
     const w = dialog('Reflashed', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.querySelector('.window').style.width = 'auto';
     // MS Sans Serif is narrower than what stands in for it: the long line ends where it does in Flash Player's box, left of the button's edge
     const line = body.querySelector('.fs-tm span'), over = line.offsetWidth - 428;

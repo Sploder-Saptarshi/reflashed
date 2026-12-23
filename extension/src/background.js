@@ -57,7 +57,7 @@ chrome.storage.onChanged.addListener((c, area) => { if (area === 'sync' && (c.en
 chrome.permissions.onAdded.addListener(apply);
 
 // ---- for the content scripts
-const SCRIPTS = ['ctxmenu.js', 'swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js'].map((n) => 'player/js/' + n);
+const SCRIPTS = ['winstyle.js', 'ctxmenu.js', 'swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js'].map((n) => 'player/js/' + n);
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if (sender.id !== chrome.runtime.id || !m || !sender.tab) return;
   if (m.t === 'options') { Promise.resolve(chrome.runtime.openOptionsPage()).then(() => answer({ ok: true }), (e) => answer({ error: e.message })); return true; }
@@ -65,8 +65,7 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
     const target = { tabId: sender.tab.id, frameIds: [sender.frameId] };
     // Chrome on a busy computer fails now and then to read one of the files; nothing has run then, so once more
     const inject = async () => MAIN && chrome.scripting.executeScript({ target, world: 'MAIN', injectImmediately: true, files: SCRIPTS });
-    Promise.all([chrome.scripting.insertCSS({ target, files: ['player/js/vendor/7css/7.scoped.css', 'player/js/ctxmenu.css'] }).catch(() => {}),
-      inject().catch((e) => { if (!/Could not load file/.test(e.message)) throw e; return inject(); })]).then(() => answer(MAIN ? { ok: true } : { scripts: SCRIPTS }), (e) => answer({ error: e.message }));
+    inject().catch((e) => { if (!/Could not load file/.test(e.message)) throw e; return inject(); }).then(() => answer(MAIN ? { ok: true } : { scripts: SCRIPTS }), (e) => answer({ error: e.message }));
     return true;
   }
 });

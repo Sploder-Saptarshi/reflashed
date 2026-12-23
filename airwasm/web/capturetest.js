@@ -21,7 +21,7 @@ const FAKE = ['--use-fake-device-for-media-stream'], YES = [...FAKE, '--use-fake
     pg.on('pageerror', (e) => { console.log('pageerror', e.message); bad++; }); if (process.env.V) pg.on('console', (m) => console.log('  [page]', m.text().slice(0, 300)));
     await pg.goto(base + qs); await pg.waitForFunction(() => { const p = document.getElementById('p'); return p && typeof p.info === 'function' && typeof p.heard === 'function'; }, null, { timeout: 25000 }).catch(async (e) => { console.log('state', await pg.evaluate(() => { const p = document.getElementById('p'); return JSON.stringify([p.state, p.dataset, p.error, p.shadowRoot && p.shadowRoot.textContent.slice(-300)]); })); throw e; });
     const call = (f, ...a) => pg.evaluate(([f, a]) => document.getElementById('p')[f](...a), [f, a]);
-    const panel = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, m = (r && r.getElementById('flash-settings')) || document.getElementById('flash-settings'); if (!m || m.style.opacity === '0') return null; const c = m.querySelector('canvas').getBoundingClientRect(); return [c.left, c.top]; });
+    const panel = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, h = (r && r.getElementById('flash-settings-host')) || document.getElementById('flash-settings-host'), m = h && h.shadowRoot.firstChild; if (!m || m.style.opacity === '0') return null; const c = m.querySelector('canvas').getBoundingClientRect(); return [c.left, c.top]; });
     const wait = async (up) => { for (let i = 0; i < 160; i++) { const p = await panel(); if (!!p === up) return p; await pg.waitForTimeout(50); } return panel(); };
     const until = async (f, ok, ms = 10000) => { let v; for (const t = Date.now(); Date.now() - t < ms;) { v = await call(f); if (ok(v)) return v; await pg.waitForTimeout(100); } return v; };
     const click = async (x, y) => { const p = await panel(); await pg.mouse.click(p[0] + x, p[1] + y, { delay: 60 }); await pg.waitForTimeout(350); };
@@ -91,7 +91,7 @@ const FAKE = ['--use-fake-device-for-media-stream'], YES = [...FAKE, '--use-fake
   }, async () => {   // the microphone tab: asks at a click, then shows names, the meter and the choice, which the running movie follows
     const { br, pg, call, wait, until, click, shot, gum, live } = await start(TWO, '?camera=allow');
     const tab = (t) => pg.evaluate((t) => { window.FlashSettings.show(document.getElementById('p').instance.player, t); }, t), kept = () => pg.evaluate(() => window.FlashSettings.get().player);
-    const note = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, m = (r && r.getElementById('flash-settings')) || document.getElementById('flash-settings'); return m ? m.lastChild.textContent : null; });
+    const note = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, h = (r && r.getElementById('flash-settings-host')) || document.getElementById('flash-settings-host'), m = h && h.shadowRoot.firstChild; return m ? m.lastChild.textContent : null; });
     const used = (kind) => pg.evaluate((kind) => TRACKS.filter((t) => t.readyState === 'live' && t.kind === kind).map((t) => t.label.replace(/ \(.*/, '')).join('+'), kind);
     await tab(2); await wait(true); await pg.waitForTimeout(1500); await shot('mic-ask');
     eq('the microphone tab asks nothing by itself', [await gum(), await note()], ['', 'Click here to test the microphone.']);
@@ -118,7 +118,7 @@ const FAKE = ['--use-fake-device-for-media-stream'], YES = [...FAKE, '--use-fake
     await click(175, 120); await wait(false); await br.close();
   }, async () => {   // the browser refuses: the panel says why its picture stays empty
     const { br, pg, wait, click, shot } = await start(NO);
-    const note = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, m = (r && r.getElementById('flash-settings')) || document.getElementById('flash-settings'); return m.lastChild.textContent; });
+    const note = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, h = (r && r.getElementById('flash-settings-host')) || document.getElementById('flash-settings-host'), m = h && h.shadowRoot.firstChild; return m.lastChild.textContent; });
     await pg.evaluate(() => { window.FlashSettings.show(document.getElementById('p').instance.player, 3); }); await wait(true); await pg.waitForTimeout(1500); await click(34, 79); await pg.waitForTimeout(1200); await shot('cam-blocked');
     eq('blocked camera', await note(), 'The browser blocks the camera on this site.');
     await click(98, 118); await pg.waitForTimeout(600); await click(170, 65); await pg.waitForTimeout(1200); await shot('mic-blocked'); eq('blocked microphone', await note(), 'The browser blocks the microphone on this site.');

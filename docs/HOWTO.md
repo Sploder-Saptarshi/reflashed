@@ -520,7 +520,7 @@ bash tools/make_extension.sh [out]                                        # [out
 node tools/tests/extension/policy.js                                      # what a page may load through the extension
 RUFFLE_JS=<unpacked npm @ruffle-rs/ruffle> node tools/tests/extension/run.js build/extension/chrome
 DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.js build/extension/firefox   # Xvfb :77: headless Firefox had no WebGL; MARIONETTE=1 for Firefox 115
-node tools/tests/menustyle.js                                             # the context menu on a page with styles of its own
+node tools/tests/menustyle.js                                             # the menu and windows on pages with hostile styles
 node tools/tests/menuwin.js                                               # the menu and dialogs as windows: dragging, focus, text selection
 ```
 

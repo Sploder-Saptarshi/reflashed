@@ -46,3 +46,4 @@ at commit 008201f.
 - Session 91: the project is called Reflashed: file, element, API, storage and package names, texts, and its icon.
 - Session 92: Global Settings opens the extension's settings page, or on a site that brings the player itself a window for that site (how movies play, privacy, stored data); the Settings panel's "?" works; the menu's windows wait for the chosen item to fade, as on Windows.
 - Session 93: a new play button and loading screen: real progress of the movie and the player with sizes and speed, whole in every size from 16 x 16; the player loads beside the movie.
+- Session 94: the menu, dialogs and Settings panel are in shadow trees in the browser's top layer, out of reach of the page's styles; About's OK button is Windows' classic one and goes down when pressed.

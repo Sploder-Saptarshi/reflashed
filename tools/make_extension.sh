@@ -10,6 +10,8 @@ for B in chrome firefox; do
   D="$OUT/$B"; rm -rf "$D"; mkdir -p "$D/icons" "$D/ui" "$D/player/assets/fonts" "$D/player/js/air" "$D/player/js/vendor/7css"
   cp "$R"/extension/src/*.{js,html,css} "$D/"; cp "$R"/extension/icons/* "$D/icons/"; cp "$R"/extension/ui/* "$D/ui/"
   cp "$R/web/reflashed.js" "$D/player/"; cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$D/player/js/"; cp "$R"/web/vendor/7css/* "$D/player/js/vendor/7css/"
+  # the windows' style sheets as a script: ctxmenu.js takes them from it, for pages that forbid fetching
+  python3 -I -c "import json, sys; print('window.ReflashedWindowCSS = ' + json.dumps('\n'.join(open(f, encoding='utf-8').read() for f in sys.argv[1:])) + ';')" "$R/web/vendor/7css/7.scoped.css" "$R/web/ctxmenu.css" > "$D/player/js/winstyle.js"
   cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
   cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$D/player/assets/"; cp "$R"/airwasm/web/fonts/* "$D/player/assets/fonts/"
   cp "$AIR_WASM" "$D/player/assets/air_player.wasm"; if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$D/player/assets/settings.swf"; fi

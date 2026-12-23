@@ -19,7 +19,7 @@ const eq = (what, got, want) => { n++; const ok = want instanceof RegExp ? want.
     pg.on('pageerror', (e) => { console.log('pageerror', e.message); bad++; });
     await pg.goto(base + qs); await pg.waitForFunction(() => { const p = document.getElementById('p'); return p && typeof p.show === 'function' && typeof p.mic === 'function'; }, null, { timeout: 25000 });
     const call = (f, ...a) => pg.evaluate(([f, a]) => document.getElementById('p')[f](...a), [f, a]);
-    const panel = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, m = (r && r.getElementById('flash-settings')) || document.getElementById('flash-settings'); if (!m || m.style.opacity === '0') return null; const c = m.querySelector('canvas').getBoundingClientRect(); return [c.x, c.y]; });
+    const panel = () => pg.evaluate(() => { const r = document.getElementById('p').shadowRoot, h = (r && r.getElementById('flash-settings-host')) || document.getElementById('flash-settings-host'), m = h && h.shadowRoot.firstChild; if (!m || m.style.opacity === '0') return null; const c = m.querySelector('canvas').getBoundingClientRect(); return [c.x, c.y]; });
     const wait = async (up) => { for (let i = 0; i < 100; i++) { const p = await panel(); if (!!p === up) return p; await pg.waitForTimeout(50); } return panel(); };
     const store = () => pg.evaluate(() => window.FlashSettings.get());
     const click = async (x, y) => { const p = await panel(); await pg.mouse.click(p[0] + x, p[1] + y, { delay: 60 }); await pg.waitForTimeout(350); };
