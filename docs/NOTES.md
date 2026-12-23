@@ -2507,3 +2507,5 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 - **Glass**: Windows 7 mixes the blurred background (49%), its brightness in the window colour (43%) and the colour (8%). For the default colour
   #74b8fc a `backdrop-filter` and one tint give the same within 4/255 on average; the reflections keep their place on the screen. The filter is on
   the animated element itself: on a child, an opacity below 1 above it would hide the page from it. Without `backdrop-filter`: the opaque frame.
+- **The slow Sploder scene again**, before Session 89's shape and blur work against now, two alternating runs of 20 s each while walking: 23.7 -> 23.1 ms of
+  script a picture, 29.5 -> 29.8 pictures a second. The faster routines are a small part of that scene; its cost is the full redraws.
