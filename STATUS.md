@@ -50,3 +50,4 @@ at commit 008201f.
 - Session 95: VP6 video is no longer garbled; sound goes on in hidden tabs and while the browser blocks it, and is heard from the first click; Windows 7's ding for a click behind About.
 - Session 96: tested in old browsers: Chrome 95 and Firefox 100 are the oldest that run it, Safari's engine was seen working from 17.4 (16.4 should do); older ones get a clear message; Safari gets the build without tail calls; movies hear when the mouse leaves, also in a drag.
 - Session 97: the extension for Chrome 95 to 111 (a package of its own); one player in each package (Firefox 11.2 -> 6.9 MB); a slightly smaller player at the same speed; compressed scripts and fonts and 304 answers on the site; H.264 profile 244 shows nothing, as in Flash.
+- Session 98: blend modes are right in Firefox 128 and older (a compiler bug there, avoided); the extension stands in for all of Ruffle's API and markup, and sites that serve movies through their own fetch() play.

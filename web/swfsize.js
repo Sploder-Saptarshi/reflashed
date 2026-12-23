@@ -8,12 +8,18 @@
     const rd = (k) => { let v = 0; for (let i = 0; i < k; i++, bp++) v = v * 2 + ((b[bp >> 3] >> (7 - (bp & 7))) & 1); return v >= 2 ** (k - 1) ? v - 2 ** k : v; };
     const x0 = rd(n), x1 = rd(n), y0 = rd(n), y1 = rd(n), o = Math.ceil(bp / 8);
     const ok = x1 > x0 && y1 > y0;   // a broken header can hold an empty or negative stage: Flash's usual size then
-    return { w: ok ? Math.round((x1 - x0) / 20) : 550, h: ok ? Math.round((y1 - y0) / 20) : 400, twips: [x0, x1, y0, y1], frameRate: b[o + 1] + b[o] / 256 };
+    return { w: ok ? Math.round((x1 - x0) / 20) : 550, h: ok ? Math.round((y1 - y0) / 20) : 400, twips: [x0, x1, y0, y1], frameRate: b[o + 1] + b[o] / 256, numFrames: b[o + 2] | b[o + 3] << 8, ...tags(b, o + 4) };
+  }
+  function tags(b, p) {   // what the first tags say: FileAttributes (69) comes first, SetBackgroundColor (9) soon after
+    const r = { backgroundColor: null, isActionScript3: false };
+    while (p + 2 <= b.length) { const h = b[p] | b[p + 1] << 8, t = h >> 6; let n = h & 63; p += 2; if (n === 63) { if (p + 4 > b.length) break; n = (b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24) >>> 0; p += 4; }
+      if (t < 2 || p + Math.min(n, 3) > b.length) break; if (t === 69) r.isActionScript3 = !!(b[p] & 8); else if (t === 9) { r.backgroundColor = '#' + [b[p], b[p + 1], b[p + 2]].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase(); break; } p += n; }
+    return r;
   }
   async function inflateHead(z) {   // zlib stream (truncated is fine) -> first output chunk
     const ds = new DecompressionStream('deflate'), w = ds.writable.getWriter(), r = ds.readable.getReader();
     w.write(z).catch(() => {}); w.close().catch(() => {});
-    let out = new Uint8Array(0); try { while (out.length < 40) { const { done, value } = await r.read(); if (done) break; const t = new Uint8Array(out.length + value.length); t.set(out); t.set(value, out.length); out = t; } } catch (_) { /* truncated input errors after the data */ }
+    let out = new Uint8Array(0); try { while (out.length < 4096) { const { done, value } = await r.read(); if (done) break; const t = new Uint8Array(out.length + value.length); t.set(out); t.set(value, out.length); out = t; } } catch (_) { /* truncated input errors after the data */ }
     try { r.cancel(); } catch (_) {} return out;
   }
   function lzma(src, outLen) {   // src = props(5) + raw LZMA stream; decodes outLen bytes (LZMA SDK algorithm, dictionary = output)
@@ -57,11 +63,11 @@
   async function parse(bytes) {
     try {
       const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), s = String.fromCharCode(u[0], u[1], u[2]); let body = null;
-      if (s === 'FWS') body = u.subarray(8, 8 + 64);
-      else if (s === 'CWS') body = await inflateHead(u.subarray(8, 8 + 2048));
-      else if (s === 'ZWS') body = lzma(u.subarray(12, 12 + 4096), 40);
+      if (s === 'FWS') body = u.subarray(8);
+      else if (s === 'CWS') body = await inflateHead(u.subarray(8, 8 + 8192));
+      else if (s === 'ZWS') body = lzma(u.subarray(12, 12 + 8192), Math.min(4096, u[4] | u[5] << 8 | u[6] << 16 | u[7] << 24) || 40);
       else return null;
-      const r = rect(body); if (!r || r.w < 1 || r.h < 1) return null; r.version = u[3]; r.fmt = s; return r;
+      const r = rect(body); if (!r || r.w < 1 || r.h < 1) return null; r.version = r.swfVersion = u[3]; r.fmt = s; r.width = r.w; r.height = r.h; r.uncompressedLength = (u[4] | u[5] << 8 | u[6] << 16 | u[7] << 24) >>> 0; return r;
     } catch (_) { return null; }
   }
   g.SwfSize = { parse, rect, lzma };

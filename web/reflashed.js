@@ -113,11 +113,28 @@
           // no explicit size (attribute / inline style / CSS) -> the element takes the SWF's size once the header is read (like the standalone projector); until then a 320x240 placeholder
           this._autoW = !this.style.width && !this.hasAttribute('width') && !this.clientWidth; this._autoH = !this.style.height && !this.hasAttribute('height') && !this.clientHeight;
           if (this._autoW) this.style.width = VW + 'px'; if (this._autoH) this.style.height = VH + 'px'; }
+        if (this._gone) { this._gone = false; this.play().catch(() => {}); }
         this._onWin = this._onWin || (() => this._fit()); addEventListener('resize', this._onWin);   // browser zoom / moving to another screen change devicePixelRatio and fire window resize
         this._fit(); }
-      disconnectedCallback() { if (this._onWin) removeEventListener('resize', this._onWin); /* element may be moved; destroy() is explicit */ }
+      // taken out of the page: the movie stops, as in Flash, unless it was only moved; put back later, it starts again
+      disconnectedCallback() { if (this._onWin) removeEventListener('resize', this._onWin); setTimeout(() => { if (!this.isConnected && this.instance) { this._gone = true; this.destroy(); } }, 0); }
+      static get observedAttributes() { return ['width', 'height', 'src', 'data']; }
+      attributeChangedCallback(k, was, v) {
+        if (!this._init || was === v || v === null) return;
+        if (k === 'width' || k === 'height') { const s = cssSize(v); if (s) { this.style[k] = s; if (k === 'height') this._ratioH = false; } } else if (this.original) this._reload(v);
+      }
+      // the <embed>'s and <object>'s own properties: a new address plays another movie
+      get width() { return this.getAttribute('width') || this.style.width.replace(/px$/, ''); } set width(v) { this.setAttribute('width', v); }
+      get height() { return this.getAttribute('height') || this.style.height.replace(/px$/, ''); } set height(v) { this.setAttribute('height', v); }
+      get src() { return this.getAttribute('src') || this.swfUrl || ''; } set src(v) { this.setAttribute('src', v); }
+      get data() { return this.getAttribute('data') || this.swfUrl || ''; } set data(v) { this.setAttribute('data', v); }
+      get movie() { return this.swfUrl || ''; } set movie(v) { this._reload(v); } get Movie() { return this.movie; } set Movie(v) { this._reload(v); }
+      async _reload(url, opts) {
+        const turn = this._turn = (this._turn || 0) + 1; if (this._loading) await this._loading.catch(() => {}); if (turn !== this._turn) return;
+        if (this.instance) this.destroy(); this.params = { ...this._given }; this.swfBase = this.params.base && this.swfBase; this._set('idle'); return this._open(typeof url === 'string' ? new URL(url, document.baseURI).href : url, opts).catch((e) => { if (cfg().verbose) console.error('[reflashed]', e); });
+      }
       // SWF size known (header): auto-sized axes follow the SWF; a lone auto height keeps the SWF aspect under the given width
-      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: sz })); if (this._autoW) { this.style.width = sz.w + 'px'; this._autoW = false; this._swfW = true; } if (this._autoH) { this.style.height = this._swfW ? sz.h + 'px' : ''; if (!this._swfW) this._ratioH = true; this._autoH = false; } this._fit(); }
+      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: sz })); this.dispatchEvent(new CustomEvent('loadeddata')); if (this._autoW) { this.style.width = sz.w + 'px'; this._autoW = false; this._swfW = true; } if (this._autoH) { this.style.height = this._swfW ? sz.h + 'px' : ''; if (!this._swfW) this._ratioH = true; this._autoH = false; } this._fit(); }
       // current view in CSS px + device scale: the canvas fills the element; Flash does the scaling (scale/salign params) inside the view
       _view() { const w = this.clientWidth; let h = this.clientHeight; if (!w) return null; const r = this.swfSize ? this.swfSize.h / this.swfSize.w : VH / VW;
         if (h < 8 || this._ratioH) { h = Math.max(1, Math.round(w * r)); if (this.style.height !== h + 'px') this.style.height = h + 'px'; }   // height:% inside an auto-height parent, or no height given with a width
@@ -189,8 +206,11 @@
       TSetProperty(target, prop, v) { this._call(27, { a: String(target), n: prop, b: String(v) }); }
       TStopPlay(target) { this._call(25, { a: String(target) }); }
       // load(src, { config, params }): src = URL string (resolved against the page) or { bytes: Uint8Array, name, url? } (url: where the bytes came from: loaderInfo.url, SharedObject folder). Honours autoplay config: may wait for a click.
-      async load(src, opts = {}) {
+      load(src, opts) { return this._open(src, opts); }
+      _open(src, opts) { const p = this._load0(src, opts); this._loading = Promise.race([p, new Promise((ok) => { const on = () => { if (this.state === 'ready') { this.removeEventListener('reflashed-state', on); ok(); } }; this.addEventListener('reflashed-state', on); p.then(on, on); })]); this._loading.catch(() => {}); return p; }
+      async _load0(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
+        this._given = this._given || { ...this.params };
         for (const k of PNAMES) if (!(k in this.params) && k !== 'align' && this.hasAttribute(k)) this.params[k] = this.getAttribute(k);   // <reflashed-player allowscriptaccess=... flashvars=...>, as on <embed>
         if (host) await host.ready;   // the visitor's settings
         if (opts.config) this.config = Object.assign({}, this.config, opts.config);
@@ -205,6 +225,7 @@
             const u = new URL(src, location.href); this.swfUrl = u.href; name = (u.pathname.split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_'); if (!/\.swf$/i.test(name)) name += '.swf';
             if (u.search && !/(^|&)flashvars=/.test(u.search.slice(1))) { const q = u.search.slice(1); this.params.flashvars = this.params.flashvars ? this.params.flashvars + '&' + q : q; }   // Flash sees URL query vars in loaderInfo.parameters
             try { this._title = decodeURIComponent(u.pathname.split('/').pop()) || name; } catch (_) { this._title = name; } this._set('loading', 'swf'); this._progress(); const r = await this._fetch(this._rewrite(u.href)); if (!r.ok) throw new Error(u.pathname + ': HTTP ' + r.status);
+            if (host && host.hooked() && /^https?:/.test(r.url) && r.url.replace(/^\w+:/, '') !== this._rewrite(u.href).replace(/^\w+:/, '')) this.swfUrl = r.url;   // a page that serves its files itself says where they are from
             const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), z = r.headers.get('content-encoding'); let n = 0, last = 0, b = new Uint8Array(!z && total || 65536); if (!z) mov.total = total;   // read into one array: two copies of a big movie are a lot
             for (;;) { const { done, value } = await rd.read(); if (done) break; if (n + value.length > b.length) { const g = new Uint8Array(Math.max(2 * b.length, n + value.length)); g.set(b.subarray(0, n)); b = g; } b.set(value, n); n += value.length; mov.n = n; const t = performance.now(); if (t - last > 80) { last = t; this._progress(); } }
             bytes = n === b.length ? b : b.slice(0, n); }
@@ -220,7 +241,7 @@
       async play() {
         if (this.state === 'running') return this; if (this.state === 'starting') return this._starting; if (!this._bytes && !this._again) throw new Error('nothing loaded');
         this._set('starting'); if (!this._load) this._load = { f: 0, movie: { n: 0, total: 0, t: 0, done: true }, stage: '' }; this._progress(starting ? 'wait' : 'player');
-        return (this._starting = serial(async () => { try { this._progress('player'); await this._start(); this._load = null; this._overlay(null); this._set('running', this._name); return this; } catch (e) { this._error(e); throw e; } }));
+        return (this._loading = this._starting = serial(async () => { try { this._progress('player'); await this._start(); this._load = null; this._overlay(null); this._set('running', this._name); if (this._init && !this.isConnected) this.disconnectedCallback(); return this; } catch (e) { this._error(e); throw e; } }));
       }
       // urlRewrites: a function (url) -> url, or [[text or RegExp, replacement], ...]; http: addresses go over https: on an https: page (the browser refuses them otherwise)
       _fetch(u, init) { const f = this.option('fetch'); return typeof f === 'function' ? f(u, init) : host ? host.fetch(u, init) : fetch(u, init); }
@@ -240,6 +261,7 @@
         if (store && typeof store === 'object') o.store = store; else if (store === 'none') o.store = null; else if (store === 'session') { try { o.store = window.sessionStorage; } catch (_) { o.store = null; } }
         if (cam === 'allow' || cam === 'deny') o.privacy = () => (cam === 'allow' && FS() && FS().privacy(this.swfUrl) === 'deny' ? 'deny' : cam);
         if (typeof cam === 'function') { let said = null; const no = () => FS() && FS().privacy(this.swfUrl) === 'deny'; o.privacy = () => (no() ? 'deny' : said || 'ask'); o.privacyRequest = (answer) => Promise.resolve().then(() => cam({ url: this.swfUrl })).then((ok) => { said = ok ? 'allow' : 'deny'; answer(!!ok); }, () => { said = 'deny'; answer(false); }); }
+        o.onFSCommand = (n, a) => { const id = this.id || this.getAttribute('name'); for (const f of [this.onFSCommand, ...(this._fs || []), id && window[id + '_DoFSCommand']]) if (typeof f === 'function') f.call(this, n, a); };
         if (typeof open === 'function') o.openURL = open; else if (open === 'deny') o.openURL = () => {}; else if (open === 'confirm') o.confirmURL = true;
         const gs = host ? host.settings : this.option('globalSettings'); if (typeof gs === 'function') o.globalSettings = gs;
         for (const k of ['socketProxy', 'fonts', 'pageUrl']) if (this.option(k)) o[k] = this.option(k);
@@ -260,7 +282,7 @@
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfAgain: this._again, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, allowFullScreen: params.allowfullscreen, allowFullScreenInteractive: params.allowfullscreeninteractive, fullscreenElement: this, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
             ...this._options(), params: { scale: params.scale, salign: params.salign, bgcolor: params.bgcolor, menu: params.menu, wmode: params.wmode, base: params.base, play: params.play, loop: params.loop }, baseUrl: this.option('baseUrl') || document.baseURI, volume: this.volume,
-            jit: !(this.option('jit') === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || this.option('hwVideo'), test: Q.has('test'), asTrace: !!this.option('trace') || Q.has('astrace'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
+            jit: !(this.option('jit') === false || Q.get('jit') === '0'), hwVideo: Q.get('hwvideo') === '0' ? false : Q.get('hwvideo') || this.option('hwVideo'), test: Q.has('test'), asTrace: !!this.option('trace') || !!this._tracer || Q.has('astrace'), keys: c, eiTarget: this, objectId: this.id || this.getAttribute('name') || '',
             log: (s) => this._log(s), verbose: cfg().verbose, onError: (e) => this._error(e) });
           if (this._again && bytes.length > 1 << 20) this._bytes = null;   // the player lets go of a big movie once it has read it
           this.instance = { backend: 'air', player, canvas: c }; this._fit(); }
@@ -270,18 +292,22 @@
         const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); }
       destroy() { const i = this.instance; this.instance = null; const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings-host'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
-    customElements.define(TAG, ReflashedPlayer);
+    customElements.define(TAG, ReflashedPlayer); if (host) host.define(ReflashedPlayer);
   }
   define();   // <reflashed-player> in markup works without any object/embed on the page
   RF.createPlayer = (config) => { define(); const p = document.createElement(TAG); if (config) p.config = config; return p; };
 
   // ---- finding Flash content
-  const low = (s) => (s || '').trim().toLowerCase(), swfUrl = (u) => !!u && /\.swf(?:$|[?#])/i.test(u.trim());
+  const low = (s) => (s || '').trim().toLowerCase(), swfUrl = (u) => !!u && /\.(?:swf|spl)(?:$|[?#])/i.test(u.trim());
   const PNAMES = ['flashvars', 'bgcolor', 'allowscriptaccess', 'base', 'scale', 'salign', 'wmode', 'quality', 'menu', 'allowfullscreen', 'allowfullscreeninteractive', 'allownetworking', 'align', 'play', 'loop'];
   const kids = (el, sel) => [...el.children].filter((c) => c.matches(sel));
   function paramMap(el) { const m = {}; if (el.localName === 'embed') { for (const n of PNAMES.concat(['movie', 'src'])) if (el.hasAttribute(n)) m[n] = el.getAttribute(n); } else for (const p of kids(el, 'param')) { const n = low(p.getAttribute('name')); if (n && !(n in m)) m[n] = p.getAttribute('value') || ''; } return m; }
   const objUrl = (el) => { const m = paramMap(el); return el.localName === 'embed' ? el.getAttribute('src') : (m.movie || m.src || el.getAttribute('data') || null); };
-  function isFlash(el) { const t = low(el.getAttribute('type')); if (t === MIME) return true; if (el.localName === 'embed') return swfUrl(el.getAttribute('src')); if (low(el.getAttribute('classid')) === CLSID) return true; return swfUrl(objUrl(el)); }
+  const TYPES = [MIME, 'application/futuresplash', 'application/x-shockwave-flash2-preview', 'application/vnd.adobe.flash.movie'];
+  // YouTube's old Flash embeds: browsers turn those into YouTube's own player themselves, over https:
+  const youtube = (u) => { try { const a = new URL(u, document.baseURI); return a.pathname.startsWith('/v/') && /^(?:(?:www\.|m\.)?youtube(?:-nocookie)?\.com|youtu\.be)$/i.test(a.hostname) && a; } catch (_) { return false; } };
+  function tube(el) { const u = objUrl(el), a = youtube(u); if (!a) return false; if (a.protocol === 'http:' && location.protocol === 'https:') a.protocol = 'https:'; const k = el.localName === 'embed' ? 'src' : 'data'; if (el.getAttribute(k) !== a.href && (a.href !== u || k === 'data')) el.setAttribute(k, a.href); return true; }
+  function isFlash(el) { const t = low(el.getAttribute('type')); if (tube(el) || el.closest('video,audio')) return false; if (TYPES.includes(t)) return true; if (el.localName === 'embed') return swfUrl(el.getAttribute('src')); if (low(el.getAttribute('classid')) === CLSID) return true; return swfUrl(objUrl(el)); }
   const nested = (el) => [...el.querySelectorAll('object,embed')];
   function describe(el) {   // merge the element with nested flash objects/embeds (SWFObject: object > object, object > embed)
     const all = [el, ...nested(el).filter(isFlash)], P = {}; let url = null, w = null, h = null;
@@ -290,7 +316,8 @@
   }
   const cssSize = (v) => (v == null || v === '' ? null : /^\d+(\.\d+)?$/.test(v.trim()) ? v.trim() + 'px' : /^\d+(\.\d+)?(%|px|em|rem|vw|vh)$/.test(v.trim()) ? v.trim() : null);
   function replace(el) {
-    const d = describe(el); if (!d.url) return null; define(); const pl = document.createElement(TAG), r = el.getBoundingClientRect();
+    const d = describe(el); if (!d.url) return null; define(); const tag = host ? host.tag(el.localName) : TAG, pl = document.createElement(tag), r = el.getBoundingClientRect();
+    if (tag !== TAG) for (const a of el.attributes) if (!/^on/i.test(a.name)) pl.setAttribute(a.name, a.value);
     for (const a of ['id', 'name', 'class', 'title', 'style', 'align', 'hspace', 'vspace']) if (el.hasAttribute(a)) pl.setAttribute(a, el.getAttribute(a));   // id/name stay on the replacement: ExternalInterface lookups use them
     const w = cssSize(d.w) || cssSize(el.style.width) || (r.width && Math.round(r.width) !== 300 ? r.width + 'px' : null), h = cssSize(d.h) || cssSize(el.style.height) || (r.height && Math.round(r.height) !== 150 ? r.height + 'px' : null);   // 300 / 150 = the browser's default replaced-element size, not a requested one (so a CSS size of exactly 300 or 150 is ignored)   // none -> the SWF's size (header)
     if (w) pl.style.width = w; if (h) pl.style.height = h; const P = d.P;

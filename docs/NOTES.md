@@ -2631,3 +2631,17 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
   compiling 65 -> 60 ms: the same within the noise.
 - **The site** has `.br` copies of scripts and fonts (reflashed.js 45 -> 14 KB, a font 411 -> 169 KB), and `serve.py` answers a returning visitor with 304 instead of the player again.
 - Not done: Binaryen 134 (0.1% more for four times the build time), fonts without their unused tables (the Liberation licence asks for another name then).
+
+## Session 98: blending in older Firefox, everything Ruffle's API offers
+
+- **White shapes where a blend mode should be, only in Firefox 128 and older.** Their optimising wasm compiler swaps the two sides of `v128.bitselect` when the mask is a constant made of whole
+  lanes (fuzzed: 280 of 2,835 such forms wrong in 115, 122, 124 and 128, none in 140; the baseline compiler is right, so it began after a while). `withAlpha` in blendrgb.c, the one user, is a shuffle now:
+  same pixels, same cost. The player's other 1,475 forms of shuffles and constant operands are right in 100, 115, 121 and 140. `release.sh` stops if such a bitselect comes back.
+  To see it at once: `javascript.options.wasm_baselinejit=false`. Checked with the reported movie in Firefox 100, 115, 121, 128 and 140.
+- **The extension on sites written for Ruffle.** ooooooooo.ooo keeps its movies in archives and answers `window.fetch` itself: the extension used its own fetch and got a 404. Movies are now asked for through the
+  page's fetch when it has replaced it, with a `Request` as Ruffle does. The whole API of Ruffle 0.8 is there (`load` settles once the movie is on its way, `metadata` with every field,
+  `traceObserver`, `onFSCommand`, `sources.extension`, ...) and where a page uses Ruffle the elements carry its names (`ruffle-player`, `ruffle-embed`, `ruffle-object`), with the attributes copied.
+- Also as in Ruffle: a new `src`/`data`/`movie` loads another movie, an element taken out of the page stops, `.spl`, YouTube's `/v/` embeds and Flash inside `<video>`/`<audio>` are left to the browser.
+- **Open**: a movie whose camera zoom needs filtered bitmaps of 320 MB each (vfxtest.swf) runs out of memory at frame ~244. Adobe's 32-bit Flash Player 32 does too, in the same scene.
+  About 1 GB is needed there and 2 GB is the limit, so free memory in pieces is the likely reason (not confirmed).
+  Firefox before 113 has no `DecompressionStream`: a compressed movie without a size of its own in the page is shown at 320x240.

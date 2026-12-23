@@ -19,7 +19,8 @@ static inline v128_t wrong(v128_t s, v128_t sa, v128_t d, v128_t da) {
     return wasm_v128_or(wasm_v128_or(wasm_u16x8_sub_sat(s, sa), wasm_u16x8_sub_sat(d, da)), wasm_v128_andnot(wasm_v128_or(sa, da), K(255)));
 }
 static inline int proper(v128_t s, v128_t sa, v128_t d, v128_t da) { return !wasm_v128_any_true(wrong(s, sa, d, da)); }
-static inline v128_t withAlpha(v128_t c, v128_t a) { return wasm_v128_bitselect(a, c, wasm_i16x8_const(0, 0, 0, -1, 0, 0, 0, -1)); }
+/* not a bitselect: Firefox 100 to 128 at least (right in 140) swaps its two sides when the mask is a constant of whole lanes (docs/NOTES.md, Session 98) */
+static inline v128_t withAlpha(v128_t c, v128_t a) { return wasm_i16x8_shuffle(c, a, 0, 1, 2, 11, 4, 5, 6, 15); }
 static inline v128_t over(v128_t x, v128_t ix, v128_t y) { return ADD(x, DIV(MUL(ix, y))); }   /* x + (1 - xa) y */
 
 /* overlay / hard light: c is the pixel that decides, m its alpha */
