@@ -469,6 +469,7 @@ Our own movies with Adobe's output beside them (geometry, maths, dates, recursio
 
 ```bash
 node tools/tests/adobe/run.js               # V=1 prints the differences; build.sh rebuilds the movies (Haxe 4)
+# with FFDEC=.../ffdec.jar build.sh rebuilds the as2stress movies too
 ```
 
 The built-in ActionScript of the two players, by name and by code (the binary is Flash Player 35's arm64 debugger):

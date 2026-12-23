@@ -493,7 +493,11 @@
         if (verbose) log(`[http] ${method} ${r.url}`);
         // a server that lets any page read its files (Access-Control-Allow-Origin: *) does so only without cookies
         const go = o.fetch || fetch, at = o.rewriteUrl ? o.rewriteUrl(r.url) : r.url, here = globalThis.location;
-        go(at, init).catch((e) => { if (o.fetch || !here || !/^(GET|HEAD)$/.test(method) || init.credentials === 'omit' || new URL(at, here.href).origin === here.origin) throw e; return go(at, { ...init, credentials: 'omit' }); }).then(async (res) => {
+        // the browser sends its own User-Agent, as for the plug-in; a header of the player's own would make the browser ask the other site
+        // first (a CORS preflight), which a server that only says "Access-Control-Allow-Origin: *" does not answer
+        const other = here && new URL(at, here.href).origin !== here.origin;
+        for (const k of Object.keys(headers)) if (/^user-agent$/i.test(k) || (other && /^x-flash-version$/i.test(k))) delete headers[k];
+        go(at, init).catch((e) => { if (o.fetch || !here || !/^(GET|HEAD)$/.test(method) || init.credentials === 'omit' || !other) throw e; return go(at, { ...init, credentials: 'omit' }); }).then(async (res) => {
           r.status = res.status; if (!o.rewriteUrl) r.url = res.url || r.url; r.headers = [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n');
           r.len = +(res.headers.get('content-length') ?? -1); r.state = 1;
           if (res.body) { const rd = res.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; r.chunks.push(value); } }

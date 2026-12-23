@@ -17,7 +17,7 @@ async function run(bytes, name, url) {
   const me = pl = FlashWasm.createPlayer(); pl.style.cssText = 'border:0;outline:1px solid #888';   // no size: the player takes the SWF's stage size (header), like the projector
    pl.onLog = log;
   pl.addEventListener('flashwasm-state', (e) => { const d = e.detail; if (pl !== me) return;   // a movie that was replaced while it loaded
-    st.textContent = d.state === 'running' ? 'Running ' + name : d.state === 'error' ? 'Error: ' + d.message : 'Loading player (10 MB download + compile, can take several seconds)...';
+    st.textContent = d.state === 'running' ? 'Running ' + name : d.state === 'error' ? 'Error: ' + d.message : 'Loading the player (3 MB download, then compiling)...';
     if (d.state === 'running') { if (pl.instance.player) window.player = pl.instance.player; log('started\n'); } if (d.state === 'error') log('ERR ' + d.message + '\n'); });
   window.flashPlayer = pl; document.getElementById('host').appendChild(pl);
   try { await me.load({ bytes, name, url }); } catch (e) { /* shown in the status */ }

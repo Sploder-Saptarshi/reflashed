@@ -1,0 +1,1 @@
+stop(); var i = setInterval(function () { clearInterval(i); trace("t"); i = setInterval(function () { trace("u"); clearInterval(i); }, -5); }, 0); trace(i); trace(setInterval(null, 5)); trace(setInterval(this, "nope", 1)); trace(clearInterval(-1)); trace(setTimeout(function () { trace("late"); }, 1e-9)); trace("end");

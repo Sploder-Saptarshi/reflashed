@@ -1,0 +1,8 @@
+true
+2
+object
+[object Object]
+3
+function
+_level0.q
+end

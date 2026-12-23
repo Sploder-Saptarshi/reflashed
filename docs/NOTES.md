@@ -2371,3 +2371,24 @@ domainMemory resized while in use, large BitmapData. A 512 MB string or `new Vec
 **GPU stalls**: resolving a multisampled picture asked WebGL for the renderbuffer's size (getRenderbufferParameter and
 getFramebufferAttachmentParameter wait for the GPU process). airgl.js notes sizes and attachments as they are set: script time of
 a small game halved (8.5 -> 4.3% of a core). The rest of the glGet calls are answered by the browser without a round trip.
+
+## Session 88: hostile movies, cross-site loads
+
+**Movies written to break the player**, compared with Adobe's: `tools/tests/adobe/as2stress` (25 AS2 frame scripts: circular prototypes,
+clips removed inside their own events, watch/addProperty loops, ...) and `stress.swf` (about 90 AS3 cases: display list cycles, NaN and huge
+sizes, malformed ByteArrays, AMF, JSON, regular expressions, an exception in every frame). All print what Adobe's prints; two empty traces are
+right (Adobe's stops the script as well). `run.js` leaves out the error texts and stacks that only the debug player has.
+- An AS2 object that is its own prototype made `ScriptObject::SetSlot` walk for ever. FP35 has the same loop, Windows' Flash 32 has not:
+  the walk ends after 256 now, as other lookups do (`plat/protochain.c`, irpatch.txt, module splay).
+- Where Adobe's player crashes, ours stops too: `new Vector.<int>(-1)`, AMF nested over 3000 deep, `(a|b)*c` over 6000+ letters.
+- Recursion ends (#1023) at about 50-65% of Adobe's depth: 338 nested `dispatchEvent` against 740, 3408 plain calls against 5174. The
+  browser's stack is fixed (984 KB in Chromium; the deepest of these cases needs more than 500 KB of it), and running out of that would be fatal,
+  so the limit stays. JSON nested over 6000 deep stops the movie; Adobe's gives an error or reads it.
+
+**Cross-site loads**: AIR adds `x-flash-version` and its own `User-Agent`. To another site the first makes the browser ask before the
+request (a CORS preflight), which servers that merely send `Access-Control-Allow-Origin: *` do not answer, so such files never loaded.
+airhost.js leaves the User-Agent to the browser and sends `x-flash-version` to the page's own site only. With that, missing, empty and broken
+pictures, movies, sounds and texts on another site give the events and status codes of Adobe's player, in the same order.
+
+**build_all.sh** redoes finished steps whose sources changed since (`redo`), so `git pull` and running it again is enough.
+**The Ruffle page** (`ruffle.html`) did not wait for a frame during simulated input since Workers came in (frames may be promises).

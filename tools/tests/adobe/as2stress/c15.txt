@@ -1,0 +1,6 @@
+a[type Object]
+NaN
+true
+false
+NaN
+before

@@ -1,0 +1,1 @@
+stop(); var a = {n:1}; var b = {m:2}; a.__proto__ = b; b.__proto__ = a; trace(a.m); trace(b.n); a.q = 5; trace(b.q); trace(a.hasOwnProperty("q")); delete a.q; trace(a instanceof Object); trace("end");

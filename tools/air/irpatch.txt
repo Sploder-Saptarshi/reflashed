@@ -449,3 +449,7 @@ raster $a declare i32 @air_view_mode(ptr)
 # microphone: the reading thread sleeps inside its provider, which a coroutine cannot; a DoSleep(0) before each read lets it wait (plat/threads.c)
 microphone /^define .*@_ZN10Microphone10ThreadBodyEv\(/,/^\}/s/^(  %[0-9]+ = (tail )?call zeroext i1 %[0-9]+\(ptr .*, ptr .*, ptr .*, ptr .*\).*)$/  call void @_ZN11TThreadWait7DoSleepEi(i32 0)\n\1/
 microphone $a declare void @_ZN11TThreadWait7DoSleepEi(i32)
+# splay: ScriptObject::SetSlot looks for event handlers down the prototype chain, for ever when the chain is a circle (so does Flash Player 35);
+# airwasm/plat/protochain.c does it with an end
+splay /^define .*@_ZN12ScriptObject7SetSlotERK10ScriptAtomS2_t\(/,/^\}/{/WriteBarrierRCEPKvS2_\(ptr nonnull %[0-9]+, ptr %/,/icmp eq ptr/s/load ptr, ptr (%[0-9]+), align 4$/call ptr @air_proto_events(ptr \1)/}
+splay $a declare ptr @air_proto_events(ptr)

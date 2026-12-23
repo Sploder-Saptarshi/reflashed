@@ -1,0 +1,1 @@
+stop(); var d = new Date(1e20); trace(d.getTime()); trace(new Date(0/0).toString()); trace(new Date(99999, 5).getUTCFullYear()); var e = new Date(2000, 0, 1); e.setMonth(1e6); trace(e.getUTCFullYear()); e.setMilliseconds(-1e15); trace(e.getTime()); trace(Date.UTC(1e9, 1)); trace(new Date(2e15).getTime()); trace("end");

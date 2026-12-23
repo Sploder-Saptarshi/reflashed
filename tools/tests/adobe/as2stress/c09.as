@@ -1,0 +1,1 @@
+stop(); var x = new XML(); var d = ""; for (var i = 0; i < 3000; i++) d += "<a>"; x.parseXML(d); trace("xml " + x.status); trace(x.toString().length); var y = new XML("<a/>"); y.firstChild.appendChild(y.firstChild); trace(y.toString()); y.firstChild.appendChild(y); trace(y.toString().length); trace("end");

@@ -7,7 +7,7 @@
 # --no-nt  skip the second player for browsers without wasm tail calls (Firefox 115-120)
 # --no-apt don't install packages
 # Finished steps are remembered in <work>/done; run the script again to go on after a failure, or delete a step's file
-# there to redo it. Made for Ubuntu 24.04 (LLVM 18); four cores need about half an hour.
+# there to redo it. After a git pull, run it again: steps whose sources changed are redone. Made for Ubuntu 24.04 (LLVM 18); four cores need about half an hour.
 set -eo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); T=$R/tools/air; B=$HOME/air-build; FP35=; NT=1; APT=1
 while [ $# -gt 0 ]; do case $1 in
@@ -24,6 +24,9 @@ step() { # step <name> <description>: runs the function <name> once; its output 
   set +e; ( set -eo pipefail; $1 ) > $B/log/$1.txt 2>&1; local rc=$?; set -e
   [ $rc = 0 ] || { echo "FAILED: $2"; tail -15 $B/log/$1.txt; echo "full log: $B/log/$1.txt"; exit 1; }
   touch $B/done/$1; }
+redo() { # redo "<steps>" <files>: forget the steps when one of the files is newer than the first of them
+  local f s=$1; shift; [ -f $B/done/${s%% *} ] || return 0
+  for f in "$@"; do if [ "$f" -nt $B/done/${s%% *} ]; then for f in $s; do rm -f $B/done/$f; done; return 0; fi; done; }
 
 SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
 apt_pkgs() {
@@ -46,10 +49,10 @@ sdk() {
 }
 avmplus() {
   [ -d $AVMPLUS/.git ] || git clone https://github.com/adobe/avmplus $AVMPLUS
-  cd $AVMPLUS; git checkout -q -f 858d034; git apply $R/airwasm/avmplus-air32.patch
+  cd $AVMPLUS; git checkout -q -f 858d034; git clean -fdq; git apply $R/airwasm/avmplus-air32.patch
 }
 plugins() {
-  cd $T; for p in FreezeLayout AsmFix ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse; do echo $p; done |
+  rm -rf $W/wa $W/v_nt/wa; cd $T; for p in FreezeLayout AsmFix ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse; do echo $p; done |
     xargs -P$J -I{} sh -c 'clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) $T/{}.cpp -o $T/{}.so'
 }
 unpack() { # both slices' bitcode
@@ -76,9 +79,12 @@ gcsafe() { # functions that can't reach a garbage collection (nogc_full.txt), so
   python3 -I $T/gcgraph.py $W/nogc_full.txt $W/ill_full --safe-ext $W/safeext.txt
   [ -s $W/nogc_full.txt ]; rm -rf $W/ill_full $W/nm
 }
-retarget() {
+retarget() { # all modules, or after a change to irpatch.txt or weaken.txt the ones they name
   mkdir -p $W/wa
-  ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P$J -I{} bash $T/retarget.sh {} $W/wa
+  named=" $(cat $T/irpatch.txt $T/weaken.txt | grep -v '^#' | awk '{print $1}' | sort -u | tr '\n' ' ') "
+  for f in $W/bc7/*.bc; do b=$(basename $f .bc); o=$W/wa/$b.o
+    if [ -f $o ] && [ ! -f $W/wa/$b.fail ]; then case "$named" in *" $b "*) [ $o -nt $T/irpatch.txt ] && [ $o -nt $T/weaken.txt ] && continue ;; *) continue ;; esac; fi; echo $f; done > $B/todo.txt
+  cat $B/todo.txt | GCSPILL_SAFE=$W/nogc_full.txt xargs -r -P$J -I{} bash $T/retarget.sh {} $W/wa
   bad=$(cd $W/wa; ls *.fail 2> /dev/null | grep -v '^sqlite3_all.fail$' || true); [ -z "$bad" ] || { echo "modules that failed: $bad"; exit 1; }
   [ $(ls $W/wa/*.o | wc -l) = 1133 ]     # with vp6c, all but sqlite3_all, which the player does not use
 }
@@ -116,10 +122,16 @@ fp35lift() {
   python3 -I $T/fp35global.py $F/fp35dbg_arm64 $W/fp35/global.swf
   python3 -I $T/fp35settings.py $F/fp35dbg_arm64 $W/fp35/settings.swf
 }
-jit() { bash $R/airwasm/jit/build_jit.sh $W; }
+jit() { FORCE=1 bash $R/airwasm/jit/build_jit.sh $W; }
 player() { REARCHIVE=1 bash $R/airwasm/player/build.sh $W; bash $R/airwasm/player/release.sh $W; }
 playernt() { bash $R/airwasm/player/variant.sh $W nt; }
 
+redo "plugins retarget" $T/{FreezeLayout,AsmFix,ObjcLower,GcSpill,ThreadCoro,TraceFn,LayoutDump,FieldUse}.cpp $T/{A64Graft.h,retarget.sh,asmonly.txt,nospill.txt,interpsplit.py,textdraw.py}
+redo retarget $T/{irpatch,weaken}.txt
+redo "avmplus jit" $R/airwasm/avmplus-air32.patch
+redo jit $R/airwasm/jit/{build_jit.sh,airjit.cpp,wasmback.cpp,jitstubs.cpp} $T/jitprep.py
+redo ffmpeg $R/airwasm/ff/ffmpeg.patch $R/airwasm/player/build_ff.sh
+redo fp35lift $T/{fp35lift.cpp,fp35tables.py,fp35global.py,fp35settings.py}
 step sdk "downloading the AIR SDK (Adobe) and checking it"
 step avmplus "getting avmplus"
 step plugins "building the LLVM passes"

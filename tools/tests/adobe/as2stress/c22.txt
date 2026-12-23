@@ -1,0 +1,11 @@
+
+true
+[type Function]
+[type Function]
+1000000000
+c null
+f
+fin
+1
+2
+end

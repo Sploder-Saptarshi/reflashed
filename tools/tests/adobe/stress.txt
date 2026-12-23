@@ -1,0 +1,96 @@
+Main.hx:4: stack = ERR 0
+Main.hx:4: stack again = ERR 0
+Main.hx:4: self child = ERR 2024
+Main.hx:4: cycle = ERR 2150
+Main.hx:4: null child = ERR 2007
+Main.hx:4: childAt = ERR 2006
+Main.hx:4: setIndex = ERR 2006
+Main.hx:4: remove while added = 1 null
+Main.hx:4: listener loop = 1990200
+Main.hx:18: true
+Main.hx:18: true
+Main.hx:4: event twice = true
+Main.hx:4: matrix nan = (a=NaN, b=Infinity, c=0, d=0, tx=0, ty=-107374182.4)
+Main.hx:4: size = 327680 327680 1.00000000000000e+29
+Main.hx:4: graphics = ERR 2004
+Main.hx:4: path = (x=0, y=0, w=10, h=10)
+Main.hx:4: triangles = 0
+Main.hx:4: triangles odd = ERR 2004
+Main.hx:4: gradient = 0
+Main.hx:4: bd 0 = ERR 2015
+Main.hx:4: bd rect = 64
+Main.hx:4: bd setPixels short = ERR 2030
+Main.hx:4: bd setVector = ERR 2006
+Main.hx:4: bd disposed = ERR 2015
+Main.hx:4: bd draw self = 3774808064
+Main.hx:4: bd disposed on stage = 4
+Main.hx:4: bd noise = ERR 2005
+Main.hx:4: bd palette = 65280
+Main.hx:4: bd compare = -3
+Main.hx:4: bd hit = ERR 2005
+Main.hx:4: ba read = ERR 2030
+Main.hx:4: ba utf = ERR 2030
+Main.hx:4: ba pos = 4294967291 0
+Main.hx:4: ba utf8 bad = [255,195,65,228,184]
+Main.hx:4: ba inflate = ERR 2058
+Main.hx:4: ba lzma = ERR 1000
+Main.hx:4: ba object = ERR 2030
+Main.hx:4: ba cyc = true
+Main.hx:4: ba deep = 12005
+Main.hx:4: json = 3
+Main.hx:4: json bad = ERR 1132
+Main.hx:4: json cyc = ERR 1129
+Main.hx:4: json deep = ERR 1132
+Main.hx:4: regex = true
+Main.hx:4: regex bad = null
+Main.hx:4: xml bad = ERR 1085
+Main.hx:4: xml deep = 181497
+Main.hx:4: xml self = ERR 1118
+Main.hx:4: sort = true
+Main.hx:4: sort throw = ERR 0
+Main.hx:4: array len = -1
+Main.hx:4: array idx = -2147483648
+Main.hx:4: vector = ERR 1126
+Main.hx:4: vector idx = ERR 1125
+Main.hx:4: text = abc
+Main.hx:4: text range = ERR 2006
+Main.hx:4: text fmt = ERR 2006
+Main.hx:4: text html = 9 185
+Main.hx:4: text null = ERR 2007
+Main.hx:4: text rect = ERR 2006
+Main.hx:4: text big = 40960 true true
+Main.hx:4: timer = ERR 2066
+Main.hx:4: timer nan = ERR 2066
+Main.hx:4: class = ERR 1065
+Main.hx:4: dispatch null = ERR 1009
+Main.hx:4: proxy = { toString : <function> }
+Main.hx:4: valueOf = 8
+Main.hx:4: mask self = false
+Main.hx:4: mask pair = true true
+Main.hx:4: filter = 255 NaN 0
+Main.hx:4: filter null = ERR 2005
+Main.hx:4: filter wrong = ERR 2005
+Main.hx:4: scale9 = ERR 2004
+Main.hx:4: scrollRect = (x=0, y=-1, w=0, h=0)
+Main.hx:4: blend = ERR 2008
+Main.hx:4: loader = ERR 2099
+Main.hx:4: loader add = ERR 2069
+Main.hx:4: loadBytes null = ERR 2007
+Main.hx:4: loadBytes empty = ERR 2100
+Main.hx:4: url null = ERR 2007
+Main.hx:4: date = NaN
+Main.hx:4: parse = NaN Infinity
+Main.hx:4: toString = ERR 1003
+Main.hx:4: toFixed = ERR 1002
+Main.hx:4: toPrecision = ERR 1002
+Main.hx:4: decodeURI = ERR 1052
+Main.hx:4: sound = ERR 2068
+Main.hx:4: sound length = 0
+Main.hx:4: dict = 1
+Main.hx:4: proto = 5
+Main.hx:4: quality = 1000 0.01
+Main.hx:101: alive
+Error: in frame
+	at haxe::Exception$/thrown()
+	at MethodInfo-103()
+Main.hx:101: still alive 5

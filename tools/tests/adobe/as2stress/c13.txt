@@ -1,0 +1,8 @@
+73741824 5
+<P ALIGN="LEFT"><FONT FACE="Times New Roman" SIZE="1" COLOR="#000000" LETTERSPACING="0" KERNING="0"><A HREF="asfunction:t,1" TARGET=""><B><I>x</I></B></A></FONT></P>
+abc
+abc
+1
+0
+undefined
+end

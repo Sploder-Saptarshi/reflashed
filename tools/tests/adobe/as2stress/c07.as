@@ -1,0 +1,1 @@
+stop(); var arr2 = [3, 1, 2]; arr2.sort(function (p, q) { arr2.push(1); return 1; }); trace("sort " + (arr2.length > 3)); var z = [5,3,9,1]; z.sort(function () { return Math.random() - 0.5; }); trace(z.length); z.length = -5; trace(z.length); z[4294967295] = 1; trace(z.length); z[2147483646] = 1; trace(z.length);

@@ -43,7 +43,7 @@ async function input(host, ev, fps, alive) {
       case 'TextControl': { const c = CTL[e.code]; if (c) { if (typed !== c[0]) { if (c[0].length === 1) host.text(c[0], c[1]); else { host.key(true, c[0], c[1]); host.key(false, c[0], c[1]); } } } break; }
       case 'SetClipboardText': host.setClipboard(e.text); break;
     }
-    host.frame();
+    for (let r; alive(); await sleep(1)) if ((r = host.frame()) !== undefined) { await r; break; }   // a promise at times (airhost.js frame): the step is over when it is
   }
 }
 // the network as Ruffle's tests have it (tests/framework/src/backends/navigator.rs): "?debug-…" addresses answer by themselves,

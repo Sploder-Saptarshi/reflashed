@@ -1,0 +1,1 @@
+stop(); var o = {}; o.toString = function () { return this; }; trace("a" + o); var v = {}; v.valueOf = function () { return v; }; trace(v + 1); trace(v == v); trace(v < 1); trace(Number(v)); var p = {}; p.toString = function () { return "" + p; }; trace("before"); trace("p" + p); trace("end");
