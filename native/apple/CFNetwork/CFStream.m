@@ -178,7 +178,7 @@ int CFReadStreamGetStatus(FWStream *s) {
 }
 
 // for THttpPost (RTMP in HTTP) on a coroutine, which must not wait in a loop: opening counts as open, and
-// reflashed_stream_waiting (platform/system/background_threads.c) says whether there is still nothing to
+// reflashed_stream_waiting (platform/threads/background_threads.c) says whether there is still nothing to
 // read; when there never will be, the stream has ended
 int reflashed_stream_status(FWStream *s) {
   return s->_status == sOpening ? sOpen : s->_status;

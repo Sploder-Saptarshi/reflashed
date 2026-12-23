@@ -263,7 +263,7 @@ public:
 };
 
 /* There is one thread, so what Flash does from others is done from the check at every loop's back edge: a
-   script is stopped after 15 seconds (#1502, then #1503), and workers (platform/system/worker_threads.c) get
+   script is stopped after 15 seconds (#1502, then #1503), and workers (platform/threads/green_threads.c) get
    their turn. Compiled code counts in reflashed_poll_left and comes to handleInterruptToplevel once in a
    while; the interpreter comes at every turn, because `interrupted` is left at SafepointPoll. */
 extern "C" {

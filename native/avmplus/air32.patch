@@ -226,7 +226,7 @@ index 2fd7909..b753c6e 100644
 +    // concrete method up at run time, cached per call site (native/jit/jit.cpp).
 +    MethodEnv* reflashed_jit_iface(VTable* vtable, void* site);
 +    void* reflashed_jit_newIfaceSite(MethodInfo* m);
-+    extern "C" int reflashed_poll_left;   // native/platform/system/worker_threads.c
++    extern "C" int reflashed_poll_left;   // native/platform/threads/green_threads.c
 +    // LIR -> wasm back end (native/jit/wasm-backend.cpp); returns a function-table index or NULL.
 +    GprMethodProc reflashed_jit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +    FUNCTION(FUNCADDR(reflashed_jit_iface), SIG2(P,P,P), reflashed_jit_iface)

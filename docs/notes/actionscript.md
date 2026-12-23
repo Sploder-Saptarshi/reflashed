@@ -121,7 +121,7 @@ window and stays, tied to the old root. `stage` was null and the movie never sta
 
 ## Workers
 
-**Workers** (platform/system/worker_threads.c). AIR has the isolates and starts a pthread for each. Here each worker isolate is a green thread:
+**Workers** (platform/threads/green_threads.c). AIR has the isolates and starts a pthread for each. Here each worker isolate is a green thread:
 its own shadow stack and its own wasm stack through JSPI (WebAssembly.promising/Suspending), all on the page's thread. No
 SharedArrayBuffer and no special headers are needed; two workers do not run at once, they take turns at safepoints
 (5 ms slices), so the page stays alive while one spins.

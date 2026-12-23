@@ -243,7 +243,7 @@ void fw_loop_entry(void) {
   }
 }
 
-// the thread ended (platform/system/worker_threads.c): what its loop still held
+// the thread ended (platform/threads/green_threads.c): what its loop still held
 void fw_loop_drop(void *rl) {
   fw_timers_drop(rl);
   for (part_t **pp = &parts; *pp;) {

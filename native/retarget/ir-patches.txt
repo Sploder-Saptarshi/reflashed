@@ -44,7 +44,7 @@ CTPlayer $a declare ptr @_ZNK8CTPlayer18GetFlashVarsStringEv(ptr)
 # sdoactions: AIR's HandleDoActions was a stub that ignored its argument, so CorePlayer::DoActions passes undef; the
 # lifted FP35 HandleDoActions needs DoActions' own flag (true from ForceActions, so the AS2 setup movie runs nested)
 sdoactions s/@_ZN10CorePlayer15HandleDoActionsEb\(ptr nonnull %0, i1 zeroext undef\)/@_ZN10CorePlayer15HandleDoActionsEb(ptr nonnull %0, i1 zeroext %1)/
-# OSXMiniThreads: TSafeThread::Start becomes air_orig_TSafeThreadStart; platform/system/background_threads.c runs a socket's connect thread
+# OSXMiniThreads: TSafeThread::Start becomes air_orig_TSafeThreadStart; platform/threads/background_threads.c runs a socket's connect thread
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList\(/define \1@air_orig_TSafeThreadStart(/
 OSXMiniThreads $a declare void @_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(ptr, ptr, ptr, i32, ptr, i32, ptr)
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread4StopEi\(/define \1@air_orig_TSafeThreadStop(/
@@ -451,7 +451,7 @@ opengles2bitmap s/^(  .*)@_ZNK10coreplayer4View13GetRenderModeEv\(/\1@reflashed_
 opengles2bitmap $a declare i32 @reflashed_view_mode(ptr)
 raster s/^(  .*)@_ZNK10coreplayer4View13GetRenderModeEv\(/\1@reflashed_view_mode(/
 raster $a declare i32 @reflashed_view_mode(ptr)
-# microphone: the reading thread sleeps inside its provider, which a coroutine cannot; a DoSleep(0) before each read lets it wait (platform/system/background_threads.c)
+# microphone: the reading thread sleeps inside its provider, which a coroutine cannot; a DoSleep(0) before each read lets it wait (platform/threads/background_threads.c)
 microphone /^define .*@_ZN10Microphone10ThreadBodyEv\(/,/^\}/s/^(  %[0-9]+ = (tail )?call zeroext i1 %[0-9]+\(ptr .*, ptr .*, ptr .*, ptr .*\).*)$/  call void @_ZN11TThreadWait7DoSleepEi(i32 0)\n\1/
 microphone $a declare void @_ZN11TThreadWait7DoSleepEi(i32)
 # splay: ScriptObject::SetSlot looks for event handlers down the prototype chain, for ever when the chain is a circle (so does Flash Player 35);

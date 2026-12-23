@@ -277,7 +277,7 @@ int AudioQueueGetProperty(AQ *q, uint32_t id, void *data, uint32_t *size) {
 }
 
 // hand the buffers that have been heard back for refilling
-void reflashed_threads_ahead(void);  // platform/system/background_threads.c
+void reflashed_threads_ahead(void);  // platform/threads/background_threads.c
 void reflashed_capture_poll(void);  // platform/media/camera_microphone.c
 
 static void record(AQ *q) {

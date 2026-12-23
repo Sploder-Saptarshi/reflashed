@@ -1,4 +1,4 @@
-// NSThread, for the page's thread and those of workers (platform/system/worker_threads.c), and locks
+// NSThread, for the page's thread and those of workers (platform/threads/green_threads.c), and locks
 #include "frameworks.h"
 
 @interface NSThread : NSObject {

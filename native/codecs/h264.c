@@ -71,7 +71,7 @@ void SyncVideoAdapterBase_NotifyEOF(void *t);
 _Bool CreateAndFillVideoFrame(VideoFrame *f, void *inst, void *factory, int w, int h, _Bool copy);
 void *FlashString_assign(void *s, const char *c);
 void reflashed_coro_soon(
-    void);  // platform/system/background_threads.c: the running thread's next sleep ends at once
+    void);  // platform/threads/background_threads.c: the running thread's next sleep ends at once
 
 // The browser's own decoder (WebCodecs, src/player/host/media/video-decoder.ts host_vdec_*): the GPU's, as
 // Flash Player's "Enable hardware acceleration" uses it, and beside the page instead of on it. It gets 8 bit

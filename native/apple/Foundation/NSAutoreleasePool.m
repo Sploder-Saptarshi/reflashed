@@ -6,7 +6,7 @@
   id *_objs;
   NSUInteger _n, _cap;
 }
-static NSAutoreleasePool *top;  // the running thread's (platform/system/worker_threads.c)
+static NSAutoreleasePool *top;  // the running thread's (platform/threads/green_threads.c)
 
 + (id)alloc {
   NSAutoreleasePool *p = [super alloc];

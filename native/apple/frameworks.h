@@ -202,7 +202,7 @@ NSUInteger fw_strlen(id s);
 const unichar *fw_strchars(id s, unichar *tmp, NSUInteger tmpn);
 const char *fw_utf8(id s);  // UTF-8 owned by s (or an autoreleased buffer)
 
-// threads (platform/system/worker_threads.c): whose run loop a timer, source or connection belongs to
+// threads (platform/threads/green_threads.c): whose run loop a timer, source or connection belongs to
 void *reflashed_thread_self(void);
 void *reflashed_thread_mainthread(void);
 void **reflashed_thread_ns(void);

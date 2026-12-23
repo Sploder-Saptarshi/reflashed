@@ -9,6 +9,8 @@ AllowShortBlocksOnASingleLine: Never
 AllowShortCaseLabelsOnASingleLine: true
 AllowShortEnumsOnASingleLine: true
 InsertBraces: true
+ForEachMacros: [FOR_EACH_THREAD, FOR_EACH_COROUTINE]
+SpaceBeforeParens: ControlStatementsExceptControlMacros
 SeparateDefinitionBlocks: Always
 SortIncludes: Never
 SpacesBeforeTrailingComments: 2

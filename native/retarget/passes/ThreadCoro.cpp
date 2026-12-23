@@ -11,7 +11,7 @@
 //   before connect and receive (and THttpPost::Read, for RTMP in HTTP)
 //     if (reflashed_sock_wait_connect(s, host, port, secure) / reflashed_sock_wait_recv(s)) suspend
 //   ret                   ->  reflashed_coro_done(); free the frame; ret
-// platform/system/background_threads.c keeps the list of coroutines and resumes them (frame word 0 is the
+// platform/threads/background_threads.c keeps the list of coroutines and resumes them (frame word 0 is the
 // resume function).
 //   opt -load-pass-plugin=./ThreadCoro.so -passes=thread-coro in.ll -o out.ll      (after freeze-layout and
 //   lowerinvoke)

@@ -9,7 +9,7 @@ What becomes `reflashed.wasm`: AIR 32's iOS runtime translated to WebAssembly, a
 | `build/` | the build scripts. `all.sh` does everything; `player.sh`, `jit.sh`, `ffmpeg.sh`, `release.sh` and `no-tail-calls.sh` a part each |
 | `retarget/` | AIR's armv7 bitcode to wasm32 objects: `retarget.sh`, the LLVM passes, and the lists of what is changed in AIR's code (`ir-patches.txt`, `weak-symbols.txt`) |
 | `apple/` | what iOS would provide: the Objective-C runtime (`objc-runtime.c`) and the frameworks that AIR calls, a folder for each: Foundation, CoreFoundation, UIKit, CoreGraphics, ... A file is named after the class that it has |
-| `platform/` | what AIR leaves out or what is faster here: `graphics/`, `rasterizer/` (shapes to pixels), `media/`, `page/` (menu, ExternalInterface, full screen, ...), `script/` (ActionScript 1 and 2, traces), `system/` (files, sockets, threads), `shaders/` (Pixel Bender), `mmgc/` (other code that uses the garbage collector) |
+| `platform/` | what AIR leaves out or what is faster here: `graphics/`, `rasterizer/` (shapes to pixels), `media/`, `page/` (menu, ExternalInterface, full screen, ...), `script/` (ActionScript 1 and 2, traces), `system/` (files, sockets, time zones), `threads/` (ActionScript's Workers, the player's background threads), `shaders/` (Pixel Bender), `mmgc/` (other code that uses the garbage collector) |
 | `c-library/` | the C library and what C++ needs: memory, strings, `printf`, time, exceptions |
 | `jit/` | ActionScript 3 to WebAssembly: `jit.cpp` joins avmplus's compiler and AIR's interpreter, `wasm-backend.cpp` writes the module, and `method-*.cpp` a method's code in it |
 | `avm1/` | lifts ActionScript 1 and 2 out of Flash Player 35's arm64 code |

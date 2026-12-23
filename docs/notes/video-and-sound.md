@@ -24,7 +24,7 @@ behind AIR's own decoder classes. `codecs/ffmpeg.patch` gives them the deviation
 VP6 on armv7 is assembly; `all.sh` takes the C routines from the arm64 slice (module 1134).
 
 **Threads.** AIR decodes on threads of its own. We have one, so four modules (filestream, NetStream, AsyncAVDecoder,
-VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), which platform/system/background_threads.c resumes.
+VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), which platform/threads/background_threads.c resumes.
 
 **Picture, identical to the projector's for the clips compared:**
 - Quality: the desktop starts at "high" (4x4 samples), AIR iOS at medium; patched.

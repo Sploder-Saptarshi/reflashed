@@ -87,7 +87,7 @@ fpadclient _ZN10FPADClient9broadcastEtPKcti
 fpadclient _ZN10FPADClient12getProxyInfoEv
 CTSecureSocket _ZN20PlatformSecureSocket9SupportedEv
 splayer _ZN10CorePlayer16GetFocusedWindowEv
-# Worker.isSupported (native/platform/system/worker_threads.c)
+# Worker.isSupported (native/platform/threads/green_threads.c)
 WorkerDomainProfile _ZNK10coreplayer18WorkerDomainCommon15IsSupportedImplEv
 WorkerProfile _ZNK10coreplayer12WorkerCommon15IsSupportedImplEv
 # workers' time slices (native/jit/jit.cpp)

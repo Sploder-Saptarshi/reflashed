@@ -116,7 +116,7 @@ double fw_next_timer(void) {
 
 // called by the host on every turn of its event loop
 double fw_tick(void) {
-  // the player's background threads (platform/system/background_threads.c)
+  // the player's background threads (platform/threads/background_threads.c)
   extern void reflashed_threads_run(void);
   reflashed_threads_run();
   return fw_loop_turn();
