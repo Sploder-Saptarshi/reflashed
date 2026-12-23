@@ -60,8 +60,10 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if (sender.id !== chrome.runtime.id || !m || !sender.tab) return;
   if (m.t === 'player') {
     const target = { tabId: sender.tab.id, frameIds: [sender.frameId] };
+    // Chrome on a busy computer fails now and then to read one of the files; nothing has run then, so once more
+    const inject = () => chrome.scripting.executeScript({ target, world: 'MAIN', injectImmediately: true, files: SCRIPTS });
     Promise.all([chrome.scripting.insertCSS({ target, files: ['player/js/vendor/7css/7.scoped.css', 'player/js/ctxmenu.css'] }).catch(() => {}),
-      chrome.scripting.executeScript({ target, world: 'MAIN', injectImmediately: true, files: SCRIPTS })]).then(() => answer({ ok: true }), (e) => answer({ error: e.message }));
+      inject().catch((e) => { if (!/Could not load file/.test(e.message)) throw e; return inject(); })]).then(() => answer({ ok: true }), (e) => answer({ error: e.message }));
     return true;
   }
 });
