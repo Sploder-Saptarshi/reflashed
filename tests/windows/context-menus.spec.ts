@@ -2,13 +2,14 @@
 // the same movies: the movie, the place of the right click, and the items: '|' a separator, '-' greyed, '*' checked.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { fromRoot } from '../../scripts/paths';
 import { openMovie, waitForFrames } from '../lib/stage';
 import { expect, test } from '../lib/test';
+import { menuMovies } from '../movies/src/menus';
 
 interface Case {
   movie: string;
@@ -41,7 +42,10 @@ let folder: string;
 
 test.beforeAll(() => {
   folder = mkdtempSync(path.join(tmpdir(), 'menus-'));
-  execFileSync('python3', [fromRoot('tests/tools/swf/make_menus.py'), folder]);
+  for (const [name, swf] of Object.entries(menuMovies())) {
+    writeFileSync(path.join(folder, `${name}.swf`), swf);
+  }
+
   if (hasHaxe) {
     const source = ['-cp', fromRoot('tests/movies/src'), '-main', 'Menus3'];
     for (const name of ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']) {

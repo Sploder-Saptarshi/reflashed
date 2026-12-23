@@ -21,6 +21,7 @@
     "icons": "tsx scripts/icons.ts",
     "socket-proxy": "tsx scripts/socket-proxy.ts",
     "play": "tsx tests/tools/play.ts",
+    "movies": "tsx tests/tools/movies.ts",
     "fuzz:files": "tsx tests/fuzz/files.ts",
     "fuzz:input": "tsx tests/fuzz/input.ts"
   },
@@ -35,6 +36,7 @@
     "@types/selenium-webdriver": "^4.35.7",
     "@types/ws": "^8.18.2",
     "7.css": "^0.21.1",
+    "acorn": "^8.19.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "fast-png": "^8.0.0",

@@ -1,5 +1,5 @@
-Main.hx:3: loop
-Main.hx:3: loop: 1502
-Main.hx:4: twice
-Main.hx:4: caught: 1502
-Main.hx:5: end
+loop
+loop: 1502
+twice
+caught: 1502
+end

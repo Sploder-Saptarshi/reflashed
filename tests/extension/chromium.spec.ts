@@ -64,7 +64,7 @@ type RufflePlayer = MovieElement & {
   };
 };
 
-/** What ruffleopt.swf says of itself (tests/movies/src/RuffleOpt.hx). */
+/** What ruffleopt.swf says of itself (tests/movies/src/ruffleopt.hx). */
 async function lookAt(page: Page, id: string) {
   const answer = await page.evaluate(
     (id) => (document.getElementById(id) as RufflePlayer).ruffle().callExternalInterface('look'),

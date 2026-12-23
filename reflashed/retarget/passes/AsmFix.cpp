@@ -1,5 +1,5 @@
 // Pass plugin "arm-asm-fix": replace the ARM inline assembly snippets AIR's player code uses with plain IR
-// (see NOTES Session 63). Snippets not handled here are left alone (llc then reports them).
+// (see docs/NOTES.md, Session 63). Snippets not handled here are left alone (llc then reports them).
 //   opt -load-pass-plugin=./AsmFix.so -passes=arm-asm-fix in.bc -o out.bc       (before freeze-layout)
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/IRBuilder.h"

@@ -1,0 +1,5 @@
+{
+  "indentation": { "character": "  " },
+  "wrapping": { "maxLineLength": 110 },
+  "sameLine": { "ifBody": "fitLine", "caseBody": "keep" }
+}

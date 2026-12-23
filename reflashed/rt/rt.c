@@ -50,8 +50,7 @@ static void *sbrk_(size_t n) {
  * free lists per power-of-two class. Larger ones (bitmaps, ByteArrays, MMgc's regions, whole SWFs) are cut
  * from a list of free spans kept in address order: best fit, the rest of a span stays free, neighbours merge
  * when freed and a free span at the end of memory grows instead of being left behind. wasm memory never
- * shrinks, so a span that is not split and merged is lost: before Session 79 a freed 500 MB block could serve
- * a 2 MB request. */
+ * shrinks, so without splitting and merging a freed 500 MB block could be lost to a 2 MB request. */
 typedef struct FreeBlk {
   struct FreeBlk *next;
 } FreeBlk;

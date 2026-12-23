@@ -1,8 +1,8 @@
 /* JPEG colours. Flash Player for Windows converts YCbCr to RGB eight pixels at a time with MMX, which rounds
    each product down, and the last few of a row with the C code's tables, which round to the nearest; AIR for
    iOS uses those tables for all (reflashed/retarget/ir-patches.txt puts this in place of jdcolor's
-   ycc_rgb_convert). Compared with Adobe's projector (NOTES, Session 83): R = Y + floor(1.402 Cr), G = Y -
-   floor(0.34414 Cb) - floor(0.71414 Cr), B = Y + floor(1.772 Cb), then clamped. */
+   ycc_rgb_convert). Compared with Adobe's projector (docs/NOTES.md, Session 83): R = Y + floor(1.402 Cr), G =
+   Y - floor(0.34414 Cb) - floor(0.71414 Cr), B = Y + floor(1.772 Cb), then clamped. */
 #include <stdint.h>
 #include <wasm_simd128.h>
 typedef uint8_t u8;

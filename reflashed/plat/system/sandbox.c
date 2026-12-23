@@ -150,7 +150,7 @@ int PlayerAvmCore_getDefaultAPI(void *core) {
   return 0;
 }
 
-// Bug compatibility as in Flash Player (Session 77): AIR's Runtime::initCommon gives the main movie's
+// Bug compatibility as in Flash Player: AIR's Runtime::initCommon gives the main movie's
 // ScriptPlayer the latest BugCompatibility (34) for application content; Flash Player derives it from the
 // SWF's version (ScriptPlayer::SwfBugCompatibility -> CalcBugCompatibilityVersion, lazily). ir-patches.txt
 // points initCommon's two calls here, so the lazy path runs. E.g. gotoAndStop("") on a label-less clip throws

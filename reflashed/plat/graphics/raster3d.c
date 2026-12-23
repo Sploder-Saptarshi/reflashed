@@ -1,5 +1,5 @@
 // 3D display objects: the perspective bitmap blit (CRaster::Blt32Perspective) for the case movies use most,
-// smooth (bilinear) and not repeated, four pixels at a time in wasm SIMD128 (Session 76). raster.bc's own
+// smooth (bilinear) and not repeated, four pixels at a time in wasm SIMD128. raster.bc's own
 // function, renamed air_orig_Blt32Perspective by reflashed/retarget/ir-patches.txt, still does the other
 // cases. What it computes, as the original's C path:
 //   per pixel u = rint(x / w), v = rint(y / w) (16.16 source coordinates), clamped to [0, umax] and [0,

@@ -19,6 +19,9 @@ const asRelease = (text: string) =>
     .trim()
     .split('\n');
 
+/** Haxe's trace() says where in the source it is, which the recordings leave out. */
+const withoutLines = (text: string) => text.replace(/^Main\.hx:\d+: /gm, '');
+
 const recordings = readdirSync(ADOBE, { recursive: true, encoding: 'utf8' })
   .filter((file) => file.endsWith('.txt'))
   .map((file) => file.slice(0, -'.txt'.length));
@@ -39,7 +42,7 @@ for (const name of recordings) {
       });
 
       const recorded = readFileSync(path.join(ADOBE, `${name}.txt`), 'utf8');
-      expect(asRelease(out)).toEqual(asRelease(recorded));
+      expect(asRelease(withoutLines(out))).toEqual(asRelease(recorded));
     });
   });
 }
