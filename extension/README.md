@@ -1,6 +1,6 @@
 # The browser extension
 
-Plays Flash on web pages in Chrome, Edge and other Chromium browsers (112 or later) and in Firefox (128 or later), in place of Flash Player and
+Plays Flash on web pages in Chrome, Edge and other Chromium browsers (112 or later) and in Firefox (115 or later), in place of Flash Player and
 of Ruffle, whether Ruffle comes with the site or as another extension.
 
 ```bash

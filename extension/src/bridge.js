@@ -15,7 +15,11 @@
   const b64 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
   const later = {
     settings: async () => { const s = await chrome.storage.sync.get({ opts: {} }); return s.opts; },
-    player: () => msg({ t: 'player' }).then(() => true),
+    player: async () => {
+      const { scripts } = await msg({ t: 'player' });   // Firefox before 128: by elements, one after the other (legacy.js)
+      for (const n of scripts || []) await new Promise((ok, no) => { const s = D.createElement('script'); s.src = chrome.runtime.getURL(n); s.onload = () => { s.remove(); ok(); }; s.onerror = () => no(new Error('Could not load ' + n)); (D.head || D.documentElement).append(s); });
+      return true;
+    },
     asset: async (d) => { gone(); const r = await fetch(url(d.name)); if (!r.ok) throw new Error(d.name + ': HTTP ' + r.status); return r.arrayBuffer(); },
     module: async (d) => { gone(); const r = await fetch(url(d.name)); if (!r.ok) throw new Error(d.name + ': HTTP ' + r.status); return WebAssembly.compile(await r.arrayBuffer()); },
     page: async (d) => chrome.runtime.getURL('player.html') + '#' + encodeURIComponent(d.hash),
@@ -25,7 +29,7 @@
       port.onMessage.addListener((m) => {
         if (m.error) { no(new Error(m.error)); port.disconnect(); } else if (m.b) parts.push(Uint8Array.from(atob(m.b), (c) => c.charCodeAt(0))); else if (m.end) { port.disconnect();
           const n = parts.reduce((a, p) => a + p.length, 0), b = new Uint8Array(n); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; } ok({ ...head, body: b.buffer }); } else head = m; });
-      port.postMessage({ url: d.url, method: d.method, headers: d.headers, body: d.body ? b64(new Uint8Array(d.body)) : undefined });
+      port.postMessage({ url: d.url, method: d.method, headers: d.headers, body: d.body ? b64(new Uint8Array(d.body)) : undefined, opaque: self.origin === 'null' });   // opaque: Firefox before 126 does not tell the background
     }),
   };
   D.addEventListener(chan + 'q', (e) => {

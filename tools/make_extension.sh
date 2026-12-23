@@ -13,13 +13,15 @@ for B in chrome firefox; do
   cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
   cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$D/player/assets/"; cp "$R"/airwasm/web/fonts/* "$D/player/assets/fonts/"
   cp "$AIR_WASM" "$D/player/assets/air_player.wasm"; if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$D/player/assets/settings.swf"; fi
-  # Chrome has had wasm tail calls since 112, Firefox since 121 (this extension needs 128)
+  # Chrome has had wasm tail calls since 112, Firefox since 121: for Firefox 115 the build without them goes along
+  if [ $B = firefox ]; then if [ -f "$AIR_WASM_NT" ]; then cp "$AIR_WASM_NT" "$D/player/assets/air_player_nt.wasm"; else echo "no $AIR_WASM_NT: the Firefox extension will need Firefox 121 (airwasm/player/variant.sh)"; fi; else rm "$D/legacy.js"; fi
   python3 -I - "$R/extension/manifest.json" "$D/manifest.json" "$B" <<'P'
-import json, sys
+import json, os, sys
 m = json.load(open(sys.argv[1]))
 if sys.argv[3] == 'firefox':
     del m['minimum_chrome_version']; m['background'] = {'scripts': ['settings.js', 'policy.js', 'background.js']}
-    m['browser_specific_settings'] = {'gecko': {'id': 'flash-wasm@flash-wasm-recomp', 'strict_min_version': '128.0', 'data_collection_permissions': {'required': ['none']}}}
+    m['web_accessible_resources'][0]['resources'] += ['page.js', 'player/flashwasm.js', 'player/js/*']   # legacy.js, bridge.js
+    m['browser_specific_settings'] = {'gecko': {'id': 'flash-wasm@flash-wasm-recomp', 'strict_min_version': '115.0' if os.path.exists(os.path.join(os.path.dirname(sys.argv[2]), 'player/assets/air_player_nt.wasm')) else '121.0', 'data_collection_permissions': {'required': ['none']}}}
 json.dump(m, open(sys.argv[2], 'w'), indent=2)
 P
   rm -f "$OUT/flash-wasm-$B.zip"; (cd "$D" && python3 -I -c "

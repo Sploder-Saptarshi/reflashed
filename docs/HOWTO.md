@@ -519,7 +519,8 @@ PAGE=api QS='?test=1' SHOT=api.png node web/eltest.js
 bash tools/make_extension.sh [out]                                        # [out]/chrome, [out]/firefox and zips (default build/extension)
 node tools/tests/extension/policy.js                                      # what a page may load through the extension
 RUFFLE_JS=<unpacked npm @ruffle-rs/ruffle> node tools/tests/extension/run.js build/extension/chrome
-DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.js build/extension/firefox   # Xvfb :77: headless Firefox had no WebGL
+DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.js build/extension/firefox   # Xvfb :77: headless Firefox had no WebGL; MARIONETTE=1 for Firefox 115
+node tools/tests/menustyle.js                                             # the context menu on a page with styles of its own
 ```
 
 `extension/README.md` says how it is built and what it may do.

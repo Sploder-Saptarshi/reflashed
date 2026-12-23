@@ -9,6 +9,8 @@ const LEAVE_ALONE = ['https://sso.godaddy.com/*', 'https://authentication.td.com
   'https://*.edgenuity.com/*', 'https://www.chewy.com/*', 'https://*.duosecurity.com/*', 'https://*.tiktok.com/*', 'https://kick.com/*', 'https://*.dhl.com/*', 'https://*.dhl.de/*',
   'https://mydhl.express.dhl/*', 'https://*.costco.com/*', 'https://*.costco.ca/*', 'https://*.costco.co.uk/*'];
 
+const MAIN = !!(chrome.scripting.ExecutionWorld && chrome.scripting.ExecutionWorld.MAIN);   // Firefox before 128 can't run scripts in the page's world: legacy.js
+
 let queue = Promise.resolve();   // one change at a time
 const apply = () => (queue = queue.then(applyNow, applyNow));
 async function applyNow() {
@@ -18,7 +20,7 @@ async function applyNow() {
   if (s.enabled) {
     const excludeMatches = LEAVE_ALONE.concat(Object.keys(s.off).map((h) => `*://${h}/*`));
     const base = { matches: ['<all_urls>'], excludeMatches, allFrames: true, runAt: 'document_start', persistAcrossSessions: true };
-    const scripts = [{ ...base, id: 'bridge', js: ['bridge.js'] }, { ...base, id: 'page', js: ['page.js', 'player/flashwasm.js'], world: 'MAIN' }];
+    const scripts = [{ ...base, id: 'bridge', js: ['bridge.js'] }, MAIN ? { ...base, id: 'page', js: ['page.js', 'player/flashwasm.js'], world: 'MAIN' } : { ...base, id: 'page', js: ['legacy.js'] }];
     try { await chrome.scripting.registerContentScripts(scripts.map((c) => ({ ...c, matchOriginAsFallback: true }))); }   // srcdoc and blob: frames too
     catch (e) { await chrome.scripting.registerContentScripts(scripts); }   // Firefox, Chrome before 119
   }
@@ -61,13 +63,13 @@ chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if (m.t === 'player') {
     const target = { tabId: sender.tab.id, frameIds: [sender.frameId] };
     // Chrome on a busy computer fails now and then to read one of the files; nothing has run then, so once more
-    const inject = () => chrome.scripting.executeScript({ target, world: 'MAIN', injectImmediately: true, files: SCRIPTS });
+    const inject = async () => MAIN && chrome.scripting.executeScript({ target, world: 'MAIN', injectImmediately: true, files: SCRIPTS });
     Promise.all([chrome.scripting.insertCSS({ target, files: ['player/js/vendor/7css/7.scoped.css', 'player/js/ctxmenu.css'] }).catch(() => {}),
-      inject().catch((e) => { if (!/Could not load file/.test(e.message)) throw e; return inject(); })]).then(() => answer({ ok: true }), (e) => answer({ error: e.message }));
+      inject().catch((e) => { if (!/Could not load file/.test(e.message)) throw e; return inject(); })]).then(() => answer(MAIN ? { ok: true } : { scripts: SCRIPTS }), (e) => answer({ error: e.message }));
     return true;
   }
 });
 chrome.runtime.onConnect.addListener((port) => {   // one request each: { url, method, headers, body, swfOrigin } -> { status, url, headers }, base64 pieces, { end } or { error }
   if (port.name !== 'fetch' || port.sender.id !== chrome.runtime.id) return;
-  port.onMessage.addListener((q) => Policy.serve(q, port.sender, (m) => { try { port.postMessage(m); } catch (e) { /* the page has gone */ } }).catch((e) => { try { port.postMessage({ error: String(e.message || e) }); } catch (_) { /* gone */ } }));
+  port.onMessage.addListener((q) => Policy.serve(q, q.opaque ? { ...port.sender, origin: 'null' } : port.sender, (m) => { try { port.postMessage(m); } catch (e) { /* the page has gone */ } }).catch((e) => { try { port.postMessage({ error: String(e.message || e) }); } catch (_) { /* gone */ } }));
 });

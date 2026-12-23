@@ -12,7 +12,8 @@ const $ = (id) => document.getElementById(id);
   $('options').onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
   let n = 0, err = 0, there = false;
   if (host) try {
-    const r = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN', func: () => { const f = window.FlashWasm; return f && f.players ? { n: f.players.filter((p) => p.isConnected).length, err: f.players.filter((p) => p.isConnected && p.state === 'error').length } : null; } });
+    const main = chrome.scripting.ExecutionWorld && chrome.scripting.ExecutionWorld.MAIN ? { world: 'MAIN' } : {};   // Firefox before 128: through wrappedJSObject
+    const r = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, ...main, func: () => { const f = (window.wrappedJSObject || window).FlashWasm; return f && f.players ? { n: f.players.filter((p) => p.isConnected).length, err: f.players.filter((p) => p.isConnected && p.state === 'error').length } : null; } });
     for (const { result } of r) if (result) { there = true; n += result.n; err += result.err; }
   } catch (e) { /* the browser's own pages */ }
   $('status').textContent = !s.enabled ? 'Switched off.' : !host ? 'This page can’t have Flash movies.' : s.off[host] ? 'Switched off on this site.' : !there ? 'Not running here. Reload the page if you have just installed the extension.'

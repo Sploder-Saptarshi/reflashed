@@ -35,7 +35,7 @@ const Policy = (() => {
     files.set(origin, { at: Date.now(), xml }); return xml;
   };
   // sites a movie of this document came from, by the extension's own fetches
-  const key = (s) => 'swf:' + s.tab.id + ':' + (s.documentId || s.frameId + s.origin);
+  const key = (s) => 'swf:' + s.tab.id + ':' + (s.documentId || s.frameId + ' ' + (s.origin || pageOf(s).origin));
   const area = () => chrome.storage.session;
   const movies = async (s) => { const k = key(s); return (await area().get({ [k]: [] }))[k]; };
   const addMovie = async (s, origin) => { const l = await movies(s); if (!l.includes(origin)) await area().set({ [key(s)]: [...l, origin].slice(-20) }); };
