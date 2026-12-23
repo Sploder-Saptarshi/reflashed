@@ -69,15 +69,15 @@ on their software driver (#3684), so its colours are unchecked. Still missing: c
 
 ## H.264 in hardware; drawing video
 
-**Hardware decoding** (codecs/h264.c `h264_hw*`, src/player/host/ `host_vdec_*`). Where the browser decodes H.264 on the
-GPU (WebCodecs, `hardwareAcceleration: 'prefer-hardware'`), the stream goes there, as with Flash Player's "Enable
-hardware acceleration" (on by default) and while `NetStream.useHardwareDecoder` is true. FFmpeg does the rest:
+**Hardware decoding** (codecs/h264.c `get_browser_frame`, src/player/host/ `host_vdec_*`). Where the browser decodes
+H.264 on the GPU (WebCodecs, `hardwareAcceleration: 'prefer-hardware'`), the stream goes there, as with Flash Player's
+"Enable hardware acceleration" (on by default) and while `NetStream.useHardwareDecoder` is true. FFmpeg does the rest:
 
 - 8 bit 4:2:0 progressive streams only (`ff_h264_stream_info`, ffmpeg.patch): Flash shows the others in its own way.
 - AIR's decode thread fits an asynchronous decoder: ConsumeData may answer false ("not now", it keeps the payload and
   asks again in 5 ms), GetFrame may have nothing, and a finished picture ends the thread's sleep
   (`reflashed_coro_wake`). EOF can come while a payload is still refused, so the end is only sent after it (`held`,
-  `eofWanted`).
+  `endWanted`).
 - Pictures are copied out (I420 or NV12) as they arrive, since a decoder has few. The colours stay Flash's: the matrix
   and range come from the SPS, not from the browser.
 - When the browser fails, at any point (unsupported, an error, no pictures for 2 s, a stream that doesn't start with a

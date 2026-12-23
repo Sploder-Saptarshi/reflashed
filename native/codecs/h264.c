@@ -1,612 +1,517 @@
-// H.264 for AIR's video pipeline, decoded by FFmpeg (native/build/ffmpeg.sh) or by the browser. AIR's iOS
-// runtime has everything of Flash's NetStream but this decoder and AAC's (aac.c), which it left to the
-// phone's hardware. The decoder is a SyncVideoAdapterBase, next to AIR's own for Sorenson and VP6. AIR's
-// factories are air_orig_* (native/retarget/ir-patches.txt).
-#include <stdint.h>
+// H.264 for AIR's video pipeline. AIR's iOS runtime has everything of Flash's NetStream but this decoder and
+// AAC's (aac.c), which it left to the phone's hardware. This one is a SyncVideoAdapterBase, next to AIR's own
+// for Sorenson and VP6. AIR's factories are air_orig_* (native/retarget/ir-patches.txt).
+//
+// Two decoders do the work:
+//  - The browser's (WebCodecs, src/player/host/media/video-decoder.ts): the GPU's, as Flash Player's "Enable
+//  hardware
+//    acceleration" uses it, and beside the page instead of on it. It gets 8 bit 4:2:0 progressive streams
+//    while NetStream.useHardwareDecoder is true (the default).
+//  - FFmpeg (native/build/ffmpeg.sh) for all others, and when the browser gives up, in the middle of a stream
+//  too: that is
+//    what h264_kept.c keeps packets for.
+#include "h264.h"
 #include <string.h>
-#include "libavcodec/avcodec.h"
 #include "libavutil/mem.h"
-#include "libavutil/pixdesc.h"
 #include "../air-names.h"
 
-void *SystemNew(unsigned long n, int opts);  // opts 1: zeroed
+void *SystemNew(unsigned long size, int options);  // options 1: zeroed
 void SystemDelete(void *p);
-#define SysNew(n) SystemNew(n, 1)
-#define SysDelete SystemDelete
-
-// Payload {vtable: [3] Release; type 4: 9 video, 12 codec change; timestamp 8; size 12; data 20 (an FLV video
-// tag)}
-typedef struct {
-  void (**vt)(void *);
-  int type, ts, size, f16;
-  uint8_t *data;
-} Payload;
-
-// VideoFrame, 60 bytes: IVideoDecoder's picture, {timestamp 0, YUVPlane* 4, ..., colour space 20, ..., width
-// 40, height 44}
-typedef struct {
-  int ts;
-  void *yuv, *canvas, *buffer, *plane;
-  int colorspace;
-  int16_t f24;
-  uint8_t full;
-  int f28, f32, f36, width, height, f48, f52, f56;
-} VideoFrame;
-
-_Static_assert(sizeof(VideoFrame) == 60, "VideoFrame");
-
-typedef struct {  // FlashVideo::SyncVideoAdapterBase, 124 bytes, then ours
-  void **vt, *player;
-  // VideoMetaData
-  int codec, audio, width, height, f24;
-  void **notifier;
-  void *factory;
-  int type, f40, ppflags, f48;
-  int minTs, refs;
-  VideoFrame frame;
-  int hasFrame;
-  AVCodecContext *cc;
-  AVPacket *pkt;
-  AVFrame *pic;
-  uint8_t *extra;
-  int nextra;
-  _Bool newExtra, draining, eof;
-  uint8_t *flat;
-  int room;
-  // the browser's decoder
-  int hw, dpb, lastOut, matrix, full;
-  _Bool held, eofWanted, skip;
-  struct Chunk *list, **end;
-  uint8_t *base;
-  int nbase;
-} H264;
-
-_Static_assert(__builtin_offsetof(H264, cc) == 124, "SyncVideoAdapterBase");
 
 extern void *SorensonSWAdapter_vtable[];
 void *SyncVideoAdapterBase_constructBase(void *t, void *player);
 void *SyncVideoAdapterBase_destroyBase(void *t);
 void SyncVideoAdapterBase_Seek(void *t, int ms);
 void SyncVideoAdapterBase_NotifyEOF(void *t);
-_Bool CreateAndFillVideoFrame(VideoFrame *f, void *inst, void *factory, int w, int h, _Bool copy);
-void *FlashString_assign(void *s, const char *c);
-void reflashed_coro_soon(
-    void);  // platform/threads/background_threads.c: the running thread's next sleep ends at once
+_Bool CreateAndFillVideoFrame(VideoFrame *f, void *decoder, void *factory, int width, int height, _Bool copy);
+void *FlashString_assign(void *string, const char *text);
 
-// The browser's own decoder (WebCodecs, src/player/host/media/video-decoder.ts host_vdec_*): the GPU's, as
-// Flash Player's "Enable hardware acceleration" uses it, and beside the page instead of on it. It gets 8 bit
-// 4:2:0 progressive streams while NetStream.useHardwareDecoder is true (the default). Everything since the
-// last key frame whose pictures aren't all out yet is kept, so FFmpeg can take over in the middle when the
-// browser gives up.
-#define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
+// platform/threads/background_threads.c
+void reflashed_coro_soon(void);  // the running thread's next sleep ends at once
+void *reflashed_coro_self(void);
+
+typedef struct {
+  int time, width, height, isNv12;
+  int lumaStride, chromaStride, u, v;  // u, v: offsets
+  int size;
+} BrowserPicture;
+
+enum { TAKE_FAILED = -1, TAKE_NOTHING, TAKE_PICTURE, TAKE_ENDED };
+
+#define IMPORT(name) __attribute__((import_module("env"), import_name(name)))
 IMPORT("host_vdec_open") int host_vdec_open(void);
-IMPORT("host_vdec_config") void host_vdec_config(int id, const uint8_t *extra, int n);
-IMPORT("host_vdec_send") void host_vdec_send(int id, const uint8_t *d, int n, int pts, int key);
-// whether it should get more now
-IMPORT("host_vdec_room") int host_vdec_room(int id, int dpb);
-// -1 failed, 0 nothing yet, 1 a picture, 2 all are out (after host_vdec_end)
-IMPORT("host_vdec_take") int host_vdec_take(int id, int *info, void *coro);
+IMPORT("host_vdec_config") void host_vdec_config(int id, const uint8_t *config, int size);
+IMPORT("host_vdec_send") void host_vdec_send(int id, const uint8_t *data, int size, int pts, int isKey);
+IMPORT("host_vdec_room") int host_vdec_room(int id, int reorderDepth);  // whether it should get more now
+IMPORT("host_vdec_take") int host_vdec_take(int id, BrowserPicture *picture, void *thread);
 IMPORT("host_vdec_copy") void host_vdec_copy(int id, uint8_t *to);
 IMPORT("host_vdec_end") void host_vdec_end(int id);
-IMPORT("host_vdec_seek") void host_vdec_seek(int id, int minTs);
+IMPORT("host_vdec_seek") void host_vdec_seek(int id, int firstTime);
 IMPORT("host_vdec_close") void host_vdec_close(int id);
-void *reflashed_coro_self(void);
-int ff_h264_stream_info(AVCodecContext *c, int *o);  // ffmpeg.patch
 
-typedef struct Chunk {
-  struct Chunk *next;
-  int n, pts, dts;
-  _Bool config, key;
-  uint8_t d[];
-} Chunk;
+/* --- the stream's configuration --- */
 
-static void keep(H264 *t, const uint8_t *d, int n, int pts, int dts, _Bool config, _Bool key) {
-  Chunk *c = av_malloc(sizeof *c + n);
-  if (!c) {
-    return;
-  }
-  *c = (Chunk){.n = n, .pts = pts, .dts = dts, .config = config, .key = key};
-  memcpy(c->d, d, n);
-  if (!t->list) {
-    t->end = &t->list;
-  }
-  *t->end = c;
-  t->end = &c->next;
+static void set_config(H264 *t, const uint8_t *config, int size) {
+  av_free(t->config);
+  t->config = av_malloc(size);
+  memcpy(t->config, config, t->configSize = size);
 }
 
-static void set_base(H264 *t, const uint8_t *d, int n) {
-  av_freep(&t->base);
-  t->base = av_malloc(n);
-  memcpy(t->base, d, t->nbase = n);
-}
-
-static void drop(H264 *t) {
-  Chunk *c = t->list;
-  if (c->config) {
-    set_base(t, c->d, c->n);
-  }
-  t->list = c->next;
-  av_free(c);
-}
-
-static void drop_all(H264 *t) {
-  while (t->list) {
-    drop(t);
-  }
-}
-
-// pictures up to pts are out: what lies before the last such key frame isn't needed
-static void shown(H264 *t, int pts) {
-  Chunk *k = 0;
-  t->lastOut = pts;
-  for (Chunk *c = t->list; c; c = c->next) {
-    if (c->key && c->pts <= pts) {
-      k = c;
-    }
-  }
-  while (k && t->list != k) {
-    drop(t);
-  }
-}
-
-static void *h264_d1(H264 *t) {
-  if (t->hw) {
-    host_vdec_close(t->hw);
-  }
-  drop_all(t);
-  av_freep(&t->base);
-  avcodec_free_context(&t->cc);
-  av_packet_free(&t->pkt);
-  av_frame_free(&t->pic);
-  av_freep(&t->extra);
-  av_freep(&t->flat);
-  return SyncVideoAdapterBase_destroyBase(t);
-}
-
-static void h264_d0(H264 *t) {
-  h264_d1(t);
-  SysDelete(t);
-}
-
-static void h264_open(H264 *t) {
-  t->cc = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_H264));
-  t->cc->extradata = av_mallocz(t->nextra + AV_INPUT_BUFFER_PADDING_SIZE);
-  memcpy(t->cc->extradata, t->extra, t->cc->extradata_size = t->nextra);
-  // pictures leave in display order from the first one on; Baseline has no reordering, so nothing is held
+static AVCodecContext *open_ffmpeg(const uint8_t *config, int size) {
+  AVCodecContext *decoder = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_H264));
+  decoder->extradata = av_mallocz(size + AV_INPUT_BUFFER_PADDING_SIZE);
+  memcpy(decoder->extradata, config, decoder->extradata_size = size);
+  // Pictures leave in display order from the first one on; Baseline has no reordering, so nothing is held
   // back there
-  if (t->nextra > 1 && t->extra[1] != 66) {
-    t->cc->strict_std_compliance = FF_COMPLIANCE_STRICT;
+  if (size > 1 && config[1] != 66) {
+    decoder->strict_std_compliance = FF_COMPLIANCE_STRICT;
   }
-  t->cc->thread_count = 1;
-  if (avcodec_open2(t->cc, t->cc->codec, 0) < 0) {
-    avcodec_free_context(&t->cc);
+  decoder->thread_count = 1;
+  if (avcodec_open2(decoder, decoder->codec, 0) < 0) {
+    avcodec_free_context(&decoder);
   }
+  return decoder;
 }
 
-// whether the stream in `extra` is one for the browser
-static _Bool h264_hwable(H264 *t) {
-  int o[4];
-  char *ns = t->factory ? *(char **)((char *)t->factory + 8) : 0;
-  if (!t->cc || t->nextra < 7 || !ns || !ns[52780] || !ff_h264_stream_info(t->cc, o) || !o[0]) {
+static _Bool wants_hardware(const H264 *t) {
+  const char *netStream = t->factory ? *(char **)((char *)t->factory + 8) : 0;
+  return netStream && netStream[52780];
+}
+
+// Whether the stream is one for the browser
+static _Bool suits_browser(H264 *t) {
+  int ff_h264_stream_info(AVCodecContext * c, int *info);  // ffmpeg.patch
+  int info[4];
+  if (!t->decoder || t->configSize < 7 || !wants_hardware(t) || !ff_h264_stream_info(t->decoder, info) ||
+      !info[0]) {
     return 0;
   }
-  t->dpb = o[1];
-  t->matrix = o[2];
-  t->full = o[3];
+  t->reorderDepth = info[1];
+  t->matrix = info[2];
+  t->fullRange = info[3];
   return 1;
 }
 
-// the browser gave up: FFmpeg goes through what was kept (h264_getframe)
-static void h264_software(H264 *t) {
-  host_vdec_close(t->hw);
-  t->hw = 0;
-  t->skip = 1;
-  uint8_t *e = t->extra;
-  int n = t->nextra;
-  avcodec_free_context(&t->cc);
-  t->extra = t->base;
-  t->nextra = t->nbase;
-  h264_open(t);
-  t->extra = e;
-  t->nextra = n;
-  if (!t->cc) {
-    drop_all(t);
+// The browser gave up: FFmpeg goes through what was kept (get_frame)
+static void switch_to_ffmpeg(H264 *t) {
+  host_vdec_close(t->browser);
+  t->browser = 0;
+  t->skipShown = 1;
+  avcodec_free_context(&t->decoder);
+  t->decoder = open_ffmpeg(t->keptConfig, t->keptConfigSize);
+  if (!t->decoder) {
+    h264_drop_all(t);
   }
 }
 
-static void h264_send(H264 *t, const uint8_t *d, int n, int pts, int dts, _Bool key) {
-  if (av_new_packet(t->pkt, n)) {
+static void change_config(H264 *t, const uint8_t *config, int size) {
+  if (t->configSize == size && !memcmp(t->config, config, size)) {
     return;
   }
-  memcpy(t->pkt->data, d, n);
-  t->pkt->pts = pts;
-  t->pkt->dts = dts;
-  if (key) {
-    t->pkt->flags |= AV_PKT_FLAG_KEY;
-  }
-  if (t->newExtra) {
-    uint8_t *s = av_packet_new_side_data(t->pkt, AV_PKT_DATA_NEW_EXTRADATA, t->nextra);
-    if (s) {
-      memcpy(s, t->extra, t->nextra);
+  set_config(t, config, size);
+  if (t->browser) {
+    avcodec_free_context(&t->decoder);
+    t->decoder = open_ffmpeg(config, size);
+    h264_keep(t, (KeptPacket){.size = size, .isConfig = 1}, config);
+    if (suits_browser(t)) {
+      host_vdec_config(t->browser, config, size);
+    } else {
+      switch_to_ffmpeg(t);
     }
-    t->newExtra = 0;
-  }
-  // the decode thread has just taken every finished picture, so it has room
-  avcodec_send_packet(t->cc, t->pkt);
-  av_packet_unref(t->pkt);
-}
-
-static _Bool h264_replay(H264 *t) {  // the next of the kept packets
-  Chunk *c = t->list;
-  if (!c) {
-    return 0;
-  }
-  if (c->config) {
-    av_free(t->extra);
-    t->extra = av_malloc(c->n);
-    memcpy(t->extra, c->d, t->nextra = c->n);
-    t->newExtra = 1;
+  } else if (t->decoder) {
+    t->configIsNew = 1;
   } else {
-    h264_send(t, c->d, c->n, c->pts, c->dts, c->key);
+    t->decoder = open_ffmpeg(config, size);
+    if (suits_browser(t) && (t->browser = host_vdec_open())) {
+      h264_set_kept_config(t, config, size);
+      host_vdec_config(t->browser, config, size);
+    }
   }
-  drop(t);
+}
+
+/* --- packets --- */
+
+static void send_to_ffmpeg(H264 *t, const uint8_t *data, int size, int pts, int dts, _Bool isKey) {
+  if (av_new_packet(t->packet, size)) {
+    return;
+  }
+  memcpy(t->packet->data, data, size);
+  t->packet->pts = pts;
+  t->packet->dts = dts;
+  if (isKey) {
+    t->packet->flags |= AV_PKT_FLAG_KEY;
+  }
+  if (t->configIsNew) {
+    uint8_t *config = av_packet_new_side_data(t->packet, AV_PKT_DATA_NEW_EXTRADATA, t->configSize);
+    if (config) {
+      memcpy(config, t->config, t->configSize);
+    }
+    t->configIsNew = 0;
+  }
+  // The decode thread has just taken every finished picture, so it has room
+  avcodec_send_packet(t->decoder, t->packet);
+  av_packet_unref(t->packet);
+}
+
+// Gives FFmpeg the next of the kept packets
+static _Bool replay_kept(H264 *t) {
+  KeptPacket *packet = t->kept;
+  if (!packet) {
+    return 0;
+  }
+  if (packet->isConfig) {
+    set_config(t, packet->data, packet->size);
+    t->configIsNew = 1;
+  } else {
+    send_to_ffmpeg(t, packet->data, packet->size, packet->pts, packet->dts, packet->isKey);
+  }
+  h264_drop_first(t);
   return 1;
 }
 
-// ConsumeData: a payload is an FLV video tag, [frame type | 7] [0 avcC, 1 NAL units, 2 end of sequence]
-// [composition time] false: not now, the thread offers it again
-static _Bool h264_consume(H264 *t, Payload *p, _Bool b) {
-  uint8_t *d = p->data;
-  int n = p->size;
-  if ((t->held = !t->eofWanted && (t->hw ? !host_vdec_room(t->hw, t->dpb) : !!t->list))) {
+static void decode(H264 *t, const uint8_t *data, int size, int pts, int dts, _Bool isKey) {
+  if (t->browser) {
+    t->draining = t->ended = 0;
+    h264_keep(t, (KeptPacket){.size = size, .pts = pts, .dts = dts, .isKey = isKey}, data);
+    host_vdec_send(t->browser, data, size, pts, isKey);
+    return;
+  }
+  if (t->draining) {
+    avcodec_flush_buffers(t->decoder);
+    t->draining = t->ended = 0;
+  }
+  send_to_ffmpeg(t, data, size, pts, dts, isKey);
+}
+
+// 24 bits with a sign, as FP35's H264Utils::GetPTS limits them
+static int composition_time(const uint8_t *p) {
+  int time = (int)((unsigned)p[0] << 24 | p[1] << 16 | p[2] << 8) >> 8;
+  return time < -8000 ? -8000 : time > 8000 ? 8000 : time;
+}
+
+// ConsumeData: a payload is an FLV video tag, [frame type | 7] [what it is] [composition time] and the data.
+// False: not now, the thread offers it again
+static _Bool consume(H264 *t, Payload *payload, _Bool unused) {
+  enum { CODEC_CHANGE = 12, HEADER = 5 };
+
+  enum { CONFIG, NAL_UNITS };
+
+  _Bool hasRoom = t->browser ? host_vdec_room(t->browser, t->reorderDepth) : !t->kept;
+  t->held = !t->endWanted && !hasRoom;
+  if (t->held) {
     return 0;
   }
-  if (p->type != 12 && d && n >= 5) {
-    if (d[1] == 0 && n > 5 && !(t->nextra == n - 5 && !memcmp(t->extra, d + 5, n - 5))) {
-      av_freep(&t->extra);
-      t->extra = av_malloc(n - 5);
-      memcpy(t->extra, d + 5, t->nextra = n - 5);
-      if (t->hw) {
-        AVCodecContext *was = t->cc;
-        t->cc = 0;
-        h264_open(t);
-        avcodec_free_context(&was);
-        keep(t, t->extra, t->nextra, 0, 0, 1, 0);
-        if (h264_hwable(t)) {
-          host_vdec_config(t->hw, t->extra, t->nextra);
-        } else {
-          h264_software(t);
-        }
-      } else if (t->cc) {
-        t->newExtra = 1;
-      } else {
-        h264_open(t);
-        if (h264_hwable(t) && (t->hw = host_vdec_open())) {
-          set_base(t, t->extra, t->nextra);
-          host_vdec_config(t->hw, t->extra, t->nextra);
-        }
-      }
-    } else if (d[1] == 1 && t->cc && n > 5) {
-      int cts = ((int)((unsigned)d[2] << 24 | d[3] << 16 | d[4] << 8)) >> 8;
-      cts = cts < -8000 ? -8000 : cts > 8000 ? 8000 : cts;  // as FP35's H264Utils::GetPTS
-      _Bool key = d[0] >> 4 == 1;
-      int pts = p->ts + cts;
-      if (t->hw) {
-        t->draining = t->eof = 0;
-        keep(t, d + 5, n - 5, pts, p->ts, 0, key);
-        host_vdec_send(t->hw, d + 5, n - 5, pts, key);
-      } else {
-        if (t->draining) {
-          avcodec_flush_buffers(t->cc);
-          t->draining = t->eof = 0;
-        }
-        h264_send(t, d + 5, n - 5, pts, p->ts, key);
-      }
+  const uint8_t *tag = payload->data;
+  int size = payload->size - HEADER;
+  if (payload->type != CODEC_CHANGE && tag && size > 0) {
+    if (tag[1] == CONFIG) {
+      change_config(t, tag + HEADER, size);
+    } else if (tag[1] == NAL_UNITS && t->decoder) {
+      decode(t, tag + HEADER, size, payload->ts + composition_time(tag + 2), payload->ts, tag[0] >> 4 == 1);
     }
   }
-  p->vt[3](p);
+  payload->vtable[3](payload);
   return 1;
 }
 
-// The pictures Flash Player's decoder hands on are 8 bit 4:2:0, so:
-//  - of 4:2:2 only the even rows of the chroma count, and 4:4:4 shows nothing at all, nor does anything of
-//    its profile (244), nor more than ten bits (the FFmpeg patch);
-//  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2
-//    (of the picture as coded, so mostly in what is cropped);
-//  - streams that may have fields (the FFmpeg patch flags them) are deinterlaced: each row of the luma is the
-//    mean of itself and the next (also below the crop), the chroma stays.
-static _Bool h264_convert(H264 *t, AVFrame *f) {
-  const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
-  if (!d || t->cc->profile == 244 || (d->nb_components > 1 && d->log2_chroma_w != 1)) {
-    return 0;
+/* --- pictures --- */
+
+// The number of the player's matrix: the desktop's choice, 709 for what it does not know
+static int player_matrix(int matrix) {
+  switch (matrix) {
+  case AVCOL_SPC_BT470BG:
+  case AVCOL_SPC_SMPTE170M: return 0;
+  case AVCOL_SPC_SMPTE240M: return 2;
+  case AVCOL_SPC_FCC: return 3;
+  default: return 1;
   }
-  int gray = d->nb_components == 1, deep = d->comp[0].depth - 8,
-      lace = !!(f->flags & AV_FRAME_FLAG_INTERLACED);
-  if (!gray && d->log2_chroma_h == 0) {
-    f->linesize[1] *= 2;
-    f->linesize[2] *= 2;
-  }
-  if (!gray && !deep && !lace) {
-    return 1;
-  }
-  int w = f->width, h = f->height, end = f->crop_left + w == t->cc->coded_width,
-      below = t->cc->coded_height - (int)f->crop_top > h, cw = (w + 1) >> 1, ch = (h + 1) >> 1,
-      ys = (w + 31) & ~15, cs = (cw + 31) & ~15;
-  if (t->room < ys * (h + 1) + 2 * cs * ch) {
-    av_free(t->flat);
-    t->flat = av_malloc(t->room = ys * (h + 1) + 2 * cs * ch);
-  }
-  if (!t->flat) {
-    t->room = 0;
-    return 0;
-  }
-  uint8_t *out = t->flat;
-  for (int p = 0; p < 3; p++) {
-    int pw = p ? cw : w, ph = p ? ch : h + (lace && below), st = p ? cs : ys;
-    for (int y = 0; y < ph; y++) {
-      uint8_t *o = out + y * st;
-      if (p && gray) {
-        memset(o, 128, pw);
-        continue;
-      }
-      const uint8_t *s = f->data[p] + y * f->linesize[p];
-      if (deep > 0) {
-        const uint16_t *q = (const uint16_t *)s;
-        int half = 1 << (deep - 1);
-        for (int x = 0; x < pw; x++) {
-          int v = q[x] < half ? 0 : (q[x] - half) >> deep;
-          o[x] = v > 255 ? 255 : v;
-        }
-        if (end) {
-          int v = (q[pw - 1] + half) >> deep;
-          o[pw - 1] = v > 255 ? 255 : v;
-        }
-      } else {
-        memcpy(o, s, pw);
-      }
-    }
-    if (!p && lace) {
-      for (int y = 0; y < ph - 1; y++) {
-        uint8_t *a = out + y * st, *b = a + st;
-        for (int x = 0; x < pw; x++) {
-          a[x] = (a[x] + b[x]) >> 1;
-        }
-      }
-    }
-    f->data[p] = out;
-    f->linesize[p] = st;
-    out += st * ph;
-  }
-  return 1;
 }
 
-// the picture for the player; the desktop's choice of colours from the stream's VUI: 601 for 5 and 6, FCC for
-// 4, SMPTE 240M for 7, and 709 for anything else or none
-static _Bool h264_picture(H264 *t, VideoFrame *out, int w, int h, uint8_t **planes, int ys, int uvs,
-                          int matrix, _Bool full, int pts) {
+typedef struct {
+  int width, height;
+  uint8_t *planes[3];
+  int lumaStride, chromaStride;
+  int matrix;
+  _Bool fullRange;
+  int time;
+} Picture;
+
+static _Bool give_picture(H264 *t, VideoFrame *out, Picture picture) {
   // what CreateAndFillVideoFrame reads of a software decoder: its size and its planes
   struct {
-    int f0[5], w, h, f28[5];
+    int f0[5], width, height, f28[5];
     uint8_t **planes;
-    int ys, uvs, as;
+    int lumaStride, chromaStride, alphaStride;
     uint8_t f64;
     int f68[2];
-  } inst = {.w = w, .h = h, .planes = planes, .ys = ys, .uvs = uvs};
+  } decoder = {
+      .width = picture.width,
+      .height = picture.height,
+      .planes = picture.planes,
+      .lumaStride = picture.lumaStride,
+      .chromaStride = picture.chromaStride,
+  };
 
   memset(out, 0, sizeof *out);
-  out->colorspace = matrix == AVCOL_SPC_BT470BG || matrix == AVCOL_SPC_SMPTE170M ? 0
-                    : matrix == AVCOL_SPC_SMPTE240M                              ? 2
-                    : matrix == AVCOL_SPC_FCC                                    ? 3
-                                                                                 : 1;
-  out->full = full;
-  _Bool ok = CreateAndFillVideoFrame(out, &inst, t->factory, w, h, 1);
-  out->width = w;
-  out->height = h;
-  out->ts = pts;
-  t->width = w;
-  t->height = h;
+  out->colorspace = player_matrix(picture.matrix);
+  out->full = picture.fullRange;
+  _Bool ok = CreateAndFillVideoFrame(out, &decoder, t->factory, picture.width, picture.height, 1);
+  out->width = t->width = picture.width;
+  out->height = t->height = picture.height;
+  out->ts = picture.time;
   return ok;
 }
 
-static _Bool h264_hwframe(H264 *t, VideoFrame *out) {
-  // {time, width, height, NV12, luma stride, chroma stride, U or UV offset, V offset, bytes}
-  int i[9], r;
-  if (t->eofWanted && !t->held) {
-    t->eofWanted = 0;
-    t->draining = 1;
-    host_vdec_end(t->hw);
-  }
-  while ((r = host_vdec_take(t->hw, i, reflashed_coro_self())) == 1) {
-    int cw = (i[1] + 1) >> 1, ch = (i[2] + 1) >> 1, need = i[8] + (i[3] ? 2 * cw * ch : 0);
-    if (t->room < need) {
-      av_free(t->flat);
-      t->flat = av_malloc(t->room = need);
-    }
-    if (!t->flat) {
-      t->room = 0;
-      return 0;
-    }
-    host_vdec_copy(t->hw, t->flat);
-    shown(t, i[0]);
-    uint8_t *pl[3] = {t->flat, t->flat + i[6], t->flat + i[7]};
-    int uvs = i[5];
-    if (i[3]) {
-      uint8_t *s = pl[1];
-      pl[1] = t->flat + i[8];
-      pl[2] = pl[1] + cw * ch;
-      uvs = cw;
-      for (int y = 0; y < ch; y++) {
-        uint8_t *restrict u = pl[1] + y * cw, *restrict v = pl[2] + y * cw, *restrict q = s + y * i[5];
-        for (int x = 0; x < cw; x++) {
-          u[x] = q[2 * x];
-          v[x] = q[2 * x + 1];
-        }
-      }
-    }
-    if (i[0] >= t->minTs && h264_picture(t, out, i[1], i[2], pl, i[4], uvs, t->matrix, t->full, i[0])) {
-      return 1;
-    }
-  }
-  if (r == 2 && !t->eof) {
-    t->eof = 1;
+static void announce_end(H264 *t) {
+  if (!t->ended) {
+    t->ended = 1;
     SyncVideoAdapterBase_NotifyEOF(t);
   }
-  if (r < 0) {
-    if (t->draining && !t->eof) {
-      t->eofWanted = 1;
+}
+
+// Whether the decoder is to be told now that the data has ended
+static _Bool begin_draining(H264 *t) {
+  if (!t->endWanted || t->held) {
+    return 0;
+  }
+  t->endWanted = 0;
+  t->draining = 1;
+  return 1;
+}
+
+// Room for the picture, and for its chroma once more to split it
+static _Bool has_room_for(H264 *t, const BrowserPicture *picture) {
+  int chromaSize = ((picture->width + 1) >> 1) * ((picture->height + 1) >> 1);
+  return h264_need_buffer(t, picture->size + (picture->isNv12 ? 2 * chromaSize : 0));
+}
+
+static _Bool give_browser_picture(H264 *t, VideoFrame *out, const BrowserPicture *from) {
+  int chromaWidth = (from->width + 1) >> 1, chromaHeight = (from->height + 1) >> 1;
+  int chromaSize = chromaWidth * chromaHeight;
+  uint8_t *planes = t->buffer;
+  host_vdec_copy(t->browser, planes);
+  h264_drop_shown(t, from->time);
+  if (from->time < t->firstTime) {
+    return 0;
+  }
+  Picture picture = {
+      .width = from->width,
+      .height = from->height,
+      .planes = {planes, planes + from->u, planes + from->v},
+      .lumaStride = from->lumaStride,
+      .chromaStride = from->chromaStride,
+      .matrix = t->matrix,
+      .fullRange = t->fullRange,
+      .time = from->time,
+  };
+  if (from->isNv12) {
+    picture.planes[1] = planes + from->size;
+    picture.planes[2] = picture.planes[1] + chromaSize;
+    picture.chromaStride = chromaWidth;
+    h264_split_chroma(planes + from->u, from->chromaStride, picture.planes[1], picture.planes[2], chromaWidth,
+                      chromaHeight);
+  }
+  return give_picture(t, out, picture);
+}
+
+static _Bool get_browser_frame(H264 *t, VideoFrame *out) {
+  if (begin_draining(t)) {
+    host_vdec_end(t->browser);
+  }
+  BrowserPicture picture;
+  int result;
+  while ((result = host_vdec_take(t->browser, &picture, reflashed_coro_self())) == TAKE_PICTURE) {
+    if (!has_room_for(t, &picture)) {
+      return 0;
+    }
+    if (give_browser_picture(t, out, &picture)) {
+      return 1;
+    }
+  }
+  if (result == TAKE_ENDED) {
+    announce_end(t);
+  }
+  if (result == TAKE_FAILED) {
+    if (t->draining && !t->ended) {
+      t->endWanted = 1;
     }
     t->draining = 0;
-    h264_software(t);
+    switch_to_ffmpeg(t);
   }
   return 0;
 }
 
-static _Bool h264_getframe(H264 *t, int ts, VideoFrame *out, _Bool b) {
-  if (t->hw) {
-    if (h264_hwframe(t, out)) {
-      return 1;
-    }
-    if (t->hw) {
-      return 0;
-    }
+// Whether FFmpeg's picture is to be shown: it may be before the seek point, or one that the browser has shown
+static _Bool is_due(H264 *t, const AVFrame *frame) {
+  if (t->skipShown && frame->pts <= t->lastShown) {
+    return 0;
   }
-  while (t->cc) {
-    int r = avcodec_receive_frame(t->cc, t->pic);
-    if (r == AVERROR_EOF && t->draining && !t->eof) {
-      t->eof = 1;
-      SyncVideoAdapterBase_NotifyEOF(t);
+  t->skipShown = 0;
+  return frame->pts >= t->firstTime;
+}
+
+static _Bool get_ffmpeg_frame(H264 *t, VideoFrame *out) {
+  AVFrame *frame = t->picture;
+  while (t->decoder) {
+    int result = avcodec_receive_frame(t->decoder, frame);
+    if (result == AVERROR_EOF && t->draining) {
+      announce_end(t);
     }
-    if (r == AVERROR(EAGAIN)) {
-      if (h264_replay(t)) {
+    if (result == AVERROR(EAGAIN)) {
+      if (replay_kept(t)) {
         continue;
       }
-      if (t->eofWanted && !t->held) {
-        t->eofWanted = 0;
-        t->draining = 1;
-        avcodec_send_packet(t->cc, 0);
+      if (begin_draining(t)) {
+        avcodec_send_packet(t->decoder, 0);
         continue;
       }
     }
-    if (r < 0) {
+    if (result < 0) {
       return 0;
     }
-    AVFrame *f = t->pic;
-    // the browser has shown it
-    if (t->skip) {
-      if (f->pts <= t->lastOut) {
-        av_frame_unref(f);
-        continue;
-      }
-      t->skip = 0;
-    }
-    // before the seek point: decoded, not shown
-    if (f->pts < t->minTs) {
-      av_frame_unref(f);
-      continue;
-    }
-    if (!h264_convert(t, f)) {
-      av_frame_unref(f);
-      continue;
-    }
-    _Bool ok = h264_picture(t, out, f->width, f->height, f->data, f->linesize[0], f->linesize[1],
-                            f->colorspace, f->color_range == AVCOL_RANGE_JPEG, (int)f->pts);
-    av_frame_unref(f);
-    if (ok) {
+    _Bool given = is_due(t, frame) && h264_to_420(t, frame) &&
+                  give_picture(t, out,
+                               (Picture){
+                                   .width = frame->width,
+                                   .height = frame->height,
+                                   .planes = {frame->data[0], frame->data[1], frame->data[2]},
+                                   .lumaStride = frame->linesize[0],
+                                   .chromaStride = frame->linesize[1],
+                                   .matrix = frame->colorspace,
+                                   .fullRange = frame->color_range == AVCOL_RANGE_JPEG,
+                                   .time = (int)frame->pts,
+                               });
+    av_frame_unref(frame);
+    if (given) {
       return 1;
     }
   }
   return 0;
 }
 
-// the end of the data: the pictures still held for reordering come out next, then the end is announced
-// (h264_getframe)
-static void h264_eof(H264 *t) {
-  if (!t->cc) {
+static _Bool get_frame(H264 *t, int time, VideoFrame *out, _Bool unused) {
+  if (t->browser && get_browser_frame(t, out)) {
+    return 1;
+  }
+  // which it may just have given up
+  return !t->browser && get_ffmpeg_frame(t, out);
+}
+
+/* --- the rest of a SyncVideoAdapterBase --- */
+
+// The end of the data: the pictures still held for reordering come out next, then the end is announced
+static void data_ended(H264 *t) {
+  if (!t->decoder) {
     SyncVideoAdapterBase_NotifyEOF(t);
     return;
   }
   if (!t->draining) {
-    t->eofWanted = 1;
+    t->endWanted = 1;
   }
   reflashed_coro_soon();
 }
 
-static void h264_seek(H264 *t, int ms) {
+static void seek(H264 *t, int ms) {
   SyncVideoAdapterBase_Seek(t, ms);
-  if (t->hw) {
-    drop_all(t);
-    if (t->extra) {
-      set_base(t, t->extra, t->nextra);
+  if (t->browser) {
+    h264_drop_all(t);
+    if (t->config) {
+      h264_set_kept_config(t, t->config, t->configSize);
     }
-    host_vdec_seek(t->hw, t->minTs);
-  } else if (t->cc) {
-    if (t->list) {
-      drop_all(t);
-      av_free(t->extra);
-      t->extra = av_malloc(t->nbase);
-      memcpy(t->extra, t->base, t->nextra = t->nbase);
-      t->newExtra = 1;
+    host_vdec_seek(t->browser, t->firstTime);
+  } else if (t->decoder) {
+    if (t->kept) {
+      h264_drop_all(t);
+      set_config(t, t->keptConfig, t->keptConfigSize);
+      t->configIsNew = 1;
     }
-    avcodec_flush_buffers(t->cc);
+    avcodec_flush_buffers(t->decoder);
   }
-  t->draining = t->eof = t->eofWanted = t->held = t->skip = 0;
-  t->lastOut = INT32_MIN;
+  t->draining = t->ended = t->endWanted = t->held = t->skipShown = 0;
+  t->lastShown = INT32_MIN;
 }
 
-static _Bool h264_name(H264 *t, void *s) {
-  FlashString_assign(s, "H.264");
+static _Bool get_name(H264 *t, void *string) {
+  FlashString_assign(string, "H.264");
   return 1;
 }
 
-static _Bool h264_decompress(H264 *t, Payload *p, VideoFrame *f) {
+static _Bool decompress(H264 *t, Payload *payload, VideoFrame *out) {
   return 0;
 }
 
-static _Bool h264_init(H264 *t) {
+static _Bool initialize(H264 *t) {
   return 1;
 }
 
-static void *h264_new(void *player) {
-  static void *vt[27];
-  if (!vt[0]) {
-    memcpy(vt, SorensonSWAdapter_vtable + 2, sizeof vt);
-    vt[0] = h264_d1;
-    vt[1] = h264_d0;
-    vt[6] = h264_consume;
-    vt[8] = h264_eof;
-    vt[12] = h264_seek;
-    vt[15] = h264_getframe;
-    vt[23] = h264_name;
-    vt[24] = h264_decompress;
-    vt[25] = h264_init;
-    vt[26] = 0;
+static void *destroy(H264 *t) {
+  if (t->browser) {
+    host_vdec_close(t->browser);
+  }
+  h264_drop_all(t);
+  av_freep(&t->keptConfig);
+  avcodec_free_context(&t->decoder);
+  av_packet_free(&t->packet);
+  av_frame_free(&t->picture);
+  av_freep(&t->config);
+  av_freep(&t->buffer);
+  return SyncVideoAdapterBase_destroyBase(t);
+}
+
+static void destroy_and_free(H264 *t) {
+  destroy(t);
+  SystemDelete(t);
+}
+
+static void *new_decoder(void) {
+  static void *vtable[27];
+  if (!vtable[0]) {
+    memcpy(vtable, SorensonSWAdapter_vtable + 2, sizeof vtable);
+    vtable[0] = destroy;
+    vtable[1] = destroy_and_free;
+    vtable[6] = consume;
+    vtable[8] = data_ended;
+    vtable[12] = seek;
+    vtable[15] = get_frame;
+    vtable[23] = get_name;
+    vtable[24] = decompress;
+    vtable[25] = initialize;
+    vtable[26] = 0;
     av_log_set_level(AV_LOG_QUIET);
   }
-  H264 *t = SysNew(sizeof *t);
-  SyncVideoAdapterBase_constructBase(t, player);
-  t->vt = vt;
-  t->pkt = av_packet_alloc();
-  t->pic = av_frame_alloc();
-  t->lastOut = INT32_MIN;
+  H264 *t = SystemNew(sizeof *t, 1);
+  SyncVideoAdapterBase_constructBase(t, 0);
+  t->vtable = vtable;
+  t->packet = av_packet_alloc();
+  t->picture = av_frame_alloc();
+  t->lastShown = INT32_MIN;
   return t;
 }
+
+/* --- what AIR asks --- */
+
+enum { CODEC_H264 = 7, NO_AUDIO = 2048 };
 
 void *air_orig_CreateAsyncDecoder(void *factory, int codec, int audio);
 
 void *VideoClassFactoryImpl_CreateAsyncDecoder(void *factory, int codec, int audio) {
-  void *d = air_orig_CreateAsyncDecoder(factory, codec, audio);
-  return d || codec != 7 || audio != 2048 ? d : h264_new(0);
+  void *decoder = air_orig_CreateAsyncDecoder(factory, codec, audio);
+  return decoder || codec != CODEC_H264 || audio != NO_AUDIO ? decoder : new_decoder();
 }
 
-// AsyncAVDecoder::GetCapabilities {video codecs 0, room 4, count 8, audio codecs 12, ...}: H.264 as well
-_Bool air_orig_AVGetCapabilities(void *t, void *factory, void *caps);
+typedef struct {
+  int *videoCodecs, room, count;
+} Capabilities;  // the audio codecs follow
 
-_Bool AsyncAVDecoder_GetCapabilities(void *t, void *factory, void *caps) {
-  _Bool r = air_orig_AVGetCapabilities(t, factory, caps);
-  int *c = caps;
-  if (c[1] > c[2]) {
-    ((int *)c[0])[c[2]] = 7;
+_Bool air_orig_AVGetCapabilities(void *t, void *factory, void *capabilities);
+
+// H.264 as well
+_Bool AsyncAVDecoder_GetCapabilities(void *t, void *factory, void *capabilities) {
+  _Bool result = air_orig_AVGetCapabilities(t, factory, capabilities);
+  Capabilities *all = capabilities;
+  if (all->room > all->count) {
+    all->videoCodecs[all->count] = CODEC_H264;
   }
-  c[2]++;
-  return r;
+  all->count++;
+  return result;
 }

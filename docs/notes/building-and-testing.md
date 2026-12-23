@@ -10,6 +10,8 @@
 - **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the
   files' times and a checkout makes every file new, so the workflow dates all sources back and then touches those that
   differ from the commit the cache was built from.
+- **FFmpeg is configured with its own folder as the prefix.** With the default one, `make install-headers` writes `.pc`
+  files to `/usr/local`, which works as root only.
 - **wasm-opt's inlining costs stack.** By default it puts every function that has one caller into it. The functions that
   read and write nested objects (AMF3) then have so many locals that 3,000 levels overflow Chrome's 984 KB, but only in
   code that V8 has not optimised yet: `tests/movies/adobe/stress.swf` failed now and then on a busy machine.
@@ -58,7 +60,11 @@ a movie. Nothing stopped or hung in 150 corpus movies with input or text, or in 
 
 It has a reason. `WORKERS=8` or `npm test -- <file> --repeat-each=20 --retries=0` brings it out. Those found so far: the
 extension's scripts are registered a moment after the browser has started, so `tests/extension/browser.ts` waits for
-them; code that is not optimised yet needs more stack (above).
+them; code that is not optimised yet needs more stack (above); a userscript manager may start the script after the
+page's own scripts.
+
+**Never run two test runs at once.** They share `build/test-results`, which each empties at its start, and `npm test`
+builds `build/web` anew under the other one's feet.
 
 ## When the browser itself crashes
 
