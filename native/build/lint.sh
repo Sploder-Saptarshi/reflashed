@@ -6,8 +6,8 @@
 set -eo pipefail
 cd "$(dirname "$0")/../.."
 
-git ls-files '*.sh' | xargs shellcheck
+bash native/build/source-files.sh '*.sh' | xargs shellcheck
 ruff check --quiet
-git ls-files 'native/platform/*.c' 'native/runtime/*.c' | xargs -P"$(nproc)" -n4 sh -c '
+bash native/build/source-files.sh 'native/platform/*.c' 'native/runtime/*.c' | xargs -P"$(nproc)" -n4 sh -c '
   report=$(clang-tidy-18 --quiet "$@" -- --target=wasm32 -msimd128 -mbulk-memory -mexception-handling -ffreestanding 2>&1) ||
     { echo "$report"; exit 1; }' lint
