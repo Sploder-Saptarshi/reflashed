@@ -23,10 +23,10 @@
   const frame = async (el, url) => {
     if (blocked === null) try { new Mod(EMPTY); blocked = false; } catch (e) { if (!denied(e)) throw e; blocked = true; }
     if (!blocked) return false; await here; try { new WebAssembly.Instance(askNow('compile', { bytes: EMPTY })); return false; } catch (e) { /* Firefox */ }
-    const f = D.createElement('iframe'), set = {}; for (const k of ['autoplay', 'volume', 'quality', 'baseUrl', 'storage', 'socketProxy', 'openUrl', 'contextMenu', 'forceScale', 'forceAlign', 'letterbox', 'frameRate', 'playerVersion', 'scriptSeconds', 'wheel', 'gamepad']) { const v = el.option(k); if (v !== undefined && v !== null && typeof v !== 'function') set[k] = v; }
+    const f = D.createElement('iframe'), set = {}; for (const k of ['autoplay', 'volume', 'quality', 'baseUrl', 'storage', 'socketProxy', 'openUrl', 'contextMenu', 'forceScale', 'forceAlign', 'letterbox', 'frameRate', 'playerVersion', 'scriptSeconds', 'wheel', 'gamepad', 'showLoading']) { const v = el.option(k); if (v !== undefined && v !== null && typeof v !== 'function') set[k] = v; }
     f.allow = 'autoplay; fullscreen; camera; microphone'; f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
     f.src = await ask('page', { hash: JSON.stringify({ url, params: el.params, set: { baseUrl: D.baseURI, ...set } }) });
-    el._overlay(null); el.shadowRoot.querySelector('.stage').append(f); await new Promise((ok) => { f.onload = ok; }); el._set('running', url); return true;
+    el._overlay(null); if (el.option('showLoading') === false) { el._clear = true; el._ownSize(); } el.shadowRoot.querySelector('.stage').append(f); await new Promise((ok) => { f.onload = ok; }); el._set('running', url); return true;
   };
   const host = {
     user: {}, ready: null,

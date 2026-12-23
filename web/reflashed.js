@@ -112,7 +112,7 @@
       connectedCallback() { if (!this._init) { this._init = true; RF.players.push(this);
           // no explicit size (attribute / inline style / CSS) -> the element takes the SWF's size once the header is read (like the standalone projector); until then a 320x240 placeholder
           this._autoW = !this.style.width && !this.hasAttribute('width') && !this.clientWidth; this._autoH = !this.style.height && !this.hasAttribute('height') && !this.clientHeight;
-          this._ownSize(this._autoW && VW, this._autoH && VH); }
+          this._ownSize(this._autoW && VW, this._autoH && VH); if (host || this.option('showLoading') === false) this._bare(true); }
         if (this._gone) { this._gone = false; this.play().catch(() => {}); }
         this._onWin = this._onWin || (() => this._fit()); addEventListener('resize', this._onWin);   // browser zoom / moving to another screen change devicePixelRatio and fire window resize
         this._fit(); }
@@ -136,10 +136,12 @@
       // The size when the page gives none. It is a :host rule, not the element's own style, so whatever the page sets, now or later, wins:
       // pages add the player, call load() and give it a size after that (Newgrounds).
       _ownSize(w, h) {
-        const o = this._own = { width: w || (this._own || {}).width || 0, height: h || (this._own || {}).height || 0 }, css = `:host{${o.width ? `width:${o.width}px;` : ''}${o.height ? `height:${o.height}px` : ''}}`, sr = this.shadowRoot;
+        const o = this._own = { width: w || (this._own || {}).width || 0, height: h || (this._own || {}).height || 0 }, css = `:host{${o.width ? `width:${o.width}px;` : ''}${o.height ? `height:${o.height}px;` : ''}${this._isBare || this._clear ? 'background:none' : ''}}`, sr = this.shadowRoot;
         if (!this._ownCss) { try { this._ownCss = new CSSStyleSheet(); sr.adoptedStyleSheets = [...sr.adoptedStyleSheets, this._ownCss]; } catch (_) { this._ownCss = null; } if (!this._ownCss) sr.prepend(this._ownCss = document.createElement('style')); }
         if (this._ownCss.replaceSync) this._ownCss.replaceSync(css); else this._ownCss.textContent = css;
       }
+      // nothing to see but the page (and the colour it gives the player): until the first frame, without the loading screen
+      _bare(on) { if (!!this._isBare === on) return; this._isBare = on; this.shadowRoot.querySelector('.stage').style.opacity = on ? 0 : ''; this._ownSize(); }
       _isOwn(k) { return !this.style[k] && Math.abs(parseFloat(getComputedStyle(this)[k]) - this._own[k]) < .5; }
       // SWF size known (header): auto-sized axes follow the SWF; a lone auto height keeps the SWF aspect under the given width
       _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: sz })); this.dispatchEvent(new CustomEvent('loadeddata')); const w = this._autoW && this._isOwn('width'), h = this._autoH && this._isOwn('height'); this._autoW = this._autoH = false; if (w || h) this._ownSize(w && sz.w, h && w && sz.h); this._ratioH = h && !w; this._fit(); }
@@ -165,8 +167,9 @@
       // the screen over the movie: 'play' (the button), 'load' (the ring, frac from 0 to 1) or 'err'; null: none
       _overlay(mode, title = '', detail = '', frac = 0) {
         const ov = this.ov; cancelAnimationFrame(this._out);
-        if (!mode) { if (ov.hidden) return; ov.classList.add('out');   // no fade: a movie's first frame can block the page for a second, and a fade begun before it shows the screen a second time after it
-          const gone = () => { const p = this.instance && this.instance.player; if (p && p.running && !p.frames) this._out = requestAnimationFrame(gone); else ov.hidden = true; }; gone(); return; }
+        if (!mode) { if (ov.hidden && !this._isBare) return; ov.classList.add('out');   // no fade: a movie's first frame can block the page for a second, and a fade begun before it shows the screen a second time after it
+          const gone = () => { const p = this.instance && this.instance.player; if (p && p.running && !p.frames) this._out = requestAnimationFrame(gone); else { ov.hidden = true; this._bare(false); } }; gone(); return; }
+        this._bare(false);
         if (!ov.firstChild) ov.innerHTML = SCREEN; const $ = (q) => ov.querySelector(q), b = $('.btn'), label = mode === 'play' ? 'Click to play' : title + (detail ? ' (' + detail + ')' : '');
         if (!ov.classList.contains(mode) || ov.classList.contains('out')) ov.className = 'ov ' + mode + (mode === 'load' && ov.hidden ? ' first' : ''); ov.hidden = false;
         $('.t').textContent = title; $('.d').textContent = detail; b.disabled = mode !== 'play'; if (b.title !== label) { b.title = label; b.setAttribute('aria-label', label); }
@@ -180,7 +183,7 @@
         else if (!m.done) { title = 'Downloading ' + n; x = m; } else if (!w.done && w.n && part(w) < 1) { title = 'Downloading the player'; x = w; } else title = 'Preparing the player';
         const f = L.stage === 'start' ? .9 : .3 * part(m) + .55 * part(w); L.f = Math.max(L.f, f);
         this.dispatchEvent(new CustomEvent('reflashed-progress', { detail: { fraction: L.f, message: title, loaded: x ? x.n : 0, total: x ? x.total : 0 } }));
-        if (this.option('showLoading') === false) this._overlay(null); else this._overlay('load', title, x ? amount(x) : '', L.f);
+        if (this.option('showLoading') === false) { cancelAnimationFrame(this._out); this.ov.hidden = true; this._bare(true); } else this._overlay('load', title, x ? amount(x) : '', L.f);
       }
       _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._load = null; this._overlay('err', 'Flash content failed to load: ' + m); if (cfg().verbose) console.error('[reflashed]', e); }
       _trace(t) { this.dispatchEvent(new CustomEvent('reflashed-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF (config trace: true, or ?astrace=1)

@@ -12,7 +12,7 @@ const until = async (f, ms = 30000) => { const t = Date.now(); let v; for (;;) {
   const run = async (u) => { const p = await c.open(base + u); p.state = await state(p); return p; }, end = async (p) => { if (process.env.V) console.log(p.logs.join('\n')); await p.close(); };
   let p = await run('/plain'); check('an <embed> plays', p.state === 'running', p.state); check('scripts see Flash at once', /32/.test(await p.ev(() => window.saw || '')));
   check('TotalFrames', await until(() => p.ev(() => document.getElementById('m').TotalFrames() > 0), 8000));
-  const popup = async () => { const q = await c.open(`chrome-extension://${id}/popup.html`); await sl(400); return q; };
+  const popup = async () => { const q = await c.open(`chrome-extension://${id}/popup.html`); for (let i = 0; i < 25; i++) { await sl(200); if (!/^(Looking|$)/.test(await q.ev(() => document.getElementById('status').textContent))) break; } await sl(200); return q; };
   const n = await bg.ev(async (u) => { const [tab] = (await chrome.tabs.query({})).filter((x) => x.url === u); return chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => window.Reflashed.players.length }); }, base + '/plain'); check('the popup can count movies', n[0].result === 1, n); await end(p);
   for (const [u, what] of [['/csp', 'strict Content-Security-Policy'], ['/cross', 'a movie from another site, no CORS headers'], ['/late', 'added by a script later'], ...(RUF ? [['/ruffle', "the site's own Ruffle stands back"], ['/ruffleapi', "Ruffle's JavaScript API"]] : [])]) {
     p = await run(u); let ok = p.state === 'running'; if (u === '/csp') {   // in a frame of the extension's page, as in Firefox: the page's policy holds for the bridge too

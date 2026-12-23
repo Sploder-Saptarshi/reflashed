@@ -28,7 +28,7 @@ async function show(src, name, address, set = {}, params = {}) {
 async function file(f) { if (f) show({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, url: 'file:///' + encodeURIComponent(f.name) }, f.name); }
 async function address() {
   let u = location.href.split('#').slice(1).join('#'), f = {}; if (!u) return;
-  if (/^(%7B|\{)/i.test(u)) { try { f = JSON.parse(decodeURIComponent(u)); } catch (e) { return; } u = String(f.url); document.body.classList.add('frame'); }
+  if (/^(%7B|\{)/i.test(u)) { try { f = JSON.parse(decodeURIComponent(u)); } catch (e) { return; } u = String(f.url); document.body.classList.add('frame'); $('drop').hidden = true; }
   try {
     const url = new URL(u); if (!/^https?:$/.test(url.protocol)) throw new Error('only http and https addresses open here');
     const r = await fetch(url, { credentials: 'include' }); if (!r.ok) throw new Error('the site answers with error ' + r.status);
