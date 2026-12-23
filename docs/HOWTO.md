@@ -559,6 +559,8 @@ node tools/tests/publish/run.js h264      # or main, nelly, speex; NOENC=1: a br
 cd tools/tests/rasterfuzz && haxe -main Main -swf /tmp/rasterfuzz.swf -swf-version 11.4 -D swf-use-doabc   # flashVars from=0&count=1500
 haxe -main Tiles -swf /tmp/tiles.swf -swf-version 11.8       # times ordinary art, traces its checksum
 bash tools/tests/blurcmp.sh $W                               # also the one-channel blur now
+cd tools/tests/kids && haxe -main Kids -swf /tmp/kids.swf -swf-version 11.8   # removing many children: times, checksums of the order
 ```
 
 `rasterfuzz.swf` traces `scene:checksum`; run it in two builds of the player and compare the sorted lines.
+`kids.swf` traces times and one checksum per round of random adds, moves and removals; the checksums must not differ between builds.

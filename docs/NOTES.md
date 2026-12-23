@@ -2468,9 +2468,19 @@ stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one a
 60x60 0.004 -> 0.001. 12,000 random cases give AIR's bytes (`tools/tests/blurcmp.sh`).
 
 **A game that slows down in one place** (a Sploder platformer, its level edited so that the player starts there):
-- No leak: over 120 seconds of walking the wasm memory stayed the same, the JS heap at 5-7 MB and the time per picture level.
+- No leak while playing: over 120 seconds of walking the wasm memory stayed the same, the JS heap at 5-7 MB and the time per picture level.
 - The cost belongs to the place. The game redraws backdrop, tiles and filtered characters with `BitmapData.draw` each frame: 15-16 ms a picture beside
   the sign, 24-26 ms at the worst spot, of the 33 ms that 30 fps allow. A CPU slowed by 1.25 gives 24 fps there, by 1.5 20, by 2 14.
 - The collector (MMgc, incremental) runs about every 5 seconds for 0.7 seconds, 100 ms in all, up to 19 ms in one frame; those are the longest frames
   (37-41 ms, the middle one 20). That is AIR's own pacing, left alone.
 - About 5 ms a picture under "(program)" in headless Chromium is its software compositor reading pixels back, which a machine with a GPU does not do.
+
+**Replaying after a death** (the same game, and a lighter one of the same engine):
+- The game froze for about a second. 638 of the 996 ms of tearing the level down was `SObject::CreateChildArrayCache`: a container's array of children
+  was thrown away at every removal and built again by the next `numChildren`/`removeChildAt`, quadratic in the children. Now only the leaving child's
+  entry goes (`plat/children.c`, called from `DisplayList::RemoveParent` through `irpatch.txt`). Removing 6000 children from the end: 1001 -> 41 ms;
+  the first 220: 5 ms. The order after 16,000 random changes is the same (`tools/tests/kids`). The teardown in the game: ~1000 -> 384 ms.
+- What is left is the game building its level (its own scripts, XML, `BitmapData.draw`; about 1.1 + 0.9 s under the profiler), nothing standing out.
+- Memory grows by about 13 MB at each replay of the lighter game: it loads its library SWFs with `loadBytes` again and keeps the old ones. Adobe's
+  projector grows too, about 20 MB at each (104 -> 262 MB in 8 replays), so it is the game's doing. Embedded movies that are let go of are freed
+  here (12 loads: 1-2 left, as many as with 5). In Wine the game needs its music taken out: without a sound device its replay throws.
