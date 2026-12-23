@@ -229,7 +229,7 @@ View $a declare zeroext i1 @_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(
 sdisplay /^define .*@_ZN11DisplayList9HitButtonEP6SPOINTb\(/,/^\}/s/(mul nsw i32 %[0-9]+), 40$/\1, 0/
 # splayer: after the focus handlers of a button or text field ran, old AIR movies (API 1, 3, 4, 6) went on with the object that was asked for; Flash Player always takes what has the focus by then
 splayer /^define .*@_ZN11DisplayList14ButtonFocusSetE/,/^\}/s/^    i32 ([1346]), label/    i32 99\1, label/
-# ShaderDataGlue: ShaderDataObject's destructors also delete the loaded bytecode (native/platform/mmgc/pixel_bender.cpp)
+# ShaderDataGlue: ShaderDataObject's destructors also delete the loaded bytecode (native/platform/shaders/shader_data.cpp)
 ShaderDataGlue /^define .*@_ZN7avmplus16ShaderDataObjectD[012]Ev/,/^}/ s/@_ZN7avmplus12ScriptObjectD2Ev\(/@reflashed_shaderdata_dtor(/
 ShaderDataGlue $a declare ptr @reflashed_shaderdata_dtor(ptr)
 splayer /^define .*(@air_orig_LocalToGlobalBoundingBox|@_ZN10CorePlayer24LocalToGlobalBoundingBoxE)/,/^}/{/, i32 2792$/{n;s/load i32, ptr %[0-9]+.*/call i32 @reflashed_bounds_api([1 x i32] %1)/}}

@@ -7,7 +7,7 @@
 W=${1:-$W}
 source "$(dirname "$0")/common.sh"
 out=$W/player
-mkdir -p "$out"/{apple,c-library,platform,placeholders,keyboard,as3-api,avm1,mmgc}
+mkdir -p "$out"/{apple,c-library,platform,placeholders,keyboard,as3-api,avm1,mmgc,shaders}
 
 build_framework() { # <source>
   local source=$1 name
@@ -49,7 +49,7 @@ build_platform_layer() {
   python3 -I "$NATIVE/build/gl_entry_points.py" "$NATIVE/../src/gl/gles2_sigs.json" \
     "$NATIVE/platform/graphics/gl_extra.json" "$out/platform/gl.c"
   printf '%s\n' "$out/platform/gl.c" "$NATIVE"/platform/*/*.c | compile_all "$out/platform"
-  each build_platform_cpp $(ls "$NATIVE"/platform/*/*.cpp | grep -v /mmgc/)
+  each build_platform_cpp $(ls "$NATIVE"/platform/*/*.cpp | grep -Ev '/(mmgc|shaders)/')
   clang++ "${WASM_FLAGS[@]}" -fno-exceptions -fno-rtti -c "$NATIVE/platform/mmgc/mmgc_port.cpp" -o "$out/mmgc/mmgc_port.o"
 }
 
@@ -106,10 +106,11 @@ build_avm1() {
   compile_wasm "$avm1/globalswf.c" "$avm1/globalswf.o"
 }
 
-# The byte code loader of Pixel Bender's Shader classes, and focus
-build_mmgc_part() { # <name>
-  compile_avmplus "$NATIVE/platform/mmgc/$1.cpp" "$out/mmgc/$1.bc" -Xclang -fno-access-control
-  retarget "$out/mmgc/$1.bc" "$out/mmgc"
+# A file of platform/ that includes avmplus's headers
+build_avmplus_part() { # <folder>/<name>
+  local folder=$out/${1%/*} name=${1#*/}
+  compile_avmplus "$NATIVE/platform/$1.cpp" "$folder/$name.bc" -Xclang -fno-access-control
+  retarget "$folder/$name.bc" "$folder"
 }
 
 # H.264, AAC and MP3 (codecs/), over FFmpeg's decoders
@@ -187,12 +188,12 @@ archive_air
 build_keyboard_events
 build_avmglue
 build_avm1
-each build_mmgc_part pixel_bender focus
+each build_avmplus_part mmgc/focus shaders/{program,shader_data,loader,instance}
 [ -n "$(ls "$W"/jit/*.o 2> /dev/null)" ] || bash "$NATIVE/build/jit.sh" "$W"
 build_ffmpeg_glue
 
 options=(--no-entry --growable-table $(sed '/^#/d; s/^/--export=/' "$NATIVE/build/player-exports.txt"))
-objects=("$out"/mmgc/{mmgc_port,pixel_bender,focus}.o "$out"/apple/*.o "$out"/platform/*.o "$out"/c-library/*.o
+objects=("$out"/mmgc/{mmgc_port,focus}.o "$out"/shaders/*.o "$out"/apple/*.o "$out"/platform/*.o "$out"/c-library/*.o
   "$out/keyboard/keyboard_events.o" "$out/as3-api/avmglue_abc.o"
   "$out"/avm1/{fp35lifted,avm1_gc,globalswf}.o
   $(cat "$out/objc-modules.txt") "$W"/jit/*.o "${ffmpeg_glue[@]}")

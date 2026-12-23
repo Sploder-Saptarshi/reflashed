@@ -95,9 +95,9 @@ needs a user action (#2191), reading only in a paste (#2179); Adobe's projector 
 **A native class has no room for new slots**: the VM allocates sizeofInstance bytes. Clipboard's added slots first overlapped
 its C++ fields, then lay past its end. Its `avmglue_classEntries` entry and `createInstanceProc` had to grow (`ir-patches.txt`, 60/48).
 
-**Pixel Bender** (platform/mmgc/pixel_bender.cpp). AIR for iOS keeps the shader interpreter (ssmir) and leaves the bytecode loader
+**Pixel Bender** (platform/shaders/). AIR for iOS keeps the shader interpreter (ssmir) and leaves the bytecode loader
 out, so Shader, ShaderFilter, ShaderJob, beginShaderFill and blendShader did nothing. The loader turns the bytecode into
-ssmir's opcodes and fills in ShaderData.
+ssmir's opcodes and fills in ShaderData. `tests/movies/adobe/shaders` has every instruction with what Adobe's player computes.
 - Words are big-endian; the 16 bit register and integer fields inside them are swapped.
 - Flash's own bugs are kept: `equal` on vectors compares with the first source component, `notEqual` on matrices has no result.
 - ShaderJob works on threads: ShaderJobManager::Thread is a coroutine now, or no job would ever run.
