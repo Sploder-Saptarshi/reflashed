@@ -2,57 +2,71 @@
 
 ## The build
 
-- **Two players from one translation.** The player for older browsers differs in the last step only (`llc` without tail calls), so `retarget.sh` writes both objects at once
-  (`WITHOUT_TAIL_CALLS`).
-- **An avmplus checkout with an older patch builds a JIT that calls functions under names that are gone**, and nothing complains: functions that nothing defines become
-  imports. `all.sh` patches again when the patch changes; whoever sets `AVMPLUS` has to do it.
-- **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the files' times and a checkout makes every file new, so the
-  workflow dates all sources back and then touches those that differ from the commit the cache was built from.
-- **wasm-opt's inlining costs stack.** By default it puts every function that has one caller into it. The functions that read and write nested objects (AMF3) then have so
-  many locals that 3,000 levels overflow Chrome's 984 KB, but only in code that V8 has not optimised yet: `tests/movies/adobe/stress.swf` failed now and then on a busy machine.
-  `release.sh` limits the inlining. `--js-flags=--liftoff-only` shows such an overflow every time, `--stack-size=<KB>` how much is left.
-- **Functions of ours that nothing calls** show when the linker is asked: `--gc-sections --print-gc-sections` in `player.sh`'s link. What it lists may still be called where
-  the compiler has inlined it, so look for the name too.
-- `all.sh` fetches the AIR SDK and Flash Player 35 itself and checks both. It does the steps again whose sources changed, so `git pull` and running it again is enough.
+- **Two players from one translation.** The player for older browsers differs in the last step only (`llc` without tail
+  calls), so `retarget.sh` writes both objects at once (`WITHOUT_TAIL_CALLS`).
+- **An avmplus checkout with an older patch builds a JIT that calls functions under names that are gone**, and nothing
+  complains: functions that nothing defines become imports. `all.sh` patches again when the patch changes; whoever sets
+  `AVMPLUS` has to do it.
+- **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the
+  files' times and a checkout makes every file new, so the workflow dates all sources back and then touches those that
+  differ from the commit the cache was built from.
+- **wasm-opt's inlining costs stack.** By default it puts every function that has one caller into it. The functions that
+  read and write nested objects (AMF3) then have so many locals that 3,000 levels overflow Chrome's 984 KB, but only in
+  code that V8 has not optimised yet: `tests/movies/adobe/stress.swf` failed now and then on a busy machine.
+  `release.sh` limits the inlining. `--js-flags=--liftoff-only` shows such an overflow every time, `--stack-size=<KB>`
+  how much is left.
+- **Functions of ours that nothing calls** show when the linker is asked: `--gc-sections --print-gc-sections` in
+  `player.sh`'s link. What it lists may still be called where the compiler has inlined it, so look for the name too.
+- `all.sh` fetches the AIR SDK and Flash Player 35 itself and checks both. It does the steps again whose sources
+  changed, so `git pull` and running it again is enough.
 
 ## Names
 
-`reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air-names.h` has AIR's mangled names.
-What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in, ExternalInterface, SharedObject paths.
+`reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air-names.h` has AIR's
+mangled names. What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in,
+ExternalInterface, SharedObject paths.
 
 The icon is `extension/icons/reflashed.svg`; `scripts/icons.ts` draws the extension's PNGs from it.
 
 ## Ruffle's tests, and Adobe's projector as the judge
 
-**Projector mode.** Ruffle's outputs come from the standalone player, which differs from a page in security and in what needs a click.
-`projector: true` switches that. Only the tests' page uses it, and it has to be set before the first frame.
+**Projector mode.** Ruffle's outputs come from the standalone player, which differs from a page in security and in what
+needs a click. `projector: true` switches that. Only the tests' page uses it, and it has to be set before the first
+frame.
 
-**Tests that are not bugs here.** Ruffle's focus tests repeat a MouseMove at the same place, which the player ignores (the page moves one pixel on).
-edittext_hscroll runs on past the frame its output stops at. add, asnative, as_set_prop_flags, closure_scope, allow_networking_import_assets and
-edittext_restrict_events behave as in Adobe's Windows projector.
+**Tests that are not bugs here.** Ruffle's focus tests repeat a MouseMove at the same place, which the player ignores
+(the page moves one pixel on). edittext_hscroll runs on past the frame its output stops at. add, asnative,
+as_set_prop_flags, closure_scope, allow_networking_import_assets and edittext_restrict_events behave as in Adobe's
+Windows projector.
 
-**Which texts differ on purpose:** http URLs for `file://` ones, HTTP status, device font sizes. `Error.getStackTrace()` is null below about SWF 13, as in release
-players; Ruffle's outputs are a debug player's.
+**Which texts differ on purpose:** http URLs for `file://` ones, HTTP status, device font sizes. `Error.getStackTrace()`
+is null below about SWF 13, as in release players; Ruffle's outputs are a debug player's.
 
-**A Ruffle test that fails** is worth comparing with Adobe's 32-bit Windows debug projector in Wine first: about a quarter of them print there exactly what we print (they
-were recorded on another player version or a Mac, need a server, or go by `file://` rules).
+**A Ruffle test that fails** is worth comparing with Adobe's 32-bit Windows debug projector in Wine first: about a
+quarter of them print there exactly what we print (they were recorded on another player version or a Mac, need a server,
+or go by `file://` rules).
 
-`tests/movies/adobe/` holds small movies with Adobe's trace output beside them. The output has no `Main.hx:<line>:` in front, so that the sources can be reformatted.
+`tests/movies/adobe/` holds small movies with Adobe's trace output beside them. The output has no `Main.hx:<line>:` in
+front, so that the sources can be reformatted.
 
 ## Random input
 
-`npm run fuzz:input` sends mouse, wheel, keyboard, text, resizing, focus, pause and volume at random, 120 to 250 inputs a movie. Nothing stopped or hung in 150 corpus
-movies with input or text, or in 50 rounds over eight full games.
+`npm run fuzz:input` sends mouse, wheel, keyboard, text, resizing, focus, pause and volume at random, 120 to 250 inputs
+a movie. Nothing stopped or hung in 150 corpus movies with input or text, or in 50 rounds over eight full games.
 
 ## When a test fails only sometimes
 
-It has a reason. `WORKERS=8` or `npm test -- <file> --repeat-each=20 --retries=0` brings it out. Those found so far: the extension's scripts are registered a moment
-after the browser has started, so `tests/extension/browser.ts` waits for them; code that is not optimised yet needs more stack (above).
+It has a reason. `WORKERS=8` or `npm test -- <file> --repeat-each=20 --retries=0` brings it out. Those found so far: the
+extension's scripts are registered a moment after the browser has started, so `tests/extension/browser.ts` waits for
+them; code that is not optimised yet needs more stack (above).
 
 ## When the browser itself crashes
 
-Chromium used to crash now and then, always at the same instruction: its stack walker for sampled allocations (`base::debug::TraceStackFramePointers`) runs past the end of
-a stack that V8 made for JSPI. It samples in a small share of its processes, visitors' too. With `HeapProfilerReporting:nonstable-probability/1.0/stable-probability/1.0/`
+Chromium used to crash now and then, always at the same instruction: its stack walker for sampled allocations
+(`base::debug::TraceStackFramePointers`) runs past the end of a stack that V8 made for JSPI. It samples in a small share
+of its processes, visitors' too. With `HeapProfilerReporting:nonstable-probability/1.0/stable-probability/1.0/`
 `renderer-prob-pct/100/renderer-sampling-rate-bytes/2000` as an enabled feature it crashes at once.
-- Movies that cannot have Workers are never on such a stack (`src/player/host/engine/worker-code.ts`); all were, for their first 60 frames.
+
+- Movies that cannot have Workers are never on such a stack (`src/player/host/engine/worker-code.ts`); all were, for
+  their first 60 frames.
 - The tests switch the profiler off (`tests/lib/browser.ts`).

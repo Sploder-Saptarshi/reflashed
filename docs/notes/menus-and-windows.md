@@ -7,157 +7,189 @@ The context menu, Settings, About, and the start and loading screens.
 **Context menu.** On a right press AIR's View dispatches MouseEvent.CONTEXT_MENU (not when the movie listens for
 rightMouseDown, as Flash Player 11.2+); AS3 InteractiveObject.onContextMenuEvent then calls the menu's
 dispatchContextMenuSelect and display, both made native: MENU_SELECT goes to the menu (owner from
-InteractiveObject::_setContextMenuOwner, target kept as CorePlayer's custom-menu weak ref), and display() marks
-the menu for the page. A wrapper around EventDispatcherObject::DispatchMouseEvent (`ir-patches.txt` renames the original)
-notes whether CONTEXT_MENU went out at all. The page (src/player/, src/windows/context-menu.ts) shows the movie's items, then
+InteractiveObject::_setContextMenuOwner, target kept as CorePlayer's custom-menu weak ref), and display() marks the menu
+for the page. A wrapper around EventDispatcherObject::DispatchMouseEvent (`ir-patches.txt` renames the original) notes
+whether CONTEXT_MENU went out at all. The page (src/player/, src/windows/context-menu.ts) shows the movie's items, then
 the built-ins its ContextMenu leaves on: Zoom In/Out, Show All, Quality, Play, Loop, Rewind, Forward, Back
 (PlayerDebugger's handlers inside CorePlayer at +68; the root timeline's frame count at ScriptThread+96 decides the
 timeline items), then Settings and About. A custom item gets MENU_ITEM_SELECT (MenuItemEventManagerAS3's steps).
 
-**Settings, storage.** src/settings/: Flash Player's Settings panel in 7.css (Privacy: camera/microphone
-ask/allow/deny, answered by AVCaptureDevice's authorization; Local Storage: the site's limit, default 100 KB, use,
-delete) and About. The app's home directory (SharedObjects, files under Documents/Library) persists in
-localStorage per SWF URL (src/player/host/): written once per frame for changed files, restored before main; over the
-limit a file stays for the session only.
+**Settings, storage.** src/settings/: Flash Player's Settings panel in 7.css (Privacy: camera/microphone ask/allow/deny,
+answered by AVCaptureDevice's authorization; Local Storage: the site's limit, default 100 KB, use, delete) and About.
+The app's home directory (SharedObjects, files under Documents/Library) persists in localStorage per SWF URL
+(src/player/host/): written once per frame for changed files, restored before main; over the limit a file stays for the
+session only.
 
 ## The Settings panel is Flash Player's own movie
 
-- **Settings panel 1:1.** An HTML panel was a look-alike. FP35 carries its own Settings
-  movie (a CWS v6 SWF, 215x138) inside the binary; `native/avm1/movies/copy_movies.py` copies it to `$W/avm1/settings.swf`
-  and puts one DoAction in front of frame 1 standing in for SettingsManager: `inputState` from FlashVars `is_*`,
-  `CheckVisibility` (without it the movie ignores clicks), `System.security.escapeDomain` (without it the domain
-  line is empty), and a 20 ms poll that reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/
-  <answer>?...")`. `src/settings/panel-movie.ts` plays it in a second player over the movie; keys go only to it while it
-  is up. The build copies it into the assets (scripts/bundle.ts).
+- **Settings panel 1:1.** An HTML panel was a look-alike. FP35 carries its own Settings movie (a CWS v6 SWF, 215x138)
+  inside the binary; `native/avm1/movies/copy_movies.py` copies it to `$W/avm1/settings.swf` and puts one DoAction in
+  front of frame 1 standing in for SettingsManager: `inputState` from FlashVars `is_*`, `CheckVisibility` (without it
+  the movie ignores clicks), `System.security.escapeDomain` (without it the domain line is empty), and a 20 ms poll that
+  reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/ <answer>?...")`.
+  `src/settings/panel-movie.ts` plays it in a second player over the movie; keys go only to it while it is up. The build
+  copies it into the assets (scripts/bundle.ts).
 
 ## The Settings panel inside the movie
 
 **Settings panel.** The panel (FP35's settings movie in a second player) was a fixed-position box over the page at the
 canvas's place: it did not move or scroll with the element and left the movie as it was. FP35 (its disassembly):
 SettingsManager::CanDisplay centres the 215 x 138 panel (times the scaling factor) in the View's client rect, the whole
-player area, not the stage rect, and returns false when that area is smaller than the panel; DoLayout gives the
-settings layer the inverse camera matrix, so the panel is 1:1 whatever the movie's scale mode. The movie is
-not stopped (IsPlayerUIActive only lets the settings movie's actions run at once; IsSettingsUIUp is used
-for full screen); Flash Player dims the movie behind the panel.
-src/settings/ now puts `#flash-settings` inside the player (the canvas's parent: the element's shadow root, or the
-test page's box, made position:relative), covering the canvas with rgba(0,0,0,.5), the panel centred at
-floor((w - 215) / 2), floor((h - 138) / 2) and kept there by a ResizeObserver. Pointer, wheel and key events stop at
-the overlay (a click on the dimmed movie gives the panel the focus back), the context menu is off there, and
-src/player/'s modal check looks for the panel in the canvas's root node (it was document-only, so it never saw a
+player area, not the stage rect, and returns false when that area is smaller than the panel; DoLayout gives the settings
+layer the inverse camera matrix, so the panel is 1:1 whatever the movie's scale mode. The movie is not stopped
+(IsPlayerUIActive only lets the settings movie's actions run at once; IsSettingsUIUp is used for full screen); Flash
+Player dims the movie behind the panel. src/settings/ now puts `#flash-settings` inside the player (the canvas's parent:
+the element's shadow root, or the test page's box, made position:relative), covering the canvas with rgba(0,0,0,.5), the
+panel centred at floor((w - 215) / 2), floor((h - 138) / 2) and kept there by a ResizeObserver. Pointer, wheel and key
+events stop at the overlay (a click on the dimmed movie gives the panel the focus back), the context menu is off there,
+and src/player/'s modal check looks for the panel in the canvas's root node (it was document-only, so it never saw a
 panel inside a shadow root). A player area smaller than 215 x 138 opens no panel, and a storage request is answered
-"deny", as CanDisplay makes Flash Player do. The movie keeps running behind the panel, as in Flash Player.
-Checked at 550x400 showall, 800x300 noscale, 300x600 exactfit, 215x138 noborder (panel fills it), 200x150 (none).
+"deny", as CanDisplay makes Flash Player do. The movie keeps running behind the panel, as in Flash Player. Checked at
+550x400 showall, 800x300 noscale, 300x600 exactfit, 215x138 noborder (panel fills it), 200x150 (none).
 
 ## Settings kept as SettingsManager keeps them
 
-**Settings panel** (src/settings/): one record as SettingsManager keeps it, per-site limits, "Remember", the storage request,
-the tab last shown; Flash Player does dim the movie behind it. **Links and page security** (navigation.c, sandbox): #2051,
-#2060, #2137, #2146, #2149 by allowScriptAccess, allowNetworking and the sites of page and movie.
+**Settings panel** (src/settings/): one record as SettingsManager keeps it, per-site limits, "Remember", the storage
+request, the tab last shown; Flash Player does dim the movie behind it. **Links and page security** (navigation.c,
+sandbox): #2051, #2060, #2137, #2146, #2149 by allowScriptAccess, allowNetworking and the sites of page and movie.
 
 ## The menu and the page's styles; device tabs
 
-**The context menu and the page's styles**: the checked items and "Quality" inherited the page's centred text. The menu starts from `all: initial` now, and
-has its own values for what a page may say about `ul` and `li` and so do the dialogs of `src/settings/`.
+**The context menu and the page's styles**: the checked items and "Quality" inherited the page's centred text. The menu
+starts from `all: initial` now, and has its own values for what a page may say about `ul` and `li` and so do the dialogs
+of `src/settings/`.
 
 **The microphone and camera tabs of the Settings panel** follow what a browser allows:
-- A browser names its devices only after a permission. Until then the lists hold a placeholder; `fwDevices` (`settings_code.py`) rebuilds the open tab's menu
-  once the names are known. Chrome's "(vvvv:pppp)" is cut off, equal names are numbered.
-- Opening the microphone tab asks nothing: a note in its empty corner says "Click here to test the microphone.", and a click asks. The camera tab has Adobe's
-  own click on the preview. The note also says when the browser waits for an answer, blocks the device, finds none, or the device is in use.
-- Chrome ignores `deviceId: { ideal }` (it opened the default device every time), so a chosen device is asked for with `exact`, and any other if it is gone.
-- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and camera_microphone.c compared with `Camera`. A choice now reaches a running
-  movie too (`CameraInstanceManager::DefaultChanged`, `MicrophoneInstanceManager::DefaultChanged` and `SettingChanged` for volume and echo).
-- Panel and movies share one permission and one open device (`clone()` of the track): cameras in Firefox and on Windows often open only once.
+
+- A browser names its devices only after a permission. Until then the lists hold a placeholder; `fwDevices`
+  (`settings_code.py`) rebuilds the open tab's menu once the names are known. Chrome's "(vvvv:pppp)" is cut off, equal
+  names are numbered.
+- Opening the microphone tab asks nothing: a note in its empty corner says "Click here to test the microphone.", and a
+  click asks. The camera tab has Adobe's own click on the preview. The note also says when the browser waits for an
+  answer, blocks the device, finds none, or the device is in use.
+- Chrome ignores `deviceId: { ideal }` (it opened the default device every time), so a chosen device is asked for with
+  `exact`, and any other if it is gone.
+- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and camera_microphone.c compared
+  with `Camera`. A choice now reaches a running movie too (`CameraInstanceManager::DefaultChanged`,
+  `MicrophoneInstanceManager::DefaultChanged` and `SettingChanged` for volume and echo).
+- Panel and movies share one permission and one open device (`clone()` of the track): cameras in Firefox and on Windows
+  often open only once.
 - Everything the panel opened stops when its tab or the panel closes.
 
 ## The menu and About as on Windows
 
 Measured from a recording of the Windows 7 projector (Flash Player 13) and from Adobe's 32 projector under Wine.
 
-- **Zoom commands.** 100% and Show All both ran AIR's `Zoom100`. That one is 100% (scale mode noScale); Show All is `DisplayList::Home`. Command 14
-  is now Show All. `state` also says whether the picture is zoomed (camera rectangle set) or at 100%, and the menu's ticks come from it: at the start Show
-  All is ticked and Zoom Out grey; after 100% that one is ticked; zoomed in, neither, and Zoom Out works. Same as Adobe's at each step.
-- **Drawing** (`context-menu.css`): Windows' thin dark blue tick as an SVG path instead of the "✔" character, also in Quality (no radio dots); 8 px
-  separators, the arrow centred, room to the right of the text; menus fade in and the chosen item fades out alone.
-- **Print...** prints the picture on the stage. The canvas can only be read in the frame that drew it, so the frame loop takes it after a redraw.
-- **About** has the layout of Adobe's dialog template (500 x 117, MS Sans Serif 8, classic OK button). Its icon is drawn here, not Adobe's; the first line
-  adds "(Reflashed)", and its tooltip has the JIT state and the licences.
-- **The dialogs are windows** (`src/settings/` `dialog`): the title bar drags them (left button; Escape puts them back; part of the title bar always stays
-  on the page), Tab stays inside, the focus returns to the movie.
-  Modal to the player only, as Adobe's: the movie is covered and a click on it makes the frame blink. The rest of the page is like another
-  program: it gets its clicks and keys and the frame turns inactive, as when the browser loses the focus (`blur`, `document.hasFocus`). The
-  window stays in the middle of the player until it is dragged; a smaller page pushes it in, a larger one gives it its place back.
-- **Selecting text**: none in the menu and the dialogs, except in fields; dragging or double-clicking in the movie selects nothing of the page; the text
-  of the player's error message can be selected.
-- **Windows' opening and closing** (`OPEN` and `CLOSE` in `src/settings/`): a perspective, scale and opacity fitted to each frame of the recording.
-  Opening: 265 ms from 0.925 of the size, tilted, fading in quickly; closing: 250 ms to 0.948, tilted the other way, fading late. No animation
-  with prefers-reduced-motion. The page behind is not darkened.
-- **Glass**: Windows 7 mixes the blurred background (49%), its brightness in the window colour (43%) and the colour (8%). For the default colour
-  #74b8fc a `backdrop-filter` and one tint give the same within 4/255 on average; the reflections keep their place on the screen. The filter is on
-  the animated element itself: on a child, an opacity below 1 above it would hide the page from it. Without `backdrop-filter`: the opaque frame.
+- **Zoom commands.** 100% and Show All both ran AIR's `Zoom100`. That one is 100% (scale mode noScale); Show All is
+  `DisplayList::Home`. Command 14 is now Show All. `state` also says whether the picture is zoomed (camera rectangle
+  set) or at 100%, and the menu's ticks come from it: at the start Show All is ticked and Zoom Out grey; after 100% that
+  one is ticked; zoomed in, neither, and Zoom Out works. Same as Adobe's at each step.
+- **Drawing** (`context-menu.css`): Windows' thin dark blue tick as an SVG path instead of the "✔" character, also in
+  Quality (no radio dots); 8 px separators, the arrow centred, room to the right of the text; menus fade in and the
+  chosen item fades out alone.
+- **Print...** prints the picture on the stage. The canvas can only be read in the frame that drew it, so the frame loop
+  takes it after a redraw.
+- **About** has the layout of Adobe's dialog template (500 x 117, MS Sans Serif 8, classic OK button). Its icon is drawn
+  here, not Adobe's; the first line adds "(Reflashed)", and its tooltip has the JIT state and the licences.
+- **The dialogs are windows** (`src/settings/` `dialog`): the title bar drags them (left button; Escape puts them back;
+  part of the title bar always stays on the page), Tab stays inside, the focus returns to the movie. Modal to the player
+  only, as Adobe's: the movie is covered and a click on it makes the frame blink. The rest of the page is like another
+  program: it gets its clicks and keys and the frame turns inactive, as when the browser loses the focus (`blur`,
+  `document.hasFocus`). The window stays in the middle of the player until it is dragged; a smaller page pushes it in, a
+  larger one gives it its place back.
+- **Selecting text**: none in the menu and the dialogs, except in fields; dragging or double-clicking in the movie
+  selects nothing of the page; the text of the player's error message can be selected.
+- **Windows' opening and closing** (`OPEN` and `CLOSE` in `src/settings/`): a perspective, scale and opacity fitted to
+  each frame of the recording. Opening: 265 ms from 0.925 of the size, tilted, fading in quickly; closing: 250 ms to
+  0.948, tilted the other way, fading late. No animation with prefers-reduced-motion. The page behind is not darkened.
+- **Glass**: Windows 7 mixes the blurred background (49%), its brightness in the window colour (43%) and the colour
+  (8%). For the default colour #74b8fc a `backdrop-filter` and one tint give the same within 4/255 on average; the
+  reflections keep their place on the screen. The filter is on the animated element itself: on a child, an opacity below
+  1 above it would hide the page from it. Without `backdrop-filter`: the opaque frame.
 
 ## Global Settings; when windows open
 
-- **Global Settings** used to open macromedia.com's `player_settings_<lang>` (a 404 now). With the extension it opens the extension's options page:
-  `options.globalSettings` goes through the page script and the bridge to the background script's `openOptionsPage`. The bridge does it only within 5 seconds of a
-  trusted click or key, once each, since `Security.showSettings` lets a movie ask for it. The extension's own player page calls it directly.
+- **Global Settings** used to open macromedia.com's `player_settings_<lang>` (a 404 now). With the extension it opens
+  the extension's options page: `options.globalSettings` goes through the page script and the bridge to the background
+  script's `openOptionsPage`. The bridge does it only within 5 seconds of a trusted click or key, once each, since
+  `Security.showSettings` lets a movie ask for it. The extension's own player page calls it directly.
 - Without the extension: a window of the player (`openGlobal` in src/settings/). The site-wide choices are `opts` in the
-  `reflashed.settings:<origin>` record; `option()` of reflashed.js reads them where it reads the extension's settings (`user()`), so both work alike:
-  the visitor's before the element's before the page's. Nothing chosen, nothing changes. Stored Data is Adobe's Website Storage and Website Privacy:
-  hosts from the stored `.sol` keys and the `domains` record; Delete needs a second click.
-- **The "?" of the Settings panel** never worked: `getHelpURL` is `ASNative(2107, 99)`, which AIR does not have. `copy_movies.py` gives the button
-  `fwHelpPage` (same length), which reports `help` to the page, and that opens Global Settings.
-- **The About window came too early.** Its animation is Windows' own 265 ms, but it began in the frame of the click. In the recording (30 pictures a
-  second) the menu is gone at picture 2891, its chosen item fades until 2898 and the window's first trace is at 2901. The menu now waits 320 ms before
-  it opens About or Global Settings. The Settings panel, 13 to 18 pictures there, takes its time to load here anyway.
+  `reflashed.settings:<origin>` record; `option()` of reflashed.js reads them where it reads the extension's settings
+  (`user()`), so both work alike: the visitor's before the element's before the page's. Nothing chosen, nothing changes.
+  Stored Data is Adobe's Website Storage and Website Privacy: hosts from the stored `.sol` keys and the `domains`
+  record; Delete needs a second click.
+- **The "?" of the Settings panel** never worked: `getHelpURL` is `ASNative(2107, 99)`, which AIR does not have.
+  `copy_movies.py` gives the button `fwHelpPage` (same length), which reports `help` to the page, and that opens Global
+  Settings.
+- **The About window came too early.** Its animation is Windows' own 265 ms, but it began in the frame of the click. In
+  the recording (30 pictures a second) the menu is gone at picture 2891, its chosen item fades until 2898 and the
+  window's first trace is at 2901. The menu now waits 320 ms before it opens About or Global Settings. The Settings
+  panel, 13 to 18 pictures there, takes its time to load here anyway.
 
 ## The start and loading screens
 
-- **One screen** (`SCREEN` and `_overlay` in src/element/) for the play button, loading and errors: a round button whose ring fills. It used to be
-  a 72-pixel circle that a small movie's box squeezed to an oval, and a bar with fixed values. All sizes are now container units (`cqmin`), so the
-  button is whole from 16 x 16 on; the text is beside it in banners, below it in larger movies (the button stays in the middle), and only a tooltip where there is no room.
-- **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a browser does not say
-  how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start one after another. The turning light is a CSS
-  transform, which goes on while the start blocks the page. The player's bytes are counted on `response.clone()`: Chrome still fills its cache of
-  compiled code then (6.9 MB, as without). A compressed answer does not tell its real length; scripts/bundle.ts writes it into `WASM_BYTES`.
-- The screen goes without a fade, once the movie has drawn its first frame. A fade begun when the movie starts is cut by that first frame, which can
-  block the page for a second (sploder.net/make/plat.php): the screen could show again after it.
-- A movie that starts by itself now loads the player beside the movie, not after it. Event `reflashed-progress` for pages with their own screen.
+- **One screen** (`SCREEN` and `_overlay` in src/element/) for the play button, loading and errors: a round button whose
+  ring fills. It used to be a 72-pixel circle that a small movie's box squeezed to an oval, and a bar with fixed values.
+  All sizes are now container units (`cqmin`), so the button is whole from 16 x 16 on; the text is beside it in banners,
+  below it in larger movies (the button stays in the middle), and only a tooltip where there is no room.
+- **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a
+  browser does not say how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start
+  one after another. The turning light is a CSS transform, which goes on while the start blocks the page. The player's
+  bytes are counted on `response.clone()`: Chrome still fills its cache of compiled code then (6.9 MB, as without). A
+  compressed answer does not tell its real length; scripts/bundle.ts writes it into `WASM_BYTES`.
+- The screen goes without a fade, once the movie has drawn its first frame. A fade begun when the movie starts is cut by
+  that first frame, which can block the page for a second (sploder.net/make/plat.php): the screen could show again after
+  it.
+- A movie that starts by itself now loads the player beside the movie, not after it. Event `reflashed-progress` for
+  pages with their own screen.
 - About's last line breaks after "and/or" and ends left of the button's edge, as in the recording.
 
 ## Out of reach of the page's styles
 
-- **A shadow tree for each** (`layer` in src/windows/context-menu.ts): the menu, its fading item, the dialogs and the Settings panel are each in a `<reflashed-window>`
-  whose shadow tree has 7.css and ctxmenu.css as one shared style sheet object. `:host { all: initial !important }` beats the page's own `!important`,
-  and the host is a popover, so the browser's top layer keeps it clear of transforms, filters, clipping and z-index around it (browsers without
-  popovers: `display: contents` on the root element). Page rules such as `body p { text-align: justify }` (sploder.net) reached About before.
+- **A shadow tree for each** (`layer` in src/windows/context-menu.ts): the menu, its fading item, the dialogs and the
+  Settings panel are each in a `<reflashed-window>` whose shadow tree has 7.css and ctxmenu.css as one shared style
+  sheet object. `:host { all: initial !important }` beats the page's own `!important`, and the host is a popover, so the
+  browser's top layer keeps it clear of transforms, filters, clipping and z-index around it (browsers without popovers:
+  `display: contents` on the root element). Page rules such as `body p { text-align: justify }` (sploder.net) reached
+  About before.
 - The movie's element, SetVariable and the like, ExternalInterface and LocalConnection do not go through these trees.
-- Outside the trees events have the host as their target and `document.activeElement` is the host: use `composedPath()` and the root's `activeElement`.
-  Ids inside are as before; the host has the id with `-host`.
-- **Content-Security-Policy**: the extension brings the sheets as a script, no longer by `insertCSS`, which
-  does not reach shadow trees; inline styles in markup are set by script (`el`); where `data:` pictures are forbidden the tick, the X and the lists'
-  arrow are drawn with gradients and clip paths (class `drawn`).
-- **About's OK button** was Windows' classic one under 7.css's blue glow, and had no pressed state. In the recording (pictures 3018-3027) it has no glow
-  and is 71 pixels wide (ours had become 75); pressed, its edges are flat and its text is a pixel right and down.
-- Tests: a test compares the menu and the windows on a bare page with pages that have hostile rules, inherited styles, a transformed and blurred
-  body and a strict policy.
+- Outside the trees events have the host as their target and `document.activeElement` is the host: use `composedPath()`
+  and the root's `activeElement`. Ids inside are as before; the host has the id with `-host`.
+- **Content-Security-Policy**: the extension brings the sheets as a script, no longer by `insertCSS`, which does not
+  reach shadow trees; inline styles in markup are set by script (`el`); where `data:` pictures are forbidden the tick,
+  the X and the lists' arrow are drawn with gradients and clip paths (class `drawn`).
+- **About's OK button** was Windows' classic one under 7.css's blue glow, and had no pressed state. In the recording
+  (pictures 3018-3027) it has no glow and is 71 pixels wide (ours had become 75); pressed, its edges are flat and its
+  text is a pixel right and down.
+- Tests: a test compares the menu and the windows on a bare page with pages that have hostile rules, inherited styles, a
+  transformed and blurred body and a strict policy.
 
 ## Windows' ding
 
-- **About's sound.** Adobe's projector imports no `MessageBeep` or `PlaySound` and About is a plain `DialogBoxParamW`, so opening and closing are silent. The one
-  sound is Windows' Default Beep for a click on the window that the dialog blocks: `Windows Ding.wav` of Windows 7's default scheme, from its start for each click.
-  This is from the imports and Windows' rules. The file is Microsoft's: `native/build/windows-ding.sh` fetches it
-  (hash checked), it is not committed, and without it there is no sound.
-- capturetest's 8 kHz check measured from 500 ms after the request; with a real sound device the microphone starts later, so it waits for the first samples.
+- **About's sound.** Adobe's projector imports no `MessageBeep` or `PlaySound` and About is a plain `DialogBoxParamW`,
+  so opening and closing are silent. The one sound is Windows' Default Beep for a click on the window that the dialog
+  blocks: `Windows Ding.wav` of Windows 7's default scheme, from its start for each click. This is from the imports and
+  Windows' rules. The file is Microsoft's: `native/build/windows-ding.sh` fetches it (hash checked), it is not
+  committed, and without it there is no sound.
+- capturetest's 8 kHz check measured from 500 ms after the request; with a real sound device the microphone starts
+  later, so it waits for the first samples.
 
 ## The reduced context menu; no loading screen
 
-- **Which menu a right-click opens** now follows Flash Player 32 (`CorePlayer::DoContextMenu`, `FindCustomContextMenu`, `AddCustomMenuItemsAS2`; platform/page/context_menu.c). We never looked at `Stage.showMenu`,
-  `stage.showDefaultContextMenu`, an ActionScript 1 or 2 `menu` (AIR has no code for it) or the main movie's own menu when nothing is under the mouse, so such movies got the full menu. The nearest object with a menu, up through its parents,
-  then the main movie's (version 7: only when nothing is under the mouse). `showMenu = false` hides the built-in items and keeps the movie's.
-- **No menu at all over an ActionScript 1 or 2 button**, or a clip with `onRelease`: AIR sends the event to the ActionScript 3 object under the mouse and these have none. It goes to the nearest parent that has one.
-- **Captions** as Flash's: `&` marks a letter (`&&` is one), names that belong to the player are refused (Settings, Print, Zoom, ...), at least 2 characters, at most 100, at most 15 items, a separator can come first in the menu.
-  `tests/movies/menus.txt` has 50 right-clicks on 26 small movies; the items were compared by eye with the menus of Adobe's projector. Not there: `ContextMenu.link` and `clipboardMenu` (ActionScript 3).
+- **Which menu a right-click opens** now follows Flash Player 32 (`CorePlayer::DoContextMenu`, `FindCustomContextMenu`,
+  `AddCustomMenuItemsAS2`; platform/page/context_menu.c). We never looked at `Stage.showMenu`,
+  `stage.showDefaultContextMenu`, an ActionScript 1 or 2 `menu` (AIR has no code for it) or the main movie's own menu
+  when nothing is under the mouse, so such movies got the full menu. The nearest object with a menu, up through its
+  parents, then the main movie's (version 7: only when nothing is under the mouse). `showMenu = false` hides the
+  built-in items and keeps the movie's.
+- **No menu at all over an ActionScript 1 or 2 button**, or a clip with `onRelease`: AIR sends the event to the
+  ActionScript 3 object under the mouse and these have none. It goes to the nearest parent that has one.
+- **Captions** as Flash's: `&` marks a letter (`&&` is one), names that belong to the player are refused (Settings,
+  Print, Zoom, ...), at least 2 characters, at most 100, at most 15 items, a separator can come first in the menu.
+  `tests/movies/menus.txt` has 50 right-clicks on 26 small movies; the items were compared by eye with the menus of
+  Adobe's projector. Not there: `ContextMenu.link` and `clipboardMenu` (ActionScript 3).
 
-- **No loading screen** (`showLoading: false`, Ruffle's `splashScreen: false`, "Loading screen" in the extension's settings) left a black box. As in Ruffle there is nothing now, the page shows through until the first frame; a click-to-play button
-  and errors still show. The About box has the credits in place of the "Compatible with" line, above Adobe's text, and a link to reflashed.pages.dev (a new tab).
+- **No loading screen** (`showLoading: false`, Ruffle's `splashScreen: false`, "Loading screen" in the extension's
+  settings) left a black box. As in Ruffle there is nothing now, the page shows through until the first frame; a
+  click-to-play button and errors still show. The About box has the credits in place of the "Compatible with" line,
+  above Adobe's text, and a link to reflashed.pages.dev (a new tab).

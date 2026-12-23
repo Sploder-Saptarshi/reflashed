@@ -11,8 +11,8 @@
 - [Video, sockets, RTMP](#video-sockets-rtmp)
 - [Site, extension and userscript](#site-extension-and-userscript)
 
-Commands run in the repository's folder. `W` is the native build's work folder: `export W=~/reflashed-build/work`, unless `all.sh` ran
-with `--work`. It holds Adobe's code and data, so nothing from it may be committed.
+Commands run in the repository's folder. `W` is the native build's work folder: `export W=~/reflashed-build/work`,
+unless `all.sh` ran with `--work`. It holds Adobe's code and data, so nothing from it may be committed.
 
 ## Building from scratch
 
@@ -23,37 +23,39 @@ airdownload.adobe.com, archive.org, github.com and the package registries:
 bash native/build/all.sh
 ```
 
-It downloads the AIR SDK, and Flash Player 35's standalone debugger for macOS for ActionScript 1 and 2. The top of the script
-lists its options.
+It downloads the AIR SDK, and Flash Player 35's standalone debugger for macOS for ActionScript 1 and 2. The top of the
+script lists its options.
 
-The result is `build/reflashed-site.zip`. If a step fails, the script shows the end of its log (all are in `~/reflashed-build/logs`).
-Run it again after fixing the cause: finished steps are skipped, unless their sources changed. To redo one, delete its file
-in `~/reflashed-build/finished`.
+The result is `build/reflashed-site.zip`. If a step fails, the script shows the end of its log (all are in
+`~/reflashed-build/logs`). Run it again after fixing the cause: finished steps are skipped, unless their sources
+changed. To redo one, delete its file in `~/reflashed-build/finished`.
 
 ## After a change
 
-| Changed | Run |
-|---|---|
-| `src/`, `site/` | nothing: `npm test` bundles first; `npm run build:site` and `npm run build:extension` for the packages |
-| `extension/` | `npm run build:extension`; `npm run build:userscript` |
-| `userscript/` | `npm run build:userscript` |
-| `native/apple`, `platform`, `runtime`, `codecs` | `player.sh`, `release.sh` |
-| `native/jit` | `jit.sh`, `player.sh`, `release.sh` |
-| `native/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh` |
-| the LLVM passes, or the retargeting itself | `all.sh` |
+| Changed                                              | Run                                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/`, `site/`                                      | nothing: `npm test` bundles first; `npm run build:site` and `npm run build:extension` for the packages |
+| `extension/`                                         | `npm run build:extension`; `npm run build:userscript`                                                  |
+| `userscript/`                                        | `npm run build:userscript`                                                                             |
+| `native/apple`, `platform`, `runtime`, `codecs`      | `player.sh`, `release.sh`                                                                              |
+| `native/jit`                                         | `jit.sh`, `player.sh`, `release.sh`                                                                    |
+| `native/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh`                                   |
+| the LLVM passes, or the retargeting itself           | `all.sh`                                                                                               |
 
 ```bash
 bash native/build/jit.sh $W
 ```
+
 ```bash
 W=$W bash native/retarget/retarget.sh $W/bitcode/armv7/<module>.bc $W/objects
 ```
+
 ```bash
 bash native/build/player.sh $W && bash native/build/release.sh $W
 ```
 
-`jit.sh`, and `native/retarget/all-modules.sh $W`, compile only what is out of date. The JIT needs `AVMPLUS=<avmplus>` if that is
-not beside the work folder.
+`jit.sh`, and `native/retarget/all-modules.sh $W`, compile only what is out of date. The JIT needs `AVMPLUS=<avmplus>`
+if that is not beside the work folder.
 
 Older browsers get a second player. Build it before a release, or when you test in them:
 
@@ -61,8 +63,9 @@ Older browsers get a second player. Build it before a release, or when you test 
 bash native/build/no-tail-calls.sh $W
 ```
 
-On GitHub, a commit with `[build]` in its message builds all of this from the sources (`.github/workflows/build.yml`), tests it and
-puts the site, the extensions and the userscript on the run's page, under Artifacts. "Run workflow" on the Actions page does too.
+On GitHub, a commit with `[build]` in its message builds all of this from the sources (`.github/workflows/build.yml`),
+tests it and puts the site, the extensions and the userscript on the run's page, under Artifacts. "Run workflow" on the
+Actions page does too.
 
 Before a commit:
 
@@ -70,10 +73,10 @@ Before a commit:
 npm run typecheck && npm run lint && npm run format && npm test
 ```
 
-`npm run lint` runs a linter for each language: ESLint with the types (`eslint.config.js`), [Ruff](https://docs.astral.sh/ruff/)
-for Python (`ruff.toml`), ShellCheck (`.shellcheckrc`) and clang-tidy for the C (`.clang-tidy`). `npm run lint:ts` and
-`npm run lint:native` are its two halves. `npm run format` runs Prettier, Ruff and clang-format. The tools that do not come with
-`npm install`:
+`npm run lint` runs a linter for each language: ESLint with the types (`eslint.config.js`),
+[Ruff](https://docs.astral.sh/ruff/) for Python (`ruff.toml`), ShellCheck (`.shellcheckrc`) and clang-tidy for the C
+(`.clang-tidy`). `npm run lint:ts` and `npm run lint:native` are its two halves. `npm run format` runs Prettier, Ruff
+and clang-format. The tools that do not come with `npm install`:
 
 ```bash
 apt-get install clang-format-18 clang-tidy-18
@@ -90,28 +93,29 @@ npm test -- corpus drag                     # files whose names contain these
 npm test -- -g "About window"               # tests whose names do
 ```
 
-The extension's tests take the packages in `build/extension`, so run `npm run build:extension` after a change. The tests run in Playwright's Chromium (`npx playwright install chromium`), or in `CHROME=<path>`.
+The extension's tests take the packages in `build/extension`, so run `npm run build:extension` after a change. The tests
+run in Playwright's Chromium (`npx playwright install chromium`), or in `CHROME=<path>`.
 
-| Folder | |
-|---|---|
-| `tests/player` | the player: `corpus` (movies that each paint green when all is well, with the JIT and without), traces recorded from Adobe's players, drawing, keyboard, sound, files, links, camera |
-| `tests/element` | `<reflashed-player>`, its options and the plug-in's methods |
-| `tests/windows` | the context menu, About, Settings |
-| `tests/extension` | the extension in Chromium and Firefox |
-| `tests/userscript` | the userscript, with a stand-in for a manager and with the real ones |
-| `tests/native` | our replacements of AIR's drawing code and VP6 against AIR's and FFmpeg's, bit for bit |
+| Folder             |                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tests/player`     | the player: `corpus` (movies that each paint green when all is well, with the JIT and without), traces recorded from Adobe's players, drawing, keyboard, sound, files, links, camera |
+| `tests/element`    | `<reflashed-player>`, its options and the plug-in's methods                                                                                                                          |
+| `tests/windows`    | the context menu, About, Settings                                                                                                                                                    |
+| `tests/extension`  | the extension in Chromium and Firefox                                                                                                                                                |
+| `tests/userscript` | the userscript, with a stand-in for a manager and with the real ones                                                                                                                 |
+| `tests/native`     | our replacements of AIR's drawing code and VP6 against AIR's and FFmpeg's, bit for bit                                                                                               |
 
 A test is skipped if what it needs is missing:
 
-| Variable | |
-|---|---|
-| `W` or `REFLASHED_WASM`, `REFLASHED_WASM_NT` | the work folder, or the two players themselves |
+| Variable                                          |                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `W` or `REFLASHED_WASM`, `REFLASHED_WASM_NT`      | the work folder, or the two players themselves                                        |
 | `FIREFOX`, `FIREFOX115`, `FIREFOX100`, `CHROME95` | other browsers, as paths. They need a display; `Xvfb :77 &` and `DISPLAY=:77` will do |
-| `VIOLENTMONKEY`, `TAMPERMONKEY`, `GREASEMONKEY` | the userscript managers for Firefox: `.xpi` files from addons.mozilla.org |
-| `RUFFLE` | a clone of [Ruffle](https://github.com/ruffle-rs/ruffle), for its movies |
-| `VP6_MOVIES` | more movies with VP6 video, separated by `:` |
-| `WORKERS` | how many tests run at a time |
-| `BENCH=1` | also measures how fast our drawing code is |
+| `VIOLENTMONKEY`, `TAMPERMONKEY`, `GREASEMONKEY`   | the userscript managers for Firefox: `.xpi` files from addons.mozilla.org             |
+| `RUFFLE`                                          | a clone of [Ruffle](https://github.com/ruffle-rs/ruffle), for its movies              |
+| `VP6_MOVIES`                                      | more movies with VP6 video, separated by `:`                                          |
+| `WORKERS`                                         | how many tests run at a time                                                          |
+| `BENCH=1`                                         | also measures how fast our drawing code is                                            |
 
 Old Firefoxes are at archive.mozilla.org (keep them from updating with `distribution/policies.json`:
 `{"policies": {"DisableAppUpdate": true}}`), old Chromes among Chromium's snapshots. Selenium fetches the drivers.
@@ -144,16 +148,16 @@ To use the page yourself, serve the site: `npm run build:site`, then `python3 bu
 
 Options of the test page, such as `--query 'jit=0&stack' --log` with `npm run play` (all in `src/testpage/index.ts`):
 
-| | |
-|---|---|
-| `jit=0` | the interpreter runs ActionScript 3 |
-| `astrace` | the movie's `trace()` |
-| `stack` | the WebAssembly stack of an error |
-| `jittrace=4` | every error that ActionScript throws, with the methods on the stack |
-| `gllog`, `glerrors` | OpenGL calls, OpenGL errors |
-| `vfstrace` | files that the player looks for and does not find |
-| `lctrace` | LocalConnection |
-| `trace`, `tracen=<n>` | Objective-C messages |
+|                       |                                                                     |
+| --------------------- | ------------------------------------------------------------------- |
+| `jit=0`               | the interpreter runs ActionScript 3                                 |
+| `astrace`             | the movie's `trace()`                                               |
+| `stack`               | the WebAssembly stack of an error                                   |
+| `jittrace=4`          | every error that ActionScript throws, with the methods on the stack |
+| `gllog`, `glerrors`   | OpenGL calls, OpenGL errors                                         |
+| `vfstrace`            | files that the player looks for and does not find                   |
+| `lctrace`             | LocalConnection                                                     |
+| `trace`, `tracen=<n>` | Objective-C messages                                                |
 
 And when building:
 
@@ -169,9 +173,10 @@ optimising compiler.
 
 ## Test movies
 
-`tests/movies/` has them by how they are judged: `corpus/` movies paint green when all is well, `adobe/` have what Adobe's player traced beside them,
-`avm1/` test one bytecode each, and those in the folder itself belong to the tests that name them. Their sources are in `src/` beside them: Haxe for ActionScript 3; for ActionScript 1 and 2, TypeScript that writes the SWF
-(`tests/lib/swf`) and scripts that it compiles. Haxe 4 is needed (`apt-get install haxe`).
+`tests/movies/` has them by how they are judged: `corpus/` movies paint green when all is well, `adobe/` have what
+Adobe's player traced beside them, `avm1/` test one bytecode each, and those in the folder itself belong to the tests
+that name them. Their sources are in `src/` beside them: Haxe for ActionScript 3; for ActionScript 1 and 2, TypeScript
+that writes the SWF (`tests/lib/swf`) and scripts that it compiles. Haxe 4 is needed (`apt-get install haxe`).
 
 ```bash
 npm run movies                      # builds all the committed ones again
@@ -184,28 +189,30 @@ The first lines of a Haxe source say how to build it:
 // movie: name=workers swf=32 size=320:240 fps=24 colour=ffffff defs=dontWaitStage
 ```
 
-`name` (the file's, if absent) allows for several movies from one source. Haxe sets `stage.align` to the top left corner by itself; `defs=dontWaitStage`
-prevents that. The sources are formatted by [haxe-formatter](https://github.com/HaxeCheckstyle/haxe-formatter) with `tests/hxformat.json`.
+`name` (the file's, if absent) allows for several movies from one source. Haxe sets `stage.align` to the top left corner
+by itself; `defs=dontWaitStage` prevents that. The sources are formatted by
+[haxe-formatter](https://github.com/HaxeCheckstyle/haxe-formatter) with `tests/hxformat.json`.
 
-`tests/movies/adobe/as2stress` has a README of its own. The scripts `tests/movies/src/*-as2.as` have no test: put them into
-a movie's first frame with [FFDec](https://github.com/jindrapetrik/jpexs-decompiler) to compare players by hand.
+`tests/movies/adobe/as2stress` has a README of its own. The scripts `tests/movies/src/*-as2.as` have no test: put them
+into a movie's first frame with [FFDec](https://github.com/jindrapetrik/jpexs-decompiler) to compare players by hand.
 
-Not committed, for comparing speed or pixels between two builds: `fxbench` (blend modes and filters), `rasterfuzz` (random
-shapes; flashVars `from=0&count=1500`), `rastertiles`, `kids` (removing many children). The last three trace checksums.
+For comparing speed or pixels between two builds, only the sources of these are committed (`npm run movies -- <name>`
+builds them): `fxbench` (blend modes and filters), `rasterfuzz` (random shapes; flashVars `from=0&count=1500`),
+`rastertiles`, `kids` (removing many children). The last three trace checksums.
 
 ## Changing how AIR behaves
 
 To replace a C++ function of AIR's:
 
-1. In `native/retarget/ir-patches.txt`, rename the definition in its module to `air_orig_<name>` and add a `declare` with the
-   original name, as the lines there do.
+1. In `native/retarget/ir-patches.txt`, rename the definition in its module to `air_orig_<name>` and add a `declare`
+   with the original name, as the lines there do.
 2. Write the function under its original name in a file of `native/platform/`. It can call `air_orig_<name>`.
 3. Run `retarget.sh` for the module, then `player.sh`.
 
 `weak-symbols.txt` is for definitions which another object also has.
 
-The ActionScript half of AIR's classes is changed in `native/as3-api/`: `flash_api.tsv` says which names a movie may see,
-`class_bodies.py` has the bodies of methods that AIR leaves empty. These compare AIR's classes with Flash Player's:
+The ActionScript half of AIR's classes is changed in `native/as3-api/`: `flash_api.tsv` says which names a movie may
+see, `class_bodies.py` has the bodies of methods that AIR leaves empty. These compare AIR's classes with Flash Player's:
 
 ```bash
 llvm-dis-18 $W/bitcode/armv7/AbcData.bc -o /tmp/abcdata.ll && llvm-dis-18 $W/bitcode/armv7/PlayerAvmCore.bc -o /tmp/avmcore.ll
@@ -213,8 +220,8 @@ python3 -I native/as3-api/diff_api.py /tmp/abcdata.ll /tmp/avmcore.ll ~/reflashe
 python3 -I native/as3-api/diff_bodies.py $W/player/as3-api/avmglue_abc.c ~/reflashed-build/flash-player-35/fp35dbg_arm64 avmglue
 ```
 
-After a change of `avmplus/air32.patch` or `avmplus/config/`, compare the structures with AIR's (`ir` is a folder with the modules
-as `.ll`):
+After a change of `avmplus/air32.patch` or `avmplus/config/`, compare the structures with AIR's (`ir` is a folder with
+the modules as `.ll`):
 
 ```bash
 export AVMPLUS=~/reflashed-build/avmplus
@@ -233,13 +240,13 @@ python3 -I native/avmplus/checks/check_vtables.py ir native/build/compile-avmplu
 In `native/avm1/tables/`:
 
 - A call that should go to another function than AIR's of the same name: `calls.tsv`.
-- A field that the matching puts in the wrong place: `layout_fixes.tsv`. The last columns of `fp35.tsv` say by which functions,
-  and how, a field was found.
+- A field that the matching puts in the wrong place: `layout_fixes.tsv`. The last columns of `fp35.tsv` say by which
+  functions, and how, a field was found.
 
 ## Adobe's players as the reference
 
-Flash Player's standalone projectors for Windows and Linux are the measure of what is right; get them yourself, they cannot be
-in this repository. Without a screen, on Ubuntu:
+Flash Player's standalone projectors for Windows and Linux are the measure of what is right; get them yourself, they
+cannot be in this repository. Without a screen, on Ubuntu:
 
 ```bash
 sudo dpkg --add-architecture i386 && sudo apt-get update
@@ -267,8 +274,8 @@ git -C ~/reflashed-build/ffmpeg checkout . && bash native/build/ffmpeg.sh ~/refl
 As configured, FFmpeg is LGPL 2.1 and linked into the player. Whoever hands out a built player has to keep to that
 licence: say so, offer FFmpeg's source with `ffmpeg.patch`, and a way to link a changed one.
 
-`?hwvideo=0` (or the option `hwVideo: false`) keeps the browser's decoder out of it, `?hwvideo=any` also takes its software
-decoder, for testing without a graphics card.
+`?hwvideo=0` (or the option `hwVideo: false`) keeps the browser's decoder out of it, `?hwvideo=any` also takes its
+software decoder, for testing without a graphics card.
 
 Clips for `tests/movies/src/video*.hx`, to put beside the movie:
 
@@ -296,8 +303,8 @@ npm run build:userscript     # build/reflashed.user.js (also in the site); its p
 npm run icons                # the extension's PNG icons, from extension/icons/reflashed.svg
 ```
 
-The first two need the released player, and the one for older browsers if they are to have it. The site has `.br` copies of its large
-files: `serve.py` sends them, as does nginx with `brotli_static on`.
+The first two need the released player, and the one for older browsers if they are to have it. The site has `.br` copies
+of its large files: `serve.py` sends them, as does nginx with `brotli_static on`.
 
 [API.md](API.md) has the options and methods. For site owners also:
 

@@ -4,197 +4,216 @@ From AIR's bitcode to a player: layouts, assembly, garbage collection, the JIT, 
 
 ## What is in AIR's iOS runtime
 
-**The SDK.** `https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip`, AIR SDK 32.0.0 build 116, 465,844,003 bytes,
-SHA-256 `0a1fc18ea9930e0d2e5931727012f64110b5630faa5d78f8572400cef5b8d28c`. The build downloads it; nothing of it is in the
-repository, and nothing of it is run.
+**The SDK.** `https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip`, AIR SDK 32.0.0 build 116,
+465,844,003 bytes, SHA-256 `0a1fc18ea9930e0d2e5931727012f64110b5630faa5d78f8572400cef5b8d28c`. The build downloads it;
+nothing of it is in the repository, and nothing of it is run.
 
 **`lib/aot/lib/libRuntimeInterpreter.arm-air.a`** (212 MB, armv7 and arm64) is what the player is made of.
-- 1149 objects for each; 1133 carry their LLVM bitcode (79 MB an architecture). The 16 without are hand-written ARM assembly: NEON
-  blitters and raster loops, dither, parts of VP6, `tDecodeBool` (29 symbols used from them).
-- The bitcode is from Xcode 10 (`APPLE_1_1000.11.45.5`), already optimised (`-Os`), `-target-abi apcs-gnu -mfloat-abi soft`.
-  Triples `armv7-apple-ios8.0.0` (908) and `thumbv7` (225), data layout
-  `e-m:o-p:32:32-f64:32:64-v64:32:64-v128:32:128-a:0:32-n32-S32`.
-- It has AVM2 (avmplus, MMgc, the interpreter, all glue), the player's core, the rasteriser and filters, the GPU renderer, SwiftShader's
-  software Stage3D, both text engines, the codecs (H.264 through Apple's VideoToolbox), JPEG, PNG, GIF, ATF, zlib, LZMA, PCRE2,
-  RTMFP and NetStream.
-- It lacks ActionScript 1 and 2's dispatch loop (`sdoactions` keeps many helpers, but nothing calls them), and the JIT: the modules of
-  NanoJIT and Halfmoon are empty.
 
-**The other library**, `libRuntimeHMAOT` with ActionScript compiled ahead of time, is of no use here: its `AbcParser::decodeAbc` takes
-only references to code that was compiled before, and throws VerifyError 1107 otherwise. Its layouts differ too: `VTable::methods` is
-at 64 there and at 32 in the interpreter's library. Two builds of the same release cannot share objects.
+- 1149 objects for each; 1133 carry their LLVM bitcode (79 MB an architecture). The 16 without are hand-written ARM
+  assembly: NEON blitters and raster loops, dither, parts of VP6, `tDecodeBool` (29 symbols used from them).
+- The bitcode is from Xcode 10 (`APPLE_1_1000.11.45.5`), already optimised (`-Os`),
+  `-target-abi apcs-gnu -mfloat-abi soft`. Triples `armv7-apple-ios8.0.0` (908) and `thumbv7` (225), data layout
+  `e-m:o-p:32:32-f64:32:64-v64:32:64-v128:32:128-a:0:32-n32-S32`.
+- It has AVM2 (avmplus, MMgc, the interpreter, all glue), the player's core, the rasteriser and filters, the GPU
+  renderer, SwiftShader's software Stage3D, both text engines, the codecs (H.264 through Apple's VideoToolbox), JPEG,
+  PNG, GIF, ATF, zlib, LZMA, PCRE2, RTMFP and NetStream.
+- It lacks ActionScript 1 and 2's dispatch loop (`sdoactions` keeps many helpers, but nothing calls them), and the JIT:
+  the modules of NanoJIT and Halfmoon are empty.
+
+**The other library**, `libRuntimeHMAOT` with ActionScript compiled ahead of time, is of no use here: its
+`AbcParser::decodeAbc` takes only references to code that was compiled before, and throws VerifyError 1107 otherwise.
+Its layouts differ too: `VTable::methods` is at 64 there and at 32 in the interpreter's library. Two builds of the same
+release cannot share objects.
 
 **What it calls outside itself**: 1,021 symbols, among them CoreFoundation 160, the Objective-C runtime 115 (65 modules,
 4,553 `objc_msgSend`), OpenGL ES 104, CoreGraphics 55, Audio Toolbox 30, threads and the like 69, Secure Transport 14,
-libc 185, libc++ 60. There is one `__cxa_throw` in the whole library, so `lowerinvoke` is safe. 500 `_setjmp` (avmplus's TRY). 308 NEON
-intrinsics in 4 modules, and 523 pieces of inline assembly in 30 modules, about 15 different ones.
+libc 185, libc++ 60. There is one `__cxa_throw` in the whole library, so `lowerinvoke` is safe. 500 `_setjmp` (avmplus's
+TRY). 308 NEON intrinsics in 4 modules, and 523 pieces of inline assembly in 30 modules, about 15 different ones.
 
 ## From armv7 to wasm32
 
-Only changing the triple gives wrong code: `llc` then uses wasm32's data layout, where 64-bit values are aligned to 8 bytes and not to 4 as
-on armv7 iOS. Accesses by type move, accesses already lowered to bytes do not, and 64-bit variadic arguments land elsewhere.
-`FreezeLayout.cpp` runs before the triple changes: every address calculation becomes one in bytes with armv7's offset, aggregates become
-byte arrays or packed structures with those offsets, and 64-bit variadic arguments are split in two. Code of ours that shares structures with
-AIR has to go the same way: compiled for `armv7-apple-ios` and pushed through the same pass.
+Only changing the triple gives wrong code: `llc` then uses wasm32's data layout, where 64-bit values are aligned to 8
+bytes and not to 4 as on armv7 iOS. Accesses by type move, accesses already lowered to bytes do not, and 64-bit variadic
+arguments land elsewhere. `FreezeLayout.cpp` runs before the triple changes: every address calculation becomes one in
+bytes with armv7's offset, aggregates become byte arrays or packed structures with those offsets, and 64-bit variadic
+arguments are split in two. Code of ours that shares structures with AIR has to go the same way: compiled for
+`armv7-apple-ios` and pushed through the same pass.
 
 The result runs at about the speed of the same bitcode compiled natively (zlib, ETC1 decoding).
 
-SQLite's module crashes `llc`; the player does not use it. LLVM 14 is useful for reading: it keeps typed pointers, which name fields. It
-can't read LLVM 18's output, so the build stays on LLVM 18.
+SQLite's module crashes `llc`; the player does not use it. LLVM 14 is useful for reading: it keeps typed pointers, which
+name fields. It can't read LLVM 18's output, so the build stays on LLVM 18.
 
 ## avmplus's headers and AIR's layouts
 
-avmplus (github.com/adobe/avmplus, 858d034, from 2016, MPL 2.0) is close to what AIR 32 was built from. It gives us the JIT's front end, and
-headers to write C++ against AIR's objects. `avmplus/air32.patch` adds the fields that came after 2016, `avmplus/config/` has the build
-settings, found by trying flags against AIR's bitcode (`avmplus/checks/force_layout.py`): DEBUGGER and TELEMETRY on, MEMORY_PROFILER, JIT and AOT off.
-339 structures are then equal in size and offsets, and so are the virtual tables of the classes we use. (The checker also reports 21 that
+avmplus (github.com/adobe/avmplus, 858d034, from 2016, MPL 2.0) is close to what AIR 32 was built from. It gives us the
+JIT's front end, and headers to write C++ against AIR's objects. `avmplus/air32.patch` adds the fields that came after
+2016, `avmplus/config/` has the build settings, found by trying flags against AIR's bitcode
+(`avmplus/checks/force_layout.py`): DEBUGGER and TELEMETRY on, MEMORY_PROFILER, JIT and AOT off. 339 structures are then
+equal in size and offsets, and so are the virtual tables of the classes we use. (The checker also reports 21 that
 differ, which are artefacts of bit fields and unions.)
 
-AIR's MMgcPortMac and MacPortUtils (Mach's virtual memory) are replaced by `platform/mmgc/mmgc_port.cpp`: WebAssembly has no virtual memory, so
-blocks are aligned and always there.
+AIR's MMgcPortMac and MacPortUtils (Mach's virtual memory) are replaced by `platform/mmgc/mmgc_port.cpp`: WebAssembly
+has no virtual memory, so blocks are aligned and always there.
 
 ## The interpreter
 
-`interpBoxed` contains a setjmp, for methods with exception handlers. LLVM's lowering of setjmp wraps the whole dispatch loop for it, which
-made the interpreter 5 to 8 times slower than native. `split_interpreter.py` makes two copies: methods without handlers run in one
-without the setjmp, and are then 1.1 to 1.8 times slower than native.
+`interpBoxed` contains a setjmp, for methods with exception handlers. LLVM's lowering of setjmp wraps the whole dispatch
+loop for it, which made the interpreter 5 to 8 times slower than native. `split_interpreter.py` makes two copies:
+methods without handlers run in one without the setjmp, and are then 1.1 to 1.8 times slower than native.
 
 It is a plain switch interpreter, about 60 ns per iteration of an empty loop even natively. That is why there is a JIT.
 
 ## The JIT
 
-The front end is avmplus's own (CodegenLIR, its verifier, nanojit's LIR library), compiled against AIR's layouts with on-stack replacement,
-interface method tables and Halfmoon off. Fields that only a JIT build has are gated by `AIRWASM_JIT` in the avmplus patch, and became
-statics, so that every class keeps AIR's layout (`diff_jit_layouts.py` checks it). `prepare_jit.py` gives the JIT's own Verifier, FrameState and so on names of
-the same length, so that AIR's stay untouched, and drops every definition AIR already has.
+The front end is avmplus's own (CodegenLIR, its verifier, nanojit's LIR library), compiled against AIR's layouts with
+on-stack replacement, interface method tables and Halfmoon off. Fields that only a JIT build has are gated by
+`AIRWASM_JIT` in the avmplus patch, and became statics, so that every class keeps AIR's layout (`diff_jit_layouts.py`
+checks it). `prepare_jit.py` gives the JIT's own Verifier, FrameState and so on names of the same length, so that AIR's
+stay untouched, and drops every definition AIR already has.
 
-AIR protects its pointers with secrets of its own: lists with `Secrets::avmSecrets.values[301]`, ByteArray's buffers with
-`Secrets::byteArrayBufferKey`. The patched headers and CodegenLIR's inline check for Vectors use the same.
+AIR protects its pointers with secrets of its own: lists with `Secrets::avmSecrets.values[301]`, ByteArray's buffers
+with `Secrets::byteArrayBufferKey`. The patched headers and CodegenLIR's inline check for Vectors use the same.
 
-**How it gets in** (`jit.cpp`). `BaseExecMgr::verifyMethod` is virtual, so the virtual table is copied with ours in it once the built-in pool is there. A
-method is compiled unless it is native, a static initialiser or failed before; otherwise AIR's verifyMethod runs, plus an entry from compiled code into the
-interpreter, which AIR leaves null. AIR's interpreter library has no interface method tables: `reflashed_jit_iface` finds the method through the
-receiver's traits, cached per call site and flushed before every sweep of the collector.
+**How it gets in** (`jit.cpp`). `BaseExecMgr::verifyMethod` is virtual, so the virtual table is copied with ours in it
+once the built-in pool is there. A method is compiled unless it is native, a static initialiser or failed before;
+otherwise AIR's verifyMethod runs, plus an entry from compiled code into the interpreter, which AIR leaves null. AIR's
+interpreter library has no interface method tables: `reflashed_jit_iface` finds the method through the receiver's
+traits, cached per call site and flushed before every sweep of the collector.
 
-**The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method, in LIR's order. Forward jumps leave nested blocks, backward jumps go
-through a `br_table` in a loop. A setjmp becomes wasm's own try and catch. Every value is a local.
+**The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method, in LIR's
+order. Forward jumps leave nested blocks, backward jumps go through a `br_table` in a loop. A setjmp becomes wasm's own
+try and catch. Every value is a local.
 
-| milliseconds, Node 22 | interpreter | JIT |
-|---|---|---|
-| integer loop, 30M iterations | 2860-3640 | 69-83 |
-| Number loop, 10M | 1370-2230 | 31-32 |
-| recursive fib(27), late-bound calls | 154-157 | 50-75 |
-| chain of 3M arrays (mostly the collector) | 2240-2450 | 1660-1880 |
+| milliseconds, Node 22                     | interpreter | JIT       |
+| ----------------------------------------- | ----------- | --------- |
+| integer loop, 30M iterations              | 2860-3640   | 69-83     |
+| Number loop, 10M                          | 1370-2230   | 31-32     |
+| recursive fib(27), late-bound calls       | 154-157     | 50-75     |
+| chain of 3M arrays (mostly the collector) | 2240-2450   | 1660-1880 |
 
-**Methods that return a Number** can't be called through `env->_implFPR` directly: a new MethodEnv's entry is `BaseExecMgr::delegateInvoke`, which returns an
-Atom, and wasm checks signatures. `reflashed_jit_dcall` resolves it first, as delegateInvoke itself does.
+**Methods that return a Number** can't be called through `env->_implFPR` directly: a new MethodEnv's entry is
+`BaseExecMgr::delegateInvoke`, which returns an Atom, and wasm checks signatures. `reflashed_jit_dcall` resolves it
+first, as delegateInvoke itself does.
 
 ## Pointers the collector must see
 
-MMgc finds pointers by scanning the stack, and what wasm keeps in locals is not there. `GcSpill.cpp` therefore stores every 32-bit value that lives across
-a call that may collect in a slot of its own on the stack, once, where it is defined. Storing it before every such call instead made the interpreter
-3 to 4 times slower; this way it costs 10 to 20%. `gc_graph.py` works out over the whole program which calls may collect. The JIT does the same for values
-used in another block or after a call.
+MMgc finds pointers by scanning the stack, and what wasm keeps in locals is not there. `GcSpill.cpp` therefore stores
+every 32-bit value that lives across a call that may collect in a slot of its own on the stack, once, where it is
+defined. Storing it before every such call instead made the interpreter 3 to 4 times slower; this way it costs 10 to
+20%. `gc_graph.py` works out over the whole program which calls may collect. The JIT does the same for values used in
+another block or after a call.
 
 `AIR_GC_MODE=2` collects at every allocation, which is how to find a pointer that is missing.
 
 ## The parts that are assembly in armv7
 
-AIR's library is fat, and its arm64 half has inline assembly in one place only, where armv7 has it in 30 modules. `AsmFix.cpp` turns the common pieces into
-LLVM IR. A function with any other, or one that uses a routine that exists as assembly only (`assembly-only.txt`), gets its arm64 body instead
-(`A64Graft.h`): structures are matched by name, padding lined up, 64-bit fields narrowed to armv7's 32, and calls cast to armv7's signatures. A graft
-that leaves any access on a structure without a match is refused. That covers 17 functions of the rasteriser, `MatrixTransformPoint`, the dispatch of VP6
-and Sorenson and `InitializeBlitLUT`. `ClipPackedShorts` is assembly in both halves and written in C (`codec_routines.c`).
+AIR's library is fat, and its arm64 half has inline assembly in one place only, where armv7 has it in 30 modules.
+`AsmFix.cpp` turns the common pieces into LLVM IR. A function with any other, or one that uses a routine that exists as
+assembly only (`assembly-only.txt`), gets its arm64 body instead (`A64Graft.h`): structures are matched by name, padding
+lined up, 64-bit fields narrowed to armv7's 32, and calls cast to armv7's signatures. A graft that leaves any access on
+a structure without a match is refused. That covers 17 functions of the rasteriser, `MatrixTransformPoint`, the dispatch
+of VP6 and Sorenson and `InitializeBlitLUT`. `ClipPackedShorts` is assembly in both halves and written in C
+(`codec_routines.c`).
 
 ## Linking the player
 
-Like Apple's linker with `-ObjC`: the 66 modules with Objective-C are linked whole, everything else comes from an archive when something refers to it. The root is
-`main`, which starts `UIApplicationMain` with AIR's `CTApplication`. In ARM's C++ ABI constructors and destructors return `this`: stubs in C have to as well.
+Like Apple's linker with `-ObjC`: the 66 modules with Objective-C are linked whole, everything else comes from an
+archive when something refers to it. The root is `main`, which starts `UIApplicationMain` with AIR's `CTApplication`. In
+ARM's C++ ABI constructors and destructors return `this`: stubs in C have to as well.
 
 ## Objective-C and Apple's frameworks
 
-AIR's iOS shell (controllers, views, text input, sound, camera) is 64 modules of Objective-C. They run as they are, on a small runtime, and
-the frameworks they use are written anew for the browser, so that as much of AIR as possible stays AIR.
+AIR's iOS shell (controllers, views, text input, sound, camera) is 64 modules of Objective-C. They run as they are, on a
+small runtime, and the frameworks they use are written anew for the browser, so that as much of AIR as possible stays
+AIR.
 
-- `ObjcLower.cpp` turns `objc_msgSend` into a lookup and an indirect call with the call site's own signature. A nil receiver gets a function that returns zero, one
-  for each signature. Selectors have one address across all modules.
-- `apple/objc-runtime/` has classes (instance variables slide when our superclass is bigger than Apple's), categories, `+load` and `+initialize`, method caches, retain
-  counts, properties and blocks.
-- The frameworks are Foundation, CoreFoundation, UIKit, CoreGraphics, CFNetwork and NSURLSession over fetch, Audio, libdispatch on the run loop, a keychain, and EAGL.
-- **Variadic methods**: clang makes a variadic call only where it sees a variadic declaration, and an armv7 callee reads the arguments from elsewhere otherwise. ObjcLower makes
-  calls to known variadic selectors anew, and sending an undeclared selector is a compile error.
-- `performSelector:`, targets and actions, timers and observers call a method with the arguments and result of its type encoding: calling a void method as one
-  that returns an object traps in wasm.
+- `ObjcLower.cpp` turns `objc_msgSend` into a lookup and an indirect call with the call site's own signature. A nil
+  receiver gets a function that returns zero, one for each signature. Selectors have one address across all modules.
+- `apple/objc-runtime/` has classes (instance variables slide when our superclass is bigger than Apple's), categories,
+  `+load` and `+initialize`, method caches, retain counts, properties and blocks.
+- The frameworks are Foundation, CoreFoundation, UIKit, CoreGraphics, CFNetwork and NSURLSession over fetch, Audio,
+  libdispatch on the run loop, a keychain, and EAGL.
+- **Variadic methods**: clang makes a variadic call only where it sees a variadic declaration, and an armv7 callee reads
+  the arguments from elsewhere otherwise. ObjcLower makes calls to known variadic selectors anew, and sending an
+  undeclared selector is a compile error.
+- `performSelector:`, targets and actions, timers and observers call a method with the arguments and result of its type
+  encoding: calling a void method as one that returns an object traps in wasm.
 
-**What AIR's launcher expects**: the app descriptor's values in Info.plist; `UILaunchStoryboardName`, or the stage is turned by 90 degrees; device orientation
-landscape-left (3) with interface orientation landscape-right (4). AIR may release its drawable after a frame and ask for another one.
+**What AIR's launcher expects**: the app descriptor's values in Info.plist; `UILaunchStoryboardName`, or the stage is
+turned by 90 degrees; device orientation landscape-left (3) with interface orientation landscape-right (4). AIR may
+release its drawable after a frame and ask for another one.
 
-**Stage3D's direct mode**: the display list reaches the screen only through `Context3D.present`. A movie that presents once shows what
-the display list was at that time.
+**Stage3D's direct mode**: the display list reaches the screen only through `Context3D.present`. A movie that presents
+once shows what the display list was at that time.
 
 ## Where iOS differs from a browser
 
-- **The screen's framebuffer.** iOS has none of the window system's, and AIR binds 0 when it means the screen. `gles.ts` maps 0 to the framebuffer with
-  EAGL's drawable.
+- **The screen's framebuffer.** iOS has none of the window system's, and AIR binds 0 when it means the screen. `gles.ts`
+  maps 0 to the framebuffer with EAGL's drawable.
 - **Big files**: AIR reads files over 64 KB on a thread. `ir-patches.txt` sends every file down the synchronous path.
-- **Stage3D's standard profile** needs "OpenGL ES 3.0" in `GL_VERSION`. AIR's rule that `configureBackBuffer`'s depth and stencil flag has to match the app
-  descriptor (error 3709) is dropped, since Flash Player has no such descriptor.
-- **The keyboard**: AIR for iOS has no path for a hardware keyboard. `keyboard_events.py` makes `reflashed_key_event` out of `CTPlayer::PostKeyboardEvent`, which sends down,
-  press and up in one.
+- **Stage3D's standard profile** needs "OpenGL ES 3.0" in `GL_VERSION`. AIR's rule that `configureBackBuffer`'s depth
+  and stencil flag has to match the app descriptor (error 3709) is dropped, since Flash Player has no such descriptor.
+- **The keyboard**: AIR for iOS has no path for a hardware keyboard. `keyboard_events.py` makes `reflashed_key_event`
+  out of `CTPlayer::PostKeyboardEvent`, which sends down, press and up in one.
 
 ## isle.swf: a huge JIT method; members of NSSet
 
-- **isle.swf** (a 440 MB CrossBridge/FlasCC game, 554 MB uncompressed): the browser rejected one JIT module
-  ("local count too large"): the back end gave every LIR value its own wasm local and V8 allows 50,000 per function.
-  The method then ran in AIR's interpreter, with two stalls of 2.4-3.2 s before the LEGO logo. Now `assignLocals`
-  shares locals between values whose live ranges don't overlap (LIR is SSA in program order; a value lives from its
-  definition to its last use, stretched to the source of every back edge whose label it is live across, and to the
-  end when it is live across the setjmp resume point); allocp values keep their own local (the prologue sets them).
-  A method that still needs more than 49,000 locals, or a body over 7.6 MB, stays in the interpreter without being
-  sent to the browser. isle: 0 rejected, stalls 1.7-1.9 s and 1.2 s, LEGO logo at 20.5-22.5 s instead of 25-26 s
-  (headless SwiftShader).
+- **isle.swf** (a 440 MB CrossBridge/FlasCC game, 554 MB uncompressed): the browser rejected one JIT module ("local
+  count too large"): the back end gave every LIR value its own wasm local and V8 allows 50,000 per function. The method
+  then ran in AIR's interpreter, with two stalls of 2.4-3.2 s before the LEGO logo. Now `assignLocals` shares locals
+  between values whose live ranges don't overlap (LIR is SSA in program order; a value lives from its definition to its
+  last use, stretched to the source of every back edge whose label it is live across, and to the end when it is live
+  across the setjmp resume point); allocp values keep their own local (the prologue sets them). A method that still
+  needs more than 49,000 locals, or a body over 7.6 MB, stays in the interpreter without being sent to the browser.
+  isle: 0 rejected, stalls 1.7-1.9 s and 1.2 s, LEGO logo at 20.5-22.5 s instead of 25-26 s (headless SwiftShader).
 - **`[unimpl] InterruptionListener copyWithZone:`**: our NSSet stored members as dictionary keys, which copies them;
   NSSet only retains. AIR's CTAudioSessionManager keeps its InterruptionListener objects (not NSCopying) in an
   NSMutableSet. FWDict has `fwRetainKeys` now; NSSet's dictionary retains its keys.
 
 ## Memory of big movies
 
-**Memory** (sm64, isle). c-library/memory.c has a coalescing allocator for big blocks; JIT modules are merged in batches; SWFs over
-1 MB stay outside wasm memory (platform/system/file_system.c "held" files). isle: 1467 -> 1047 MB at the peak.
+**Memory** (sm64, isle). c-library/memory.c has a coalescing allocator for big blocks; JIT modules are merged in
+batches; SWFs over 1 MB stay outside wasm memory (platform/system/file_system.c "held" files). isle: 1467 -> 1047 MB at
+the peak.
 
 ## Crashes
 
-**Crashes.** AVM1's string comparison wrote past a buffer. A heap growth close to 4 GB wrapped (platform/system/gc_heap.c). Endless
-recursion ends in #1023 at the wasm stack's limit. Long trace lines are no longer cut.
+**Crashes.** AVM1's string comparison wrote past a buffer. A heap growth close to 4 GB wrapped
+(platform/system/gc_heap.c). Endless recursion ends in #1023 at the wasm stack's limit. Long trace lines are no longer
+cut.
 
 ## Memory after a restart, and large blocks
 
-**After `destroy()` nothing may point at the player**, or its whole wasm memory stays (72 MB per restart in a small game). What did:
-an open MessagePort with a handler (the threads' `chan`), the cursor timer, a function put over `gl.getError` (the element keeps its
-canvas, the canvas its context, the context our closure), `PermissionStatus.onchange`, and the ExternalInterface callbacks, which are
-methods on the element: they go away with the movie now. A test looks for them with WeakRefs after a forced collection.
-With a big canvas the process still grows for about a dozen restarts and then stays level (measured over 18): every player is
-collected by then, so it is probably Chromium keeping the buffers of recent WebGL contexts.
+**After `destroy()` nothing may point at the player**, or its whole wasm memory stays (72 MB per restart in a small
+game). What did: an open MessagePort with a handler (the threads' `chan`), the cursor timer, a function put over
+`gl.getError` (the element keeps its canvas, the canvas its context, the context our closure),
+`PermissionStatus.onchange`, and the ExternalInterface callbacks, which are methods on the element: they go away with
+the movie now. A test looks for them with WeakRefs after a forced collection. With a big canvas the process still grows
+for about a dozen restarts and then stays level (measured over 18): every player is collected by then, so it is probably
+Chromium keeping the buffers of recent WebGL contexts.
 
-**The movie's file** is not kept twice: the player has it in its own memory, so the element and `host_file_read` drop theirs (over 1 MB) and
-fetch it again (from the browser's cache) if the movie is started again.
+**The movie's file** is not kept twice: the player has it in its own memory, so the element and `host_file_read` drop
+theirs (over 1 MB) and fetch it again (from the browser's cache) if the movie is started again.
 
-**Blocks of 1 MB and more** come straight from malloc now and go back when they are freed (MMgc's `LargeAlloc`, as on Windows; it was off
-because wasm has no virtual memory, see `mmgc_port.cpp` and `ir-patches.txt`). In the heap's own regions a growing ByteArray left every earlier size
-behind, and small blocks in a region's tail kept it from being released. isle: 1065 -> 862 MB (528 of them are the unpacked SWF).
-Checked against Adobe's player: lengths over the limit (Error #1000), growing, shrinking, zeroed memory, compress, Vectors,
-domainMemory resized while in use, large BitmapData. A 512 MB string or `new Vector.<Number>(0x1fffffff)` stops both players.
+**Blocks of 1 MB and more** come straight from malloc now and go back when they are freed (MMgc's `LargeAlloc`, as on
+Windows; it was off because wasm has no virtual memory, see `mmgc_port.cpp` and `ir-patches.txt`). In the heap's own
+regions a growing ByteArray left every earlier size behind, and small blocks in a region's tail kept it from being
+released. isle: 1065 -> 862 MB (528 of them are the unpacked SWF). Checked against Adobe's player: lengths over the
+limit (Error #1000), growing, shrinking, zeroed memory, compress, Vectors, domainMemory resized while in use, large
+BitmapData. A 512 MB string or `new Vector.<Number>(0x1fffffff)` stops both players.
 
 ## Out of memory; damaged files
 
-**Out of memory**: AIR shuts the player down from inside itself and waits for its own thread, so the page hung. The movie stops now
-(`CorePlayer::OutOfMemoryShutdown`, platform/system/script_timeout.c). Adobe's process ends there.
+**Out of memory**: AIR shuts the player down from inside itself and waits for its own thread, so the page hung. The
+movie stops now (`CorePlayer::OutOfMemoryShutdown`, platform/system/script_timeout.c). Adobe's process ends there.
 
-**Damaged movies** (`npm run fuzz:files`): copies of 772 movies with 1 to 12 random changes each. The first 1600 or so found the two hangs above
-(endless script, out of memory) and no traps; 1200 more with both fixed found nothing.
+**Damaged movies** (`npm run fuzz:files`): copies of 772 movies with 1 to 12 random changes each. The first 1600 or so
+found the two hangs above (endless script, out of memory) and no traps; 1200 more with both fixed found nothing.
 
-**Damaged files that movies load** (`DATA=1 npm run fuzz:files`): PNG, JPEG, GIF, SWF, MP3, FLV,
-MP4 and plain data for zlib, AMF, XML, JSON, CSS, regular expressions and shaders. A PNG whose data is cut or wrong stopped the movie:
-`SObject::BuildEdges` asks the fill's bitmap whether its edges snap to pixels, but a bitmap that does not decode has turned the fill into a
-plain colour by then, and the pointer was colour bytes. The answer was not used (edges are not snapped, as on Windows), so
-`ir-patches.txt` takes the question out.
+**Damaged files that movies load** (`DATA=1 npm run fuzz:files`): PNG, JPEG, GIF, SWF, MP3, FLV, MP4 and plain data for
+zlib, AMF, XML, JSON, CSS, regular expressions and shaders. A PNG whose data is cut or wrong stopped the movie:
+`SObject::BuildEdges` asks the fill's bitmap whether its edges snap to pixels, but a bitmap that does not decode has
+turned the fill into a plain colour by then, and the pointer was colour bytes. The answer was not used (edges are not
+snapped, as on Windows), so `ir-patches.txt` takes the question out.

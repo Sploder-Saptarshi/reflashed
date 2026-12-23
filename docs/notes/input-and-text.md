@@ -4,44 +4,45 @@ Keyboard, mouse, cursors, focus, text fields, fonts.
 
 ## Mouse, wheel, stage size, device text
 
-**Input and stage.** `reflashed_mouse(type, x, y, buttons)` (platform/page/mouse.c) drives coreplayer::View's Mouse*/RightMouse*/
-MiddleMouse* entry points; coordinates are drawing-buffer pixels (the bundle asks for AIR's "high" display
-resolution when devicePixelRatio > 1, as a Retina iPad). Cursor: AIR never asks, so View::CalculateCursor runs
+**Input and stage.** `reflashed_mouse(type, x, y, buttons)` (platform/page/mouse.c) drives coreplayer::View's
+Mouse*/RightMouse*/ MiddleMouse* entry points; coordinates are drawing-buffer pixels (the bundle asks for AIR's "high"
+display resolution when devicePixelRatio > 1, as a Retina iPad). Cursor: AIR never asks, so View::CalculateCursor runs
 after each mouse event and the page sets the CSS cursor (hand, I-beam). Resize: UIKit autoresizing in apple/fw and
 DisplayList::Invalidate after a resize (noScale stages redraw). Wheel: AIR has no View::MouseWheel; mouse_wheel.c does
-Flash Player's part: MouseEvent.MOUSE_WHEEL to the object under the mouse (HitButton, else the root), AS2
-`Mouse` listeners' onMouseWheel through CorePlayer::InvokeListenerScripts, and TextField scrolling.
-TextField.mouseWheelEnabled is a stub (false) in AIR: kept in mouse_wheel.c (on unless turned off).
+Flash Player's part: MouseEvent.MOUSE_WHEEL to the object under the mouse (HitButton, else the root), AS2 `Mouse`
+listeners' onMouseWheel through CorePlayer::InvokeListenerScripts, and TextField scrolling. TextField.mouseWheelEnabled
+is a stub (false) in AIR: kept in mouse_wheel.c (on unless turned off).
 
-**Text.** Device text draws through CGContextShowGlyphsWithAdvances: `glyphs.ts` renders TrueType outlines from
-the Liberation fonts (`src/assets/fonts`, SIL OFL; Arial/Times/Courier metrics) into wasm memory. CGFontCopyTableTags
-must return raw tag numbers (AIR checks for 'glyf'/'CFF '). roundf/round/ldexp in c-library/math.c compiled to calls to
+**Text.** Device text draws through CGContextShowGlyphsWithAdvances: `glyphs.ts` renders TrueType outlines from the
+Liberation fonts (`src/assets/fonts`, SIL OFL; Arial/Times/Courier metrics) into wasm memory. CGFontCopyTableTags must
+return raw tag numbers (AIR checks for 'glyf'/'CFF '). roundf/round/ldexp in c-library/math.c compiled to calls to
 themselves (infinite recursion hidden by the 60 KB stack): written out.
 
 ## Text colour; Key.isDown
 
-- **Text colour.** CoreGraphics glyphs() drew red and blue swapped into BGRA contexts (`(info & 0x7000) == 0x2000`):
-  the settings movie's blue text was orange. Fixed in apple/CoreGraphics/CoreGraphics.m.
+- **Text colour.** CoreGraphics glyphs() drew red and blue swapped into BGRA contexts (`(info & 0x7000) == 0x2000`): the
+  settings movie's blue text was orange. Fixed in apple/CoreGraphics/CoreGraphics.m.
 - **SMBZ spacebar (Key.isDown).** AIR iOS stubs `CTPlayer::IsKeyDown` to return false (no hardware keyboard), so AS2
-  `Key.isDown` was never true. `platform/page/key_state.c` overrides it (`weak-symbols.txt`) with `host_key_down`, a set of
-  held key codes that src/player/ keeps from keydown/keyup (cleared on blur). SMBZ now continues on space.
+  `Key.isDown` was never true. `platform/page/key_state.c` overrides it (`weak-symbols.txt`) with `host_key_down`, a set
+  of held key codes that src/player/ keeps from keydown/keyup (cleared on blur). SMBZ now continues on space.
 
 ## Input text fields
 
-Clicking an input TextField (stick-rpg's name field) stopped the player: AIR's TextEditController
-(CTTextEditController, the iOS soft-keyboard editor) puts a UITextField or UITextView over the field, and our UIKit
-had neither (stubgen's placeholder answered alloc only). `apple/UIKit/UITextField.m` now has both (UITextView a subclass of UITextField)
-as UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is
-needed: the browser's keys reach the Flash text field through reflashed_key (CTPlayer::PostKeyboardEvent), as on the
-desktop player.
+Clicking an input TextField (stick-rpg's name field) stopped the player: AIR's TextEditController (CTTextEditController,
+the iOS soft-keyboard editor) puts a UITextField or UITextView over the field, and our UIKit had neither (stubgen's
+placeholder answered alloc only). `apple/UIKit/UITextField.m` now has both (UITextView a subclass of UITextField) as
+UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is needed:
+the browser's keys reach the Flash text field through reflashed_key (CTPlayer::PostKeyboardEvent), as on the desktop
+player.
 
 ## Text fields, the Edit menu, right-click, cursors
 
 Reference: Flash Player 32 projectors, the Linux one on Xvfb and the Windows one under Wine (see HOWTO).
 
 **Text fields** (stick-rpg). AIR for iOS leaves the caret, the selection and the keys to UITextField.
-native/retarget/text_selection.py puts calls to platform/script/text_fields.c into RichEdit::Draw where FP35 draws them; the same file gives
-HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's clipboard. Held keys repeat.
+native/retarget/text_selection.py puts calls to platform/script/text_fields.c into RichEdit::Draw where FP35 draws them;
+the same file gives HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's
+clipboard. Held keys repeat.
 
 **The Edit menu.** AIR's View::RightMouseDown still has the desktop rules: a right press on a selectable field without
 the focus gives it the focus and the caret, and no menu shows; on the focused field Flash shows Cut, Copy, Paste,
@@ -58,36 +59,43 @@ platform/page/cursor.c keeps the registry and the page shows url() cursors. Mous
 
 ## Keyboard, focus, mouse, buttons
 
-**Keyboard and focus.** A touch device has no key state and is always active. Key.isDown, isToggled, activate/deactivate,
-keyLocation and the layout's key codes come from the page (key_state.c, keyboard_events.py). View::HandleKeyPress sends copy, cut,
-paste and selectAll to a focused object that is not a text field, never without a focus.
-- Text without a key (mode bit 16, Windows' WM_CHAR): input methods, characters outside the BMP one UTF-16 unit at a time.
+**Keyboard and focus.** A touch device has no key state and is always active. Key.isDown, isToggled,
+activate/deactivate, keyLocation and the layout's key codes come from the page (key_state.c, keyboard_events.py).
+View::HandleKeyPress sends copy, cut, paste and selectAll to a focused object that is not a text field, never without a
+focus.
+
+- Text without a key (mode bit 16, Windows' WM_CHAR): input methods, characters outside the BMP one UTF-16 unit at a
+  time.
 - A dead key (bit 17) has a keyDown and no text. The page is not told its character: the US layout's is used.
-- A browser only offers input methods and phone keyboards on an editable element. An invisible textarea has the page's focus
-  while a Flash text field has the movie's (UITextField becomeFirstResponder, src/player/ `textInput`). Only on Android are
-  words shown while being composed. Tested with Chromium's composition events, not on a phone or a Mac.
+- A browser only offers input methods and phone keyboards on an editable element. An invisible textarea has the page's
+  focus while a Flash text field has the movie's (UITextField becomeFirstResponder, src/player/ `textInput`). Only on
+  Android are words shown while being composed. Tested with Chromium's composition events, not on a phone or a Mac.
 
-**Mouse.** AIR for phones takes a press near an object for one on it (ProximalHitInfo in DisplayList::HitButton, 40 times the
-display scale). Flash Player has no such thing: the radius is 0 now (`ir-patches.txt`). A click where the mouse already is sends no
-mouseMove.
+**Mouse.** AIR for phones takes a press near an object for one on it (ProximalHitInfo in DisplayList::HitButton, 40
+times the display scale). Flash Player has no such thing: the radius is 0 now (`ir-patches.txt`). A click where the
+mouse already is sends no mouseMove.
 
-**Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; `ir-patches.txt` puts them back.
+**Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; `ir-patches.txt` puts
+them back.
 
 ## Focus at the start
 
-**Focus.** The window of the first frames is focused as in the projector. Off-stage display objects have a display (geometry,
-text measurement and hit tests work before addChild).
+**Focus.** The window of the first frames is focused as in the projector. Off-stage display objects have a display
+(geometry, text measurement and hit tests work before addChild).
 
 ## The mouse wheel in ActionScript 2
 
-**The mouse wheel in AS2**: text fields did not scroll at all, since they have no DisplayObject and the wheel stopped there; now it goes to the field's
-RichEdit in both languages. `Mouse` listeners get the clip under the mouse as second argument (`SObject::GetOwnerThread` of `DisplayList::HitTest`).
+**The mouse wheel in AS2**: text fields did not scroll at all, since they have no DisplayObject and the wheel stopped
+there; now it goes to the field's RichEdit in both languages. `Mouse` listeners get the clip under the mouse as second
+argument (`SObject::GetOwnerThread` of `DisplayList::HitTest`).
 
 ## A drag that leaves the player
 
-- **The mouse leaves.** Nothing told the movie: no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and hover states stayed. It is `View::CancelCapture(true)` (reflashed_mouse type 8),
-  sent once on leaving, also in the middle of a drag, as Adobe's Flash Player 32 does (then an AS2 button gets `onReleaseOutside` at once). Not for a lifted finger.
-  A test compares every event of a drag with that player's trace: AS2 is identical; in AS3 one `mouseMove` names the stage where Flash names the root, when the
-  dragged object arrives under the pointer in that same move.
-- A dragged object waits at the edge while the pointer is outside, and after a release outside `startDrag` goes on when the pointer comes back, if the movie stops it only in a
-  button's own mouseUp. sploder.net's 3D creator does that; the same drag in Adobe's player gives the same pictures.
+- **The mouse leaves.** Nothing told the movie: no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and hover states
+  stayed. It is `View::CancelCapture(true)` (reflashed_mouse type 8), sent once on leaving, also in the middle of a
+  drag, as Adobe's Flash Player 32 does (then an AS2 button gets `onReleaseOutside` at once). Not for a lifted finger. A
+  test compares every event of a drag with that player's trace: AS2 is identical; in AS3 one `mouseMove` names the stage
+  where Flash names the root, when the dragged object arrives under the pointer in that same move.
+- A dragged object waits at the edge while the pointer is outside, and after a release outside `startDrag` goes on when
+  the pointer comes back, if the movie stops it only in a button's own mouseUp. sploder.net's 3D creator does that; the
+  same drag in Adobe's player gives the same pictures.
