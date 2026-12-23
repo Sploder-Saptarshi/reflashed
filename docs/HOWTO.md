@@ -47,6 +47,7 @@ QS='?test=1' node web/eltest.js                       # the element; PAGE=api: o
 node airwasm/web/settingstest.js                      # also capturetest, filetest, keytest, pagetest
 node tools/tests/leak.js                              # nothing left after destroy()
 node tools/tests/adobe/run.js                         # traces against those recorded from Adobe's player
+node tools/tests/fuzz.js 0 500 *.swf                  # damaged copies of movies: prints those that trap or hang
 RUFFLE=<ruffle clone> OUT=res.json node airwasm/web/ruffle.js [regex]   # Ruffle's movies with Adobe's traces (about 4700)
 ```
 

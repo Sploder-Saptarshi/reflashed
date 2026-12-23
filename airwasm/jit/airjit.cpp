@@ -206,25 +206,34 @@ public:
     }
 };
 
-/* Workers (plat/green.c) share the page's one thread, so a loop has to give way now and then. A core that does so has its
-   `interrupted` left at SafepointPoll: the check at every loop's back edge then comes to handleInterruptToplevel, which looks at the
-   clock once in a while and lets the others run when the time is up. Compiled worker code counts in air_poll_left itself. */
+/* There is one thread, so what Flash does from others is done from the check at every loop's back edge: a script is stopped after
+   15 seconds (#1502, then #1503), and workers (plat/green.c) get their turn. Compiled code counts in air_poll_left and comes to
+   handleInterruptToplevel once in a while; the interpreter comes at every turn, because `interrupted` is left at SafepointPoll. */
 extern "C" {
 bool air_is_main(void); void air_thread_core(void* core); bool air_slice_poll(void); void air_yield_gate(void);
 void* air_core_player(void* core) { return core ? *(void**)((char*)((AvmCore*)core)->gc + 836) : 0; }   // GC -> CorePlayer
 void air_core_arm(void* core) { AvmCore* c = (AvmCore*)core; if (c->interrupted == AvmCore::NotInterrupted) c->interrupted = AvmCore::SafepointPoll; }
 AvmCore* air_main_core;
+extern int air_poll_left;
 // a wait on the main thread that nothing can end (the page called straight into the player): the script ends as after a timeout
-void air_main_deadlock(void) { if (air_main_core) air_main_core->raiseInterrupt(AvmCore::ScriptTimeout); }
+void air_main_deadlock(void) { if (air_main_core) { air_main_core->raiseInterrupt(AvmCore::ScriptTimeout); air_poll_left = 0; } }
+}
+// PlayerAvmCore's timer thread (ScriptTimeoutProc) as a look at its deadline. Its fields: 2036 the deadline, 2044 a script runs, 2045 the clock stands
+uint32_t GetProcessTime();
+extern "C" bool air_timeout_off(AvmCore*) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
+extern "C" void air_script_timeout(void* core)
+{
+    char* c = (char*)core;
+    if (c && c[2044] && !c[2045] && GetProcessTime() > *(uint32_t*)(c + 2036) && !air_timeout_off((AvmCore*)core)) ((AvmCore*)core)->raiseInterrupt(AvmCore::ScriptTimeout);
 }
 void AvmCore::handleInterruptToplevel(Toplevel* toplevel, bool canUnwindStack)   // (AIR's is weak: tools/air/weaken.txt)
 {
     AvmCore* core = toplevel->core();
-    if (core->interrupted == SafepointPoll) {
+    if (core->interrupted == SafepointPoll || core->interrupted == NotInterrupted) {
         if (air_slice_poll()) air_yield_gate();
-        if (core->pending_interrupt == NotInterrupted || !canUnwindStack) return;
-        core->interrupted = NotInterrupted;
-        InterruptReason reason = core->pending_interrupt;
+        InterruptReason reason = core->pending_interrupt != NotInterrupted ? core->pending_interrupt : core->interrupted;
+        if (reason == NotInterrupted || reason == SafepointPoll || !canUnwindStack) return;
+        core->interrupted = reason == ScriptTimeout ? SafepointPoll : NotInterrupted;
         core->pending_interrupt = NotInterrupted;
         core->interrupt(toplevel, reason);
     }
@@ -251,7 +260,7 @@ extern "C" void airjit_init(AvmCore* core)
     avmplus::Config::jitconfig = JitConfig();
     if (!PoolObject::codeMgr) PoolObject::codeMgr = mmfx_new(CodeMgr(&nj));   // one for the movie and its workers
     new JitSweepCallback(core->GetGC());
-    air_thread_core(core); if (!air_is_main()) air_core_arm(core);
+    air_thread_core(core); air_core_arm(core);
 
     // Swap BaseExecMgr::verifyMethod (the last slot of the primary vtable) for ours. core->exec is the
     // ExecMgr base at +4; the primary vtable belongs to the whole BaseExecMgr.

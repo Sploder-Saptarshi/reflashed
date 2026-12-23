@@ -34,7 +34,7 @@ static T *me = threads;
 static unsigned tls_next = 1, stamp;
 static int active;                 // a thread was made: until then every lock is free and stays unrecorded
 static double slice_end; static int polls = 16; static double poll_at;
-int air_poll_left = 16;            // safepoint polls until the next look at the clock; compiled worker code counts it down itself
+int air_poll_left = 16;            // safepoint polls until the next look at the clock; compiled code counts it down itself
 
 static inline void *sp_get(void) { void *p; __asm__ volatile("global.get __stack_pointer\nlocal.set %0" : "=r"(p)); return p; }
 static inline void sp_set(void *p) { __asm__ volatile("local.get %0\nglobal.set __stack_pointer" : : "r"(p) : "memory"); }
@@ -103,13 +103,15 @@ EXPORT("air_thread_main") __attribute__((noinline)) void air_thread_main(int id)
 // a thread died of a wasm trap: what it held stays locked, as after a crash, but the page goes on in the main thread's state
 EXPORT("air_thread_died") void air_thread_died(int id) { T *t = &threads[id]; if (me == t) { leave(t); enter(threads); sp_set(threads->sp); } t->done = 1; }
 
-// ---- slices: called from the safepoint poll of a worker's code; true when the thread should give way
+// ---- slices: called from the safepoint poll of ActionScript loops (jit/airjit.cpp); true when the thread should give way
+void air_script_timeout(void *core);
 _Bool air_slice_poll(void) {
-  if (!active || --air_poll_left > 0 || !may_wait()) return 0;
+  if (--air_poll_left > 0) return 0;
   double now = host_now();
-  if (poll_at) { double d = now - poll_at; polls = d > 2 ? polls / 4 + 1 : d > 1 ? polls / 2 + 1 : d < .25 && polls < 256 ? polls * 2 : polls; }   // about one look at the clock per ms
+  if (poll_at) { double d = now - poll_at; polls = d > 2 ? polls / 4 + 1 : d > 1 ? polls / 2 + 1 : d < .25 && polls < (active ? 256 : 4096) ? polls * 2 : polls; }   // about one look at the clock per ms
   poll_at = now; air_poll_left = polls;
-  return now >= slice_end;
+  if (me == threads) air_script_timeout(me->core);
+  return active && may_wait() && now >= slice_end;
 }
 
 // ---- pthreads

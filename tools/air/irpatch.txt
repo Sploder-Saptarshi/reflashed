@@ -453,3 +453,13 @@ microphone $a declare void @_ZN11TThreadWait7DoSleepEi(i32)
 # airwasm/plat/protochain.c does it with an end
 splay /^define .*@_ZN12ScriptObject7SetSlotERK10ScriptAtomS2_t\(/,/^\}/{/WriteBarrierRCEPKvS2_\(ptr nonnull %[0-9]+, ptr %/,/icmp eq ptr/s/load ptr, ptr (%[0-9]+), align 4$/call ptr @air_proto_events(ptr \1)/}
 splay $a declare ptr @air_proto_events(ptr)
+# splayer: scripts end after 15 seconds as in Flash Player; AIR's CorePlayer starts with the limit off (jit/airjit.cpp air_script_timeout, plat/stuck.c)
+splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/{/ptr %0, i32 936$/{n;s/store i8 1,/store i8 0,/}}
+# the scopes a script runs in (EnterScriptTimeout) start the clock, which AIR leaves out: plat/stuck.c air_enter_timeout
+EventDispatcherGlue /^define .*@_ZN7avmplus18EnterScriptTimeoutC2E/,/^}/{/getelementptr inbounds i8, ptr %0, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @air_enter_timeout(ptr \2, ptr \1)/}}
+ExternalInterfaceGlue /^define .*@_ZN7avmplus19ExternalCallbackAS36CallInE/,/^}/{/getelementptr inbounds i8, ptr %5, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @air_enter_timeout(ptr \2, ptr \1)/}}
+PlayerAvmCore /^define .*@_ZN7avmplus13PlayerAvmCore13RunAbcBuffersEv/,/^}/{/getelementptr inbounds i8, ptr %2, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @air_enter_timeout(ptr \2, ptr \1)/}}
+PlayerAvmCore /^define .*@_ZN7avmplus13PlayerAvmCore20ExecuteQueuedScriptsEv/,/^}/{/getelementptr inbounds i8, ptr %4, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @air_enter_timeout(ptr \2, ptr \1)/}}
+EventDispatcherGlue $a declare void @air_enter_timeout(ptr, ptr)
+ExternalInterfaceGlue $a declare void @air_enter_timeout(ptr, ptr)
+PlayerAvmCore $a declare void @air_enter_timeout(ptr, ptr)

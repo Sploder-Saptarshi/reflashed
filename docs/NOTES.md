@@ -2392,3 +2392,15 @@ pictures, movies, sounds and texts on another site give the events and status co
 
 **build_all.sh** redoes finished steps whose sources changed since (`redo`), so `git pull` and running it again is enough.
 **The Ruffle page** (`ruffle.html`) did not wait for a frame during simulated input since Workers came in (frames may be promises).
+
+**Scripts that never end** stop after 15 seconds as in Flash Player. AIR has this limit switched off and partly compiled out:
+- `CorePlayer`'s constructor sets "no limit" (byte 936), and `EnterScriptTimeout`'s constructor does not start the clock; irpatch.txt puts
+  both back (`air_enter_timeout` in `plat/stuck.c`). The end of the scope, the deadline and the errors were still there.
+- AS3: error #1502, which a script can catch, then #1503, which it cannot. The JIT counts loop turns down (`air_poll_left`), and looks
+  at the clock at 0 (`air_slice_poll`, `air_script_timeout`); the interpreter polls likewise. Cost: nothing measurable in most loops, about 10% in the
+  tightest vector loop. Recursion without a loop is not stopped, and is not in Adobe's player either. `tools/tests/adobe/endless.swf` prints what Adobe's prints.
+- AS2: the question "A script in this movie is causing Adobe Flash Player to run slowly" (`confirm`; the host option `scriptStuck` replaces it).
+  A frame that may not show dialogs gets the answer "yes".
+
+**Out of memory**: AIR shuts the player down from inside itself and waits for its own thread, so the page hung. The movie stops now
+(`CorePlayer::OutOfMemoryShutdown`, plat/stuck.c). Adobe's process ends there.

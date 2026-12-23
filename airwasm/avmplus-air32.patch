@@ -200,7 +200,7 @@ index 3315f63..d9dc547 100644
  
  
 diff --git a/core/CodegenLIR.cpp b/core/CodegenLIR.cpp
-index 2fd7909..9322802 100644
+index 2fd7909..b753c6e 100644
 --- a/core/CodegenLIR.cpp
 +++ b/core/CodegenLIR.cpp
 @@ -220,7 +220,11 @@ namespace avmplus
@@ -226,7 +226,7 @@ index 2fd7909..9322802 100644
 +    // concrete method up at run time, cached per call site (airwasm/jit/airjit.cpp).
 +    MethodEnv* airjit_iface(VTable* vtable, void* site);
 +    void* airjit_newIfaceSite(MethodInfo* m);
-+    extern "C" bool air_is_main(void); extern "C" int air_poll_left;   // airwasm/plat/green.c
++    extern "C" int air_poll_left;   // airwasm/plat/green.c
 +    // LIR -> wasm back end (airwasm/jit/wasmback.cpp); returns a function-table index or NULL.
 +    GprMethodProc airjit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +    FUNCTION(FUNCADDR(airjit_iface), SIG2(P,P,P), airjit_iface)
@@ -240,25 +240,20 @@ index 2fd7909..9322802 100644
  
  namespace avmplus
  {
-@@ -2631,6 +2652,25 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -2631,6 +2652,20 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
  
  			branchAndSavePC(interrupted, interrupt_label);
          }
 +#else
 +#ifdef AIRWASM_JIT
-+        // the handler can return: a loop gives way to the movie's workers (airwasm/jit/airjit.cpp, handleInterruptToplevel)
++        // the handler can return: it looks at the clock (script timeout) and lets the movie's workers run (airwasm/jit/airjit.cpp)
 +        if (state->targetOfBackwardsBranch) {
 +            CodegenLabel& go_on = createLabel("go_on");
 +            suspendCSE();
-+            if (air_is_main()) {
-+                LIns* interrupted = loadIns(LIR_ldi, offsetof(AvmCore,interrupted), coreAddr, ACCSET_OTHER, LOAD_VOLATILE);
-+                branchToLabel(LIR_jt, eqi0(interrupted), go_on);
-+            } else {   // a worker counts the turns down here, so most of them cost no call
-+                LIns* at = InsConstPtr(&air_poll_left);
-+                LIns* left = binaryIns(LIR_subi, loadIns(LIR_ldi, 0, at, ACCSET_OTHER, LOAD_VOLATILE), InsConst(1));
-+                lirout->insStore(LIR_sti, left, at, 0, ACCSET_OTHER);
-+                branchToLabel(LIR_jt, binaryIns(LIR_gti, left, InsConst(0)), go_on);
-+            }
++            LIns* at = InsConstPtr(&air_poll_left);   // counted down here, so most turns cost no call
++            LIns* left = binaryIns(LIR_subi, loadIns(LIR_ldi, 0, at, ACCSET_OTHER, LOAD_VOLATILE), InsConst(1));
++            lirout->insStore(LIR_sti, left, at, 0, ACCSET_OTHER);
++            branchToLabel(LIR_jt, binaryIns(LIR_gti, left, InsConst(0)), go_on);
 +            callIns(FUNCTIONID(handleInterruptMethodEnv), 1, env_param);
 +            emitLabel(go_on);
 +            resumeCSE();
@@ -266,7 +261,7 @@ index 2fd7909..9322802 100644
  #else
          if (interruptable && core->config.interrupts && state->targetOfBackwardsBranch) {
              LIns* interrupted = loadIns(LIR_ldi, offsetof(AvmCore,interrupted),
-@@ -2638,6 +2678,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -2638,6 +2673,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
              LIns* cond = binaryIns(LIR_eqi, interrupted, InsConst(AvmCore::NotInterrupted));
              branchToLabel(LIR_jf, cond, interrupt_label);
          }
@@ -274,7 +269,7 @@ index 2fd7909..9322802 100644
  #endif            
      }
  
-@@ -5125,6 +5166,11 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5125,6 +5161,11 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
          }
          case OP_callinterface:
          {
@@ -286,7 +281,7 @@ index 2fd7909..9322802 100644
              // method_id is pointer to interface method name (multiname)
              uint32_t index = ImtHolder::hashIID(method_id);
              LIns* vtable = loadVTable(obj, objType);
-@@ -5132,6 +5178,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5132,6 +5173,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
              method = loadIns(LIR_ldp, offsetof(VTable, imt.entries) + index * sizeof(ImtThunkEnv*), vtable, ACCSET_OTHER, LOAD_CONST);
              // We don't need to blind method_id, as it is a MethodInfo* pointer, not a method index.
              iid = InsConstPtr((void*)method_id);
@@ -294,7 +289,7 @@ index 2fd7909..9322802 100644
              break;
          }
          case OP_construct:
-@@ -5251,6 +5298,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5251,6 +5293,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
                  fid = FUNCTIONID(acalli);
                  break;
              }
@@ -307,7 +302,7 @@ index 2fd7909..9322802 100644
              // It is doubtful that a tainted 'argc' can be usefully exploited due to the
              // density of surrounding code not under attacker control, but we expect
              // the values to be small enough that we'll not blind them anyhow, so why
-@@ -5526,7 +5579,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5526,7 +5574,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
          LIns* cmp = binaryIns(LIR_geui, index, arrayLen);
  #ifdef VMCFG_VECTOR_SMASH_PROTECTION
          LIns* arrayData = loadIns(LIR_ldp, int32_t(arrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL);
@@ -316,7 +311,7 @@ index 2fd7909..9322802 100644
  		LIns* testCookie = binaryIns(LIR_xori, arrayLen, sessionSecret);
  		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(cookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
  		LIns* cksumCmp = binaryIns(LIR_eqi, testCookie, arrayCookie);
-@@ -5611,7 +5664,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5611,7 +5659,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
  
  #ifdef VMCFG_VECTOR_SMASH_PROTECTION
          LIns* arrayData = loadIns(LIR_ldp, int32_t(denseArrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL );
@@ -325,7 +320,7 @@ index 2fd7909..9322802 100644
  		LIns* testCookie = binaryIns(LIR_xori, arraySimpleLen, sessionSecret);
  		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(denseArrayCookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
  		LIns* cksumCmp = binaryIns(LIR_eqi, testCookie, arrayCookie);
-@@ -5896,7 +5949,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -5896,7 +5944,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
  		// We are placing a lot of code between the suspendCSE()/resumeCSE() pair, however, and potentially giving up some
  		// CSE optimization.  Profile to see if it would be better to hoist the loads and ALU ops above the suspendCSE.
  		// Possibly hoist just the load of the session secret, as this load is eligible for CSE and likely to benefit.
@@ -334,7 +329,7 @@ index 2fd7909..9322802 100644
  		LIns* testCookie = binaryIns(LIR_xori, arrayLen, sessionSecret);
          LIns* arrayData = loadIns(LIR_ldp, int32_t(arrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL);
  		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(cookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
-@@ -9159,6 +9212,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -9159,6 +9207,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
              log = pool->isVerbose(VB_jit,info) ? log : &sink;
          )
  
@@ -347,7 +342,7 @@ index 2fd7909..9322802 100644
          Assembler *assm = new (*lir_alloc) Assembler(mgr->codeAlloc, mgr->allocator, *lir_alloc, log, core->config.njconfig);
          #ifdef VMCFG_VTUNE
          assm->vtuneHandle = vtuneInit(info->getMethodName());
-@@ -9211,6 +9270,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+@@ -9211,6 +9265,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
          }
          #endif /* VMCFG_VTUNE */
          return code;

@@ -118,7 +118,7 @@ async function play(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lin
       if (player.error) break;
       const now = performance.now(); if (!fed) { t1 = Math.max(t1, now - limit + 600); if (now - t0 > 60000) break; continue; }
       if (norm(out.join('\n')) === t.expect && now - t1 > Math.min(limit, 250)) break;
-      if (now - t1 > Math.min(limit, fps < 1 ? 45000 : 25000)) break;
+      if (now - t1 > Math.min(limit, t.long ? 1e9 : fps < 1 ? 45000 : 25000)) break;
     }
   } catch (e) { err = String(e && e.message || e); }
   if (player.error) err = player.error;
