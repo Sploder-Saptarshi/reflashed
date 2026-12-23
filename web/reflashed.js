@@ -112,7 +112,7 @@
       connectedCallback() { if (!this._init) { this._init = true; RF.players.push(this);
           // no explicit size (attribute / inline style / CSS) -> the element takes the SWF's size once the header is read (like the standalone projector); until then a 320x240 placeholder
           this._autoW = !this.style.width && !this.hasAttribute('width') && !this.clientWidth; this._autoH = !this.style.height && !this.hasAttribute('height') && !this.clientHeight;
-          if (this._autoW) this.style.width = VW + 'px'; if (this._autoH) this.style.height = VH + 'px'; }
+          this._ownSize(this._autoW && VW, this._autoH && VH); }
         if (this._gone) { this._gone = false; this.play().catch(() => {}); }
         this._onWin = this._onWin || (() => this._fit()); addEventListener('resize', this._onWin);   // browser zoom / moving to another screen change devicePixelRatio and fire window resize
         this._fit(); }
@@ -124,8 +124,8 @@
         if (k === 'width' || k === 'height') { const s = cssSize(v); if (s) { this.style[k] = s; if (k === 'height') this._ratioH = false; } } else if (this.original) this._reload(v);
       }
       // the <embed>'s and <object>'s own properties: a new address plays another movie
-      get width() { return this.getAttribute('width') || this.style.width.replace(/px$/, ''); } set width(v) { this.setAttribute('width', v); }
-      get height() { return this.getAttribute('height') || this.style.height.replace(/px$/, ''); } set height(v) { this.setAttribute('height', v); }
+      get width() { return this.getAttribute('width') || this.style.width.replace(/px$/, '') || String((this._own || {}).width || ''); } set width(v) { this.setAttribute('width', v); }
+      get height() { return this.getAttribute('height') || this.style.height.replace(/px$/, '') || String((this._own || {}).height || ''); } set height(v) { this.setAttribute('height', v); }
       get src() { return this.getAttribute('src') || this.swfUrl || ''; } set src(v) { this.setAttribute('src', v); }
       get data() { return this.getAttribute('data') || this.swfUrl || ''; } set data(v) { this.setAttribute('data', v); }
       get movie() { return this.swfUrl || ''; } set movie(v) { this._reload(v); } get Movie() { return this.movie; } set Movie(v) { this._reload(v); }
@@ -133,11 +133,20 @@
         const turn = this._turn = (this._turn || 0) + 1; if (this._loading) await this._loading.catch(() => {}); if (turn !== this._turn) return;
         if (this.instance) this.destroy(); this.params = { ...this._given }; this.swfBase = this.params.base && this.swfBase; this._set('idle'); return this._open(typeof url === 'string' ? new URL(url, document.baseURI).href : url, opts).catch((e) => { if (cfg().verbose) console.error('[reflashed]', e); });
       }
+      // The size when the page gives none. It is a :host rule, not the element's own style, so whatever the page sets, now or later, wins:
+      // pages add the player, call load() and give it a size after that (Newgrounds).
+      _ownSize(w, h) {
+        const o = this._own = { width: w || (this._own || {}).width || 0, height: h || (this._own || {}).height || 0 }, css = `:host{${o.width ? `width:${o.width}px;` : ''}${o.height ? `height:${o.height}px` : ''}}`, sr = this.shadowRoot;
+        if (!this._ownCss) { try { this._ownCss = new CSSStyleSheet(); sr.adoptedStyleSheets = [...sr.adoptedStyleSheets, this._ownCss]; } catch (_) { this._ownCss = null; } if (!this._ownCss) sr.prepend(this._ownCss = document.createElement('style')); }
+        if (this._ownCss.replaceSync) this._ownCss.replaceSync(css); else this._ownCss.textContent = css;
+      }
+      _isOwn(k) { return !this.style[k] && Math.abs(parseFloat(getComputedStyle(this)[k]) - this._own[k]) < .5; }
       // SWF size known (header): auto-sized axes follow the SWF; a lone auto height keeps the SWF aspect under the given width
-      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: sz })); this.dispatchEvent(new CustomEvent('loadeddata')); if (this._autoW) { this.style.width = sz.w + 'px'; this._autoW = false; this._swfW = true; } if (this._autoH) { this.style.height = this._swfW ? sz.h + 'px' : ''; if (!this._swfW) this._ratioH = true; this._autoH = false; } this._fit(); }
+      _setSwfSize(sz) { this.swfSize = sz; if (!sz) return; this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: sz })); this.dispatchEvent(new CustomEvent('loadeddata')); const w = this._autoW && this._isOwn('width'), h = this._autoH && this._isOwn('height'); this._autoW = this._autoH = false; if (w || h) this._ownSize(w && sz.w, h && w && sz.h); this._ratioH = h && !w; this._fit(); }
       // current view in CSS px + device scale: the canvas fills the element; Flash does the scaling (scale/salign params) inside the view
       _view() { const w = this.clientWidth; let h = this.clientHeight; if (!w) return null; const r = this.swfSize ? this.swfSize.h / this.swfSize.w : VH / VW;
-        if (h < 8 || this._ratioH) { h = Math.max(1, Math.round(w * r)); if (this.style.height !== h + 'px') this.style.height = h + 'px'; }   // height:% inside an auto-height parent, or no height given with a width
+        if (this._ratioH) { this._ownSize(0, Math.max(1, Math.round(w * r))); h = this.clientHeight; }
+        if (h < 8) { h = Math.max(1, Math.round(w * r)); if (this.style.height !== h + 'px') this.style.height = h + 'px'; }   // height:% inside an auto-height parent, or no height given with a width
         // Session 54: no letterbox workaround. Flash itself starts with stage.align "" (centred, like native); the "TL" seen in Haxe test SWFs came from flash.Boot (it sets align = "TOP_LEFT" when empty).
         if (this.canvas) { this.canvas.style.width = ''; this.canvas.style.height = ''; }
         return { w, h, dpr: window.devicePixelRatio || 1 }; }
