@@ -51,6 +51,8 @@ after the browser has started, so `tests/extension/browser.ts` waits for them; c
 
 ## When the browser itself crashes
 
-The test Chromium crashes now and then, always at the same instruction: its own stack walker for sampled allocations (`base::debug::TraceStackFramePointers`)
-runs past the end of a stack that V8 made for JSPI. Every movie is on one in its first 60 frames, in case its first code starts a Worker (`TRIAL_FRAMES`). Playwright
-repeats a failed test once and calls it flaky; look closer only if the same test does it again.
+Chromium used to crash now and then, always at the same instruction: its stack walker for sampled allocations (`base::debug::TraceStackFramePointers`) runs past the end of
+a stack that V8 made for JSPI. It samples in a small share of its processes, visitors' too. With `HeapProfilerReporting:nonstable-probability/1.0/stable-probability/1.0/`
+`renderer-prob-pct/100/renderer-sampling-rate-bytes/2000` as an enabled feature it crashes at once.
+- Movies that cannot have Workers are never on such a stack (`src/player/host/engine/worker-code.ts`); all were, for their first 60 frames.
+- The tests switch the profiler off (`tests/lib/browser.ts`).

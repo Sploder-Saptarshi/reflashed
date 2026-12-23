@@ -73,12 +73,9 @@ in_parallel() {
   xargs -r -P"$(nproc)" -I{} "$@"
 }
 
-# retarget <module.bc> <folder>: retarget.sh, with its log when it fails
+# retarget <module.bc> <folder>
 retarget() {
-  local name
-  name=$(basename "$1" .bc)
-  bash "$RETARGET/retarget.sh" "$1" "$2"
-  [ ! -f "$2/$name.fail" ] || fail "$name: $(cat "$2/$name.fail") failed: $(cat "$2/$name.log")"
+  bash "$RETARGET/retarget.sh" "$@"
 }
 
 # The same for code that keeps no garbage-collected object in its variables

@@ -5,10 +5,11 @@
 
 import type { PlayerFunction } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';
+import { workerUse } from './worker-code';
 
 /** Milliseconds the workers run before the page gets a turn. */
 const TIME_SLICE = 8;
-/** Frames for which the page's thread may wait although there is no worker: the movie's first code may start one. */
+/** Frames for which the page's thread may wait when the movie may perhaps have workers: its first code may start one. */
 const TRIAL_FRAMES = 60;
 /** The errno that says there can be no thread. */
 const EAGAIN = 35;
@@ -34,11 +35,11 @@ export function createThreads(context: HostContext) {
   let timer = 0;
 
   /**
-   * Whether the page's thread may wait before there is a worker. That makes every call into WebGL dearer, so it ends
-   * after TRIAL_FRAMES unless the movie's code names createWorker.
+   * Whether the movie has code that starts workers, which the page's thread may have to wait for. Others stay on the
+   * browser's normal stack: calls into WebGL are dearer on one of JSPI's, and Chromium's heap profiler crashes there.
    */
-  let isTrial = isAllowed;
-  let trialFrames = TRIAL_FRAMES;
+  let usesWorkers = false;
+  let trialFrames = 0;
 
   let isMainRunning = false;
   /** What stopped the player. */
@@ -203,7 +204,7 @@ export function createThreads(context: HostContext) {
       }
     };
 
-  const mayWait = () => hasWorkers || isTrial;
+  const mayWait = () => hasWorkers || usesWorkers || trialFrames > 0;
 
   const imports: HostImports = {
     host_threads: () => Number(isAllowed),
@@ -211,8 +212,7 @@ export function createThreads(context: HostContext) {
     // the movie's code names createWorker
     host_thread_code: () => {
       if (isAllowed) {
-        isTrial = true;
-        trialFrames = Infinity;
+        usesWorkers = true;
       }
     },
 
@@ -264,10 +264,19 @@ export function createThreads(context: HostContext) {
       }
     },
 
+    /** Looks into the movie before it starts. */
+    prepareFor: async (swf: Uint8Array) => {
+      if (isAllowed) {
+        const use = await workerUse(swf);
+        usesWorkers = use === 'yes';
+        trialFrames = use === 'perhaps' ? TRIAL_FRAMES : 0;
+      }
+    },
+
     /** The movie has drawn a frame. */
     countFrame: () => {
-      if (isTrial && --trialFrames <= 0) {
-        isTrial = false;
+      if (trialFrames > 0) {
+        trialFrames--;
       }
     },
 

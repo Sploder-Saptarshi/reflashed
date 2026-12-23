@@ -255,6 +255,8 @@ export function createHost(options: HostOptions) {
     captureReady: () =>
       Promise.race([capture.ready, new Promise((resolve) => setTimeout(resolve, DEVICES_PATIENCE))]),
 
+    prepareFor: threads.prepareFor,
+
     isFullScreen: system.isFullScreen,
     getClipboard: system.getClipboard,
     setClipboard: system.setClipboard,

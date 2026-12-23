@@ -46,7 +46,7 @@ in `~/reflashed-build/finished`.
 bash native/build/jit.sh $W
 ```
 ```bash
-W=$W bash native/retarget/retarget.sh $W/bitcode/armv7/<module>.bc $W/objects    # look for $W/objects/<module>.fail
+W=$W bash native/retarget/retarget.sh $W/bitcode/armv7/<module>.bc $W/objects
 ```
 ```bash
 bash native/build/player.sh $W && bash native/build/release.sh $W
@@ -94,7 +94,7 @@ The extension's tests take the packages in `build/extension`, so run `npm run bu
 
 | Folder | |
 |---|---|
-| `tests/player` | the player: `corpus` (45 movies, each paints green when all is well, with the JIT and without), traces recorded from Adobe's players, drawing, keyboard, sound, files, links, camera |
+| `tests/player` | the player: `corpus` (movies that each paint green when all is well, with the JIT and without), traces recorded from Adobe's players, drawing, keyboard, sound, files, links, camera |
 | `tests/element` | `<reflashed-player>`, its options and the plug-in's methods |
 | `tests/windows` | the context menu, About, Settings |
 | `tests/extension` | the extension in Chromium and Firefox |

@@ -26,15 +26,13 @@ outdated() {
     inputs=("$bitcode" "${shared[@]}")
     [[ $listed != *" $module "* ]] || inputs+=("${lists[@]}")
     for folder in "${folders[@]}"; do
-      if [ -f "$folder/$module.fail" ] || older "$folder/$module.o" "${inputs[@]}"; then
+      if older "$folder/$module.o" "${inputs[@]}"; then
         echo "$bitcode"
         break
       fi
     done
   done
 }
-outdated | in_parallel bash "$RETARGET/retarget.sh" {} "$objects"
+outdated | in_parallel bash "$RETARGET/retarget.sh" {} "$objects" || fail "some modules failed"
 
-failed=$(find "$objects" -name '*.fail' ! -name "$unused.fail")
-[ -z "$failed" ] || fail "modules that failed: $failed"
 [ "$(ls "$objects"/*.o | wc -l)" = $(($(ls "$W"/bitcode/armv7/*.bc | wc -l) - 1)) ] || fail "objects are missing"

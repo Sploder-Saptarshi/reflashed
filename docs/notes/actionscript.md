@@ -126,8 +126,10 @@ its own shadow stack and its own wasm stack through JSPI (WebAssembly.promising/
 SharedArrayBuffer and no special headers are needed; two workers do not run at once, they take turns at safepoints
 (5 ms slices), so the page stays alive while one spins.
 - Needs JSPI: Chrome/Edge 137, Firefox 153. Without it `Worker.isSupported` is false, as in players that lack workers.
-- A promising export costs a little per frame. Movies that contain no `createWorker` name in their ABCs lose it after 60
-  frames (`reflashed_decode_abc`, `waitable` in src/player/host/).
+- The main thread can wait for a worker only in a turn that began on a JSPI stack, which costs a little per frame and lets Chromium's heap profiler
+  crash (`building-and-testing.md`). Its first frame runs in the same call that reads the movie, so the page looks for the name `createWorker` in the SWF before
+  it starts (`src/player/host/engine/worker-code.ts`). Movies that name `Loader`, or are packed with LZMA, may wait in their first 60 frames; after
+  that a loaded movie's code tells (`reflashed_decode_abc`).
 - The safepoint flag shares a word with the stack overflow check: the overflow handler took a poll for "no overflow" and
   returned, so recursion ran into the browser's own limit (`ir-patches.txt`, handleStackOverflowToplevel).
 - CF run loop sources, observers and timers must be real Objective-C objects: ~CTIsolateRunLoop releases them.

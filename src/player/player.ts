@@ -285,8 +285,9 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
 
   // ---- the start
 
-  // looked up while the player compiles
-  const devices = host.captureReady();
+  const swf = options.swf instanceof Uint8Array ? options.swf : new Uint8Array(options.swf!);
+  // while the player compiles
+  const prepared = Promise.all([host.captureReady(), host.prepareFor(swf)]);
   const instance = await instantiate(options.wasm, host.imports);
 
   host.attach(instance);
@@ -295,13 +296,12 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
     host.stats().log = [];
   }
 
-  const { swf } = options;
-  host.load(swfName, swf instanceof Uint8Array ? swf : new Uint8Array(swf!));
+  host.load(swfName, swf);
   if (swfAgain) {
     options.swf = null;
   }
 
-  await devices;
+  await prepared;
   log('main -> ' + host.boot());
   player.ready = true;
   if (options.volume !== undefined) {

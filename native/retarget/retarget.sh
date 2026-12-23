@@ -1,7 +1,7 @@
 #!/bin/bash
 # Turns a module of armv7 iOS bitcode, AIR's or our own with its ABI, into a wasm32 object.
 #   W=<work folder> bash native/retarget/retarget.sh <module.bc> <folder>
-# Writes <folder>/<module>.o and <module>.log. When a step fails, <module>.fail holds its name instead.
+# Writes <folder>/<module>.o and <module>.log. When a step fails, it prints the log and there is no object.
 #
 # KEEP_IR=1        keeps the final IR, <module>.ll, as text
 # NO_GC_SPILL=1    leaves GcSpill out, for code that holds nothing the garbage collector must see
@@ -16,12 +16,13 @@ module=$(basename "$input" .bc)
 output=$2/$module
 ir=$output.ll
 
-rm -f "$output.fail"
+rm -f "$output.o"
 : > "$output.log"
 
 give_up() { # <step>
-  echo "$1" > "$output.fail"
-  exit
+  echo "$module: $1 failed: $(cat "$output.log")" >&2
+  rm -f "$output.o"
+  exit 1
 }
 
 # Runs a command that reads the IR and writes its new version to the file after it
