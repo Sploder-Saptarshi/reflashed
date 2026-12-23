@@ -1,5 +1,5 @@
-// What FFmpeg's decoders ask of a C library beyond the player's own (rt/rt.c, plat/libc.c); compiled by
-// build_ff.sh against wasi-libc's headers. Most of it is reached only from options and logging that the
+// What FFmpeg's decoders ask of a C library beyond the player's own (rt/rt.c, plat/system/libc.c); compiled
+// by ffmpeg.sh against wasi-libc's headers. Most of it is reached only from options and logging that the
 // player never uses.
 #include <stdio.h>
 #include <stdlib.h>

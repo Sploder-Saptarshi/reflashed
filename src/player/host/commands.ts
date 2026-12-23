@@ -2,7 +2,7 @@
 
 import type { HostContext } from './context';
 
-/** air_player_cmd's numbers (plat/extif.c). */
+/** air_player_cmd's numbers (plat/page/extif.c). */
 const COMMANDS = {
   zoomIn: 1,
   zoomOut: 2,
@@ -35,7 +35,7 @@ export interface PlayState {
   at100: boolean;
 }
 
-/** Arguments of a method in plat/pageapi.c, which has the methods' numbers. */
+/** Arguments of a method in plat/page/pageapi.c, which has the methods' numbers. */
 export interface PageCall {
   a?: string | null;
   b?: string | null;

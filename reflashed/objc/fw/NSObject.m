@@ -350,7 +350,7 @@ id fw_perform(id self, SEL s, id a, id b) {
   id *_objs;
   NSUInteger _n, _cap;
 }
-static NSAutoreleasePool *top;  // the running thread's (plat/green.c)
+static NSAutoreleasePool *top;  // the running thread's (plat/system/green.c)
 
 + (id)alloc {
   NSAutoreleasePool *p = [super alloc];
@@ -560,7 +560,7 @@ double fw_next_timer(void) {
 
 // called by the host on every turn of its event loop
 double fw_tick(void) {
-  // the player's background threads (plat/threads.c)
+  // the player's background threads (plat/system/threads.c)
   extern void air_threads_run(void);
   air_threads_run();
   return fw_loop_turn();

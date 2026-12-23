@@ -1,6 +1,6 @@
 // Windows' Default Beep (Windows 7: Windows Ding.wav), the one sound that the About box makes: Adobe's projector plays none
 // itself, Windows does for each click on a window that a dialog blocks, starting it again. The file is fetched by
-// tools/win7ding.sh; without it there is no sound.
+// reflashed/build/windows-ding.sh; without it there is no sound.
 
 const FILE = 'ding.wav';
 

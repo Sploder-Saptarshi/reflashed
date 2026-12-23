@@ -10,9 +10,9 @@ double host_now(void);
 extern "C" uintptr_t rt_stack_high(void);
 
 // No virtual memory in wasm: GCHeap then asks for aligned blocks and never reserves. Blocks of 1 MB and more
-// are the exception (GCHeap::LargeAlloc, on by tools/air/irpatch.txt): they are "reserved" at address 0, so
-// they come straight from malloc and go back when they are freed. In the heap's own regions a big free block
-// is only kept, and wasm memory never shrinks.
+// are the exception (GCHeap::LargeAlloc, on by reflashed/retarget/ir-patches.txt): they are "reserved" at
+// address 0, so they come straight from malloc and go back when they are freed. In the heap's own regions a
+// big free block is only kept, and wasm memory never shrinks.
 bool AVMPI_useVirtualMemory() {
   return false;
 }

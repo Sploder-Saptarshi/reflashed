@@ -1,8 +1,8 @@
-// H.264 and AAC for AIR's video pipeline, decoded by FFmpeg (reflashed/player/build_ff.sh).
+// H.264 and AAC for AIR's video pipeline, decoded by FFmpeg (reflashed/build/ffmpeg.sh).
 // AIR's iOS runtime has everything of Flash's NetStream but these two decoders, which it left to the phone's
 // hardware. Both classes here are the shape of AIR's own software codecs: the H.264 decoder is a
 // SyncVideoAdapterBase next to Sorenson's and VP6's, the AAC one a CSoundDecomp next to MP3's. AIR's
-// factories are air_orig_* (tools/air/irpatch.txt).
+// factories are air_orig_* (reflashed/retarget/ir-patches.txt).
 #include <stdint.h>
 #include <string.h>
 #include "libavcodec/avcodec.h"
@@ -73,7 +73,7 @@ void SyncVideoAdapterBase_Seek(void *t, int ms);
 void SyncVideoAdapterBase_NotifyEOF(void *t);
 _Bool CreateAndFillVideoFrame(VideoFrame *f, void *inst, void *factory, int w, int h, _Bool copy);
 void *FlashString_assign(void *s, const char *c);
-void air_coro_soon(void);  // plat/threads.c: the running thread's next sleep ends at once
+void air_coro_soon(void);  // plat/system/threads.c: the running thread's next sleep ends at once
 
 // The browser's own decoder (WebCodecs, src/player/host/video-decoder.ts host_vdec_*): the GPU's, as Flash
 // Player's "Enable hardware acceleration" uses it, and beside the page instead of on it. It gets 8 bit 4:2:0
@@ -316,8 +316,7 @@ static _Bool h264_consume(H264 *t, Payload *p, _Bool b) {
 //  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2
 //    (of the picture as coded, so mostly in what is cropped);
 //  - streams that may have fields (the FFmpeg patch flags them) are deinterlaced: each row of the luma is the
-//  mean of
-//    itself and the next (also below the crop), the chroma stays.
+//    mean of itself and the next (also below the crop), the chroma stays.
 static _Bool h264_convert(H264 *t, AVFrame *f) {
   const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
   if (!d || t->cc->profile == 244 || (d->nb_components > 1 && d->log2_chroma_w != 1)) {

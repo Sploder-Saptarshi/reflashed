@@ -40,7 +40,7 @@ export function createSystem({ memory, options, log, logVerbose }: HostContext) 
   const imports: HostImports = {
     host_screen: (at: number) => memory.float32(at, 3).set(options.screen),
 
-    // the system as Flash Player names it, and the screen in pixels (plat/desktop.c)
+    // the system as Flash Player names it, and the screen in pixels (plat/page/desktop.c)
     host_desktop: (at: number, size: number, screenAt: number) => {
       const scale = window.devicePixelRatio || 1;
       memory
@@ -70,7 +70,7 @@ export function createSystem({ memory, options, log, logVerbose }: HostContext) 
       navigator.clipboard?.writeText(clipboard).catch(() => {});
     },
 
-    // getURL and navigateToURL (plat/navigate.c); postLength: -1 for GET
+    // getURL and navigateToURL (plat/page/navigate.c); postLength: -1 for GET
     host_navigate: (
       urlAt: number,
       targetAt: number,

@@ -65,7 +65,7 @@ export interface HostOptions extends FromPlayer {
   fontTables: FontTables;
   textWidth(font: string, size: number, text: string): number;
 
-  /** An HTML parameter or the like, by its number in reflashed/plat/navigate.c. */
+  /** An HTML parameter or the like, by its number in reflashed/plat/page/navigate.c. */
   pageParam(which: number): string;
   openURL: OpenUrl;
   fullscreen(on: boolean): void;

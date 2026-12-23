@@ -3,7 +3,7 @@
 // Both live in the app's home folder. The page's store (localStorage) has each file as base64:
 //   reflashed:so:<path>                  SharedObjects, by site and path as in Flash Player: a site's movies share them
 //   reflashed:<movie's address>:<path>   the movie's other files
-// Files that changed are written once a frame. The site's storage limit is checked by the player (plat/sostore.c).
+// Files that changed are written once a frame. The site's storage limit is checked by the player (plat/system/sostore.c).
 
 import { fromBase64, toBase64 } from '../../common/base64';
 import { errorMessage, type HostContext, type HostImports } from './context';

@@ -1,4 +1,4 @@
-// Builds what runs in the browser, around the native player (tools/build_all.sh makes that):
+// Builds what runs in the browser, around the native player (reflashed/build/all.sh makes that):
 //
 //   npm run build               build/web: the player and the test page, as the tests serve them
 //   npm run build:site          build/site and build/reflashed-site.zip: to put on a web server

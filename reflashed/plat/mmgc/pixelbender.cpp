@@ -2,8 +2,8 @@
 // bytecode loader out: ShaderData's bytecode setter does nothing and no shader ever runs. This is that
 // loader, with Flash Player's behaviour: Pixel Bender bytecode -> ssmir opcodes, the ShaderData properties
 // (inputs, parameters and metadata), the checks before a shader is used, and the instance (opcodes,
-// constants, textures) that ssmir runs. Compiled against avmplus's headers (hcc.sh); replaces
-// ShaderDataGlue's stubs (tools/air/weaken.txt, irpatch.txt).
+// constants, textures) that ssmir runs. Compiled against avmplus's headers (compile-avmplus.sh); replaces
+// ShaderDataGlue's stubs (reflashed/retarget/weak-symbols.txt, ir-patches.txt).
 #include "avmplus.h"
 #include "BuiltinNatives.h"
 

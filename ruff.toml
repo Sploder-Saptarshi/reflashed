@@ -1,0 +1,10 @@
+# Python here runs with the standard library only (python3 -I). Format: npm run format:native
+line-length = 110
+
+[format]
+quote-style = "single"
+
+[lint]
+select = ["B", "E4", "E7", "E9", "F", "UP006", "UP035", "I"]
+# E402, I001: scripts run with "python3 -I" add their own folder to sys.path before importing their neighbours
+ignore = ["E402", "E741", "B007", "B023", "B905", "E731"]

@@ -8,12 +8,14 @@
     "node": ">=18.18"
   },
   "scripts": {
+    "build:native": "bash reflashed/build/all.sh",
     "build": "tsx scripts/build.ts web",
     "build:site": "tsx scripts/build.ts site",
     "build:extension": "tsx scripts/build.ts extension",
     "typecheck": "tsc && tsc -p scripts",
     "lint": "eslint .",
-    "format": "prettier --write .",
+    "format": "prettier --write . && npm run format:native",
+    "format:native": "clang-format-18 -i $(git ls-files 'reflashed/*.c' 'reflashed/*.cpp' 'reflashed/*.h' 'reflashed/*.m') && ruff format -q",
     "test": "playwright test",
     "test:ruffle": "tsx tests/ruffle/run.ts",
     "icons": "tsx scripts/icons.ts",

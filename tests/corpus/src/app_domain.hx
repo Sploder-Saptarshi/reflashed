@@ -1,7 +1,7 @@
 // v=11.8
 // A SWF loaded into new ApplicationDomain() is a sibling of the main movie's domain (children of the system domain):
 // it defines its own Base (with m()) although the main movie has a Base too (creator5_b21: VerifyError #1053), and
-// the main movie's classes are in ApplicationDomain.currentDomain (reflashed/plat/sandbox.c, air_root_domainenv).
+// the main movie's classes are in ApplicationDomain.currentDomain (reflashed/plat/system/sandbox.c, air_root_domainenv).
 // assets/adchild.swf is built from assets/adchild.hx (haxe -main Child -swf adchild.swf -swf-version 11 -dce no).
 import flash.display.*; import flash.events.*; import flash.utils.ByteArray; import flash.system.*;
 @:file("assets/adchild.swf") class Child extends ByteArray {}

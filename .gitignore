@@ -1,9 +1,6 @@
 node_modules/
-build/
+/build/
 *.zip
-
-# the LLVM passes and other build output of the native code
-tools/air/*.so
 *.o
 *.err
 __pycache__/

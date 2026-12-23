@@ -1,32 +1,89 @@
-<!doctype html>
-<meta charset="utf-8"><title>Reflashed</title><link rel="icon" href="reflashed.svg">
-<body style="font-family:sans-serif;margin:8px">
-<p><img src="reflashed.svg" alt="Reflashed" width="28" height="28" style="vertical-align:middle;border-radius:5px"> <input type="file" id="pick" accept=".swf"> or drop a .swf anywhere on this page. <span id="status"></span></p>
-<div id="host"></div>
-<pre id="log" style="max-height:8em;overflow:auto"></pre>
-<!-- The viewer is a client of the embeddable polyfill (reflashed.js, see demo.html and docs/HOWTO.md): the AIR engine, JIT on (?jit=0 for the interpreter only). -->
-<script>window.Reflashed = { config: { autoplay: 'on' } };   // the user just picked the file: no click-to-play</script>
-<script src="reflashed.js"></script>
-<script>
-const logEl = document.getElementById('log'), st = document.getElementById('status');
-const log = (s) => { logEl.textContent += s; if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000); };
-let pl = null;
-async function run(bytes, name, url) {
-  // another movie: the running one stops for good (its sound, input and WebGL context go) and leaves the page
-  if (pl) { pl.destroy(); pl.remove(); pl = null; window.player = null; log('---- ' + name + '\n'); }
-  const me = pl = Reflashed.createPlayer(); pl.style.cssText = 'border:0;outline:1px solid #888';   // no size: the player takes the SWF's stage size (header), like the projector
-   pl.onLog = log;
-  pl.addEventListener('reflashed-state', (e) => { const d = e.detail; if (pl !== me) return;   // a movie that was replaced while it loaded
-    st.textContent = d.state === 'running' ? 'Running ' + name : d.state === 'error' ? 'Error: ' + d.message : 'Loading the player (3 MB download, then compiling)...';
-    if (d.state === 'running') { if (pl.instance.player) window.player = pl.instance.player; log('started\n'); } if (d.state === 'error') log('ERR ' + d.message + '\n'); });
-  window.flashPlayer = pl; document.getElementById('host').appendChild(pl);
-  try { await me.load({ bytes, name, url }); } catch (e) { /* shown in the status */ }
-  if (pl !== me) me.destroy();   // replaced while it loaded
-}
-async function runFile(f) { if (f) run(new Uint8Array(await f.arrayBuffer()), f.name, 'file:///' + encodeURIComponent(f.name)); }
-document.getElementById('pick').addEventListener('change', (e) => { runFile(e.target.files[0]); e.target.value = ''; });   // the same file again counts as a new pick
-addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); runFile(e.dataTransfer.files[0]); });
-const q = new URLSearchParams(location.search).get('swf');   // optional ?swf=URL (same-origin or CORS-enabled)
-if (q) fetch(q).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then((b) => run(new Uint8Array(b), q.split('/').pop().split('?')[0], q)).catch((e) => { st.textContent = 'Cannot fetch ' + q + ': ' + e.message; });
-</script>
+<!doctype html> <meta charset="utf-8" /><title>Reflashed</title><link rel="icon" href="reflashed.svg" />
+<body style="font-family: sans-serif; margin: 8px">
+  <p>
+    <img
+      src="reflashed.svg"
+      alt="Reflashed"
+      width="28"
+      height="28"
+      style="vertical-align: middle; border-radius: 5px"
+    />
+    <input type="file" id="pick" accept=".swf" /> or drop a .swf anywhere on this page.
+    <span id="status"></span>
+  </p>
+  <div id="host"></div>
+  <pre id="log" style="max-height: 8em; overflow: auto"></pre>
+  <!-- The viewer is a client of the embeddable polyfill (reflashed.js, see demo.html and docs/HOWTO.md): the AIR engine, JIT on (?jit=0 for the interpreter only). -->
+  <script>
+    window.Reflashed = { config: { autoplay: 'on' } }; // the user just picked the file: no click-to-play
+  </script>
+  <script src="reflashed.js"></script>
+  <script>
+    const logEl = document.getElementById('log'),
+      st = document.getElementById('status');
+    const log = (s) => {
+      logEl.textContent += s;
+      if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000);
+    };
+    let pl = null;
+    async function run(bytes, name, url) {
+      // another movie: the running one stops for good (its sound, input and WebGL context go) and leaves the page
+      if (pl) {
+        pl.destroy();
+        pl.remove();
+        pl = null;
+        window.player = null;
+        log('---- ' + name + '\n');
+      }
+      const me = (pl = Reflashed.createPlayer());
+      pl.style.cssText = 'border:0;outline:1px solid #888'; // no size: the player takes the SWF's stage size (header), like the projector
+      pl.onLog = log;
+      pl.addEventListener('reflashed-state', (e) => {
+        const d = e.detail;
+        if (pl !== me) return; // a movie that was replaced while it loaded
+        st.textContent =
+          d.state === 'running'
+            ? 'Running ' + name
+            : d.state === 'error'
+              ? 'Error: ' + d.message
+              : 'Loading the player (3 MB download, then compiling)...';
+        if (d.state === 'running') {
+          if (pl.instance.player) window.player = pl.instance.player;
+          log('started\n');
+        }
+        if (d.state === 'error') log('ERR ' + d.message + '\n');
+      });
+      window.flashPlayer = pl;
+      document.getElementById('host').appendChild(pl);
+      try {
+        await me.load({ bytes, name, url });
+      } catch (e) {
+        /* shown in the status */
+      }
+      if (pl !== me) me.destroy(); // replaced while it loaded
+    }
+    async function runFile(f) {
+      if (f) run(new Uint8Array(await f.arrayBuffer()), f.name, 'file:///' + encodeURIComponent(f.name));
+    }
+    document.getElementById('pick').addEventListener('change', (e) => {
+      runFile(e.target.files[0]);
+      e.target.value = '';
+    }); // the same file again counts as a new pick
+    addEventListener('dragover', (e) => e.preventDefault());
+    addEventListener('drop', (e) => {
+      e.preventDefault();
+      runFile(e.dataTransfer.files[0]);
+    });
+    const q = new URLSearchParams(location.search).get('swf'); // optional ?swf=URL (same-origin or CORS-enabled)
+    if (q)
+      fetch(q)
+        .then((r) => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        })
+        .then((b) => run(new Uint8Array(b), q.split('/').pop().split('?')[0], q))
+        .catch((e) => {
+          st.textContent = 'Cannot fetch ' + q + ': ' + e.message;
+        });
+  </script>
+</body>

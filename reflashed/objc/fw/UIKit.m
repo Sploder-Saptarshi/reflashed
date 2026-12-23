@@ -1424,7 +1424,7 @@ id fw_app;
   return R(0, 0, 0, 0);
 }
 
-// AIR's full screen (plat/fullscreen.c)
+// AIR's full screen (plat/page/fullscreen.c)
 - (BOOL)isStatusBarHidden {
   return _sbHidden;
 }

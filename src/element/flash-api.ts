@@ -3,7 +3,7 @@
 
 import type { PageCall } from '../player/host/commands';
 
-/** The numbers of the calls in reflashed/plat/pageapi.c. */
+/** The numbers of the calls in reflashed/plat/page/pageapi.c. */
 const Op = {
   GetVariable: 1,
   SetVariable: 2,

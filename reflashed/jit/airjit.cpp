@@ -263,9 +263,9 @@ public:
 };
 
 /* There is one thread, so what Flash does from others is done from the check at every loop's back edge: a
-   script is stopped after 15 seconds (#1502, then #1503), and workers (plat/green.c) get their turn. Compiled
-   code counts in air_poll_left and comes to handleInterruptToplevel once in a while; the interpreter comes at
-   every turn, because `interrupted` is left at SafepointPoll. */
+   script is stopped after 15 seconds (#1502, then #1503), and workers (plat/system/green.c) get their turn.
+   Compiled code counts in air_poll_left and comes to handleInterruptToplevel once in a while; the interpreter
+   comes at every turn, because `interrupted` is left at SafepointPoll. */
 extern "C" {
 bool air_is_main(void);
 void air_thread_core(void *core);
@@ -300,7 +300,7 @@ void air_main_deadlock(void) {
 // 2044 a script runs, 2045 the clock stands
 uint32_t GetProcessTime();
 extern "C" bool air_timeout_off(AvmCore *) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
-// milliseconds more than usual (plat/pageapi.c)
+// milliseconds more than usual (plat/page/pageapi.c)
 extern "C" int air_script_extra;
 int air_script_extra;
 
@@ -313,7 +313,7 @@ extern "C" void air_script_timeout(void *core) {
   }
 }
 
-// (AIR's is weak: tools/air/weaken.txt)
+// (AIR's is weak: reflashed/retarget/weak-symbols.txt)
 void AvmCore::handleInterruptToplevel(Toplevel *toplevel, bool canUnwindStack) {
   AvmCore *core = toplevel->core();
   if (core->interrupted == SafepointPoll || core->interrupted == NotInterrupted) {
@@ -421,8 +421,8 @@ extern "C" int airjit_compile_all(Toplevel *toplevel) {
   return n;
 }
 
-/* The AIR player's PlayerAvmCore calls this in place of AvmCore::initBuiltinPool (tools/air/irpatch.txt), so
-   the JIT is in place before the first method is verified. */
+/* The AIR player's PlayerAvmCore calls this in place of AvmCore::initBuiltinPool
+   (reflashed/retarget/ir-patches.txt), so the JIT is in place before the first method is verified. */
 extern "C" void airjit_initBuiltinPool(AvmCore *core, int builtinVersion) {
   if (air_is_main()) {
     air_main_core = core;
@@ -433,7 +433,7 @@ extern "C" void airjit_initBuiltinPool(AvmCore *core, int builtinVersion) {
 
 /* Uncaught ActionScript errors: AIR's release player only turns them into an UncaughtErrorEvent, so the
    browser build also prints them ("[as3] uncaught ..."). PlayerAvmCore's calls to _uncaughtException come
-   here (tools/air/irpatch.txt). */
+   here (reflashed/retarget/ir-patches.txt). */
 extern "C" void airjit_uncaught_real(AvmCore *, Exception *, void *, void *, void *) __asm__(
     "_ZN7avmplus13PlayerAvmCore18_uncaughtExceptionEPNS_"
     "9ExceptionEP15SecurityContextPNS_14PlayerToplevelEP12ScriptPlayer");
@@ -461,7 +461,8 @@ extern "C" void airjit_uncaught(AvmCore *core, Exception *e, void *sc, void *tl,
 }
 
 /* Every error the engine throws, caught or not, when airjit_trace has bit 4: "[as3] throw <id> <args>"
-   (AvmCore's definition of throwErrorV is renamed to airjit_throwErrorV_real by tools/air/irpatch.txt). */
+   (AvmCore's definition of throwErrorV is renamed to airjit_throwErrorV_real by
+   reflashed/retarget/ir-patches.txt). */
 extern "C" void airjit_throwErrorV_real(AvmCore *, ClassClosure *, int, String *, String *, String *);
 
 __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure *type, int id, String *a1, String *a2,
@@ -484,8 +485,8 @@ __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure *type, int id, Stri
 }
 
 /* Every ABC a movie brings comes through here (AvmCore's call to AbcParser::decodeAbc,
-   tools/air/irpatch.txt): the page is told when one names createWorker, since the main thread can wait for a
-   worker only in a turn that began on a stack of its own (src/player/host/threads.ts). */
+   reflashed/retarget/ir-patches.txt): the page is told when one names createWorker, since the main thread can
+   wait for a worker only in a turn that began on a stack of its own (src/player/host/threads.ts). */
 extern "C" __attribute__((import_module("env"), import_name("host_thread_code"))) void host_thread_code(void);
 extern "C" PoolObject *
 air_decode_abc_real(AvmCore *, ScriptBuffer *, Toplevel *, Domain *, const NativeInitializer *,

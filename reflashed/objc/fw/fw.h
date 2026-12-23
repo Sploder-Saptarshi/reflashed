@@ -1,6 +1,7 @@
 // Shared declarations for the browser re-implementation of the Apple framework subset AIR's iOS code uses.
 // Compiled as Objective-C for armv7-apple-ios (AIR's ABI: 32-bit NSInteger/CGFloat=float, softfp) and then
-// sent through tools/air/retarget.sh like AIR's own modules. Manual retain/release, as AIR was built.
+// sent through reflashed/retarget/retarget.sh like AIR's own modules. Manual retain/release, as AIR was
+// built.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -199,7 +200,7 @@ NSUInteger fw_strlen(id s);
 const unichar *fw_strchars(id s, unichar *tmp, NSUInteger tmpn);
 const char *fw_utf8(id s);  // UTF-8 owned by s (or an autoreleased buffer)
 
-// threads (plat/green.c): whose run loop a timer, source or connection belongs to
+// threads (plat/system/green.c): whose run loop a timer, source or connection belongs to
 void *air_thread_self(void);
 void *air_thread_mainthread(void);
 void **air_thread_ns(void);

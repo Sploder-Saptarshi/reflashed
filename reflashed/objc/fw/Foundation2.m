@@ -622,7 +622,7 @@ static void timer_fire(void *c) {
 
 @end
 
-// ---- NSThread: the page's thread and those of workers (plat/green.c)
+// ---- NSThread: the page's thread and those of workers (plat/system/green.c)
 @interface NSThread : NSObject {
 @public
   id _dict, _name;

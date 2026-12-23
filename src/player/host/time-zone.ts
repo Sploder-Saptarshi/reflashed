@@ -83,7 +83,7 @@ export function createTimeZone({ memory }: HostContext) {
       return offsetAt(time) > Math.min(offsetAt(winter), offsetAt(summer)) ? 1 : 0;
     },
 
-    // plat/timezone.c keeps the minute it was read in the first of its ten numbers
+    // plat/system/timezone.c keeps the minute it was read in the first of its ten numbers
     host_tz_rule: (at: number) => {
       const rule = memory.int32(at, 10);
       const minute = (Date.now() / MINUTE) | 0;

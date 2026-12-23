@@ -1,4 +1,4 @@
-// Stage.displayState (plat/fullscreen.c): the browser's full screen. The movie is in full screen at once; it is told when
+// Stage.displayState (plat/page/fullscreen.c): the browser's full screen. The movie is in full screen at once; it is told when
 // the browser refuses, or the visitor leaves with Esc.
 
 import type { Cleanup } from '../common/cleanup';

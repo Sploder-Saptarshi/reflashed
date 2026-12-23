@@ -1,5 +1,5 @@
 import flash.display.*; import flash.filters.*; import flash.geom.*;
-/** Random convolution filters and radial gradients, hashed (plat/convolution.c, plat/radial.c). */
+/** Random convolution filters and radial gradients, hashed (plat/graphics/convolution.c, plat/graphics/radial.c). */
 class Main { static var seed = 1; static function rnd(n:Int):Int { seed = (seed * 1103 + 12345) & 0xffffff; return (seed >> 6) % n; }
  static function hash(b:BitmapData):String { var h = 0; for (y in 0...b.height) for (x in 0...b.width) h = ((h << 5) | (h >>> 27)) ^ b.getPixel32(x, y) + x; return StringTools.hex(h, 8); }
  static function main() {

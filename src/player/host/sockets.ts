@@ -1,4 +1,4 @@
-// Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (plat/sock.c, scripts/socket-proxy.ts).
+// Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (plat/system/sock.c, scripts/socket-proxy.ts).
 
 import type { SocketProxy } from '../options';
 import { ByteQueue } from './byte-queue';

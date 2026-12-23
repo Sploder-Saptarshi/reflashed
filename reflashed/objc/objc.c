@@ -1,6 +1,6 @@
 // Objective-C runtime for AIR's iOS code on wasm (Apple non-fragile ABI metadata, as clang emits it for
-// armv7; 32-bit pointers, same layout on wasm32). Works with tools/air/ObjcLower.cpp, which turns
-// objc_msgSend into objc_msg_lookup + a typed indirect call and registers each module's classes.
+// armv7; 32-bit pointers, same layout on wasm32). Works with reflashed/retarget/passes/ObjcLower.cpp, which
+// turns objc_msgSend into objc_msg_lookup + a typed indirect call and registers each module's classes.
 #include <stdint.h>
 #include <stddef.h>
 

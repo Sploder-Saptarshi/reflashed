@@ -1,4 +1,4 @@
-// ActionScript Workers (plat/green.c): threads of the player on wasm stacks of their own (JSPI). One runs at a time,
+// ActionScript Workers (plat/system/green.c): threads of the player on wasm stacks of their own (JSPI). One runs at a time,
 // until it finishes or parks in host_suspend, whose promise continues it.
 //
 // The page's own thread can wait for them too: once there are workers its calls go through WebAssembly.promising.

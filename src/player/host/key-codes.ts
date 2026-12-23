@@ -1,6 +1,6 @@
 // The browser's names and numbers of keys, and Flash's.
 
-/** AIR's FlashKey numbers of the keys that type nothing (tools/air/keyevent.py), by KeyboardEvent.key. */
+/** AIR's FlashKey numbers of the keys that type nothing (reflashed/retarget/keyboard_events.py), by KeyboardEvent.key. */
 export const FLASH_KEYS: Record<string, number> = {
   ArrowLeft: 1,
   ArrowRight: 2,

@@ -1512,8 +1512,8 @@ int CFReadStreamGetStatus(FWStream *s) {
 }
 
 // for THttpPost (RTMP in HTTP) on a coroutine, which must not wait in a loop: opening counts as open, and
-// air_stream_waiting (plat/threads.c) says whether there is still nothing to read; when there never will be,
-// the stream has ended
+// air_stream_waiting (plat/system/threads.c) says whether there is still nothing to read; when there never
+// will be, the stream has ended
 int air_stream_status(FWStream *s) {
   return s->_status == sOpening ? sOpen : s->_status;
 }

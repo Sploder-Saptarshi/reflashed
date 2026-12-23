@@ -2,10 +2,10 @@
 //
 //   CorePlayer::GotoFrame(int)  is  CorePlayer_GotoFrame, for the linker _ZN10CorePlayer9GotoFrameEi
 //
-// The first argument of a method is its object; that of a function with a structure as its result, where to put that.
-// Constructors are Class_construct, destructors Class_destroy (constructBase, destroyBase: of a base class), and
-// Class_vtable is the table of virtual functions. Include this last. Its uses say which types the arguments have in C:
-// objects are mostly void *, or an int where only fields are read.
+// The first argument of a method is its object; that of a function with a structure as its result, where to
+// put that. Constructors are Class_construct, destructors Class_destroy (constructBase, destroyBase: of a
+// base class), and Class_vtable is the table of virtual functions. Include this last. Its uses say which
+// types the arguments have in C: objects are mostly void *, or an int where only fields are read.
 
 #pragma once
 

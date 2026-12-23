@@ -14,7 +14,7 @@ npm run build:extension            # build/extension/{chrome,firefox,chrome95,fi
 | Firefox 121 or later | `firefox` |
 | Firefox 115 to 120 | `firefox115` |
 
-Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the one without tail calls (`reflashed/player/variant.sh $W nt`).
+Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the one without tail calls (`reflashed/build/no-tail-calls.sh $W nt`).
 
 - **Chrome:** `chrome://extensions`, Developer mode, Load unpacked, `build/extension/chrome` or `chrome95`. `chrome95` has a version 2 manifest, which the Chrome Web Store no longer takes.
 - **Firefox:** `about:debugging`, This Firefox, Load Temporary Add-on, `build/extension/firefox/manifest.json`. A permanent install needs Mozilla's signature.

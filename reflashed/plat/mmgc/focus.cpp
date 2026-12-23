@@ -1,6 +1,6 @@
 // Flash Player tells the display list when the object that has the focus is destroyed (SObject::Destroy), so
 // AS2's onSetFocus handlers and listeners run with (the old object, null); AIR only forgets the object.
-// irpatch.txt calls this in place of the destructor's FreeCache, after which Flash Player does it.
+// ir-patches.txt calls this in place of the destructor's FreeCache, after which Flash Player does it.
 #include "MMgc.h"
 
 using namespace MMgc;

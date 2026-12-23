@@ -5,11 +5,7 @@
 #include <stdint.h>
 #include <stdarg.h>
 #include "../air-names.h"
-#ifdef __wasm__
-#  define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
-#else
-#  define IMPORT(n) /* native reference build: provided by rt_native.c */
-#endif
+#define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 
 IMPORT("host_write") void host_write(int fd, const char *p, int n);
 IMPORT("host_now") double host_now(void); /* ms, monotonic */
@@ -29,7 +25,6 @@ IMPORT("m_fmod") double m_fmod(double, double);
 
 /* ---------------- memory ---------------- */
 static uintptr_t brk_cur;
-#ifdef __wasm__
 extern unsigned char __heap_base;
 
 static void *sbrk_(size_t n) {
@@ -50,13 +45,7 @@ static void *sbrk_(size_t n) {
   brk_cur = e;
   return (void *)p;
 }
-#else
-extern void *native_sbrk(size_t n);
 
-static void *sbrk_(size_t n) {
-  return native_sbrk(n);
-}
-#endif
 /* Allocator: a 16-byte header before each block holds its size and its class. Blocks up to 256 KB come from
  * free lists per power-of-two class. Larger ones (bitmaps, ByteArrays, MMgc's regions, whole SWFs) are cut
  * from a list of free spans kept in address order: best fit, the rest of a span stays free, neighbours merge
@@ -222,26 +211,7 @@ static int big_grow(void *q, size_t n) {
 size_t malloc_size(const void *q) {
   return q ? ((size_t *)((unsigned char *)q - 16))[0] - 16 : 0;
 }
-#ifndef __wasm__ /* native: no memory.copy; plain string instructions */
-#  define __builtin_memcpy(d, s, n) __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n)::"memory")
-#  define __builtin_memset(d, c, n) __asm__ volatile("rep stosb" : "+D"(d), "+c"(n) : "a"(c) : "memory")
 
-static void native_memmove(unsigned char *d, const unsigned char *s, size_t n) {
-  if (d < s) {
-    while (n--) {
-      *d++ = *s++;
-    }
-  } else {
-    d += n;
-    s += n;
-    while (n--) {
-      *--d = *--s;
-    }
-  }
-}
-
-#  define __builtin_memmove(d, s, n) native_memmove(d, s, n)
-#endif
 /* Small copies stay in wasm: V8 runs memory.copy/fill through a call into the C library, which
  * dominated the interpreter profile (92% of ticks in libc) for AVM2's many tiny copies. */
 void *memcpy(void *d, const void *s, size_t n) {
@@ -692,7 +662,7 @@ static void fmt_f(char *buf, double v, int prec, char conv) { /* small %f/%g/%e:
 }
 
 /* the callers are armv7 code, which passes variadic doubles and long longs on 4-byte slots
-   (tools/air/FreezeLayout.cpp); clang's va_arg for wasm32 would skip to an 8-byte boundary */
+   (reflashed/retarget/passes/FreezeLayout.cpp); clang's va_arg for wasm32 would skip to an 8-byte boundary */
 static unsigned long long va_8(va_list *ap) {
   unsigned long long v;
   char *p = *(char **)ap;
@@ -1298,8 +1268,8 @@ void OSSpinLockUnlock(volatile int32_t *l) {
   *l = 0;
 }
 
-/* ---------------- pthreads: plat/green.c (the player), threads that never start elsewhere ----------------
- */
+/* ---------------- pthreads ----------------
+ * plat/system/green.c has the player's; threads that never start elsewhere */
 int pipe(int *fd) {
   (void)fd;
   return -1;
@@ -1413,7 +1383,7 @@ int pthread_cond_timedwait_relative_np(void *c, void *m, const void *t) {
 }
 
 IMPORT("host_thread_create") int host_thread_create(void *(*f)(void *), void *arg);
-int air_thread_ok; /* plat/threads.c runs this one as a coroutine */
+int air_thread_ok; /* plat/system/threads.c runs this one as a coroutine */
 
 int pthread_create(void *t, const void *a, void *(*f)(void *), void *arg) {
   (void)t;
@@ -1476,7 +1446,6 @@ int pthread_attr_setguardsize(void *a, size_t s) {
   return 0;
 }
 #endif
-#ifdef __wasm__
 extern unsigned char __stack_high, __stack_low; /* wasm-ld symbols */
 
 uintptr_t rt_stack_high(void) {
@@ -1486,10 +1455,6 @@ uintptr_t rt_stack_high(void) {
 uintptr_t rt_stack_low(void) {
   return (uintptr_t)&__stack_low;
 }
-#else
-uintptr_t rt_stack_high(void);
-uintptr_t rt_stack_low(void); /* rt_native.c */
-#endif
 #ifndef AIR_PLAYER
 void *pthread_get_stackaddr_np(void *t) {
   (void)t;
@@ -1598,7 +1563,7 @@ uint32_t testSetjmp(uint32_t id, SjEntry *table, uint32_t size) {
   }
   return 0;
 }
-#ifdef __wasm__
+
 struct WasmLongjmpArgs {
   void *env;
   int val;
@@ -1614,7 +1579,6 @@ void __wasm_longjmp(void *env, int val) {
 void longjmp(void *env, int val) {
   __wasm_longjmp(env, val);
 }
-#endif
 
 #ifndef AIR_PLAYER /* the engine-only harness leaves these player modules out; the player links the real \
                       ones */
@@ -1648,7 +1612,6 @@ __attribute__((weak)) void *Isolate_newIsolate(int a, int b, void *c) {
 }
 #endif
 
-#ifdef __wasm__
 /* Defining _initialize makes wasm-ld build a reactor: static constructors run once, from the host, and are
  * not re-run around every exported call (the default "command" wrappers did that). */
 extern void __wasm_call_ctors(void);
@@ -1656,4 +1619,3 @@ extern void __wasm_call_ctors(void);
 __attribute__((export_name("_initialize"))) void _initialize(void) {
   __wasm_call_ctors();
 }
-#endif

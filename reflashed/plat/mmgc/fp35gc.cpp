@@ -1,9 +1,10 @@
-// The MMgc calls of the code lifted from Flash Player 35 (tools/air/fp35tables.py, fp35lift). FP35 compiled
-// MMgc's inline functions out of line, with debug checks; AIR inlined them, so they exist in no AIR module.
-// Lifting FP35's copies would run FP35's debug GC code on AIR's heap, so the lifted code calls these instead:
-// the same avmplus inline functions, compiled against AIR's configuration (hcc.sh) so that they work on AIR's
-// GC. Each is defined as fp35mm__<FP35 name>; the build drops the prefix (player/build.sh), so that the
-// lifted code's calls, which carry FP35's mangled names (size_t is `unsigned long`, an `m`), land here.
+// The MMgc calls of the code lifted from Flash Player 35 (reflashed/fp35/lift_tables.py, fp35lift). FP35
+// compiled MMgc's inline functions out of line, with debug checks; AIR inlined them, so they exist in no AIR
+// module. Lifting FP35's copies would run FP35's debug GC code on AIR's heap, so the lifted code calls these
+// instead: the same avmplus inline functions, compiled against AIR's configuration (compile-avmplus.sh) so
+// that they work on AIR's GC. Each is defined as fp35mm__<FP35 name>; the build drops the prefix
+// (reflashed/build/player.sh), so that the lifted code's calls, which carry FP35's mangled names (size_t is
+// `unsigned long`, an `m`), land here.
 #include "MMgc.h"
 
 using namespace MMgc;
@@ -50,7 +51,7 @@ void fp35mm___ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi(void *p, bool, in
 }
 }
 
-// ScriptThread::GetVariableName: AIR 32's ScriptThread keeps no variable name (see tools/air/fp35/calls.tsv),
+// ScriptThread::GetVariableName: AIR 32's ScriptThread keeps no variable name (see reflashed/fp35/calls.tsv),
 // so the name reads as a new thread's does: undefined, as ScriptAtom's default constructor makes it.
 class ScriptAtom;
 extern "C" ScriptAtom *_ZN10ScriptAtomC1Ev(ScriptAtom *);
@@ -72,7 +73,7 @@ extern "C" double fp35mm___ZNK10ScriptAtom9GetNumberEv(const ScriptAtom *a) {
   return *(const double *)(unsigned long)(d & ~7);
 }
 
-// FunctionScriptObject::SetRegisterParameters: see tools/air/fp35/calls.tsv. The record came from FP35's
+// FunctionScriptObject::SetRegisterParameters: see reflashed/fp35/calls.tsv. The record came from FP35's
 // mmfx_new (FixedMalloc); AIR's destructor frees its arrays, DeleteTaggedScalar the record itself.
 extern "C" void *_ZN19DebugRegisterRecordD1Ev(void *);
 

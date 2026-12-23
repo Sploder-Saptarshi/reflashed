@@ -309,8 +309,8 @@ int AudioQueueGetPropertySize(AQ *q, uint32_t id, uint32_t *size) {
 }
 
 // hand the buffers that have been heard back for refilling
-void air_threads_ahead(void);  // plat/threads.c
-void air_capture_poll(void);  // plat/capture.c
+void air_threads_ahead(void);  // plat/system/threads.c
+void air_capture_poll(void);  // plat/media/capture.c
 
 static void record(AQ *q) {
   while (q->running && q->nq) {
@@ -604,7 +604,7 @@ id const AVAudioSessionCategoryAmbient = @"AVAudioSessionCategoryAmbient",
   return host_cap_count(2) != 0;
 }
 
-// AVAudioSessionRecordPermissionGranted 'grnt'; muting is SettingsManager's (plat/capture.c)
+// AVAudioSessionRecordPermissionGranted 'grnt'; muting is SettingsManager's (plat/media/capture.c)
 - (NSUInteger)recordPermission {
   return 0x67726E74;
 }
@@ -617,8 +617,8 @@ id const AVAudioSessionCategoryAmbient = @"AVAudioSessionCategoryAmbient",
 
 @end
 
-// ---- AVCaptureDevice: the player's cameras are plat/capture.c's. The system's permission is always there:
-// whether the site may use a device is SettingsManager::IsMuted's question, as in Flash Player
+// ---- AVCaptureDevice: the player's cameras are plat/media/capture.c's. The system's permission is always
+// there: whether the site may use a device is SettingsManager::IsMuted's question, as in Flash Player
 @interface AVCaptureDevice : NSObject
 @end
 @implementation AVCaptureDevice

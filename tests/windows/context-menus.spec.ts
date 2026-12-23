@@ -41,7 +41,7 @@ let folder: string;
 
 test.beforeAll(() => {
   folder = mkdtempSync(path.join(tmpdir(), 'menus-'));
-  execFileSync('python3', [fromRoot('tests/tools/menuswf.py'), folder]);
+  execFileSync('python3', [fromRoot('tests/tools/swf/make_menus.py'), folder]);
   if (hasHaxe) {
     const source = ['-cp', fromRoot('tests/movies/src'), '-main', 'Menus3'];
     for (const name of ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']) {

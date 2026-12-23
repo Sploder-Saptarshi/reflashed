@@ -1,4 +1,4 @@
-// The movie's part of the context menu: which built-in items it leaves, and its own (plat/ctxmenu.c).
+// The movie's part of the context menu: which built-in items it leaves, and its own (plat/page/ctxmenu.c).
 
 import type { HostContext } from './context';
 

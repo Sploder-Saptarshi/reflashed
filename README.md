@@ -20,7 +20,7 @@ from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles metho
 ## Building
 
 ```bash
-bash tools/build_all.sh --fp35 "/path/to/Flash Player Debugger.app"
+bash reflashed/build/all.sh --fp35 "/path/to/Flash Player Debugger.app"
 ```
 
 One command on Ubuntu 24.04: it installs the tools, downloads the AIR SDK from Adobe, and ends with a site zip in

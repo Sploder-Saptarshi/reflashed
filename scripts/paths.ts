@@ -16,7 +16,7 @@ export const WEB = fromRoot('build/web');
 export const SITE = fromRoot('build/site');
 export const EXTENSIONS = fromRoot('build/extension');
 
-/** The native build's folder (tools/build_all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
+/** The native build's folder (reflashed/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
 export const WORK = process.env.W ?? path.join(homedir(), 'air-build/w');
 
 const { REFLASHED_WASM, REFLASHED_WASM_NT, SETTINGS_SWF, DING_WAV } = process.env;
@@ -26,7 +26,7 @@ export const PLAYER_WASM = REFLASHED_WASM ?? path.join(WORK, 'pl/air_player.opt.
 export const PLAYER_WASM_NT =
   REFLASHED_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../v_nt/pl/air_player.opt.wasm');
 
-/** Flash Player's own Settings movie (tools/air/fp35settings.py), and Windows 7's ding (tools/win7ding.sh). */
+/** Flash Player's own Settings movie (reflashed/fp35/settings_movie.py), and Windows 7's ding (reflashed/build/windows-ding.sh). */
 export const OPTIONAL_ASSETS = {
   'settings.swf': {
     file: SETTINGS_SWF ?? path.join(WORK, 'fp35/settings.swf'),

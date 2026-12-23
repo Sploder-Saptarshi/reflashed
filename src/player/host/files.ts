@@ -1,4 +1,4 @@
-// The files of the app the player believes it runs in (plat/vfs.c): the bundle AIR's packager would build around the
+// The files of the app the player believes it runs in (plat/system/vfs.c): the bundle AIR's packager would build around the
 // movie, files loaded relative to it, and the ones the visitor picks in FileReference's dialogs.
 
 import type { FileQuery } from '../options';
@@ -215,7 +215,7 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
       }
     },
 
-    // FileReference (plat/filechooser.c)
+    // FileReference (plat/page/filechooser.c)
     host_file_dialog: (kind: number, text: number, title: number) => {
       void openDialog(kind, memory.string(text), memory.string(title));
       return 1;
@@ -241,7 +241,7 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
       }
     },
 
-    // loaderInfo.url and loaderURL (plat/sandbox.c): app:/<name>, the movie in AIR's bundle, to its web address; other
+    // loaderInfo.url and loaderURL (plat/system/sandbox.c): app:/<name>, the movie in AIR's bundle, to its web address; other
     // files relative to it
     host_map_url: (at: number, length: number, out: number, size: number) => {
       const url = memory.text(at, length);

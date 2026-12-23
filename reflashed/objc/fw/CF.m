@@ -1273,7 +1273,7 @@ void CFNotificationCenterPostNotification(id c, id name, const void *obj, id inf
   [c postNotificationName:name object:(id)obj userInfo:info];
 }
 
-// a run loop is its thread (plat/green.c)
+// a run loop is its thread (plat/system/green.c)
 void *CFRunLoopGetMain(void) {
   return fw_main();
 }
@@ -1503,7 +1503,7 @@ void fw_loop_entry(void) {
   }
 }
 
-// the thread ended (plat/green.c): what its loop still held
+// the thread ended (plat/system/green.c): what its loop still held
 void fw_loop_drop(void *rl) {
   fw_timers_drop(rl);
   for (part_t **pp = &parts; *pp;) {

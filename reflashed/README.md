@@ -5,10 +5,10 @@ with a small host written against the open-source avmplus headers (github.com/ad
 commit 858d034, MPL 2.0) patched to AIR's exact layouts.
 
 - `avmplus-air32.patch`: header changes so avmplus lays out like AIR 32 (checked by
-  `tools/air/layoutcheck.py` and `tools/air/vtcheck.py` against AIR's IR).
+  `reflashed/analysis/check_layouts.py` and `reflashed/analysis/check_vtables.py` against AIR's IR).
 - `avmcfg/`: feature and partition settings matching AIR's build.
 - `dsys/`: minimal Darwin armv7 C headers (types and sizes as on iOS) for compiling the host.
-- `hcc.sh`: compile host C++ as armv7-apple-ios bitcode, which then goes through the same
+- `compile-avmplus.sh`: compile host C++ as armv7-apple-ios bitcode, which then goes through the same
   FreezeLayout + retarget path as AIR's own modules.
 
 Nothing from the AIR SDK is committed; see docs/HOWTO.md for how to extract it.

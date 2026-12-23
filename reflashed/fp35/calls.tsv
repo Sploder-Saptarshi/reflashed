@@ -1,0 +1,52 @@
+# Calls of the lifted FP35 code that go to AIR, to the MMgc bridge (reflashed/plat/mmgc/fp35gc.cpp) or nowhere,
+# instead of lifting FP35's own copy. Rows as fp35lift takes them: kind key armv7 value witness note.
+# MMgc internals: FP35's out-of-line copies carry debug checks and touch GC structures by FP35's layout.
+call	_ZN4MMgc8RCObject12IncrementRefEv	-	void (ptr)	-	MMgc bridge
+call	_ZN4MMgc8RCObject12DecrementRefEv	-	void (ptr)	-	MMgc bridge
+call	_ZN4MMgc2GC11GetActiveGCEv	-	ptr ()	-	MMgc bridge
+call	_ZN4MMgc2GC17IsPointerToGCPageEPKv	-	i1 (ptr, ptr)	-	MMgc bridge
+call	_ZN4MMgc17GCFinalizedObjectnwEmPNS_2GCEPNS_17GCExactDummyClassE	ptr (i32, ptr, ptr)	ptr (i64, ptr, ptr)	-	MMgc bridge
+call	_ZN4MMgc18DeleteTaggedScalarEPv	-	void (ptr)	-	MMgc bridge
+call	_ZN4MMgc34DeleteTaggedArrayWithHeaderCheckedEPvbi	-	void (ptr, i1, i32)	-	MMgc bridge
+call	_ZnwmN4MMgc15NewDummyOperandENS_15FixedMallocOptsE	ptr (i32, i32, i32)	ptr (i64, i32, i32)	-	avmplus GCGlobalNew (built with the JIT)
+# FP35 debug checks that AIR's release build does not have
+call	_ZN4MMgc18VerifyTaggedScalarEPv	-	nop	-	debug check
+call	_ZN7avmplus13CallStackNode11sampleCheckEv	-	nop	-	the sampler: AIR builds without it
+call	_ZN7avmplus13_AvmAssertMsgEiPKc	-	void (i32, ptr)	-	a failed FP35 debug assert (MMgc's): logged, and the code goes on, as in FP35
+# Subsystems the AVM1 loop reaches that are not AVM1
+call	_ZN10CorePlayer22SyncAudioPlayerSettingEv	-	nop	-	the desktop's audio output choice: the browser has one output, which AIR's sound mixer uses
+call	_Z16PrintJobCompleteP10CorePlayerb	-	nop	-	finishes an AS2 print job: AIR has none of AS2 printing (the print natives come with the AS2 natives)
+# libc
+call	strlen	i32 (ptr)	i64 (ptr)	-	libc
+call	strcmp	-	i32 (ptr, ptr)	-	libc
+call	_Z12debug_outputPKcz	-	nop	-	FP35's debug log
+call	_ZN10CorePlayer12ConsoleErrorE17EOutputErrorLeveliz	-	nop	-	the Debugger's console error output, which the release player does not show
+# Classes returned by value (x8) that nothing in the function's own code names: the AS2 stack and registers hold ScriptAtoms
+result	_ZNK17ActionScriptStackixEj	-	ScriptAtom	-	an element of the AS2 stack
+result	_ZNK10CorePlayer11GetRegisterEP13ActionContexti	-	ScriptAtom	-	an AS2 register's value
+# Scout telemetry: CorePlayer's telemetry object is a telemetry::Telemetry in both builds, with the same virtual methods
+result	_ZN10CorePlayer12GetTelemetryEv	-	telemetry::Telemetry	-	the player's telemetry object
+vtable	telemetry::Telemetry	Telemetry:_ZTVN9telemetry9TelemetryE	-	_ZN10CorePlayer15HandleDoActionsEb	virtual calls go to the slot of the same function in AIR
+# FP35 records the name a thread's script last read a variable by (ScriptThread+0x48); AIR 32's ScriptThread has no
+# such member, so the lifted code runs as AIR 32's player did: no name is kept, and reading it gives undefined, as a
+# new thread's starts.
+call	_ZN12ScriptThread15SetVariableNameERK10ScriptAtom	-	nop	-	no such member in AIR 32
+call	_ZNK12ScriptThread15GetVariableNameEv	-	void (ptr sret, ptr)	-	MMgc bridge: an undefined atom
+result	_ZNK12ScriptThread15GetVariableNameEv	-	ScriptAtom	-	a ScriptAtom, returned by value
+# Results whose type the code does not show
+result	_ZN10CorePlayer8ToStringERK10ScriptAtom	-	char	-	a C string
+result	_ZN7SParser12GetStringPtrEb	-	char	-	a C string in the SWF's bytes
+result	_ZN12ScriptObject9GetThreadEv	-	MMgc::GCAPI::GCRef<ScriptThread>	-	the object's movie clip, by value
+# ScriptAtom::GetNumber reads a boxed double through the atom's untagged bits, which the lifter cannot type: the bridge
+# reads it as AIR 32's own CorePlayer::ToNumber does (tag 0 or a null box: an int in the upper bits; else a double)
+call	_ZNK10ScriptAtom9GetNumberEv	-	double (ptr)	-	MMgc bridge
+# AS2 functions with registers (DefineFunction2): FP35's Debugger build keeps the registers' names in a
+# DebugRegisterRecord it allocates with FixedMalloc (mmfx_new), which AIR's ~FunctionScriptObject would hand to free()
+# (memory corruption, then a crash in the first garbage collection). The names only serve the debugger: the bridge
+# destroys the record (AIR's destructor, FixedMalloc's delete) and keeps none.
+call	_ZN20FunctionScriptObject21SetRegisterParametersEP19DebugRegisterRecord	-	void (ptr, ptr)	-	MMgc bridge: the record is dropped
+# The order of a+b and a*b: C++ leaves it open, and the Mac compiler converts the right operand first where Flash Player
+# for Windows converts the left one (Ruffle's avm1/add, swf4_actions_coercion_order). ActionAdd2 starts with the right
+# one on both. plat/script/avm1order.c
+site	_ZN10CorePlayer15HandleDoActionsEb+0x3358	-	air_avm1_pop_second	-	ActionAdd
+site	_ZN10CorePlayer15HandleDoActionsEb+0x3778	-	air_avm1_pop_second	-	ActionMultiply

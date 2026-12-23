@@ -60,7 +60,7 @@ const isSurrogatePair = (key: string) => /^[\ud800-\udbff][\udc00-\udfff]$/.test
 
 export function createInput({ memory, options }: HostContext, readMenu: () => Menu | null) {
   const queue: InputEvent[] = [];
-  /** Key codes held now (Key.isDown, plat/keystate.c). */
+  /** Key codes held now (Key.isDown, plat/page/keystate.c). */
   const down = new Set<number>();
   /** Key.isToggled: each press flips it, for every key, as Windows' GetKeyState. */
   const toggled = new Set<number>();

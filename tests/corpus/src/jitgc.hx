@@ -1,6 +1,6 @@
 // v=11.8
 // JIT + GC stress (Session 58, not in the pass corpus list): long-running JIT loops (re-entered mid-loop by the JIT) that allocate heavily while the
-// objects they keep are reachable only from locals (MMgc's conservative stack scan must see them). Built like jitbench: tools/mkcorpus.sh jitgc, then moved to tests/movies/.
+// objects they keep are reachable only from locals (MMgc's conservative stack scan must see them). Built like jitbench: npm run movies jitgc, then moved to tests/movies/.
 class N { public var v:Int; public var next:N; public var pad:Array<Int>; public function new(v:Int, n:N) { this.v = v; next = n; pad = [v, v + 1]; } }
 class Main {
   static function run():Bool {

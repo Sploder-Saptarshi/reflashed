@@ -226,7 +226,7 @@ index 2fd7909..b753c6e 100644
 +    // concrete method up at run time, cached per call site (reflashed/jit/airjit.cpp).
 +    MethodEnv* airjit_iface(VTable* vtable, void* site);
 +    void* airjit_newIfaceSite(MethodInfo* m);
-+    extern "C" int air_poll_left;   // reflashed/plat/green.c
++    extern "C" int air_poll_left;   // reflashed/plat/system/green.c
 +    // LIR -> wasm back end (reflashed/jit/wasmback.cpp); returns a function-table index or NULL.
 +    GprMethodProc airjit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +    FUNCTION(FUNCADDR(airjit_iface), SIG2(P,P,P), airjit_iface)
