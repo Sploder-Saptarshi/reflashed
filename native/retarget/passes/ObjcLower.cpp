@@ -5,7 +5,7 @@
 //     signature; a nil receiver selects a per-signature function that returns zero.
 //   - Selector name strings (OBJC_METH_VAR_NAME_*) become linkonce_odr "objc.sel.<name>" globals, so a
 //     selector has one address across modules: selector refs, method lists and @selector() compare by
-//   pointer.
+//     pointer.
 //   - The module's class / category lists (normally found through Mach-O sections) are handed to
 //     objc_register_module() from a global constructor.
 #include "llvm/IR/PassManager.h"

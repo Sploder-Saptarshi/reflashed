@@ -8,9 +8,9 @@
 //    its outcome. The page keeps the answers (src/settings/record.ts) and asks the browser for the device
 //    itself once Flash Player's question is answered;
 //  - PlatformCamera's modes, start, stop and frames. A camera has every size: the page scales and crops the
-//  picture;
+//    picture;
 //  - the list of microphones. Their sound comes through the Audio Queue (apple/AudioToolbox/AudioQueue.m), as
-//  on iOS.
+//    on iOS.
 // The replaced functions are weakened by native/retarget/weak-symbols.txt.
 #include "../../air-names.h"
 

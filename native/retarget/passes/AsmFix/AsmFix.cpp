@@ -2,11 +2,10 @@
 //
 // - Pieces of inline assembly that snippets.cpp knows become plain IR.
 // - A function with any other, or one that uses a routine which exists as assembly only, gets its body from
-// AIR's arm64
-//   build, which calls plain C++ there (arm64_bodies.cpp).
+//   AIR's arm64 build, which calls plain C++ there (arm64_bodies.cpp).
 // - NEON intrinsics become vectors (neon.cpp).
 // - What is left becomes a call of reflashed_asm_trap(id), so that the module still links and the rest of it
-// works.
+//   works.
 //
 // Run before freeze-layout. AIR_NEON=1 lets the NEON code run; AIR_ASMONLY is the list of the routines
 // without bitcode; AIR_A64 the folder of the arm64 modules.

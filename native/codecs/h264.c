@@ -3,13 +3,13 @@
 // for Sorenson and VP6. AIR's factories are air_orig_* (native/retarget/ir-patches.txt).
 //
 // Two decoders do the work:
-//  - The browser's (WebCodecs, src/player/host/media/video-decoder.ts): the GPU's, as Flash Player's "Enable
-//  hardware
-//    acceleration" uses it, and beside the page instead of on it. It gets 8 bit 4:2:0 progressive streams
-//    while NetStream.useHardwareDecoder is true (the default).
-//  - FFmpeg (native/build/ffmpeg.sh) for all others, and when the browser gives up, in the middle of a stream
-//  too: that is
-//    what h264_kept.c keeps packets for.
+//
+// The browser's (WebCodecs, src/player/host/media/video-decoder.ts) is the GPU's, as Flash Player's "Enable
+// hardware acceleration" uses it, and runs beside the page instead of on it. It gets 8 bit 4:2:0 progressive
+// streams while NetStream.useHardwareDecoder is true (the default).
+//
+// FFmpeg (native/build/ffmpeg.sh) has all others. It also goes on when the browser gives up in the middle of
+// a stream; that is what h264_kept.c keeps packets for.
 #include "h264.h"
 #include <string.h>
 #include "libavutil/mem.h"

@@ -1,13 +1,10 @@
 // The pictures Flash Player's decoder hands on are 8 bit 4:2:0, so:
 //  - of 4:2:2 only the even rows of the chroma count, and 4:4:4 shows nothing at all, nor does anything of
-//  its profile
-//    (244), nor more than ten bits (ffmpeg.patch);
+//    its profile (244), nor more than ten bits (ffmpeg.patch);
 //  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2 (of the
-//  picture as
-//    coded, so mostly in what is cropped);
+//    picture as coded, so mostly in what is cropped);
 //  - streams that may have fields (ffmpeg.patch flags them) are deinterlaced: each row of the luma is the
-//  mean of itself
-//    and the next (also below the crop), the chroma stays.
+//    mean of itself and the next (also below the crop), the chroma stays.
 #include "h264.h"
 #include <string.h>
 #include "libavutil/mem.h"
