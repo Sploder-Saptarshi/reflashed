@@ -1,4 +1,4 @@
-// Camera and microphone with Chromium's fake devices (docs/NOTES.md, Session 86). capture.swf shows the camera, records the
+// Camera and microphone with Chromium's fake devices. capture.swf shows the camera, records the
 // microphone, and answers over ExternalInterface.
 
 import type { Page } from '@playwright/test';

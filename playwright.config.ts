@@ -13,7 +13,7 @@ const config: PlaywrightTestConfig = {
   fullyParallel: true,
   // each test runs a whole player, drawn by the processor
   workers: process.env.WORKERS ? Number(process.env.WORKERS) : '75%',
-  // headless Chromium itself crashes at times (docs/NOTES.md): such a test is reported as flaky
+  // headless Chromium itself crashes at times: such a test is reported as flaky
   retries: 1,
   timeout: 90_000,
   expect: { timeout: 15_000 },

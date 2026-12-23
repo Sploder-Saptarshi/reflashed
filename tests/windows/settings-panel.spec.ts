@@ -1,4 +1,4 @@
-// The Settings panel does what Flash Player's does (docs/NOTES.md, Session 82), over settings.swf, which opens it, stores
+// The Settings panel does what Flash Player's does, over settings.swf, which opens it, stores
 // SharedObjects and reports its own mouse and key events.
 
 import type { SettingsRecord } from '../../src/settings/record';

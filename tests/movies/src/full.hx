@@ -3,7 +3,7 @@ import flash.display.*;
 import flash.events.*;
 import flash.geom.Rectangle;
 
-// full screen and fscommand (docs/NOTES.md, Session 83; tests/player/links.spec.ts): a click asks for full
+// full screen and fscommand (tests/player/links.spec.ts): a click asks for full
 // screen, a second one leaves; everything that happens goes to the page as fscommand("fs", text). FlashVars:
 // mode=interactive, rect=1 (fullScreenSourceRect)
 class Full extends Sprite {

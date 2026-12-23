@@ -34,7 +34,7 @@ static inline int proper(v128_t s, v128_t sa, v128_t d, v128_t da) {
 }
 
 /* not a bitselect: Firefox 100 to 128 at least (right in 140) swaps its two sides when the mask is a constant
- * of whole lanes (docs/NOTES.md, Session 98) */
+ * of whole lanes */
 static inline v128_t withAlpha(v128_t c, v128_t a) {
   return wasm_i16x8_shuffle(c, a, 0, 1, 2, 11, 4, 5, 6, 15);
 }

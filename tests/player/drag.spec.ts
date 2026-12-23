@@ -1,5 +1,5 @@
 // A drag that leaves the player. drag.txt and drag2.txt are what Adobe's Flash Player 32 for Windows traced for these
-// steps: "# <step>", then its lines (docs/NOTES.md, Session 96).
+// steps: "# <step>", then its lines.
 
 import { readFileSync } from 'node:fs';
 import { fromRoot } from '../../scripts/paths';
@@ -27,7 +27,7 @@ const STEPS = [
   [500, 200],
 ] as const;
 
-/** The one difference: the target of the move in which the dragged square arrives under the pointer (Session 96). */
+/** The one difference: the target of the move in which the dragged square arrives under the pointer. */
 const asRecorded = (line: string) => line.replace('mouseMove stage 300,130', 'mouseMove root 300,130');
 const byStep = (lines: string[]) =>
   lines

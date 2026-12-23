@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude Code (claude.ai/code) in this repository. The documentation for people is the documentation here too:
-read `docs/ARCHITECTURE.md` first (how it works), `docs/HOWTO.md` (every command), and the sections of `docs/NOTES.md` about
+read `docs/ARCHITECTURE.md` first (how it works), `docs/HOWTO.md` (every command), and the file of `docs/notes/` about
 the area you change.
 
 Reflashed plays Flash on WebAssembly: Adobe AIR 32's iOS runtime retargeted from its armv7 LLVM bitcode, ActionScript 1 and 2
@@ -37,8 +37,8 @@ Prefer retargeting one module; `all-modules.sh` does those that are out of date,
 Before committing a change of the player or its host, at least: `npm test -- corpus drawing external-interface`. All 45 movies of
 the corpus have to pass, with the JIT and with the interpreter.
 
-When you finish a piece of work, add a "Session N" section to `docs/NOTES.md` (what was found and why it is done so, not what
-the diff shows), a line to `STATUS.md`, and update `docs/HOWTO.md` and `docs/ARCHITECTURE.md` where they changed.
+When you finish a piece of work, write down what was found and why it is done so in the file of `docs/notes/` about that subject (not what the diff
+shows), correct what it makes wrong there, and update `README.md`, `docs/HOWTO.md` and `docs/ARCHITECTURE.md` where they changed.
 
 ## Known gaps
 

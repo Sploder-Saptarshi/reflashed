@@ -1,0 +1,84 @@
+# Browsers, extension and userscript
+
+What each browser needs, and playing Flash on pages that are not ours.
+
+## Firefox 115 and Safari 14: no wasm tail calls
+
+- **Firefox 115 ESR** ("wasm validation error: unrecognized opcode: 13 0", i.e. return_call_indirect): llc had
+  `+tail-call`, so LLVM turned tail calls into return_call (5,542 in the release build; 9,030 before wasm-opt).
+  Firefox has wasm tail calls from 121, Safari from 18.2. Everything else the release uses is in Firefox 115
+  (checked with `wasm-opt --detect-features` and a scan for newer opcodes): SIMD128, bulk memory, legacy wasm
+  exceptions, non-trapping float-to-int, sign extension, mutable globals. The JIT's modules use none of the newer ones.
+  Without tail calls the render benchmark drops from 36.2 to 32.7-34.0 presents/s (6-10%), so there are two players:
+  `reflashed.wasm` (tail calls, the default) and `reflashed_nt.wasm` (`no-tail-calls.sh $W nt`; its objects are in `$W/no-tail-calls`). reflashed.js validates a
+  26-byte module with one return_call and loads the nt player when the browser rejects it. The objc framework
+  objects (pl/fw) are only rebuilt when their sources change: delete them when switching flags.
+- **Safari before 16.4** is not supported: it lacks SIMD, and older ones wasm exceptions (15.2), bulk memory and non-trapping conversions (15).
+
+## The extension
+
+`extension/` is an MV3 extension for Chromium and Firefox around the same `src/element/` (its `host` glue replaces fetching and compiling).
+- A page's Content-Security-Policy that lacks `wasm-unsafe-eval` forbids `new WebAssembly.Module` in the page's world. In Chromium the
+  isolated world may compile, and a synchronous CustomEvent's detail carries the module over, so the JIT works at full speed.
+  Firefox refuses to clone a module across principals (cloneInto throws, postMessage gives `messageerror`): a frame of `player.html` there.
+- `player.html` is an extension page: a plain fetch there has the extension's host permissions and the visitor's cookies. Movies in it
+  load through `policy.ts` with the rights of their own address, and allowScriptAccess is never.
+- `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies alone.
+- Tests with Ruffle 0.8.0 on the page, in Chromium and Firefox 162 (WebDriver BiDi over Node's WebSocket, no geckodriver).
+
+## The extension in Firefox 115 to 127
+
+**The extension in Firefox 115 to 127**: the build without wasm tail calls goes into the Firefox package, and `legacy.ts` stands in for content scripts in the
+page's world (new in 128): `window.eval` in the page at document_start, or a `<script>` of the extension's where the page's policy forbids eval (Firefox lets
+it through). The player's scripts come the same way from the bridge. `sender.origin` came in 126, so the bridge says when its page has none. Firefox
+before 127 leaves "access your data for all websites" of a new extension to the visitor: the options page asks at the installation.
+
+## A manifest Firefox 115 refuses
+
+- **Firefox 115**: 115.15 refuses an extension whose manifest has `data_collection_permissions` (115.47 only warns); `AMO=1 scripts/extension.ts` adds it
+  for addons.mozilla.org. Turn updates off for a test copy (`distribution/policies.json`, `DisableAppUpdate`): ours had become 153. Its automation sends no
+  pointer events, so the menu's test there uses xdotool.
+
+## Which browsers run it
+
+- **Tested** with the released site (41 API checks, Stage3D, a tone, Sorenson and H.264 video, About, the menu):
+  Chromium 90 and 94 fail (no wasm exceptions; 90 no SIMD either), 95, 97, 102, 109, 111, 112 and 159 pass. Firefox 99 fails (no exceptions), 100, 113, 115, 120, 121
+  and 140 pass; 88 and 89 did not start here. WebKit (Playwright's Linux builds, not Safari itself): 15.4 and 16.0 fail (no SIMD); 17.4, 18.0, 18.2, 26 and a later one run.
+  The 16.4 build ran the wasm but had no WebGL2 here, so Safari 16.4 is from its engine's features, not seen.
+- **WebKit crashes in its own compiler.** Builds 2083 (18.0), 2123 (18.2) and 2215 lost the page now and then with the tail-call player (3 of 5, 2 of 7, 2 of 2 runs), always at the
+  same place in JavaScriptCore. The build without tail calls: none of 4, 2 of 10 (and one failed start), none of 3. With `JSC_useOMGJIT=0` 18.2 had no crash in 6 runs, so it is its
+  optimising compiler. 2248 ran both builds without one (2 runs each). Safari therefore always gets `reflashed_nt.wasm`; 18.2 may still crash.
+- **Firefox 100** has no `new CSSStyleSheet()`: the menu and the dialogs did not load. They fall back to a `<style>` in each shadow tree.
+- **Too old a browser** is told so in words ("Reflashed needs a newer browser: ..."), not with the compiler's error.
+- Firefox warns that wasm's `try` is deprecated. It is harmless; `try_table` would need Chrome 137, Firefox 131, Safari 18.4. Binaryen 134 converts the player
+  (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates); the JIT's own `try` (wasm-backend.cpp) would have to change too.
+
+## Chrome 95 to 111; smaller downloads
+
+- **Two Chrome packages.** Chrome 95 and 97 refuse a manifest with `'wasm-unsafe-eval'`, and a version 3 extension can't run wasm without it, so `chrome95` has a version 2 manifest
+  and `old-chrome.ts` stands in for `chrome.scripting`, `storage.session` and the promises. 95, 97, 102 and 111 pass all 18 checks.
+  The page's own scripts are asked for by a synchronous request before the page's first script, so sites that look for Flash find it.
+- **Two Firefox packages.** One held both builds of the player (11.2 MB); now each holds one (6.9 MB).
+- **Smaller player, same speed**: 14.33 -> 13.76 MB, with brotli 3.05 -> 3.01 MB. Only code that never ran went: H.264 of 12 and 14 bits, FFmpeg's transforms for
+  doubles and integers (AAC asks for floats), and names and producers in the wasm. Nothing is compiled for size (`-Os`).
+- **What Flash does with those streams** (an 8-bit clip with its SPS relabelled, in Adobe's Flash Player 32): 9 and 10 bits in High 10 play; profile 244 shows nothing at any depth,
+  8 bits 4:2:0 included. Ours showed 244; now it does not. (12 bits in High 10, which the standard does not have, is solid green there and black here.)
+- Checked old against new: six AAC and MP3 clips sample for sample, twelve clips and movies pixel for pixel. Busy time a picture: 720p H.264 12.1 -> 11.7 ms, Stick RPG 4.7 -> 4.3 ms,
+  compiling 65 -> 60 ms: the same within the noise.
+- **The site** has `.br` copies of scripts and fonts (reflashed.js 45 -> 14 KB, a font 411 -> 169 KB), and `serve.py` answers a returning visitor with 304 instead of the player again.
+- Not done: Binaryen 134 (0.1% more for four times the build time), fonts without their unused tables (the Liberation licence asks for another name then).
+
+## Everything Ruffle's API offers
+
+- **The extension on sites written for Ruffle.** ooooooooo.ooo keeps its movies in archives and answers `window.fetch` itself: the extension used its own fetch and got a 404. Movies are now asked for through the
+  page's fetch when it has replaced it, with a `Request` as Ruffle does. The whole API of Ruffle 0.8 is there (`load` settles once the movie is on its way, `metadata` with every field,
+  `traceObserver`, `onFSCommand`, `sources.extension`, ...) and where a page uses Ruffle the elements carry its names (`ruffle-player`, `ruffle-embed`, `ruffle-object`), with the attributes copied.
+- Also as in Ruffle: a new `src`/`data`/`movie` loads another movie, an element taken out of the page stops, `.spl`, YouTube's `/v/` embeds and Flash inside `<video>`/`<audio>` are left to the browser.
+
+## The userscript
+
+- **The userscript** (`userscript/`) is the extension's page code with another answering side. Its page part is called with the page's window as `window`, `self` and `globalThis`, since managers give scripts
+  one of their own; Greasemonkey's scripts are in another world, so there it goes in as text. Files come from the site and not as `@resource`, which Violentmonkey would copy into every page.
+  In Firefox, Violentmonkey 2.50 and Greasemonkey 4.14 pass all the tests but the strict policy's page, where nothing showed (skipped there; not looked into). **Open, Tampermonkey 5.5.1:** a movie of another site
+  brings up its question, and after "Always allow all domains" the test still timed out; the page with its own Ruffle timed out twice and played once. No manager was tried in Chromium.
+- An error in the extension's frame for such pages left the player without a word; it shows now.

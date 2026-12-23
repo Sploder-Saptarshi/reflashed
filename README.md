@@ -15,6 +15,14 @@ It comes in four forms:
 
 Chrome and Edge 95, Firefox 100 and Safari 16.4 are the oldest browsers that run it (the extension: Chrome 95, Firefox 115).
 
+## What does not work
+
+- DRM-protected video.
+- Publishing H.264 where the browser has no `VideoEncoder`: Sorenson is sent instead.
+- ActionScript Workers in browsers without JSPI: Chrome before 137, Firefox before 153, Safari.
+- Sockets and RTMP need a WebSocket proxy (`npm run socket-proxy`), since a page cannot open TCP connections.
+- Browsers without WebAssembly's exceptions and SIMD, such as Safari before 16.4.
+
 ## Where the player comes from
 
 The AIR SDK 32 has Adobe's iOS runtime as static libraries with LLVM bitcode in them. The build translates that bitcode to
@@ -33,7 +41,7 @@ On Ubuntu 24.04, with about 7 GB of free disk space:
 bash reflashed/build/all.sh
 ```
 
-It installs the tools it needs, takes 10 to 30 minutes on four cores, and ends with `build/reflashed-site.zip`. Unzip that,
+It installs the tools it needs, takes 10 to 20 minutes on four cores, and ends with `build/reflashed-site.zip`. Unzip that,
 run `python3 serve.py` in it and open http://localhost:8080.
 
 [docs/HOWTO.md](docs/HOWTO.md) has everything else: rebuilding after a change, the tests, debugging a movie.
@@ -57,5 +65,4 @@ run `python3 serve.py` in it and open http://localhost:8080.
 - [docs/API.md](docs/API.md): the player on your page: options, methods, events
 - [docs/HOWTO.md](docs/HOWTO.md): building, testing, debugging
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works
-- [docs/NOTES.md](docs/NOTES.md): the lab notebook: what was found out about Flash and why things are as they are
-- [STATUS.md](STATUS.md): what works, what does not, and the history in short
+- [docs/notes](docs/notes/README.md): what was found out about Flash, by subject, and why things are as they are

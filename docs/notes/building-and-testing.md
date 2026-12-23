@@ -1,0 +1,46 @@
+# Building and testing
+
+## The build
+
+- **Two players from one translation.** The player for older browsers differs in the last step only (`llc` without tail calls), so `retarget.sh` writes both objects at once
+  (`WITHOUT_TAIL_CALLS`).
+- **An avmplus checkout with an older patch builds a JIT that calls functions under names that are gone**, and nothing complains: functions that nothing defines become
+  imports. `all.sh` patches again when the patch changes; whoever sets `AVMPLUS` has to do it.
+- **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the files' times and a checkout makes every file new, so the
+  workflow dates all sources back and then touches those that differ from the commit the cache was built from.
+- `all.sh` fetches the AIR SDK and Flash Player 35 itself and checks both. It does the steps again whose sources changed, so `git pull` and running it again is enough.
+
+## Names
+
+`reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air-names.h` has AIR's mangled names.
+What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in, ExternalInterface, SharedObject paths.
+
+The icon is `extension/icons/reflashed.svg`; `scripts/icons.ts` draws the extension's PNGs from it.
+
+## Ruffle's tests, and Adobe's projector as the judge
+
+**Projector mode.** Ruffle's outputs come from the standalone player, which differs from a page in security and in what needs a click.
+`projector: true` switches that. Only the tests' page uses it, and it has to be set before the first frame.
+
+**Tests that are not bugs here.** Ruffle's focus tests repeat a MouseMove at the same place, which the player ignores (the page moves one pixel on).
+edittext_hscroll runs on past the frame its output stops at. add, asnative, as_set_prop_flags, closure_scope, allow_networking_import_assets and
+edittext_restrict_events behave as in Adobe's Windows projector.
+
+**Which texts differ on purpose:** http URLs for `file://` ones, HTTP status, device font sizes. `Error.getStackTrace()` is null below about SWF 13, as in release
+players; Ruffle's outputs are a debug player's.
+
+**A Ruffle test that fails** is worth comparing with Adobe's 32-bit Windows debug projector in Wine first: about a quarter of them print there exactly what we print (they
+were recorded on another player version or a Mac, need a server, or go by `file://` rules).
+
+`tests/adobe/` holds small movies with Adobe's trace output beside them. The output has no `Main.hx:<line>:` in front, so that the sources can be reformatted.
+
+## Random input
+
+`npm run fuzz:input` sends mouse, wheel, keyboard, text, resizing, focus, pause and volume at random, 120 to 250 inputs a movie. Nothing stopped or hung in 150 corpus
+movies with input or text, or in 50 rounds over eight full games.
+
+## When the browser itself crashes
+
+The test Chromium crashes now and then, always at the same instruction: its own stack walker for sampled allocations (`base::debug::TraceStackFramePointers`)
+runs past the end of a stack that V8 made for JSPI. Every movie is on one in its first 60 frames, in case its first code starts a Worker (`TRIAL_FRAMES`). Playwright
+repeats a failed test once and calls it flaky; look closer only if the same test does it again.
