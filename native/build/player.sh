@@ -20,8 +20,9 @@ build_framework() { # <source>
 
 # Apple's frameworks and the Objective-C runtime (apple/)
 build_frameworks() {
-  compile_wasm "$NATIVE/apple/objc-runtime.c" "$out/apple/objc-runtime.o"
-  remove_stale_objects "$out/apple" objc-runtime.c "$NATIVE"/apple/*/*.m
+  mkdir -p "$out/objc-runtime"
+  printf '%s\n' "$NATIVE"/apple/objc-runtime/*.c | compile_all "$out/objc-runtime"
+  remove_stale_objects "$out/apple" "$NATIVE"/apple/*/*.m
   each build_framework "$NATIVE"/apple/*/*.m
 }
 
@@ -193,7 +194,7 @@ each build_avmplus_part mmgc/focus shaders/{program,shader_data,loader,instance}
 build_ffmpeg_glue
 
 options=(--no-entry --growable-table $(sed '/^#/d; s/^/--export=/' "$NATIVE/build/player-exports.txt"))
-objects=("$out"/mmgc/{mmgc_port,focus}.o "$out"/shaders/*.o "$out"/apple/*.o "$out"/platform/*.o "$out"/c-library/*.o
+objects=("$out"/objc-runtime/*.o "$out"/mmgc/{mmgc_port,focus}.o "$out"/shaders/*.o "$out"/apple/*.o "$out"/platform/*.o "$out"/c-library/*.o
   "$out/keyboard/keyboard_events.o" "$out/as3-api/avmglue_abc.o"
   "$out"/avm1/{fp35lifted,avm1_gc,globalswf}.o
   $(cat "$out/objc-modules.txt") "$W"/jit/*.o "${ffmpeg_glue[@]}")

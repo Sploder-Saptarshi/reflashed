@@ -28,7 +28,7 @@ AIR's iOS runtime is 1134 modules of armv7 bitcode. `retarget.sh` turns one into
    differently, and AIR's modules, our C++ and the JIT have to agree on them.
 2. **AsmFix** replaces ARM assembly. NEON code becomes SIMD; for functions that are nothing but assembly, the plain C++
    version is taken from the arm64 build of the same library.
-3. **ObjcLower** turns Objective-C messages and classes into calls of our small runtime (`apple/objc-runtime.c`).
+3. **ObjcLower** turns Objective-C messages and classes into calls of our small runtime (`apple/objc-runtime/`).
 4. `weak-symbols.txt` and `ir-patches.txt` change AIR's own code: they give a function another name, so that ours can stand in
    for it, or change a line of it. The comments there say why.
 5. **ThreadCoro** makes coroutines of the background threads of some modules. A page has one thread.
