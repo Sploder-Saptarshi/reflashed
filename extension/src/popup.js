@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
   let host = ''; try { const u = new URL(tab.url); if (/^https?:$/.test(u.protocol)) host = u.hostname; } catch (e) { /* no address */ }
   $('grant').hidden = await Settings.allowed(); $('allow').onclick = () => { chrome.permissions.request({ origins: ['<all_urls>'] }); window.close(); };
   $('on').checked = s.enabled; $('host').textContent = host || 'not a web page'; $('site').checked = !!host && !s.off[host]; $('site').disabled = !host || !s.enabled;
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('live')));   // from here on the switches move
   const changed = () => { $('reload').hidden = !host; };
   $('on').onchange = async () => { await Settings.set({ enabled: $('on').checked }); $('site').disabled = !host || !$('on').checked; changed(); };
   $('site').onchange = async () => { await Settings.setSite(host, $('site').checked); changed(); };

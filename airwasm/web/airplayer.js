@@ -300,7 +300,7 @@
         if (bi & 96) items[items.length - 1].divider = true;
       }
       if (!edit && bi & 128) items.push({ id: 'print', label: 'Print...', divider: true });
-      items.push({ id: 'settings', label: 'Settings...', enabled: !window.FlashSettings || window.FlashSettings.canDisplay(player) }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Adobe Flash Player 32.0.0.465...' });
+      items.push({ id: 'settings', label: 'Settings...', enabled: !window.FlashSettings || window.FlashSettings.canDisplay(player) }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Reflashed...' });
       player.menu = items.map((i) => i.id);
       menuOpen = true;
       const it = await CM.show(cx, cy, items).finally(() => { menuOpen = false; });

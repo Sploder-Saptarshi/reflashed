@@ -2523,4 +2523,8 @@ settings kept under the old keys are not read. These notes use the new names for
 `settings.swf` from before has to be made again (`tools/air/fp35settings.py`; build_all.sh does it by itself).
 
 The icon is `extension/icons/reflashed.svg`; `tools/icons.js` draws the extension's PNGs from it. The site pages, the README and the
-About box use it as well.
+About box use it as well. The extension's pages follow the user's design (pictures in `extension/ui`, colours in `extension/src/ui.css`):
+green when the browser is light, black when it is dark.
+The switches there stretch between their two sides (the knob's edges have transitions of their own; none with prefers-reduced-motion). The
+menu says "About Reflashed...", and the About and Settings windows are titled Reflashed; the About box keeps Adobe's copyright and trademark
+lines. What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in, ExternalInterface, SharedObject paths.

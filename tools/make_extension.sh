@@ -7,8 +7,8 @@ AIR_WASM="${AIR_WASM:-/home/user/dl/air/w/pl/air_player.opt.wasm}"; AIR_WASM_NT=
 SETTINGS_SWF="${SETTINGS_SWF:-/home/user/dl/air/w/fp35/settings.swf}"
 [ -f "$AIR_WASM" ] || { echo "no $AIR_WASM (build it with airwasm/player/build.sh + release.sh)"; exit 1; }
 for B in chrome firefox; do
-  D="$OUT/$B"; rm -rf "$D"; mkdir -p "$D/icons" "$D/player/assets/fonts" "$D/player/js/air" "$D/player/js/vendor/7css"
-  cp "$R"/extension/src/*.{js,html,css} "$D/"; cp "$R"/extension/icons/*.png "$D/icons/"
+  D="$OUT/$B"; rm -rf "$D"; mkdir -p "$D/icons" "$D/ui" "$D/player/assets/fonts" "$D/player/js/air" "$D/player/js/vendor/7css"
+  cp "$R"/extension/src/*.{js,html,css} "$D/"; cp "$R"/extension/icons/* "$D/icons/"; cp "$R"/extension/ui/* "$D/ui/"
   cp "$R/web/reflashed.js" "$D/player/"; cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$D/player/js/"; cp "$R"/web/vendor/7css/* "$D/player/js/vendor/7css/"
   cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
   cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$D/player/assets/"; cp "$R"/airwasm/web/fonts/* "$D/player/assets/fonts/"

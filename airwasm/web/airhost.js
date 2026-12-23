@@ -362,7 +362,7 @@
       // for nothing else would. o.scriptStuck: a function to ask instead (true: stop)
       host_kill_script: () => {
         if (o.scriptStuck) return o.scriptStuck() ? 1 : 0; if (typeof confirm !== 'function') return 1;
-        const at = performance.now(), yes = confirm('A script in this movie is causing Adobe Flash Player to run slowly. If it continues to run, your computer may become unresponsive. Do you want to abort the script?');
+        const at = performance.now(), yes = confirm('A script in this movie is causing Reflashed to run slowly. If it continues to run, your computer may become unresponsive. Do you want to abort the script?');
         return yes || performance.now() - at < 50 ? 1 : 0;
       },
       host_now: () => performance.now() - t0, host_date: () => Date.now(),

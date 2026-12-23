@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" preserveAspectRatio="none" x="0px" y="0px" width="40px" height="23px" viewBox="0 0 40 23">
+<defs>
+<linearGradient id="Gradient_1" gradientUnits="userSpaceOnUse" x1="20.0125" y1="7.4" x2="19.9875" y2="15.700000000000001" spreadMethod="pad">
+<stop  offset="0%" stop-color="#595959"/>
+
+<stop  offset="100%" stop-color="#141414"/>
+</linearGradient>
+
+<linearGradient id="Gradient_2" gradientUnits="userSpaceOnUse" x1="20" y1="16.025" x2="20" y2="6.975" spreadMethod="pad">
+<stop  offset="0%" stop-color="#595959"/>
+
+<stop  offset="100%" stop-color="#141414"/>
+</linearGradient>
+
+<g id="Layer0_0_FILL">
+<path fill="url(#Gradient_1)" stroke="none" d="
+M 39.1 11.55
+L 39.1 11.5
+Q 39.1 7.1 36 4 32.9 0.9 28.5 0.9
+L 11.45 0.9
+Q 7.05 0.9 3.95 4 0.85 7.1 0.85 11.5
+L 0.85 11.55
+Q 0.85 15.95 3.95 19.05 7.05 22.15 11.45 22.15
+L 28.5 22.15
+Q 32.9 22.15 36 19.05 39.1 15.95 39.1 11.55
+M 34.35 5.15
+Q 37.1 7.8 37.1 11.5 37.1 15.25 34.35 17.85 31.55 20.45 27.65 20.45
+L 12.35 20.45
+Q 8.45 20.45 5.65 17.85 2.85 15.25 2.85 11.5 2.85 7.8 5.65 5.15 8.45 2.55 12.35 2.55
+L 27.65 2.55
+Q 31.55 2.55 34.35 5.15 Z"/>
+
+<path fill="url(#Gradient_2)" stroke="none" d="
+M 37.1 11.5
+Q 37.1 7.8 34.35 5.15 31.55 2.55 27.65 2.55
+L 12.35 2.55
+Q 8.45 2.55 5.65 5.15 2.85 7.8 2.85 11.5 2.85 15.25 5.65 17.85 8.45 20.45 12.35 20.45
+L 27.65 20.45
+Q 31.55 20.45 34.35 17.85 37.1 15.25 37.1 11.5 Z"/>
+</g>
+
+<path id="Layer0_0_1_STROKES" stroke="#B1FFEC" stroke-opacity="0.7019607843137254" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" d="
+M 36 4
+Q 32.9 0.9 28.5 0.9
+L 11.45 0.9
+Q 7.05 0.9 3.95 4 0.85 7.1 0.85 11.5
+L 0.85 11.55
+Q 0.85 15.95 3.95 19.05 7.05 22.15 11.45 22.15
+L 28.5 22.15
+Q 32.9 22.15 36 19.05 39.1 15.95 39.1 11.55
+L 39.1 11.5
+Q 39.1 7.1 36 4 Z"/>
+</defs>
+
+<g transform="matrix( 1, 0, 0, 1, 0,0) ">
+<use xlink:href="#Layer0_0_FILL"/>
+
+<use xlink:href="#Layer0_0_1_STROKES"/>
+</g>
+</svg>
