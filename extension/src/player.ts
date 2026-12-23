@@ -4,11 +4,12 @@
 // A movie here must not get the extension's rights: it loads by policy.ts with the rights of the site it came from, and it
 // has no scripts to call.
 
+import { fromBase64, toBase64 } from '../../src/common/base64';
 import type { ReflashedConfig, ReflashedGlobal } from '../../src/element/config';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import type { Fetch } from '../../src/player/options';
 import { byId } from './dom';
-import { errorText, type FetchHead, fromBase64, makeResponse, toBase64 } from './messages';
+import { errorText, type FetchHead, makeResponse } from './messages';
 import { type Requester, serveFetch } from './policy';
 import { getSettings } from './settings';
 

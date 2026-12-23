@@ -1,589 +1,351 @@
-// @ts-nocheck
-// airglyphs.js: draws TrueType glyphs into a CoreGraphics bitmap context for the AIR player
-// (objc/fw/CoreGraphics.m CGContextShowGlyphs* -> host_glyphs). AIR's classic text engine (CTEDevice) lays
-// device text out itself from the font's tables (CGFontCopyTableForTag) and hands Quartz glyph ids and
-// positions; this reads the outlines from the same tables ('head', 'loca', 'glyf', composite glyphs
-// included), fills them with a 2D canvas and blends the result into the context's pixels (RGBA,
-// premultiplied, first row at the top). makeGlyphs(fontTables) -> { draw(mem, font, size, glyphs[], xy[],
-// m[4], rgba[4], px, w, h, stride) } or null without a 2D canvas
+// Draws glyphs into a CoreGraphics bitmap context (CGContextShowGlyphs, objc/fw/CoreGraphics.m). AIR's classic text
+// engine lays device text out itself, from the font's tables, and hands Quartz glyph ids and positions. A 2D canvas
+// fills the outlines, and the result is blended into the context's pixels.
+//
+// "Coverage" is how much of each pixel the glyphs cover, 0 to 255.
 
-const TAG = (s) =>
-  ((s.charCodeAt(0) << 24) | (s.charCodeAt(1) << 16) | (s.charCodeAt(2) << 8) | s.charCodeAt(3)) >>> 0;
+import type { FontTables } from './fonts';
+import { type TableMap, TrueTypeFont } from './truetype';
 
-const HEAD = TAG('head');
-const LOCA = TAG('loca');
-const GLYF = TAG('glyf');
+/** Glyphs of a font, and where they go. */
+export interface GlyphRun {
+  font: string;
+  size: number;
+  ids: Uint16Array;
+  /** x and y in the target's pixels, from the top left. */
+  positions: Float32Array;
+  /** The text matrix, y upwards. */
+  matrix: [number, number, number, number];
+}
 
-export function makeGlyphs(fontTables) {
-  const mk = (w, h) =>
-    typeof OffscreenCanvas !== 'undefined'
-      ? new OffscreenCanvas(w, h)
-      : typeof document !== 'undefined'
-        ? Object.assign(document.createElement('canvas'), { width: w, height: h })
-        : null;
+/** 0 to 1. */
+type Color = [red: number, green: number, blue: number, alpha: number];
 
-  let cv = mk(64, 64);
-  if (!cv) {
-    return null;
-  }
+/** Pixels as RGBA with premultiplied alpha, the top row first. */
+interface Target {
+  bytes: Uint8Array;
+  start: number;
+  width: number;
+  height: number;
+  stride: number;
+}
 
-  let cx = cv.getContext('2d', { willReadFrequently: true });
-  const fonts = new Map(); // table map -> { upem, glyph(gid) -> Path2D | null }
+/** Part of the target. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
-  function font(t) {
-    let f = fonts.get(t);
-    if (f) {
-      return f;
+/** The coverage of one glyph at one place within a pixel. */
+interface GlyphImage extends Box {
+  /** null: nothing to see. x and y count from the pixel of the glyph's origin. */
+  coverage: Uint8Array | null;
+}
+
+interface MissingGlyph {
+  id: number;
+  offsetX: number;
+  offsetY: number;
+  image: GlyphImage;
+}
+
+/** Outlines stay within this distance of the origin, in ems. */
+const REACH = 1.3;
+/** Bigger glyphs (in pixels) are drawn straight to their places: too many bytes to keep. */
+const MAX_KEPT_REACH = 100;
+const MAX_KEPT_BYTES = 6e6;
+/** What a kept image costs besides its bytes. */
+const IMAGE_OVERHEAD = 100;
+/** Places within a pixel that count as different, in each direction. */
+const SUBPIXELS = 4096;
+
+/** Size of the canvas that new glyphs are drawn on, in cells. */
+const SHEET_WIDTH = 1024;
+const SHEET_ROWS = 8;
+
+const fraction = (value: number) => value - Math.floor(value);
+
+/** (Firefox before 105 has no OffscreenCanvas.) */
+function createContext(width: number, height: number): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext('2d', { willReadFrequently: true })!;
+}
+
+export function createGlyphs(fontTables: FontTables) {
+  const fonts = new WeakMap<TableMap, TrueTypeFont | null>();
+
+  const getFont = (name: string): TrueTypeFont | null => {
+    const tables = fontTables(name);
+    let font = fonts.get(tables);
+    if (font === undefined) {
+      font = TrueTypeFont.from(tables);
+      fonts.set(tables, font);
     }
 
-    const head = t.get(HEAD);
-    const loca = t.get(LOCA);
-    const glyf = t.get(GLYF);
+    return font;
+  };
 
-    if (!head || !loca || !glyf) {
-      fonts.set(t, null);
-      return null;
+  let canvas = createContext(64, 64);
+
+  /** The canvas, empty and at least this big. */
+  const clearCanvas = (width: number, height: number) => {
+    const old = canvas.canvas;
+    if (old.width < width || old.height < height) {
+      canvas = createContext(Math.max(width, old.width), Math.max(height, old.height));
     }
 
-    const hd = new DataView(head.buffer, head.byteOffset, head.byteLength);
-    const ld = new DataView(loca.buffer, loca.byteOffset, loca.byteLength);
-    const gd = new DataView(glyf.buffer, glyf.byteOffset, glyf.byteLength);
+    canvas.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.clearRect(0, 0, width, height);
+    canvas.fillStyle = '#fff';
+  };
 
-    const upem = hd.getUint16(18);
-    const long = hd.getInt16(50) !== 0;
-    const nLoca = long ? loca.byteLength >> 2 : loca.byteLength >> 1;
-
-    const off = (g) => (long ? ld.getUint32(g * 4) : ld.getUint16(g * 2) * 2);
-
-    // a glyph's contours: arrays of [x, y, onCurve] in font units (composites flattened with their
-    // transforms)
-    function contours(g, depth) {
-      if (g < 0 || g + 1 >= nLoca || depth > 8) {
-        return [];
-      }
-
-      const o = off(g);
-      const e = off(g + 1);
-
-      if (e <= o || o + 10 > gd.byteLength) {
-        return [];
-      }
-
-      const nc = gd.getInt16(o);
-      let p = o + 10;
-      if (nc >= 0) {
-        const ends = [];
-        for (let i = 0; i < nc; i++, p += 2) {
-          ends.push(gd.getUint16(p));
-        }
-
-        const n = nc ? ends[nc - 1] + 1 : 0;
-        p += 2 + gd.getUint16(p);
-        const fl = new Uint8Array(n);
-        for (let i = 0; i < n;) {
-          const f = gd.getUint8(p++);
-          fl[i++] = f;
-          if (f & 8) {
-            let r = gd.getUint8(p++);
-            while (r-- > 0 && i < n) {
-              fl[i++] = f;
-            }
-          }
-        }
-
-        const xs = new Int32Array(n);
-        const ys = new Int32Array(n);
-
-        let v = 0;
-        for (let i = 0; i < n; i++) {
-          const f = fl[i];
-          if (f & 2) {
-            const d = gd.getUint8(p++);
-            v += f & 16 ? d : -d;
-          } else if (!(f & 16)) {
-            v += gd.getInt16(p);
-            p += 2;
-          }
-
-          xs[i] = v;
-        }
-
-        v = 0;
-        for (let i = 0; i < n; i++) {
-          const f = fl[i];
-          if (f & 4) {
-            const d = gd.getUint8(p++);
-            v += f & 32 ? d : -d;
-          } else if (!(f & 32)) {
-            v += gd.getInt16(p);
-            p += 2;
-          }
-
-          ys[i] = v;
-        }
-
-        const out = [];
-        let s = 0;
-        for (const en of ends) {
-          const c = [];
-          for (let i = s; i <= en; i++) {
-            c.push([xs[i], ys[i], fl[i] & 1]);
-          }
-
-          out.push(c);
-          s = en + 1;
-        }
-
-        return out;
-      }
-
-      const out = [];
-      let flags;
-      do {
-        flags = gd.getUint16(p);
-        const sub = gd.getUint16(p + 2);
-        p += 4;
-        let dx;
-        let dy;
-        if (flags & 1) {
-          dx = gd.getInt16(p);
-          dy = gd.getInt16(p + 2);
-          p += 4;
-        } else {
-          dx = gd.getInt8(p);
-          dy = gd.getInt8(p + 1);
-          p += 2;
-        }
-
-        // point matching: not used by these fonts' composites
-        if (!(flags & 2)) {
-          dx = 0;
-          dy = 0;
-        }
-
-        let a = 1;
-        let b = 0;
-        let c = 0;
-        let d = 1;
-
-        const f2 = () => {
-          const r = gd.getInt16(p) / 16384;
-          p += 2;
-          return r;
-        };
-
-        if (flags & 8) {
-          a = d = f2();
-        } else if (flags & 0x40) {
-          a = f2();
-          d = f2();
-        } else if (flags & 0x80) {
-          a = f2();
-          b = f2();
-          c = f2();
-          d = f2();
-        }
-
-        for (const ct of contours(sub, depth + 1)) {
-          out.push(ct.map(([x, y, on]) => [a * x + c * y + dx, b * x + d * y + dy, on]));
-        }
-      } while (flags & 0x20);
-
-      return out;
+  const fillGlyph = (font: TrueTypeFont, run: GlyphRun, id: number, x: number, y: number) => {
+    const path = font.getPath(id);
+    if (path) {
+      const [a, b, c, d] = run.matrix;
+      const scale = run.size / font.unitsPerEm;
+      canvas.setTransform(a * scale, -b * scale, c * scale, -d * scale, x, y);
+      canvas.fill(path, 'nonzero');
     }
+  };
 
-    const cache = new Map();
+  // ---- small glyphs: their coverage is kept, so that text drawn again costs only the blending
 
-    const glyph = (g) => {
-      if (cache.has(g)) {
-        return cache.get(g);
-      }
-
-      let path = null;
-      const cs = contours(g, 0);
-      if (cs.length) {
-        path = new Path2D();
-        for (const c of cs) {
-          const n = c.length;
-          if (!n) {
-            continue;
-          }
-
-          // start on an on-curve point (or the midpoint of two off-curve ones)
-          let k = c.findIndex((q) => q[2]);
-          let st;
-          if (k < 0) {
-            st = [(c[0][0] + c[n - 1][0]) / 2, (c[0][1] + c[n - 1][1]) / 2];
-            k = 0;
-          } else {
-            st = c[k];
-            k = k + 1;
-          }
-
-          path.moveTo(st[0], st[1]);
-          let ctrl = null;
-          for (let j = 0; j < n; j++) {
-            const q = c[(k + j) % n];
-            if (q[2]) {
-              if (ctrl) {
-                path.quadraticCurveTo(ctrl[0], ctrl[1], q[0], q[1]);
-                ctrl = null;
-              } else {
-                path.lineTo(q[0], q[1]);
-              }
-            } else {
-              if (ctrl) {
-                const mx = (ctrl[0] + q[0]) / 2;
-                const my = (ctrl[1] + q[1]) / 2;
-
-                path.quadraticCurveTo(ctrl[0], ctrl[1], mx, my);
-              }
-
-              ctrl = q;
-            }
-          }
-
-          if (ctrl) {
-            path.quadraticCurveTo(ctrl[0], ctrl[1], st[0], st[1]);
-          }
-
-          path.closePath();
-        }
-      }
-
-      cache.set(g, path);
-      return path;
-    };
-
-    f = { upem, glyph };
-    fonts.set(t, f);
-    return f;
-  }
-
-  // Coverage of small glyphs is kept: per font, size and matrix a map from glyph and position within the
-  // pixel (1/4096) to { x, y, w, h, a } (its box from the pixel of the origin, and the alpha bytes). A
-  // text that is drawn again costs only the blend.
-  const kept = new Map();
+  /** By font, size and matrix; then by glyph and place within the pixel. */
+  const kept = new Map<string, Map<number, GlyphImage>>();
   let keptBytes = 0;
-  let run = new Uint8Array(0);
 
-  function coverage(f, name, size, glyphs, xy, m, r) {
-    const id = name + '|' + size + '|' + m[0] + '|' + m[1] + '|' + m[2] + '|' + m[3];
-    if (keptBytes > 6e6) {
+  const getKept = ({ font, size, matrix }: GlyphRun): Map<number, GlyphImage> => {
+    if (keptBytes > MAX_KEPT_BYTES) {
       kept.clear();
       keptBytes = 0;
     }
 
-    let k = kept.get(id);
-    if (!k) {
-      kept.set(id, (k = new Map()));
+    const key = [font, size, ...matrix].join('|');
+    let images = kept.get(key);
+    if (!images) {
+      images = new Map();
+      kept.set(key, images);
     }
 
-    const n = glyphs.length;
-    const out = new Array(n);
-    const miss = [];
-    const [a, b, c, d] = m;
-    const s = size / f.upem;
+    return images;
+  };
 
-    for (let i = 0; i < n; i++) {
-      const x = xy[2 * i];
-      const y = xy[2 * i + 1];
-      const fx = Math.floor((x - Math.floor(x)) * 4096);
-      const fy = Math.floor((y - Math.floor(y)) * 4096);
-      const key = (glyphs[i] * 4096 + fx) * 4096 + fy;
+  /** Cuts a glyph out of the canvas's pixels: the box around what is not empty. */
+  const cutOut = (image: GlyphImage, sheet: ImageData, left: number, top: number, cell: number) => {
+    const alphaAt = (x: number, y: number) => ((top + y) * sheet.width + left + x) * 4 + 3;
+    let [minX, minY, maxX, maxY] = [cell, cell, -1, -1];
 
-      let e = k.get(key);
-      if (!e) {
-        k.set(
-          key,
-          (e = {
-            x: 0,
-            y: 0,
-            w: 0,
-            h: 0,
-            a: null,
-            g: glyphs[i],
-            fx: x - Math.floor(x),
-            fy: y - Math.floor(y),
-          }),
-        );
-        miss.push(e);
+    for (let y = 0; y < cell; y++) {
+      for (let x = 0, at = alphaAt(0, y); x < cell; x++, at += 4) {
+        if (sheet.data[at]) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = y;
+        }
       }
-
-      out[i] = e;
     }
 
-    const R = Math.ceil(r) + 1;
-    const C = 2 * R;
-    const per = Math.max(1, Math.floor(1024 / C));
-
-    for (let at = 0; at < miss.length; at += per * 8) {
-      const part = miss.slice(at, at + per * 8);
-      const W = Math.min(part.length, per) * C;
-      const H = Math.ceil(part.length / per) * C;
-
-      if (cv.width < W || cv.height < H) {
-        cv = mk(Math.max(W, cv.width), Math.max(H, cv.height));
-        cx = cv.getContext('2d', { willReadFrequently: true });
-      }
-
-      cx.setTransform(1, 0, 0, 1, 0, 0);
-      cx.clearRect(0, 0, W, H);
-      cx.fillStyle = '#fff';
-      part.forEach((e, i) => {
-        const p = f.glyph(e.g);
-        if (p) {
-          cx.setTransform(
-            a * s,
-            -b * s,
-            c * s,
-            -d * s,
-            (i % per) * C + R + e.fx,
-            Math.floor(i / per) * C + R + e.fy,
-          );
-          cx.fill(p, 'nonzero');
-        }
-      });
-      const im = cx.getImageData(0, 0, W, H).data;
-      part.forEach((e, i) => {
-        const ox = (i % per) * C;
-        const oy = Math.floor(i / per) * C;
-
-        let x0 = C;
-        let y0 = C;
-        let x1 = -1;
-        let y1 = -1;
-        for (let y = 0; y < C; y++) {
-          for (let x = 0, q = ((oy + y) * W + ox) * 4 + 3; x < C; x++, q += 4) {
-            if (im[q]) {
-              if (x < x0) {
-                x0 = x;
-              }
-
-              if (x > x1) {
-                x1 = x;
-              }
-
-              if (y < y0) {
-                y0 = y;
-              }
-
-              y1 = y;
-            }
-          }
-        }
-
-        keptBytes += 100;
-        if (x1 < 0) {
-          return;
-        }
-
-        e.x = x0 - R;
-        e.y = y0 - R;
-        e.w = x1 - x0 + 1;
-        e.h = y1 - y0 + 1;
-        e.a = new Uint8Array(e.w * e.h);
-        keptBytes += e.a.length;
-        for (let y = 0, j = 0; y < e.h; y++) {
-          for (let x = 0, q = ((oy + y0 + y) * W + ox + x0) * 4 + 3; x < e.w; x++, q += 4) {
-            e.a[j++] = im[q];
-          }
-        }
-      });
-    }
-
-    return out;
-  }
-
-  // glyphs: Uint16Array of ids; xy: device positions (x right, y down from the top); m: text matrix
-  // (Quartz, y up)
-  function draw(mem, name, size, glyphs, xy, m, col, px, w, h, stride) {
-    const f = font(fontTables(name));
-    if (!f || !glyphs.length) {
+    keptBytes += IMAGE_OVERHEAD;
+    if (maxX < 0) {
       return;
     }
 
-    const s = size / f.upem;
-    const [a, b, c, d] = m;
+    const width = maxX - minX + 1;
+    const height = maxY - minY + 1;
+    const coverage = new Uint8Array(width * height);
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0, at = alphaAt(minX, minY + y); x < width; x++, at += 4) {
+        coverage[i++] = sheet.data[at];
+      }
+    }
 
-    // the run's bounds on the device: each glyph's em box (outlines stay inside about 1.2 em of the
-    // origin)
-    const r = 1.3 * size * Math.max(Math.hypot(a, b), Math.hypot(c, d));
-    if (r <= 100) {
-      /* the run's coverage first (letters can overlap), then the colour once */
-      const es = coverage(f, name, size, glyphs, xy, m, r);
-      let X0 = w;
-      let Y0 = h;
-      let X1 = 0;
-      let Y1 = 0;
-      for (let i = 0; i < es.length; i++) {
-        const e = es[i];
-        if (!e.a) {
-          continue;
-        }
+    keptBytes += coverage.length;
+    Object.assign(image, { x: minX - cell / 2, y: minY - cell / 2, width, height, coverage });
+  };
 
-        const X = Math.floor(xy[2 * i]) + e.x;
-        const Y = Math.floor(xy[2 * i + 1]) + e.y;
+  /** Draws glyphs in cells of a sheet, their origins in the middle. */
+  const drawImages = (font: TrueTypeFont, run: GlyphRun, missing: MissingGlyph[], reach: number) => {
+    const half = Math.ceil(reach) + 1;
+    const cell = 2 * half;
+    const columns = Math.max(1, Math.floor(SHEET_WIDTH / cell));
+    const perSheet = columns * SHEET_ROWS;
 
-        if (X < X0) {
-          X0 = X;
-        }
+    for (let start = 0; start < missing.length; start += perSheet) {
+      const glyphs = missing.slice(start, start + perSheet);
+      const width = Math.min(glyphs.length, columns) * cell;
+      const height = Math.ceil(glyphs.length / columns) * cell;
+      const place = (i: number) => [(i % columns) * cell, Math.floor(i / columns) * cell];
 
-        if (Y < Y0) {
-          Y0 = Y;
-        }
+      clearCanvas(width, height);
+      glyphs.forEach(({ id, offsetX, offsetY }, i) => {
+        const [left, top] = place(i);
+        fillGlyph(font, run, id, left + half + offsetX, top + half + offsetY);
+      });
 
-        if (X + e.w > X1) {
-          X1 = X + e.w;
-        }
+      const sheet = canvas.getImageData(0, 0, width, height);
+      glyphs.forEach(({ image }, i) => {
+        const [left, top] = place(i);
+        cutOut(image, sheet, left, top, cell);
+      });
+    }
+  };
 
-        if (Y + e.h > Y1) {
-          Y1 = Y + e.h;
-        }
+  const getImages = (font: TrueTypeFont, run: GlyphRun, reach: number): GlyphImage[] => {
+    const images = getKept(run);
+    const missing: MissingGlyph[] = [];
+    const found = Array.from(run.ids, (id, i) => {
+      const offsetX = fraction(run.positions[2 * i]);
+      const offsetY = fraction(run.positions[2 * i + 1]);
+      const key =
+        (id * SUBPIXELS + Math.floor(offsetX * SUBPIXELS)) * SUBPIXELS + Math.floor(offsetY * SUBPIXELS);
+
+      let image = images.get(key);
+      if (!image) {
+        image = { x: 0, y: 0, width: 0, height: 0, coverage: null };
+        images.set(key, image);
+        missing.push({ id, offsetX, offsetY, image });
       }
 
-      X0 = Math.max(0, X0);
-      Y0 = Math.max(0, Y0);
-      X1 = Math.min(w, X1);
-      Y1 = Math.min(h, Y1);
+      return image;
+    });
 
-      const W = X1 - X0;
-      const H = Y1 - Y0;
+    drawImages(font, run, missing, reach);
+    return found;
+  };
 
-      if (W <= 0 || H <= 0) {
+  /** Adds a glyph to a run's coverage. */
+  const addImage = (total: Uint8Array, box: Box, image: GlyphImage, x: number, y: number) => {
+    const { coverage, width } = image;
+    const left = Math.max(0, -x);
+    const right = Math.min(width, box.width - x);
+    const bottom = Math.min(image.height, box.height - y);
+
+    for (let row = Math.max(0, -y); row < bottom; row++) {
+      let from = row * width + left;
+      let to = (y + row) * box.width + x + left;
+      for (let column = left; column < right; column++, from++, to++) {
+        const added = coverage![from];
+        const before = total[to];
+        if (added) {
+          total[to] = before ? added + Math.floor((before * (255 - added) + 127) / 255) : added;
+        }
+      }
+    }
+  };
+
+  let total = new Uint8Array(0);
+
+  /** The glyphs can overlap: first the coverage of them all, and the color once. */
+  const drawSmall = (font: TrueTypeFont, run: GlyphRun, color: Color, target: Target, reach: number) => {
+    const placed = getImages(font, run, reach)
+      .map((image, i) => ({
+        image,
+        x: Math.floor(run.positions[2 * i]) + image.x,
+        y: Math.floor(run.positions[2 * i + 1]) + image.y,
+      }))
+      .filter(({ image }) => image.coverage);
+
+    const box = clip(
+      target,
+      placed.reduce((least, { x }) => Math.min(least, x), Infinity),
+      placed.reduce((least, { y }) => Math.min(least, y), Infinity),
+      placed.reduce((most, { x, image }) => Math.max(most, x + image.width), 0),
+      placed.reduce((most, { y, image }) => Math.max(most, y + image.height), 0),
+    );
+    if (!box) {
+      return;
+    }
+
+    const size = box.width * box.height;
+    if (total.length < size) {
+      total = new Uint8Array(size);
+    } else {
+      total.fill(0, 0, size);
+    }
+
+    placed.forEach(({ image, x, y }) => addImage(total, box, image, x - box.x, y - box.y));
+    blend(target, box, total, color);
+  };
+
+  // ---- big ones
+
+  const drawBig = (font: TrueTypeFont, run: GlyphRun, color: Color, target: Target, reach: number) => {
+    const xs = run.positions.filter((_, i) => i % 2 === 0);
+    const ys = run.positions.filter((_, i) => i % 2 === 1);
+    const box = clip(
+      target,
+      Math.floor(Math.min(...xs) - reach),
+      Math.floor(Math.min(...ys) - reach),
+      Math.ceil(Math.max(...xs) + reach),
+      Math.ceil(Math.max(...ys) + reach),
+    );
+    if (!box) {
+      return;
+    }
+
+    clearCanvas(box.width, box.height);
+    run.ids.forEach((id, i) => fillGlyph(font, run, id, xs[i] - box.x, ys[i] - box.y));
+
+    const { data } = canvas.getImageData(0, 0, box.width, box.height);
+    const coverage = new Uint8Array(box.width * box.height);
+    for (let i = 0; i < coverage.length; i++) {
+      coverage[i] = data[4 * i + 3];
+    }
+
+    blend(target, box, coverage, color);
+  };
+
+  return {
+    draw: (run: GlyphRun, color: Color, target: Target): void => {
+      const font = getFont(run.font);
+      if (!font || !run.ids.length) {
         return;
       }
 
-      if (run.length < W * H) {
-        run = new Uint8Array(W * H);
-      } else {
-        run.fill(0, 0, W * H);
-      }
+      const [a, b, c, d] = run.matrix;
+      const reach = REACH * run.size * Math.max(Math.hypot(a, b), Math.hypot(c, d));
+      const draw = reach <= MAX_KEPT_REACH ? drawSmall : drawBig;
+      draw(font, run, color, target, reach);
+    },
+  };
+}
 
-      for (let i = 0; i < es.length; i++) {
-        const e = es[i];
-        if (!e.a) {
-          continue;
-        }
+/** The part of a box that is on the target; null when nothing is. */
+function clip(target: Target, left: number, top: number, right: number, bottom: number): Box | null {
+  const x = Math.max(0, left);
+  const y = Math.max(0, top);
+  const width = Math.min(target.width, right) - x;
+  const height = Math.min(target.height, bottom) - y;
 
-        const X = Math.floor(xy[2 * i]) + e.x - X0;
-        const Y = Math.floor(xy[2 * i + 1]) + e.y - Y0;
-        const u0 = Math.max(0, -X);
-        const u1 = Math.min(e.w, W - X);
-        const v1 = Math.min(e.h, H - Y);
-        const src = e.a;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
 
-        for (let v = Math.max(0, -Y); v < v1; v++) {
-          for (let u = u0, k = v * e.w + u0, q = (Y + v) * W + X + u0; u < u1; u++, k++, q++) {
-            const t = src[k];
-            if (t) {
-              const d = run[q];
-              run[q] = d ? t + (((d * (255 - t) + 127) / 255) | 0) : t;
-            }
-          }
-        }
-      }
+/** Puts a color over the pixels, as far as they are covered. */
+function blend(target: Target, box: Box, coverage: Uint8Array, [red, green, blue, alpha]: Color): void {
+  const { bytes } = target;
+  const [fullRed, fullGreen, fullBlue] = [red, green, blue].map((value) => value * alpha * 255);
 
-      const dst = new Uint8Array(mem.buffer);
-      const ca = col[3];
-      const cr = col[0] * ca * 255;
-      const cg = col[1] * ca * 255;
-      const cb = col[2] * ca * 255;
-
-      for (let y = 0, k = 0; y < H; y++) {
-        for (let x = 0, q = px + (Y0 + y) * stride + X0 * 4; x < W; x++, k++, q += 4) {
-          const t = run[k];
-          if (!t) {
-            continue;
-          }
-
-          const al = t / 255;
-          const sa = ca * al;
-          const inv = 1 - sa;
-
-          dst[q] = cr * al + dst[q] * inv + 0.5;
-          dst[q + 1] = cg * al + dst[q + 1] * inv + 0.5;
-          dst[q + 2] = cb * al + dst[q + 2] * inv + 0.5;
-          dst[q + 3] = sa * 255 + dst[q + 3] * inv + 0.5;
-        }
-      }
-
-      return;
-    }
-
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (let i = 0; i < glyphs.length; i++) {
-      const gx = xy[2 * i];
-      const gy = xy[2 * i + 1];
-
-      x0 = Math.min(x0, gx - r);
-      x1 = Math.max(x1, gx + r);
-      y0 = Math.min(y0, gy - r);
-      y1 = Math.max(y1, gy + r);
-    }
-
-    x0 = Math.max(0, Math.floor(x0));
-    y0 = Math.max(0, Math.floor(y0));
-    x1 = Math.min(w, Math.ceil(x1));
-    y1 = Math.min(h, Math.ceil(y1));
-
-    const bw = x1 - x0;
-    const bh = y1 - y0;
-
-    if (!(bw > 0 && bh > 0)) {
-      return;
-    }
-
-    if (cv.width < bw || cv.height < bh) {
-      cv = mk(Math.max(bw, cv.width), Math.max(bh, cv.height));
-      cx = cv.getContext('2d', { willReadFrequently: true });
-    }
-
-    cx.setTransform(1, 0, 0, 1, 0, 0);
-    cx.clearRect(0, 0, bw, bh);
-    cx.fillStyle = '#fff';
-    for (let i = 0; i < glyphs.length; i++) {
-      const p = f.glyph(glyphs[i]);
-      if (!p) {
+  for (let y = 0, i = 0; y < box.height; y++) {
+    let at = target.start + (box.y + y) * target.stride + box.x * 4;
+    for (let x = 0; x < box.width; x++, i++, at += 4) {
+      if (!coverage[i]) {
         continue;
       }
 
-      cx.setTransform(a * s, -b * s, c * s, -d * s, xy[2 * i] - x0, xy[2 * i + 1] - y0);
-      cx.fill(p, 'nonzero');
-    }
+      const covered = coverage[i] / 255;
+      const opacity = alpha * covered;
+      const rest = 1 - opacity;
 
-    // coverage (the white fill's alpha) -> premultiplied source-over with the fill colour
-    const cov = cx.getImageData(0, 0, bw, bh).data;
-    const dst = new Uint8Array(mem.buffer);
-
-    const ca = col[3];
-    const cr = col[0] * ca * 255;
-    const cg = col[1] * ca * 255;
-    const cb = col[2] * ca * 255;
-
-    for (let y = 0; y < bh; y++) {
-      let q = px + (y0 + y) * stride + x0 * 4;
-      let k = y * bw * 4 + 3;
-      for (let x = 0; x < bw; x++, q += 4, k += 4) {
-        const t = cov[k];
-        if (!t) {
-          continue;
-        }
-
-        const al = t / 255;
-        const sa = ca * al;
-        const inv = 1 - sa;
-
-        dst[q] = cr * al + dst[q] * inv + 0.5;
-        dst[q + 1] = cg * al + dst[q + 1] * inv + 0.5;
-        dst[q + 2] = cb * al + dst[q + 2] * inv + 0.5;
-        dst[q + 3] = sa * 255 + dst[q + 3] * inv + 0.5;
-      }
+      bytes[at] = fullRed * covered + bytes[at] * rest + 0.5;
+      bytes[at + 1] = fullGreen * covered + bytes[at + 1] * rest + 0.5;
+      bytes[at + 2] = fullBlue * covered + bytes[at + 2] * rest + 0.5;
+      bytes[at + 3] = opacity * 255 + bytes[at + 3] * rest + 0.5;
     }
   }
-
-  return { draw };
 }

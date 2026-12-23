@@ -54,7 +54,7 @@ export async function bundle({
     format: 'iife',
     target: BROWSERS,
     legalComments: 'inline',
-    loader: { '.css': 'text' },
+    loader: { '.css': 'text', '.svg': 'text' },
     minify,
     sourcemap: minify,
     logLevel: 'warning',

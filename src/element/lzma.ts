@@ -3,10 +3,10 @@
 
 /** `src`: the 5 property bytes, then the raw stream. Decodes `outLen` bytes; the output is the dictionary. */
 export function decodeLzma(src: Uint8Array, outLen: number): Uint8Array {
-  let lc = src[0] % 9;
-  let t = (src[0] / 9) | 0;
-  let lp = t % 5;
-  let pb = (t / 5) | 0;
+  const lc = src[0] % 9;
+  const t = (src[0] / 9) | 0;
+  const lp = t % 5;
+  const pb = (t / 5) | 0;
   let p = 6;
   let range = 0xffffffff;
   let code = 0;

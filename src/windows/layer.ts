@@ -6,6 +6,7 @@
 // ExternalInterface do not go through them.
 
 import sevenCss from '7.css/dist/7.scoped.css';
+import dialogsCss from './dialogs.css';
 import windowsCss from './windows.css';
 
 const HOST_CSS = `
@@ -14,7 +15,7 @@ const HOST_CSS = `
 :host(:popover-open) { display: block !important; position: fixed !important; left: 0 !important; top: 0 !important;
   width: 0 !important; height: 0 !important; overflow: visible !important; }`;
 
-const css = [HOST_CSS, sevenCss, windowsCss].join('\n');
+const css = [HOST_CSS, sevenCss, dialogsCss, windowsCss].join('\n');
 
 let shared: CSSStyleSheet | null = null;
 try {

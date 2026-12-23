@@ -1,0 +1,266 @@
+// The page's side of the player: everything it imports from JavaScript, and what the page does with it.
+// Each file here is one subject; a create...() function gives its imports and, where there is more to do, methods.
+
+import { AirGL } from '../../gl/airgl';
+import { createCapture } from '../capture';
+import { createAudio } from './audio';
+import { createCodePages } from './code-pages';
+import { createCommands } from './commands';
+import { HostContext, type HostImports } from './context';
+import { createCursor } from './cursor';
+import { createExternalInterface } from './external-interface';
+import { createFiles } from './files';
+import type { HostOptions } from './host-options';
+import { createHttp } from './http';
+import { createImages } from './images';
+import { createInput, type PlayerCall } from './input';
+import { createJit } from './jit';
+import { createLocalConnection } from './local-connection';
+import { createLocale } from './locale';
+import { readMenu } from './menu';
+import { createRuntime, missingImports } from './runtime';
+import { createSockets } from './sockets';
+import { createStorage } from './storage';
+import { createSystem } from './system';
+import { createText } from './text';
+import { createThreads } from './threads';
+import { createTimeZone } from './time-zone';
+import { createVideoDecoder } from './video-decoder';
+import { createVideoEncoder } from './video-encoder';
+
+export type { HostOptions } from './host-options';
+export type { Menu, MenuItem } from './menu';
+
+/** Milliseconds the movie waits for the list of cameras and microphones. */
+const DEVICES_PATIENCE = 300;
+
+/** Exports that run ActionScript, which the page calls itself: they cannot wait for a worker. */
+const DIRECT_CALLS = ['air_ei_callin', 'air_player_cmd', 'air_file_dialog_done', 'air_storage_answer'];
+
+export function createHost(options: HostOptions) {
+  const context = new HostContext(options);
+  const { memory, log } = context;
+  const stats = () => context.gl.stats;
+
+  const threads = createThreads(context);
+  const input = createInput(context, () => readMenu(context));
+  const files = createFiles(context);
+  const storage = createStorage(context, files);
+  const system = createSystem(context);
+  const cursor = createCursor(context);
+  const externalInterface = createExternalInterface(context);
+  const jit = createJit(context);
+  const audio = createAudio(context, stats);
+  const videoDecoder = createVideoDecoder(context);
+  const videoEncoder = createVideoEncoder(context);
+  const sockets = createSockets(context);
+  const capture = createCapture(context);
+  const commands = createCommands(context, () => !context.closed && !threads.failure);
+
+  const graphics: HostImports = {
+    host_gl: (call: number, args: number) => context.gl.call(call, args),
+    host_gl_drawable: (width: number, height: number) => context.gl.drawable(width, height),
+    host_gl_present: () => context.gl.present(),
+  };
+
+  const env: HostImports = Object.assign(
+    {},
+    ...[
+      createRuntime(context, stats),
+      createCodePages(context),
+      createLocale(context),
+      createTimeZone(context),
+      createImages(context),
+      createText(context),
+      createHttp(context),
+      createLocalConnection(context),
+      { imports: graphics },
+      threads,
+      input,
+      files,
+      storage,
+      system,
+      cursor,
+      externalInterface,
+      jit,
+      audio,
+      videoDecoder,
+      videoEncoder,
+      sockets,
+      capture,
+    ].map((part) => part.imports),
+  );
+
+  /** Connects the player, once it is compiled. */
+  const attach = (instance: WebAssembly.Instance) => {
+    const exports = { ...instance.exports } as typeof memory.exports;
+    memory.exports = exports;
+    for (const name of DIRECT_CALLS) {
+      exports[name] = threads.withoutWaiting(exports[name]);
+    }
+
+    const setFlag = (
+      name: 'airjit_enabled' | 'airjit_trace' | 'objc_trace' | 'fw_vfs_trace',
+      value: number,
+    ) => {
+      memory.int32(exports[name].value)[0] = value;
+    };
+
+    if (options.jit === false) {
+      setFlag('airjit_enabled', 0);
+    }
+
+    if (options.jitTrace) {
+      setFlag('airjit_trace', options.jitTrace);
+    }
+
+    if (options.trace) {
+      setFlag('objc_trace', Number(options.trace) || 1);
+    }
+
+    if (options.vfsTrace) {
+      setFlag('fw_vfs_trace', 1);
+    }
+
+    if (options.asTrace) {
+      memory.bytes[exports.air_astrace.value] = 1;
+    }
+
+    context.gl = new AirGL(options.gl, options.canvas, memory, options.sigs);
+  };
+
+  /** The movie, and what earlier visits left. */
+  const load = (name: string, swf: Uint8Array) => {
+    files.addBundle(name, swf);
+    storage.restore();
+  };
+
+  /** Runs the app's main(). */
+  const boot = (): number => {
+    const { exports } = memory;
+    exports.__wasm_call_ctors();
+    exports.objc_run_loads();
+
+    const name = memory.allocateString('AIRApp');
+    const argv: number = exports.malloc(8);
+    memory.uint32(argv, 2).set([name, 0]);
+    return exports.main(1, argv);
+  };
+
+  /**
+   * One turn of the app's run loop, as the calls into the player that make it up: what the visitor did, timers and
+   * sources, and the picture.
+   */
+  function* turn(timersOnly: boolean): Generator<PlayerCall, number, number> {
+    if (!timersOnly) {
+      yield* input.deliver();
+    }
+
+    yield ['fw_tick'];
+    if (timersOnly) {
+      return 0;
+    }
+
+    const result = yield ['fw_display_tick', context.now / 1000];
+    storage.save();
+    return result;
+  }
+
+  const runTurn = (timersOnly: boolean): number => {
+    const calls = turn(timersOnly);
+    let step = calls.next();
+    while (!step.done) {
+      const [name, ...args] = step.value;
+      step = calls.next(memory.exports[name](...args));
+    }
+
+    return step.value;
+  };
+
+  const runWaitingTurn = (timersOnly: boolean): Promise<number> =>
+    threads.runMain(async () => {
+      const calls = turn(timersOnly);
+      let step = calls.next();
+      while (!step.done) {
+        const [name, ...args] = step.value;
+        step = calls.next(await threads.callAndWait(name, args));
+      }
+
+      if (!timersOnly && stats().presents > 0) {
+        threads.countFrame();
+      }
+
+      return step.value;
+    });
+
+  threads.setMainTimers(() => runWaitingTurn(true));
+
+  /** One turn. A promise when the movie may have workers; it does nothing while the last turn still waits for one. */
+  const frame = (timersOnly = false): number | Promise<number> | undefined => {
+    if (!threads.mayWait()) {
+      return runTurn(timersOnly);
+    }
+
+    return threads.isMainRunning ? undefined : runWaitingTurn(timersOnly);
+  };
+
+  /** The player's last Objective-C calls, for the log of a crash. */
+  const logLastMessages = () => {
+    try {
+      memory.exports.objc_debug_last();
+    } catch {
+      // it is broken: nothing to be had
+    }
+  };
+
+  /**
+   * The player has stopped for good; another movie may take its place. Nothing the browser keeps alive (a port or
+   * timer with a handler) may point here afterwards: it would hold the wasm memory.
+   */
+  const close = () => {
+    context.closed = true;
+    for (const part of [
+      audio,
+      externalInterface,
+      cursor,
+      threads,
+      capture,
+      sockets,
+      videoDecoder,
+      videoEncoder,
+    ]) {
+      part.close();
+    }
+  };
+
+  return {
+    imports: { env: missingImports(context, env) } as unknown as WebAssembly.Imports,
+    attach,
+    load,
+    boot,
+    frame,
+    close,
+    log,
+    logLastMessages,
+
+    input,
+    commands,
+    capture,
+    /** Resolves when the page's cameras and microphones are known, or it has taken too long. */
+    captureReady: () =>
+      Promise.race([capture.ready, new Promise((resolve) => setTimeout(resolve, DEVICES_PATIENCE))]),
+
+    isFullScreen: system.isFullScreen,
+    getClipboard: system.getClipboard,
+    setClipboard: system.setClipboard,
+    setVolume: audio.setVolume,
+    setOnSound: audio.setOnSound,
+
+    stats,
+    jitStats: jit.stats,
+    videoStats: videoDecoder.stats,
+    memoryBytes: () => memory.buffer.byteLength,
+  };
+}
+
+export type FlashHost = ReturnType<typeof createHost>;

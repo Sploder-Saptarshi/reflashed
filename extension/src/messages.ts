@@ -28,17 +28,6 @@ export type FetchPart = FetchHead | { bytes: string } | { end: true } | { error:
 /** The message of anything thrown. */
 export const errorText = (e: unknown) => String((e as Error)?.message || e);
 
-export function toBase64(bytes: Uint8Array): string {
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-
-  return btoa(text);
-}
-
-export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-
 /** An answer's bytes and head as the Response a fetch() gives. */
 export function makeResponse(head: FetchHead, body: BodyInit, method = 'GET'): Response {
   const noBody = [101, 204, 205, 304].includes(head.status) || method.toUpperCase() === 'HEAD';

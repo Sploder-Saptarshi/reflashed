@@ -3,7 +3,8 @@
 // ExternalInterface callbacks of the movie become methods of the element. Names of our own that a page need not know start
 // with "_", so that they do not meet a movie's.
 
-import type { FlashPlayer, PageCall } from '../player/options';
+import type { PageCall } from '../player/host/commands';
+import type { FlashPlayer } from '../player/options';
 import { canAutoplay, isUnclickable } from './autoplay';
 import {
   attributeName,

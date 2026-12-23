@@ -110,7 +110,7 @@ function storageOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
 function cameraOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
   const camera = player.option('camera');
   // the visitor's own "Deny" in the Settings panel stays
-  const denied = () => window.FlashSettings?.privacy(player.swfUrl) === 'deny';
+  const denied = () => window.FlashSettings?.privacy(player.swfUrl ?? undefined) === 'deny';
 
   if (camera === 'allow' || camera === 'deny') {
     return { privacy: () => (denied() ? 'deny' : camera) };

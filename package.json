@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
     "@types/audioworklet": "^0.0.103",
     "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.8",
@@ -28,9 +29,9 @@
     "7.css": "^0.21.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
+    "fast-png": "^8.0.0",
     "fflate": "^0.8.4",
     "globals": "^17.15.1",
-    "playwright-core": "^1.63.0",
     "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
     "smol-toml": "^1.9.1",

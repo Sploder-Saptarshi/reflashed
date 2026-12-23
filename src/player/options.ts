@@ -1,6 +1,8 @@
 // What AIRPlayer.start() takes and gives.
 
 import type { FlashHost } from './host';
+import type { CommandName, PageCall } from './host/commands';
+import type { GLSignatures } from '../gl/signatures';
 
 /** The HTML parameters of an <object> or <embed>, as the page has them. */
 export interface MovieParams {
@@ -23,6 +25,12 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 /** Where getURL and navigateToURL go. */
 export type OpenUrl = (url: string, target: string, post?: Uint8Array | null, headers?: string) => void;
 
+/** Which WebSocket stands for a TCP connection. */
+export type SocketProxy =
+  | string
+  | { host?: string; port?: number | string; proxyUrl: string }[]
+  | ((host: string, port: number, tls: boolean) => string | WebSocket | null | undefined);
+
 /** A SharedObject's flush() needs more room than the movie's site has. */
 export interface StorageRequest {
   url: string;
@@ -38,6 +46,7 @@ export type PrivacyAnswer = 'allow' | 'deny' | 'ask';
 export interface FileQuery {
   kind: 'save' | 'open' | 'multiple';
   name?: string;
+  title?: string;
   filters: { description?: string; extensions: string[] }[];
 }
 
@@ -59,7 +68,7 @@ export interface PlayerOptions {
   // ---- the player's files
   wasm: WebAssembly.Module | ArrayBuffer;
   /** gles2_sigs.json merged with gl_extra.json. */
-  sigs: Record<string, unknown>;
+  sigs: GLSignatures;
   /** The folder with fonts/ and settings.swf. */
   assets?: string;
   /** In place of `assets`: the browser extension's files. */
@@ -114,7 +123,8 @@ export interface PlayerOptions {
   privacy?: () => PrivacyAnswer;
   /** Asks the visitor for them (default: the Settings panel). */
   privacyRequest?: (answer: (allow: boolean) => void) => void;
-  capturePrompt?: unknown;
+  /** Whether to raise the browser's question for a camera (1) or microphone (2) now (default: always). */
+  capturePrompt?: (kind: number) => boolean;
   openURL?: OpenUrl;
   /** Ask before a movie opens a link. */
   confirmURL?: boolean;
@@ -124,10 +134,10 @@ export interface PlayerOptions {
   fetch?: Fetch;
   fetchSync?: (relativeUrl: string) => Uint8Array | null;
   /**
-   * Where TCP connections go, as WebSockets (tools/socketproxy.ts): an address with {host}, {port} and {tls}, a list of
+   * Where TCP connections go, as WebSockets (scripts/socket-proxy.ts): an address with {host}, {port} and {tls}, a list of
    * { host, port, proxyUrl }, or a function that gives the address or null. Default: refused.
    */
-  socketProxy?: unknown;
+  socketProxy?: SocketProxy;
   /** false: no ActionScript Workers. */
   workers?: boolean;
   fileDialog?: (query: FileQuery) => Promise<unknown>;
@@ -197,21 +207,11 @@ export interface FlashPlayer {
   /** One of the plug-in's own methods (reflashed/plat/pageapi.c). */
   call(op: number, args?: PageCall): unknown;
   /** A command of the context menu. */
-  cmd(name: string, arg?: number): void;
-  menuAt(x: number, y: number): unknown;
-  press(...args: unknown[]): void;
-  /** What stop() undoes. */
-  _off: (() => void)[];
-  [more: string]: unknown;
-}
-
-/** The arguments of a page call: a number, two texts, numbers; `text`: the answer is a text. */
-export interface PageCall {
-  n?: number;
-  a?: string;
-  b?: string;
-  v?: number[];
-  text?: boolean;
+  cmd(name: CommandName | number, argument?: string | number): number;
+  /** A key that no keyboard sent, by its name (KeyboardEvent.key) or Flash's key code. */
+  press(isDown: boolean, name: string, code?: number): void;
+  /** The ids of the context menu's items when it was last up. */
+  menu?: string[];
 }
 
 /** air_player.wasm's exports: functions, but for its memory, table and globals. */
@@ -220,4 +220,12 @@ export type PlayerExports = {
   __indirect_function_table: WebAssembly.Table;
   __stack_pointer: WebAssembly.Global;
   __c_longjmp: WebAssembly.Tag;
-} & Record<string, (...args: (number | bigint)[]) => number>;
+  // switches, for looking for faults
+  airjit_enabled: WebAssembly.Global;
+  airjit_trace: WebAssembly.Global;
+  objc_trace: WebAssembly.Global;
+  fw_vfs_trace: WebAssembly.Global;
+  air_astrace: WebAssembly.Global;
+} & Record<string, PlayerFunction>;
+
+export type PlayerFunction = (...args: (number | bigint)[]) => number;

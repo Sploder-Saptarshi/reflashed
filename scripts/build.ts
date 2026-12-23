@@ -37,7 +37,9 @@ if (!(target in targets)) {
 }
 
 if (target !== 'web' && !existsSync(PLAYER_WASM)) {
-  console.error(`no ${PLAYER_WASM}: build it first (docs/HOWTO.md), or say where it is with W or REFLASHED_WASM`);
+  console.error(
+    `no ${PLAYER_WASM}: build it first (docs/HOWTO.md), or say where it is with W or REFLASHED_WASM`,
+  );
   process.exit(1);
 }
 

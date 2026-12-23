@@ -7,7 +7,8 @@
 // - other files only from a site a movie of this page came from, or whose crossdomain.xml lets the page's site read them;
 // - nothing from this computer or the local network, unless the page itself is there.
 
-import { type FetchPart, type FetchRequest, fromBase64, toBase64 } from './messages';
+import { fromBase64, toBase64 } from '../../src/common/base64';
+import { type FetchPart, type FetchRequest } from './messages';
 
 /** Who asks: a chrome.runtime.MessageSender, or the extension's own player page for a movie. */
 export interface Requester {
@@ -61,7 +62,8 @@ const isSwf = (bytes: Uint8Array) => /^[FCZ]WS/.test(String.fromCharCode(...byte
 function isMedia(bytes: Uint8Array): boolean {
   const start = String.fromCharCode(...bytes.subarray(0, 12));
   return (
-    /^([FCZ]WS|GIF8|\x89PNG|\xff\xd8\xff|FLV\x01|ID3)/.test(start) ||
+    /^([FCZ]WS|GIF8|\x89PNG|\xff\xd8\xff|ID3)/.test(start) ||
+    start.startsWith('FLV\x01') ||
     start.slice(4, 8) === 'ftyp' ||
     (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 6) !== 0)
   );

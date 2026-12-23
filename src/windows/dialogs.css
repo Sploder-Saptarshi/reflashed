@@ -1,0 +1,224 @@
+/* The player's own windows (window.ts) and what is in them, and the Settings panel (settings/panel-movie.ts). In classes
+   and not in style attributes, which a page's Content-Security-Policy may forbid. */
+
+.flash-window.win7 {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+  color: #000;
+  font:
+    9pt 'Segoe UI',
+    SegoeUI,
+    'Noto Sans',
+    sans-serif;
+}
+.flash-window.win7 .window {
+  position: absolute;
+  outline: none;
+  pointer-events: auto;
+}
+/* over the movie */
+.flash-window .cover {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+.flash-window .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* ---- Global Settings */
+
+.global-settings article[role='tabpanel'] {
+  box-sizing: border-box;
+  height: 150px;
+}
+.global-settings .choice {
+  display: flex;
+  align-items: center;
+  margin: 0 0 9px;
+}
+.global-settings .choice label,
+.global-settings .fs-all,
+.global-settings .fs-note {
+  flex: 1;
+}
+.global-settings .choice select {
+  width: 190px;
+}
+.global-settings .fs-sites {
+  height: 86px;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #8e8f8f;
+}
+.global-settings .fs-site {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-bottom: 1px solid #e3e3e3;
+}
+.global-settings .fs-site b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.global-settings .fs-site span {
+  width: 62px;
+  text-align: right;
+}
+.global-settings .fs-site select {
+  width: 104px;
+}
+.global-settings .fs-site button {
+  min-width: 62px;
+}
+.global-settings .empty {
+  margin: 8px;
+  color: #666;
+}
+.global-settings .total {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.global-settings .footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* ---- About: everything at the place that the projector's dialog has it */
+
+.about-window.win7 .window-body {
+  padding: 0;
+}
+.about {
+  position: relative;
+  width: 500px;
+  height: 117px;
+}
+.about > * {
+  position: absolute;
+  margin: 0;
+}
+.about p,
+.about button.fs-ok {
+  color: #000;
+  font:
+    11px/13px 'Microsoft Sans Serif',
+    'MS Sans Serif',
+    Tahoma,
+    Arial,
+    'Liberation Sans',
+    sans-serif;
+}
+.about p {
+  height: 13px;
+  white-space: normal;
+}
+.about svg {
+  left: 12px;
+  top: 13px;
+  width: 30px;
+  height: 29px;
+}
+.about .fs-name {
+  left: 48px;
+  top: 11px;
+  width: 52px;
+}
+.about .site {
+  left: 100px;
+  top: 11px;
+  width: 314px;
+}
+.about .fs-by {
+  left: 48px;
+  top: 31px;
+  width: 366px;
+}
+.about .fs-by.thanks {
+  top: 50px;
+  width: 444px;
+}
+.about .fs-tm {
+  left: 48px;
+  top: 70px;
+  width: 444px;
+  height: 26px;
+  white-space: nowrap;
+}
+.about .fs-link {
+  all: unset;
+  color: #0066cc;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.about .fs-link:focus-visible {
+  outline: 1px dotted #000;
+}
+.about button.fs-ok {
+  left: 418px;
+  top: 11px;
+  width: 71px;
+  height: 23px;
+}
+
+/* ---- the Settings panel: Adobe's movie of 215 x 138, whose window is 213 x 136 of it, over a dimmed movie */
+
+.settings-panel {
+  --shade: rgba(0, 0, 0, 0.298);
+  position: absolute;
+  z-index: 2147483646;
+  overflow: hidden;
+  background: var(--shade);
+  line-height: 0;
+}
+.settings-panel .panel,
+.settings-panel .shadow,
+.settings-panel canvas,
+.settings-panel .device-note {
+  position: absolute;
+}
+.settings-panel .shadow {
+  left: 3px;
+  top: 3px;
+  width: 212px;
+  height: 136px;
+  background: var(--shade);
+}
+.settings-panel canvas {
+  left: 0;
+  top: 0;
+  outline: none;
+  clip-path: inset(0 2px 2px 0);
+}
+.settings-panel .device-note {
+  height: 46px;
+  overflow: hidden;
+  color: #555;
+  font:
+    9px/11px Arial,
+    'Liberation Sans',
+    sans-serif;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.settings-panel .device-note.is-link {
+  cursor: pointer;
+  pointer-events: auto;
+}

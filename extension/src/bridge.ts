@@ -1,6 +1,7 @@
 // The content script in the extension's own world: answers page.ts, which has none of the extension's rights (channel.ts).
 // Compiling happens here because a page's Content-Security-Policy may forbid WebAssembly.
 
+import { fromBase64, toBase64 } from '../../src/common/base64';
 import {
   type Answer,
   answerEvent,
@@ -18,9 +19,7 @@ import {
   type FetchHead,
   type FetchPart,
   type FetchRequest,
-  fromBase64,
   type Message,
-  toBase64,
 } from './messages';
 
 /** Firefox only: gives the page an object it may read. */

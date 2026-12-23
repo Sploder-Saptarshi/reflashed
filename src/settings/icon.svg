@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="reflashed-green" gradientUnits="userSpaceOnUse" x1="83.6" y1="8.2" x2="172.4" y2="248">
+<stop stop-color="#01752b"/>
+<stop offset=".48" stop-color="#065b25"/>
+<stop offset="1" stop-color="#053a18"/>
+</linearGradient>
+<radialGradient id="reflashed-shine" gradientUnits="userSpaceOnUse" cx="34" cy="40" r="197.2">
+<stop offset=".06" stop-color="#009e3a" stop-opacity=".85"/>
+<stop offset=".32" stop-color="#009e3a" stop-opacity=".65"/>
+<stop offset=".69" stop-color="#009e3a" stop-opacity=".35"/>
+<stop offset="1" stop-color="#137738" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<path fill="url(#reflashed-green)" d="M0 0h256v256H0z"/>
+<path fill="url(#reflashed-shine)" d="M0 0h256v256H0z"/>
+<path fill="#fff" d="M216.4 146.25 222.6 102.45 207.35 108.45 204.2 104.05Q164.7 44 50.55 90.45L29.4 98.65 130.3 193.7 150.75 172.05 87.3 112.2Q104.55 106.55 119 104.35 160.2 98.05 178.5 119.75L165.5 124.85Z"/>
+</svg>

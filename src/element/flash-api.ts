@@ -1,7 +1,7 @@
 // The Flash plug-in's own methods, on the element that stands for its <object> or <embed>. They do nothing before the movie
 // runs. Frames count from 0; targets are "/" or "/clip/clip".
 
-import type { PageCall } from '../player/options';
+import type { PageCall } from '../player/host/commands';
 
 /** The numbers of the calls in reflashed/plat/pageapi.c. */
 const Op = {

@@ -5,6 +5,11 @@ declare const WASM_BYTES: Record<string, number>;
 /** This build has only air_player_nt.wasm. */
 declare const ONLY_NO_TAIL_CALLS: boolean;
 
+declare module '*.svg' {
+  const text: string;
+  export default text;
+}
+
 declare module '*.css' {
   const text: string;
   export default text;
@@ -19,8 +24,8 @@ interface Window {
       options: import('./player/options').PlayerOptions,
     ): Promise<import('./player/options').FlashPlayer>;
   };
-  FlashSettings?: typeof import('./player/settings').FlashSettings;
-  FlashContextMenu?: Pick<typeof import('./menu/context-menu'), 'show' | 'close' | 'isOpen'>;
+  FlashSettings?: typeof import('./settings').FlashSettings;
+  FlashContextMenu?: Pick<typeof import('./windows/context-menu'), 'show' | 'close' | 'isOpen'>;
   SwfSize?: { parse: typeof import('./element/swf-header').parse };
 
   // Safari
@@ -41,4 +46,10 @@ interface ErrorConstructor {
 
 interface Navigator {
   getAutoplayPolicy?(type: 'audiocontext' | 'mediaelement'): 'allowed' | 'allowed-muted' | 'disallowed';
+}
+
+declare namespace WebAssembly {
+  // JavaScript Promise Integration. Chrome 137 and Firefox 153 have it: look first
+  const Suspending: new (f: (...args: never[]) => Promise<unknown>) => object;
+  const promising: (f: (...args: (number | bigint)[]) => number) => (...args: number[]) => Promise<number>;
 }
