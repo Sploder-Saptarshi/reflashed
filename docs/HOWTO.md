@@ -580,3 +580,9 @@ ONLY=global node tools/tests/extension/run.js <extension>/chrome             # t
 ```
 
 After this session run `tools/air/fp35settings.py` again (build_all.sh does): the Settings panel's "?" needs the new settings.swf.
+
+## Session 93: the start and loading screens
+
+```bash
+NODE_PATH=$(npm root -g) node tools/tests/startscreen.js [screenshots dir]
+```

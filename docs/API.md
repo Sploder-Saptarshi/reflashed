@@ -37,7 +37,7 @@ Three places, the later ones winning:
 | `publicPath` | the script's folder | where `js/` and `assets/` are |
 | `preloadRuntime` | `true` | fetch the menu's style sheet at once |
 | `autoplay` | `'auto'` | `'on'`, `'off'` (a play button), `'auto'` (at once if the browser lets sound play, or if nobody could click the movie: tiny, transparent or outside the page) |
-| `showLoading` | `true` | the progress bar |
+| `showLoading` | `true` | the loading screen; with `false`, draw your own from the `reflashed-progress` event |
 | `volume` | `1` | 0 to 1; also `player.volume` |
 | `contextMenu` | `true` | Flash's right-click menu |
 | `globalSettings` | built in | a function to run for **Global Settings...** in place of the player's own window (see [Global Settings](#global-settings)) |
@@ -79,7 +79,7 @@ An option never widens what the visitor has narrowed: storage set to "None" and 
 | `load()`, `play()`, `pause()`, `resume()`, `destroy()` | `load` and `play` return promises |
 | `volume`, `readyState`, `isPlaying`, `metadata`, `callbacks` | `readyState`: 0 idle, 1 loading, 2 waiting for a click, 3 starting, 4 running, -1 error |
 | `callExternal(name, ...args)` | what the movie registered with `ExternalInterface.addCallback`; `player.name(...args)` works as well |
-| events | `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `reflashed-state`, `reflashed-callback`, `reflashed-trace`, `reflashed-resize` |
+| events | `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `reflashed-state`, `reflashed-progress` (`detail`: `fraction` 0 to 1, `message`, `loaded` and `total` bytes of the present download, 0 when not known), `reflashed-callback`, `reflashed-trace`, `reflashed-resize` |
 
 `Reflashed.players` lists the page's players, `Reflashed.newest()` is the latest one.
 

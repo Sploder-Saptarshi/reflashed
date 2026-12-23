@@ -2543,3 +2543,15 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
 - **The About window came too early.** Its animation is Windows' own 265 ms, but it began in the frame of the click. In the recording (30 pictures a
   second) the menu is gone at picture 2891, its chosen item fades until 2898 and the window's first trace is at 2901. The menu now waits 320 ms before
   it opens About or Global Settings. The Settings panel, 13 to 18 pictures there, takes its time to load here anyway.
+
+## Session 93: the start and loading screens
+
+- **One screen** (`SCREEN` and `_overlay` in web/reflashed.js) for the play button, loading and errors: a round button whose ring fills. It used to be
+  a 72-pixel circle that a small movie's box squeezed to an oval, and a bar with fixed values. All sizes are now container units (`cqmin`), so the
+  button is whole from 16 x 16 on; the text is beside it in banners, below it in larger movies, and only a tooltip where there is no room.
+- **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a browser does not say
+  how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start one after another. The turning light is a CSS
+  transform, which goes on while the start blocks the page. The player's bytes are counted on `response.clone()`: Chrome still fills its cache of
+  compiled code then (6.9 MB, as without). A compressed answer does not tell its real length; make_site.sh writes it into `WASM_BYTES`.
+- A movie that starts by itself now loads the player beside the movie, not after it. Event `reflashed-progress` for pages with their own screen.
+- Test: `tools/tests/startscreen.js` (12 sizes from a slow server).

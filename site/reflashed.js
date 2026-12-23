@@ -14,7 +14,7 @@
     // what the movie may do: its site's SharedObjects ('ask' as Flash Player over 100 KB, 'allow', 'deny' or a number of bytes; kept in store: 'local', 'session' or 'none'), camera and
     // microphone ('ask', 'allow', 'deny'), links ('allow', 'confirm', 'deny' or a function), TCP and RTMP (a WebSocket proxy: tools/socketproxy.js), Workers
     storage: 'ask', store: 'local', camera: 'ask', openUrl: 'allow', socketProxy: null, workers: true,
-    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, volume: 1, showLoading: true, baseUrl: null, scriptStuck: 'ask',
+    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, globalSettings: null, volume: 1, showLoading: true, baseUrl: null, scriptStuck: 'ask',
     // the HTML parameters, for movies whose markup does not give them: flashVars, scale, salign, bgcolor, menu, wmode, quality, base, play, loop, allowScriptAccess, ...
   };
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
@@ -22,6 +22,9 @@
   RF.config = Object.assign({}, DEFAULTS, RF.config || {});
   RF.__loaded = true; RF.version = '0.1.0'; RF.players = []; RF.TAG = TAG;
   const cfg = () => RF.config;
+  // what the visitor chose: in the extension's settings, or on this site in the player's Global Settings window (airsettings.js)
+  let mine = {}; if (!host) try { mine = JSON.parse(localStorage.getItem('reflashed.settings:' + location.origin) || '{}').opts || {}; } catch (e) { /* no storage */ }
+  const user = () => (host ? host.user : mine);
   const scriptUrl = (document.currentScript && document.currentScript.src) || (() => { const s = [...document.scripts].reverse().find((x) => /reflashed[^/]*\.js(\?|$)/.test(x.src)); return s ? s.src : location.href; })();
   const root = () => new URL(cfg().publicPath ? String(cfg().publicPath).replace(/\/?$/, '/') : '.', cfg().publicPath ? location.href : scriptUrl).href;
   const JS = (n) => root() + 'js/' + n, AS = (n) => root() + 'assets/' + n;
@@ -51,11 +54,17 @@
   // none (Firefox 115-120, Safari 16.4-18.1; about 6-10% slower). A one-function module with return_call tells them apart.
   const tailCalls = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 6, 1, 4, 0, 18, 0, 11])); } catch (e) { return false; } };
   const airWasmName = () => (tailCalls() ? 'air_player.wasm' : 'air_player_nt.wasm');
-  const airModule = () => once('airwasm', async () => { const n = airWasmName(); if (host) return host.module(n); const r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);
-    return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS(n))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); });
+  // its download, for the loading screens: counted on a copy of the answer (compiling the answer itself keeps the browser's cache of compiled code).
+  // A compressed answer does not say how long it gets; tools/make_site.sh writes that here
+  const WASM_BYTES = { 'air_player.wasm': 14326768, 'air_player_nt.wasm': 14323879 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
+  const count = async (r) => { const d = r.body.getReader(); for (let last = 0; ;) { const { done, value } = await d.read(); if (done) break; wasm.n += value.length; const t = performance.now(); if (t - last > 80) { last = t; tick(); } } if (!wasm.total) wasm.total = wasm.n; tick(); };
+  const airModule = () => once('airwasm', async () => { const m = await getModule(); wasm.done = true; tick(); return m; });
+  const getModule = async () => { const n = airWasmName(); if (host) return host.module(n); wasm.n = 0; wasm.t = performance.now(); const r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);
+    wasm.total = WASM_BYTES[n] || (!r.headers.get('content-encoding') && +r.headers.get('content-length')) || 0; count(r.clone()).catch(() => {});
+    return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS(n))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); };
   const airSigs = () => once('airsigs', async () => { const [a, b] = await Promise.all(host ? ['gles2_sigs.json', 'gl_extra.json'].map((n) => host.asset(n).then((t) => JSON.parse(new TextDecoder().decode(t)))) : [fetch(AS('gles2_sigs.json')).then((r) => r.json()), fetch(AS('gl_extra.json')).then((r) => r.json())]); return { ...a, ...b }; });
   let chain = Promise.resolve();   // players start one after another (each instance needs ~hundreds of MB while starting)
-  const serial = (f) => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
+  let starting = 0; const serial = (f) => { starting++; const p = chain.then(f).finally(() => { starting--; }); chain = p.catch(() => {}); return p; };
   // a movie no visitor can click (tiny, outside the page, transparent) is there for the page's scripts: it starts at once, as in Flash; its sound still waits for a gesture
   const unclickable = (el) => {
     const r = el.getBoundingClientRect(); if (!el.getClientRects().length) return false; if (r.width < 16 || r.height < 16 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0) return true;
@@ -66,9 +75,25 @@
 
   // ---- the player element
   const CSS = ':host{display:inline-block;position:relative;overflow:hidden;background:#000;vertical-align:top;line-height:0;max-width:100%}:host([hidden]){display:none}.stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}canvas,.ov{-webkit-user-select:none;user-select:none}.err{-webkit-user-select:text;user-select:text;cursor:text}canvas{display:block;outline:none;width:100%;height:100%}' +
-    '.ov{direction:ltr;letter-spacing:normal;word-spacing:normal;text-transform:none;text-indent:0;text-shadow:none;white-space:normal;position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font:14px/1.3 sans-serif;color:#fff;background:rgba(0,0,0,.65);text-align:center;padding:8px;box-sizing:border-box;overflow:auto;cursor:default}.ov[hidden]{display:none}' +
-    '.play{width:72px;height:72px;border-radius:50%;border:0;background:#2a7de1;cursor:pointer;position:relative}.play:after{content:"";position:absolute;left:28px;top:20px;border-style:solid;border-width:16px 0 16px 26px;border-color:transparent transparent transparent #fff}' +
-    '.bar{width:60%;max-width:240px;height:6px;background:#444;margin-top:10px;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#4aa3ff}.err{color:#ffb4b4;max-width:90%;word-break:break-word}';
+    // the start, loading and error screens. Sizes come from the player's own (container queries): the text needs room under or beside the button,
+    // and a tiny movie has the button alone, whole. Below, an i-element turns: a transform goes on while the player's start keeps the page busy
+    '.ov{direction:ltr;letter-spacing:normal;word-spacing:normal;text-transform:none;text-indent:0;text-shadow:none;white-space:normal;position:absolute;inset:0;container-type:size;font:13px/1.35 "Segoe UI",system-ui,sans-serif;color:#fff;background:radial-gradient(circle at 50% 45%,#15301f,#070d09 75%);cursor:default;overflow:hidden}.ov[hidden]{display:none}.ov.play{cursor:pointer}' +
+    '.ov.out{pointer-events:none;opacity:0;transition:opacity .25s}.ov.load .scr{animation:in .25s .12s both}@keyframes in{from{opacity:0}}@keyframes turn{to{transform:rotate(1turn)}}' +
+    '.scr{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box}.txt{display:none;min-width:0;max-width:100%}.t,.d{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t{font-weight:600}.d{font-size:12px;color:#a9c4b2;font-variant-numeric:tabular-nums;}.d:empty{display:none}' +
+    '.btn{all:unset;box-sizing:border-box;flex:none;position:relative;width:min(76px,84cqmin);height:min(76px,84cqmin);border-radius:50%;transition:transform .15s}.btn:before{content:"";position:absolute;inset:9%;border-radius:50%;background:radial-gradient(circle at 34% 24%,#21b85a,#01752b 48%,#053a18);box-shadow:0 2px 10px rgba(0,0,0,.5);transition:filter .15s}' +
+    '.ov.play:hover .btn{transform:scale(1.07)}.ov.play:hover .btn:before{filter:brightness(1.2)}.ov.play:active .btn{transform:scale(.97)}.btn:focus-visible{outline:2px solid #7dffab;outline-offset:1px}.ov.load .btn:before{background:#0b2114;box-shadow:none}.ov.err .btn:before{background:radial-gradient(circle at 34% 24%,#e25b4a,#a3261b 55%,#4d0f0a)}' +
+    'svg{position:absolute;inset:0;width:100%;height:100%;display:block}circle{fill:none;stroke-width:5}.ring{stroke:#fff;opacity:.16}.val{stroke:#2fd46d;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .3s}.tri,.bang{fill:#fff}text{fill:#fff;font:600 25px "Segoe UI",system-ui,sans-serif;text-anchor:middle}' +
+    '.spin{display:none;position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 70%,rgba(190,255,212,.85));-webkit-mask:radial-gradient(farthest-side,transparent 89%,#000 90%);mask:radial-gradient(farthest-side,transparent 89%,#000 90%);animation:turn 1.4s linear infinite}.ov.load .spin{display:block}' +
+    '.ov:not(.load) .val,.ov:not(.load) .pc,.ov:not(.play) .tri,.ov:not(.err) .bang{display:none}' +
+    '@container (max-width:47.9px) or (max-height:47.9px){.pc{display:none}}' +
+    '@container (min-width:150px) and (min-height:120px){.scr{flex-direction:column;gap:min(12px,4cqh);padding:8px 12px;text-align:center}.txt{display:block}.btn{width:min(92px,46cqmin);height:min(92px,46cqmin)}}' +
+    '@container (min-width:200px) and (max-height:119.9px) and (min-height:36px){.scr{gap:12px;padding:0 10px}.txt{display:block}.btn{width:min(64px,80cqh);height:min(64px,80cqh)}}' +
+    '.err .t{font-size:12px;white-space:normal;overflow-wrap:anywhere;font-weight:400;color:#ffc9c2}.err .txt{max-height:100%;overflow:auto;-webkit-user-select:text;user-select:text;cursor:text}@media (prefers-reduced-motion:reduce){.spin{animation-duration:6s}.ov .scr,.btn{animation:none!important;transition:none}}';
+  const SCREEN = '<div class="scr"><button class="btn" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="47"/><circle class="val" cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/><path class="tri" d="M41 33.5v33a2.5 2.5 0 0 0 3.8 2.1l26-16.5a2.5 2.5 0 0 0 0-4.2l-26-16.5a2.5 2.5 0 0 0-3.8 2.1z"/><path class="bang" d="M45.5 28h9l-1.5 29h-6zM50 63a5 5 0 1 1 0 10a5 5 0 1 1 0-10z"/><text class="pc" x="50" y="59"></text></svg><i class="spin"></i></button><div class="txt"><div class="t"></div><div class="d"></div></div></div>';
+  const mb = (n) => (n < 1e6 ? Math.max(1, Math.round(n / 1000)) + ' KB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB');
+  // how far a download is: from 0 to 1 when its size is known, else a guess that slows down
+  const part = (x) => (x.done ? 1 : x.total ? Math.min(1, x.n / x.total) : x.n / (x.n + 4e6));
+  const amount = (x) => { const s = (performance.now() - x.t) / 1000; return x.n ? (x.total ? `${mb(x.n)} of ${mb(x.total)}` : mb(x.n)) + (s > .7 ? ` \u00b7 ${mb(x.n / s)}/s` : '') : ''; };
   function define() {
     if (customElements.get(TAG)) return;
     class ReflashedPlayer extends HTMLElement {
@@ -107,13 +132,30 @@
       callExternal(name, ...args) { if (!this.instance) throw new Error('player not running'); if (typeof this[name] !== 'function') throw new Error('no ExternalInterface callback ' + name); return this[name](...args); }
       get callbacks() { return this.__eiCbs ? [...this.__eiCbs] : []; }   // ExternalInterface callbacks the SWF registered (addCallback)
       _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('reflashed-state', { detail: Object.assign({ state, message }, extra) })); if (state === 'running') { this.dispatchEvent(new CustomEvent('ready')); this.dispatchEvent(new CustomEvent('playing')); if (this._paused) this.pause(); } }
-      _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
-      _progress(msg, frac) { if (this.option('showLoading') === false) return this._overlay(null); const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
-      _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[reflashed]', e); }
+      // the screen over the movie: 'play' (the button), 'load' (the ring, frac from 0 to 1) or 'err'; null: none
+      _overlay(mode, title = '', detail = '', frac = 0) {
+        const ov = this.ov; clearTimeout(this._out);
+        if (!mode) { if (ov.hidden) return; if (!ov.classList.contains('load')) { ov.hidden = true; return; } ov.classList.add('out'); this._out = setTimeout(() => { ov.hidden = true; }, 260); return; }
+        if (!ov.firstChild) ov.innerHTML = SCREEN; const $ = (q) => ov.querySelector(q), b = $('.btn'), label = mode === 'play' ? 'Click to play' : title + (detail ? ' (' + detail + ')' : '');
+        if (ov.className !== 'ov ' + mode) ov.className = 'ov ' + mode; ov.hidden = false;
+        $('.t').textContent = title; $('.d').textContent = detail; b.disabled = mode !== 'play'; if (b.title !== label) { b.title = label; b.setAttribute('aria-label', label); }
+        if (mode === 'load') { const n = Math.round(frac * 100); $('.pc').textContent = n + '%'; $('.val').style.strokeDashoffset = 100 - n; }
+      }
+      // where the start is, by what has come in: 30% the movie, 55% the player (once a page), the rest its start. Also as an event, for pages that draw their own
+      _progress(stage) {
+        const L = this._load; if (!L || this.state === 'ready') return; if (stage) L.stage = stage; const m = L.movie, w = wasm;
+        let title, x = null; const n = this._title || 'the movie';
+        if (L.stage === 'wait') title = 'Waiting for another movie'; else if (L.stage === 'start') title = 'Starting ' + n;
+        else if (!m.done) { title = 'Downloading ' + n; x = m; } else if (!w.done && w.n && part(w) < 1) { title = 'Downloading the player'; x = w; } else title = 'Preparing the player';
+        const f = L.stage === 'start' ? .9 : .3 * part(m) + .55 * part(w); L.f = Math.max(L.f, f);
+        this.dispatchEvent(new CustomEvent('reflashed-progress', { detail: { fraction: L.f, message: title, loaded: x ? x.n : 0, total: x ? x.total : 0 } }));
+        if (this.option('showLoading') === false) this._overlay(null); else this._overlay('load', title, x ? amount(x) : '', L.f);
+      }
+      _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._load = null; this._overlay('err', 'Flash content failed to load: ' + m); if (cfg().verbose) console.error('[reflashed]', e); }
       _trace(t) { this.dispatchEvent(new CustomEvent('reflashed-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF (config trace: true, or ?astrace=1)
       _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[NSLog\] ([\s\S]*)/.exec(s); if (m && !/^ *function-scope = /.test(m[1])) this._trace(m[1]); if (cfg().verbose) console.debug('[reflashed]', s.trimEnd()); if (this.onLog) this.onLog(s); }
       // an option: this player's config, its attribute, the page's config
-      option(k) { if (host && host.user[k] !== undefined) return host.user[k]; const own = this.config && this.config[k], a = kebab(k); return own !== undefined ? own : this.hasAttribute(a) && !PNAMES.includes(a) ? value(this.getAttribute(a)) : cfg()[k]; }
+      option(k) { const u = user()[k]; if (u !== undefined) return u; const own = this.config && this.config[k], a = kebab(k); return own !== undefined ? own : this.hasAttribute(a) && !PNAMES.includes(a) ? value(this.getAttribute(a)) : cfg()[k]; }
       // ---- the plug-in's own methods, on its <object>/<embed>: undefined before the movie runs. Frames count from 0; targets are "/" or "/clip/clip"
       _call(op, args) { const i = this.instance; if (!i || !i.player || i.player.stopped) return args && args.text ? null : undefined; return i.player.call(op, args); }
       GetVariable(name) { return this._call(1, { a: String(name), text: true }); }
@@ -151,28 +193,29 @@
         Object.assign(this.params, opts.params || {}); if (this.params.flashvars && typeof this.params.flashvars === 'object') this.params.flashvars = new URLSearchParams(this.params.flashvars).toString(); if (opts.swfBase) this.swfBase = opts.swfBase; this._fit();
         if (host && !(src && src.bytes) && await host.frame(this, new URL(src, location.href).href)) return this;
         try {
-          this._set('loading', 'runtime'); this.backend = 'air'; this._progress('Loading Flash player...', 0.05); const rt = runtime(); rt.catch(() => {});
+          this._set('loading', 'runtime'); this.backend = 'air'; const mov = { n: 0, total: 0, t: performance.now(), done: false }; this._load = { f: 0, movie: mov, stage: '' }; this._title = src && src.bytes ? src.name || '' : '';
+          const ap = this.option('autoplay'), auto = () => ap === 'on' || ap === true || (ap === 'auto' && (canAutoplay() || unclickable(this))); if (auto()) airModule().catch(() => {});   // comes in beside the movie
+          const rt = runtime(); rt.catch(() => {});
           let bytes, name; if (src && src.bytes) { bytes = src.bytes; name = src.name || 'movie.swf'; this.swfUrl = src.url ? new URL(src.url, location.href).href : null; } else {
             const u = new URL(src, location.href); this.swfUrl = u.href; name = (u.pathname.split('/').pop() || 'movie.swf').replace(/[^\w.\-]/g, '_'); if (!/\.swf$/i.test(name)) name += '.swf';
             if (u.search && !/(^|&)flashvars=/.test(u.search.slice(1))) { const q = u.search.slice(1); this.params.flashvars = this.params.flashvars ? this.params.flashvars + '&' + q : q; }   // Flash sees URL query vars in loaderInfo.parameters
-            this._set('loading', 'swf'); this._progress('Loading ' + name + '...', 0.1); const r = await this._fetch(this._rewrite(u.href)); if (!r.ok) throw new Error(u.pathname + ': HTTP ' + r.status);
-            const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), z = r.headers.get('content-encoding'); let n = 0, b = new Uint8Array(!z && total || 65536);   // read into one array: two copies of a big movie are a lot
-            for (;;) { const { done, value } = await rd.read(); if (done) break; if (n + value.length > b.length) { const g = new Uint8Array(Math.max(2 * b.length, n + value.length)); g.set(b.subarray(0, n)); b = g; } b.set(value, n); n += value.length; if (total) this._progress('Loading ' + name + '...', 0.1 + 0.3 * n / total); }
+            try { this._title = decodeURIComponent(u.pathname.split('/').pop()) || name; } catch (_) { this._title = name; } this._set('loading', 'swf'); this._progress(); const r = await this._fetch(this._rewrite(u.href)); if (!r.ok) throw new Error(u.pathname + ': HTTP ' + r.status);
+            const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), z = r.headers.get('content-encoding'); let n = 0, last = 0, b = new Uint8Array(!z && total || 65536); if (!z) mov.total = total;   // read into one array: two copies of a big movie are a lot
+            for (;;) { const { done, value } = await rd.read(); if (done) break; if (n + value.length > b.length) { const g = new Uint8Array(Math.max(2 * b.length, n + value.length)); g.set(b.subarray(0, n)); b = g; } b.set(value, n); n += value.length; mov.n = n; const t = performance.now(); if (t - last > 80) { last = t; this._progress(); } }
             bytes = n === b.length ? b : b.slice(0, n); }
-          this._again = !(src && src.bytes) && !host && typeof this.option('fetch') !== 'function' && /^https?:/.test(this.swfUrl) ? this._rewrite(this.swfUrl) : null;
+          mov.done = true; mov.n = bytes.length; this._progress(); this._again = !(src && src.bytes) && !host && typeof this.option('fetch') !== 'function' && /^https?:/.test(this.swfUrl) ? this._rewrite(this.swfUrl) : null;
           try { await sizeLib(); this._setSwfSize(await window.SwfSize.parse(bytes)); } catch (_) { /* keep the placeholder size */ }
           if (!this.swfBase) this.swfBase = this.params.base ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/') : (this.swfUrl || location.href);
           await rt; this._bytes = bytes; this._name = name;
-          const ap = this.option('autoplay'), auto = ap === 'on' || ap === true || (ap === 'auto' && (canAutoplay() || unclickable(this)));
-          if (!auto) { this._set('ready', 'click to play'); const b = document.createElement('button'); b.className = 'play'; b.title = 'Click to play'; b.setAttribute('aria-label', 'Click to play'); const f = document.createDocumentFragment(); f.append(b); this._overlay(f);
+          if (!auto()) { this._set('ready', 'click to play'); const m = this.metadata; this._overlay('play', this._title || name, ['Click to play', mb(bytes.length), m && `${m.w} \u00d7 ${m.h}`].filter(Boolean).join(' \u00b7 '));
             await new Promise((ok) => { this.ov.addEventListener('click', ok, { once: true }); this._playResolve = ok; }); }
           return await this.play();
         } catch (e) { this._error(e); throw e; }
       }
       async play() {
         if (this.state === 'running') return this; if (this.state === 'starting') return this._starting; if (!this._bytes && !this._again) throw new Error('nothing loaded');
-        this._set('starting'); this._progress('Starting player (compiling, can take several seconds)...', 0.5);
-        return (this._starting = serial(async () => { try { await this._start(); this._overlay(null); this._set('running', this._name); return this; } catch (e) { this._error(e); throw e; } }));
+        this._set('starting'); if (!this._load) this._load = { f: 0, movie: { n: 0, total: 0, t: 0, done: true }, stage: '' }; this._progress(starting ? 'wait' : 'player');
+        return (this._starting = serial(async () => { try { this._progress('player'); await this._start(); this._load = null; this._overlay(null); this._set('running', this._name); return this; } catch (e) { this._error(e); throw e; } }));
       }
       // urlRewrites: a function (url) -> url, or [[text or RegExp, replacement], ...]; http: addresses go over https: on an https: page (the browser refuses them otherwise)
       _fetch(u, init) { const f = this.option('fetch'); return typeof f === 'function' ? f(u, init) : host ? host.fetch(u, init) : fetch(u, init); }
@@ -193,6 +236,7 @@
         if (cam === 'allow' || cam === 'deny') o.privacy = () => (cam === 'allow' && FS() && FS().privacy(this.swfUrl) === 'deny' ? 'deny' : cam);
         if (typeof cam === 'function') { let said = null; const no = () => FS() && FS().privacy(this.swfUrl) === 'deny'; o.privacy = () => (no() ? 'deny' : said || 'ask'); o.privacyRequest = (answer) => Promise.resolve().then(() => cam({ url: this.swfUrl })).then((ok) => { said = ok ? 'allow' : 'deny'; answer(!!ok); }, () => { said = 'deny'; answer(false); }); }
         if (typeof open === 'function') o.openURL = open; else if (open === 'deny') o.openURL = () => {}; else if (open === 'confirm') o.confirmURL = true;
+        const gs = host ? host.settings : this.option('globalSettings'); if (typeof gs === 'function') o.globalSettings = gs;
         for (const k of ['socketProxy', 'fonts', 'pageUrl']) if (this.option(k)) o[k] = this.option(k);
         if (this.option('workers') === false) o.workers = false; if (this.option('contextMenu') === false) o.menu = false;
         o.rewriteUrl = (u) => this._rewrite(u); if (host) { o.fetch = host.fetch; o.compile = host.compile; o.assetSync = host.assetSync; o.asset = host.asset; } if (typeof this.option('fetch') === 'function') o.fetch = this.option('fetch'); return o;
@@ -207,7 +251,7 @@
         const view = this._view() || { w: VW, h: VH, dpr: window.devicePixelRatio || 1 }; this._lastView = view;
         const Q = new URLSearchParams(location.search);
         {
-          const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]);
+          const fv = params.flashvars || '', [mod, sigs] = await Promise.all([airModule(), airSigs()]); this._progress('start');
           const player = await window.AIRPlayer.start(c, { swf: bytes, swfAgain: this._again, swfUrl: this.swfUrl || this.swfBase || location.href, name, wasm: mod, sigs, assets: AS(''),
             size: () => { const v = this._lastView || view; return [v.w, v.h]; }, dpr: view.dpr, flashVars: fv, allowScriptAccess: params.allowscriptaccess, allowNetworking: params.allownetworking, allowFullScreen: params.allowfullscreen, allowFullScreenInteractive: params.allowfullscreeninteractive, fullscreenElement: this, quality: params.quality ? String(params.quality).toLowerCase() : undefined,
             ...this._options(), params: { scale: params.scale, salign: params.salign, bgcolor: params.bgcolor, menu: params.menu, wmode: params.wmode, base: params.base, play: params.play, loop: params.loop }, baseUrl: this.option('baseUrl') || document.baseURI, volume: this.volume,

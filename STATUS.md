@@ -45,3 +45,4 @@ at commit 008201f.
 - Session 90: the context menu and the About window drawn as on Windows (ticks, spacing, fades, layout); Show All and 100% are two commands with the right ticks; Print...; dialogs drag by their title bar, are modal, have Aero glass and Windows 7's opening and closing animations; no stray text selection.
 - Session 91: the project is called Reflashed: file, element, API, storage and package names, texts, and its icon.
 - Session 92: Global Settings opens the extension's settings page, or on a site that brings the player itself a window for that site (how movies play, privacy, stored data); the Settings panel's "?" works; the menu's windows wait for the chosen item to fade, as on Windows.
+- Session 93: a new play button and loading screen: real progress of the movie and the player with sizes and speed, whole in every size from 16 x 16; the player loads beside the movie.
