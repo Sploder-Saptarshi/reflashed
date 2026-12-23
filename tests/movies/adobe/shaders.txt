@@ -1,0 +1,216 @@
+float 01: 5 -1.75 0.75 8.3
+swizzled 01: 3 3.8 0.25 7.75
+float 02: 1 -3.25 -0.25 5.7
+swizzled 02: 3 1.2 0.25 6.25
+float 03: 6 -1.87 0.13 9.1
+swizzled 03: 3 3.25 0.25 5.25
+float 04: 0.5 1.33 2 0.77
+swizzled 04: 3 0.77 0.25 1.33
+float 05: 1.5 -3.33 0.5 5.38
+swizzled 05: 3 1.92 0.25 9.33
+float 06: 0.98 -1.28 0.46 1.39
+swizzled 06: 3 1.09 0.25 1.46
+float 07: 9 NaN 0.5 12.55
+swizzled 07: 3 3.29 0.25 4.3
+float 08: 1 0.5 0.25 0.5
+swizzled 08: 3 1.2 0.25 0.25
+float 09: 2 -2.5 0.25 1.3
+swizzled 09: 3 1.3 0.25 0.75
+float 0a: 3 0.75 0.5 7
+swizzled 0a: 3 2.5 0.25 7
+float 0b: 1 0 0 1
+swizzled 0b: 3 1 0.25 1
+float 0c: 0.91 0.68 0.48 0.96
+swizzled 0c: 3 0.96 0.25 0.68
+float 0d: -0.42 0.73 0.88 0.27
+swizzled 0d: 3 0.27 0.25 0.73
+float 0e: -2.19 0.93 0.55 3.6
+swizzled 0e: 3 3.6 0.25 0.93
+float 0f: NaN 0.85 0.52 NaN
+swizzled 0f: 3 NaN 0.25 0.85
+float 10: NaN 0.72 1.05 NaN
+swizzled 10: 3 NaN 0.25 0.72
+float 11: 1.11 0.64 0.46 0.92
+swizzled 11: 3 0.92 0.25 0.64
+float 12: 7.39 2.12 1.65 3.67
+swizzled 12: 3 3.67 0.25 2.12
+float 13: 4 1.68 1.41 2.46
+swizzled 13: 3 2.46 0.25 1.68
+float 14: 0.69 -0.29 -0.69 0.26
+swizzled 14: 3 0.26 0.25 -0.29
+float 15: 1 -0.42 -1 0.38
+swizzled 15: 3 0.38 0.25 -0.42
+float 16: 1.41 0.87 0.71 1.14
+swizzled 16: 3 1.14 0.25 0.87
+float 17: 0.71 1.15 1.41 0.88
+swizzled 17: 3 0.88 0.25 1.15
+float 18: 2 0.75 0.5 1.3
+swizzled 18: 3 1.3 0.25 0.75
+float 19: 1 1 1 1
+swizzled 19: 3 1 0.25 1
+float 1a: 2 0 0 1
+swizzled 1a: 3 1 0.25 0
+float 1b: 2 1 1 2
+swizzled 1b: 3 2 0.25 1
+float 1c: 0 0.75 0.5 0.3
+swizzled 1c: 3 0.3 0.25 0.75
+float 1d: 2 0.75 0.5 1.3
+swizzled 1d: 3 1.3 0.25 0.75
+vector 23 0c: 0.55 -0.83 3 4
+vector 23 0e: 0.29 -0.43 0.86 4
+vector 23 0f: 0.23 -0.35 0.7 0.58
+vector 24 0c: 1 3.61 3 4
+vector 24 0e: 1 7 3 4
+vector 24 0f: 1 8.6 3 4
+vector 25 0c: 5.1 2 3 4
+vector 25 0e: 5.92 2 3 4
+vector 25 0f: 6 2 3 4
+vector 26 0c: -4 2 3 4
+vector 26 0e: 14 2 3 4
+vector 26 0f: 34 2 3 4
+cross: 21 0 -7 4
+matrix2 01 column 0: 3 2.5 2 -6
+matrix2 02 column 0: -1 1.5 -1 -2
+matrix2 03 column 0: 2 1 0.75 8
+matrix2 04 column 0: 0.5 2 0.67 -0.5
+matrix2 1d column 0: 2 0.5 1.5 -2
+matrix2 20 column 0: 2.25 2 0.5 11
+matrix2 21: 1 5.5 3 0.5
+matrix2 22: -1 4.5 3 0.5
+matrix2 28 4: 1 0 0 0
+matrix2 29 4: 0 0 0 0
+matrix2 28 8: 0 0 0 0
+matrix2 29 8: 0 0 0 0
+matrix3 01 column 0: 3 2.5 2 -4
+matrix3 01 column 1: 3 2.5 5 -3
+matrix3 01 column 2: 3 2.5 8 -2
+matrix3 02 column 0: -1 1.5 -1 -4
+matrix3 02 column 1: 1 -0.5 2 -3
+matrix3 02 column 2: 3 -2.5 5 -2
+matrix3 03 column 0: 2 1 0.75 -4
+matrix3 03 column 1: 2 1.5 5.25 -3
+matrix3 03 column 2: 0 0 9.75 -2
+matrix3 04 column 0: 0.5 2 0.67 -4
+matrix3 04 column 1: 1 0.67 0.67 -3
+matrix3 04 column 2: Infinity 0.4 0.67 -2
+matrix3 1d column 0: 2 0.5 1.5 -4
+matrix3 1d column 1: 1 1.5 1.5 -3
+matrix3 1d column 2: 0 2.5 1.5 -2
+matrix3 20 column 0: 7.5 4.5 12.5 -4
+matrix3 20 column 1: 8.5 3.5 15.5 -3
+matrix3 20 column 2: 9.5 2.5 18.5 -2
+matrix3 21: 5.5 2.5 -0.5 0.5
+matrix3 22: 0 5 3 0.5
+matrix3 28 4: 1 0 0 0
+matrix3 29 4: 0 0 0 0
+matrix3 28 8: 0 0 0 0
+matrix3 29 8: 0 0 0 0
+matrix4 01 column 0: 3 2.5 2 -6
+matrix4 01 column 1: 3 2.5 5 -2
+matrix4 01 column 2: 3 2.5 8 2
+matrix4 01 column 3: 3 2.5 11 6
+matrix4 02 column 0: -1 1.5 -1 -2
+matrix4 02 column 1: 1 -0.5 2 -4
+matrix4 02 column 2: 3 -2.5 5 -6
+matrix4 02 column 3: 5 -4.5 8 -8
+matrix4 03 column 0: 2 1 0.75 8
+matrix4 03 column 1: 2 1.5 5.25 -3
+matrix4 03 column 2: 0 0 9.75 -8
+matrix4 03 column 3: -4 -3.5 14.25 -7
+matrix4 04 column 0: 0.5 2 0.67 -0.5
+matrix4 04 column 1: 1 0.67 0.67 1
+matrix4 04 column 2: Infinity 0.4 0.67 0.25
+matrix4 04 column 3: -1 0.29 0.67 0.14
+matrix4 1d column 0: 2 0.5 1.5 -2
+matrix4 1d column 1: 1 1.5 1.5 1
+matrix4 1d column 2: 0 2.5 1.5 4
+matrix4 1d column 3: -1 3.5 1.5 7
+matrix4 20 column 0: -0.5 6.5 -6.5 -10.5
+matrix4 20 column 1: 12.5 2.5 25 -12.5
+matrix4 20 column 2: 25.5 -1.5 56.5 -14.5
+matrix4 20 column 3: 38.5 -5.5 88 -16.5
+matrix4 21: 4.5 3 1.5 0
+matrix4 22: -0.5 6.75 3.75 11.5
+matrix4 28 4: 1 0 0 0
+matrix4 29 4: 0 0 0 0
+matrix4 28 8: 0 0 0 0
+matrix4 29 8: 0 0 0 0
+compare 28: 0 0 0 0
+compare ints 28: 0 0 0 0
+compare 29: 1 0 0 0
+compare ints 29: 1 0 0 0
+compare 2a: 0 1 0 0
+compare ints 2a: 0 1 0 0
+compare 2b: 1 1 0 1
+compare ints 2b: 1 1 0 1
+compare 3b: 1 0 0 1
+compare ints 3b: 1 0 0 1
+compare 3c: 0 1 1 0
+compare ints 3c: 0 1 1 0
+int 01: 11 8 10 7
+int 02: 7 0 4 -3
+int 03: 18 16 21 10
+int 05: 4 1 2 0
+int 1d: 2 4 3 5
+float to int: 2 -2 100 0
+to bool 37: -838848 -838912 0 -16777216
+to bool 39: 3 0 1 0
+to float 38: tiny 0 tiny 0
+to float 3a: tiny 0 tiny 0
+logic 2c: -1 -1 -2 -2
+logic 2d: 0 0 0 1
+logic 2e: 0 1 1 1
+logic 2f: 0 1 1 0
+any 0: 0 0 0 0
+any 1: 1 0 0 0
+all 0: 0 0 0 0
+all 1: 1 0 0 0
+select one 0: 8 2 6 5
+select single 0: 0 4 0 0
+select one 1: 1 7 6 5
+select single 1: 0 7 0 0
+if 0 0: 10 10 10 11
+if 0 1: 10 10 10 11
+if 1 0: 11 10 11 10
+if 1 1: 11 11 10 10
+coordinates: 0.5 0.5 0 0 1.5 0.5 0 0 0.5 1.5 0 0 1.5 1.5 0 0
+sample 30: 1 0 0 1 0 1 0 1 0 0 1 1 0.5 0.5 0.5 0.5 0 0 0 1 0.2 0.4 0.6 1
+sample between 30: 0.5 0.5 0.5 0.5 0 0 0 1 0.2 0.4 0.6 1 0.5 0.5 0.5 0.5 0 0 0 1 0.2 0.4 0.6 1
+sample 31: 1 0 0 1 0 1 0 1 0 0 1 1 0.5 0.5 0.5 0.5 0 0 0 1 0.2 0.4 0.6 1
+sample between 31: 0.47 0.34 0.28 0.72 0.04 0.26 0.17 1 0.15 0.3 0.7 1 0.38 0.38 0.38 0.62 0.05 0.1 0.15 1 0.2 0.4 0.6 1
+no input: error 2164
+data: test someone 7
+input: src 0 3 null 0x0
+parameter: p_float float 0 12.5 8.5 12.5 the float
+parameter: p_float2 float2 1 12.5,13.5 8.5,9.5 12.5,13.5 the float2
+parameter: p_float3 float3 2 12.5,13.5,14.5 8.5,9.5,10.5 12.5,13.5,14.5 the float3
+parameter: p_float4 float4 3 12.5,13.5,14.5,15.5 8.5,9.5,10.5,11.5 12.5,13.5,14.5,15.5 the float4
+parameter: p_matrix2x2 matrix2x2 4 12.5,13.5,14.5,15.5 8.5,9.5,10.5,11.5 12.5,13.5,14.5,15.5 the matrix2x2
+parameter: p_matrix3x3 matrix3x3 5 12.5,13.5,14.5,15.5,16.5,17.5,18.5,19.5,20.5 8.5,9.5,10.5,11.5,12.5,13.5,14.5,15.5,16.5 12.5,13.5,14.5,15.5,16.5,17.5,18.5,19.5,20.5 the matrix3x3
+parameter: p_matrix4x4 matrix4x4 6 12.5,13.5,14.5,15.5,16.5,17.5,18.5,19.5,20.5,21.5,22.5,23.5,24.5,25.5,26.5,27.5 8.5,9.5,10.5,11.5,12.5,13.5,14.5,15.5,16.5,17.5,18.5,19.5,20.5,21.5,22.5,23.5 12.5,13.5,14.5,15.5,16.5,17.5,18.5,19.5,20.5,21.5,22.5,23.5,24.5,25.5,26.5,27.5 the matrix4x4
+parameter: p_int int 7 12 8 12 the int
+parameter: p_int2 int2 8 12,13 8,9 12,13 the int2
+parameter: p_int3 int3 9 12,13,14 8,9,10 12,13,14 the int3
+parameter: p_int4 int4 10 12,13,14,15 8,9,10,11 12,13,14,15 the int4
+with parameters: 16.5 18.5 20.5 4
+output 1: 1 1
+output 2: 1 2 1 2
+output 3: 1 2 3 1 2 3
+output 4: 1 2 3 4 1 2 3 4
+unknown opcode: error 2004
+size: error 2004
+int and float: error 2004
+int matrix: error 2004
+matrix sine: error 2004
+matrix and mask: error 2004
+cross of two: error 2004
+normalize one: error 2004
+float logic: error 2004
+if float: error 2004
+if without end: error 2004
+else without if: error 2004
+end without if: error 2004
+cut off: error 2030
+version 2: error 2030
+bytes: error 2030
+done
