@@ -11,14 +11,17 @@ import { cp } from 'node:fs/promises';
 import path from 'node:path';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { buildExtensions } from './extension';
-import { fromRoot, PLAYER_WASM, WEB } from './paths';
+import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, WEB } from './paths';
 import { buildSite } from './site';
 
 async function buildWeb(): Promise<void> {
   await bundle({
     outDir: WEB,
     entries: { ...PLAYER_ENTRIES, 'js/testpage': fromRoot('src/testpage/index.ts') },
-    wasm: { withTailCalls: existsSync(PLAYER_WASM) ? PLAYER_WASM : undefined },
+    wasm: {
+      withTailCalls: existsSync(PLAYER_WASM) ? PLAYER_WASM : undefined,
+      withoutTailCalls: existsSync(PLAYER_WASM_NT) ? PLAYER_WASM_NT : undefined,
+    },
   });
   await copyAssets(WEB);
   await cp(fromRoot('src/testpage/index.html'), path.join(WEB, 'air.html'));
