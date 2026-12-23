@@ -2498,7 +2498,10 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 - **About** has the layout of Adobe's dialog template (500 x 117, MS Sans Serif 8, classic OK button). Its icon is drawn here, not Adobe's; the first line
   adds "(Flash WASM)", and its tooltip has the JIT state and the licences.
 - **The dialogs are windows** (`airsettings.js` `dialog`): the title bar drags them (left button; Escape puts them back; part of the title bar always stays
-  on the page), they are modal (a click beside one makes its frame blink instead of closing it), Tab stays inside, the focus returns to the movie.
+  on the page), Tab stays inside, the focus returns to the movie.
+  Modal to the player only, as Adobe's: the movie is covered and a click on it makes the frame blink. The rest of the page is like another
+  program: it gets its clicks and keys and the frame turns inactive, as when the browser loses the focus (`blur`, `document.hasFocus`). The
+  window stays in the middle of the player until it is dragged; a smaller page pushes it in, a larger one gives it its place back.
 - **Selecting text**: none in the menu and the dialogs, except in fields; dragging or double-clicking in the movie selects nothing of the page; the text
   of the player's error message can be selected. Test: `tools/tests/menuwin.js`.
 - **Windows' opening and closing** (`OPEN` and `CLOSE` in `airsettings.js`): a perspective, scale and opacity fitted to each frame of the recording.

@@ -22,8 +22,24 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
   await dragTo(n[0] + 100, n[1] + 12, 40, 40, false); await p.keyboard.press('Escape'); ok('Escape puts it back', eq(await box(), n), await box()); await m.move(200, 200); ok('and ends the drag', eq(await box(), n)); await m.up();
   await dragTo(n[0] + 100, n[1] + 12, -900, -900); let e = await box(); ok('cannot be lost', e[1] === 0 && e[0] === 120 - e[2], e);
   await dragTo(e[0] + e[2] - 90, 12, 1200, 1200); e = await box(); ok('nor at the other corner', e[0] === 580 && e[1] === 476, e);
-  await p.setViewportSize({ width: 500, height: 400 }); await p.waitForTimeout(150); e = await box(); ok('follows a smaller page', e[0] === 380 && e[1] === 376, e); await p.setViewportSize({ width: 700, height: 500 });
-  await m.click(5, 5); ok('modal: a click beside it keeps it', !!await box()); await p.waitForTimeout(600); ok('and it is active again', await p.evaluate(() => document.querySelector('#flash-settings .window').classList.contains('active')));
+  await p.setViewportSize({ width: 500, height: 400 }); await p.waitForTimeout(150); e = await box(); ok('follows a smaller page', e[0] === 380 && e[1] === 376, e);
+  await p.setViewportSize({ width: 700, height: 500 }); await p.waitForTimeout(150); e = await box(); ok('and gets its place back', e[0] === 580 && e[1] === 476, e);
+  // with a player: a canvas at 40,60 in a page with a field and a button
+  await p.evaluate(() => { document.body.innerHTML = '<input id=f style="position:absolute;left:5px;top:5px"><button id=b style="position:absolute;left:300px;top:5px">B</button><canvas id=c tabindex=0 style="position:absolute;left:40px;top:60px;width:640px;height:400px;background:#48c"></canvas><div style="height:2000px"></div>';
+    window.hits = []; b.onclick = () => hits.push('b'); for (const t of ['pointerdown', 'pointermove', 'mousedown', 'click']) c.addEventListener(t, () => hits.push(t)); window.pl = { canvas: c }; FlashSettings.about(pl); });
+  await p.waitForTimeout(350); const active = () => p.evaluate(() => document.querySelector('#flash-settings .window').classList.contains('active')), mid = (l, w, x) => Math.abs(x[0] - (l + (w - x[2]) / 2)) <= 1;
+  ok('in the middle of the player', mid(40, 640, await box()), await box());
+  await p.evaluate(() => { c.style.left = '100px'; c.style.width = '580px'; }); await p.waitForTimeout(100); ok('moves with it', mid(100, 580, await box()), await box());
+  const seen = []; await p.exposeFunction('seen', (v) => { seen.push(v); }); await p.evaluate(() => { const w = document.querySelector('#flash-settings .window'); new MutationObserver(() => seen(w.classList.contains('active'))).observe(w, { attributes: true, attributeFilter: ['class'] }); });
+  await m.click(110, 440); await p.waitForTimeout(600); ok('a click on the movie: the frame blinks', eq(seen, [false, true, false, true, false, true]) && await active(), seen); ok('the movie gets nothing', eq(await p.evaluate(() => hits), []), await p.evaluate(() => hits));
+  await m.click(690, 490); ok('a click on the page: inactive', !await active() && !!await box()); await m.click(305, 12); ok('the page works', eq(await p.evaluate(() => hits), ['b']));
+  await m.click(20, 12); await p.keyboard.type('abc'); ok('its fields too', await p.evaluate(() => f.value === 'abc' && document.activeElement === f) && !await active());
+  let q = await box(); await m.click(q[0] + 100, q[1] + 60); ok('a click in the window: active, OK has the focus again', await active() && await p.evaluate(() => document.activeElement.textContent === 'OK'));
+  await p.evaluate(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); }); await p.waitForTimeout(30); ok('the browser loses the focus: inactive', !await active()); if (process.argv[3]) await p.screenshot({ path: process.argv[3] });
+  await p.evaluate(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); }); ok('and back: active', await active());
+  await p.evaluate(() => { f.focus(); }); ok('focus by script: inactive', !await active()); await p.evaluate(() => { c.focus(); }); ok('the player gives the focus to its window', await active() && await p.evaluate(() => document.activeElement !== c));
+  await p.evaluate(() => { f.focus(); FlashSettings.close(); }); ok('closed while inactive: the focus stays on the page', await p.evaluate(() => document.activeElement === f));
+  await p.evaluate(() => { FlashSettings.about(pl); FlashSettings.close(); }); ok('closed while active: to the player', await p.evaluate(() => document.activeElement === c));
   await p.evaluate(() => FlashSettings.about(null)); await p.keyboard.press('Tab'); ok('Tab stays inside', await p.evaluate(() => document.activeElement.textContent === 'OK'));
   await p.keyboard.press('Enter'); ok('Enter is OK', !await box());
   await p.evaluate(() => FlashSettings.about(null)); await p.click('#flash-settings .is-close'); ok('the X closes', !await box());

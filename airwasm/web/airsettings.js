@@ -61,42 +61,60 @@
   function dialog(title, body, width, player) {
     close();
     const w = document.createElement('div'); w.className = 'win7 flash-window'; w.id = 'flash-settings';
-    w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;-webkit-user-select:none;user-select:none;cursor:default;color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
+    w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;pointer-events:none;-webkit-user-select:none;user-select:none;cursor:default;color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
     w.innerHTML = `<div class="window active" style="width:${width || 340}px"><div class="title-bar"><div class="title-bar-text"></div>` +
       `<div class="title-bar-controls"><button aria-label="Close" class="is-close"></button></div></div><div class="window-body has-space"></div></div>`;
-    const win = w.firstChild; win.style.position = 'absolute';
+    const win = w.firstChild; win.style.position = 'absolute'; win.style.pointerEvents = 'auto';
     w.querySelector('.title-bar-text').textContent = title;
     w.querySelector('.window-body').appendChild(body);
     w.querySelector('.is-close').addEventListener('click', close);
     // a window as Windows' own: only what can be edited has selectable text, the title bar drags it (Escape puts it back, and
-    // it cannot be lost off the page), and it is modal: a click beside it makes the frame blink
+    // it cannot be lost off the page). It is modal to the player as Adobe's: the movie is covered, a click on it makes the frame
+    // blink; the rest of the page is like another program: it gets its clicks, and the frame turns inactive, as it does when
+    // the browser loses the focus
     const bar = w.querySelector('.title-bar'), edits = (t) => t.closest && t.closest('input,textarea,select');
     const shine = () => { win.style.setProperty('--shine-x', -parseFloat(win.style.left) + 'px'); win.style.setProperty('--shine-y', -parseFloat(win.style.top) + 'px'); };   // the glass's reflections stay where they are on the screen
     const move = (x, y) => { win.style.left = Math.round(Math.max(120 - win.offsetWidth, Math.min(innerWidth - 120, x))) + 'px'; win.style.top = Math.round(Math.max(0, Math.min(innerHeight - 24, y))) + 'px'; shine(); };
     let drag = null;
-    const drop = (back) => { if (!drag) return; const d = drag; drag = null; if (back) move(d.left, d.top); try { bar.releasePointerCapture(d.id); } catch (e) { /* the button is up */ } };
+    const drop = (back) => { if (!drag) return; const d = drag; drag = null; if (back) move(d.left, d.top); else if (d.moved) put = [parseFloat(win.style.left), parseFloat(win.style.top)]; try { bar.releasePointerCapture(d.id); } catch (e) { /* the button is up */ } };
     bar.style.touchAction = 'none';
     bar.addEventListener('pointerdown', (e) => {
       if (e.button || drag || e.target.closest('button')) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: parseFloat(win.style.left), top: parseFloat(win.style.top) }; bar.setPointerCapture(e.pointerId);
     });
-    bar.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) move(drag.left + e.clientX - drag.x, drag.top + e.clientY - drag.y); });
+    bar.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id && (drag.moved = drag.moved || e.clientX !== drag.x || e.clientY !== drag.y)) move(drag.left + e.clientX - drag.x, drag.top + e.clientY - drag.y); });
     bar.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drop(); });
     for (const t of ['pointercancel', 'lostpointercapture']) bar.addEventListener(t, () => drop());
-    let blink = 0;
-    w.addEventListener('pointerdown', (e) => {
-      if (e.target !== w || blink) return;
-      let n = 0; blink = setInterval(() => { win.classList.toggle('active', n % 2 === 1); if (++n === 6) { clearInterval(blink); blink = 0; } }, 70);
+    const cv = player && player.canvas, shield = document.createElement('div'); shield.style.cssText = 'position:absolute;pointer-events:auto;touch-action:none'; shield.hidden = !cv; w.insertBefore(shield, win);
+    const cover = () => { if (!cv) return; const r = cv.getBoundingClientRect(); Object.assign(shield.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+    let blink = 0, last = win;   // last: what has the focus in the window, for when it comes back
+    const inside = () => w.contains(document.activeElement), look = () => { if (!blink) win.classList.toggle('active', inside() && document.hasFocus()); };
+    const activate = () => { if (!inside()) (last.isConnected ? last : win).focus({ preventScroll: true }); look(); };
+    shield.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); activate(); if (blink) return;
+      let n = 0; blink = setInterval(() => { win.classList.toggle('active', n % 2 === 1); if (++n === 6) { clearInterval(blink); blink = 0; look(); } }, 70);
     });
-    w.addEventListener('mousedown', (e) => { if (!e.target.closest('button,label') && !edits(e.target)) e.preventDefault(); });   // the focus stays in the window
+    win.addEventListener('pointerdown', () => activate());
+    const page = {
+      pointerdown: (e) => { if (!w.contains(e.target)) { if (inside()) document.activeElement.blur(); look(); } },   // also where the click itself moves no focus
+      focusin: (e) => { if (w.contains(e.target)) last = e.target; else if (cv && (e.target === cv || e.target === cv.getRootNode().host)) activate(); look(); },   // the player cannot have the focus now
+      focusout: () => setTimeout(look), scroll: cover,
+    };
+    for (const t in page) document.addEventListener(t, page[t], true);
+    const winFocus = () => look(), winBlur = () => { drop(); setTimeout(look); }; window.addEventListener('focus', winFocus); window.addEventListener('blur', winBlur);
+    w.addEventListener('mousedown', (e) => { if (!edits(e.target) && !e.target.closest('button,label')) e.preventDefault(); });   // the focus stays in the window
     w.addEventListener('selectstart', (e) => { if (!edits(e.target)) e.preventDefault(); }); w.addEventListener('dragstart', (e) => e.preventDefault());
+    for (const t of ['keydown', 'keyup', 'keypress']) w.addEventListener(t, (e) => e.stopPropagation());   // not the page's keys
     w.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); if (drag) drop(true); else close(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !edits(e.target)) e.preventDefault();   // would select the page
       else if (e.key === 'Tab') { const f = [...win.querySelectorAll('button:not(.is-close),input,select')].filter((x) => x.offsetParent && !x.disabled), n = f.length, i = f.indexOf(document.activeElement); if (n && (e.shiftKey ? i <= 0 : i === n - 1)) { e.preventDefault(); f[e.shiftKey ? n - 1 : 0].focus(); } }
     });
-    const fit = () => { move(parseFloat(win.style.left), parseFloat(win.style.top)); }; window.addEventListener('resize', fit);
-    w.remove = ((rm) => () => { window.removeEventListener('resize', fit); clearInterval(blink); w.id = 'flash-settings-closing'; w.style.pointerEvents = 'none'; const a = win.isConnected && animate(win, CLOSE); if (a) a.onfinish = a.oncancel = () => rm.call(w); else rm.call(w); if (player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
+    // where it was put: the middle of the player until it is dragged. A smaller page pushes it in, a larger one gives its place back
+    let put = null; const fit = () => { cover(); if (drag) return; if (put) move(put[0], put[1]); else w.place(); };
+    const ro = cv && window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(cv);
+    window.addEventListener('resize', fit);
+    w.remove = ((rm) => () => { const had = inside(); window.removeEventListener('resize', fit); window.removeEventListener('focus', winFocus); window.removeEventListener('blur', winBlur); for (const t in page) document.removeEventListener(t, page[t], true); if (ro) ro.disconnect(); clearInterval(blink); shield.remove(); w.id = 'flash-settings-closing'; w.style.pointerEvents = win.style.pointerEvents = 'none'; const a = win.isConnected && animate(win, CLOSE); if (a) a.onfinish = a.oncancel = () => rm.call(w); else rm.call(w); if (had && player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
     w.addEventListener('contextmenu', (e) => e.preventDefault());
     document.body.appendChild(w); open_ = w; w.player = player; win.tabIndex = -1; win.style.outline = 'none'; win.focus({ preventScroll: true });
     w.place = () => {
@@ -105,7 +123,7 @@
       win.style.left = Math.max(0, Math.min(innerWidth - b.width, r.left + (r.width - b.width) / 2)) + 'px';
       win.style.top = Math.max(0, Math.min(innerHeight - b.height, r.top + (r.height - b.height) / 2)) + 'px'; shine();
     };
-    w.place(); animate(win, OPEN); return w;
+    cover(); w.place(); look(); animate(win, OPEN); return w;
   }
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
 
@@ -300,7 +318,7 @@
     body.style.cssText = 'position:relative;width:500px;height:117px';
     body.querySelector('.fs-name').title = `Flash WASM: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;
     const ok = body.querySelector('.fs-ok'); ok.addEventListener('click', close);
-    const w = dialog('Adobe Flash Player 32', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.firstChild.style.width = 'auto'; w.place(); ok.focus({ preventScroll: true });
+    const w = dialog('Adobe Flash Player 32', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.querySelector('.window').style.width = 'auto'; w.place(); ok.focus({ preventScroll: true });
   }
   // the player went away: so does its panel
   const closeFor = (player) => { if (open_ && open_.player === player) close(); };
