@@ -1,0 +1,26 @@
+---
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 110
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortEnumsOnASingleLine: true
+InsertBraces: true
+SeparateDefinitionBlocks: Always
+SortIncludes: Never
+SpacesBeforeTrailingComments: 2
+AlignTrailingComments:
+  Kind: Never
+AlignEscapedNewlines: Left
+IndentPPDirectives: AfterHash
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+PenaltyBreakAssignment: 50
+---
+Language: ObjC
+ObjCSpaceAfterProperty: true
+ObjCBlockIndentWidth: 2
+...

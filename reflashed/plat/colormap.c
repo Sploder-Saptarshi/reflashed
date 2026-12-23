@@ -1,13 +1,23 @@
-/* ColorTransform on a row of premultiplied pixels: BitmapData.colorTransform, draw with a transform, and MovieClip / alpha
- * and tint on bitmaps. AIR's ARM code goes through 8-bit tables; Flash Player on Intel does rows of 16 pixels or more in
- * single floats, four pixels at a time, dividing by alpha with rcpps, and only the last n % 4 pixels (or a short row) by table.
- * Translucent pixels show the difference (up to 36 levels), opaque ones by 1. Read from Flash Player 35's x86_64 code and the
- * same in the Windows projector; tests/adobe/src/colortransform compares them. tools/air/irpatch.txt renames AIR's. */
+/* ColorTransform on a row of premultiplied pixels: BitmapData.colorTransform, draw with a transform, and
+ * MovieClip / alpha and tint on bitmaps. AIR's ARM code goes through 8-bit tables; Flash Player on Intel does
+ * rows of 16 pixels or more in single floats, four pixels at a time, dividing by alpha with rcpps, and only
+ * the last n % 4 pixels (or a short row) by table. Translucent pixels show the difference (up to 36 levels),
+ * opaque ones by 1. Read from Flash Player 35's x86_64 code and the same in the Windows projector;
+ * tests/adobe/src/colortransform compares them. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
-typedef struct { uint8_t r[256], g[256], b[256], a[256], type; _Alignas(4) int16_t mul[4], add[4]; } RColorMap;   /* mul, add: B G R A */
+
+typedef struct {
+  uint8_t r[256], g[256], b[256], a[256], type;
+  _Alignas(4) int16_t mul[4], add[4];
+} RColorMap; /* mul, add: B G R A */
+
 _Static_assert(__builtin_offsetof(RColorMap, mul) == 1028, "RColorMap");
-typedef struct { uint16_t b, g, r, a; } RGBI;
+
+typedef struct {
+  uint16_t b, g, r, a;
+} RGBI;
+
 extern const uint32_t unmultiplyTable[256];
 
 /* what rcpps gives on Intel (12 bits) for a / 255 + 1.5318628e-5, a = 0..255 */
@@ -45,50 +55,88 @@ static const uint32_t rcp[256] = {
     0x3f880000, 0x3f877000, 0x3f86e000, 0x3f865000, 0x3f85c000, 0x3f853800, 0x3f84b000, 0x3f842800,
     0x3f83a000, 0x3f831800, 0x3f829000, 0x3f821000, 0x3f818800, 0x3f810800, 0x3f808000, 0x3f7ff000,
 };
-/* one x86 instruction each: the numbers are 0..65535 and never NaN, so the signed conversion and minps/maxps do */
+/* one x86 instruction each: the numbers are 0..65535 and never NaN, so the signed conversion and minps/maxps
+ * do */
 #define F(v) wasm_f32x4_convert_i32x4(v)
-static inline v128_t clamp255(v128_t v) { return wasm_f32x4_pmax(wasm_f32x4_const_splat(0), wasm_f32x4_pmin(wasm_f32x4_const_splat(255), v)); }
+
+static inline v128_t clamp255(v128_t v) {
+  return wasm_f32x4_pmax(wasm_f32x4_const_splat(0), wasm_f32x4_pmin(wasm_f32x4_const_splat(255), v));
+}
+
 /* 0 <= v <= 255 truncated: the low bits of 2^23 + floor(v) */
-static inline v128_t whole(v128_t v) { return wasm_v128_and(wasm_f32x4_add(wasm_f32x4_floor(v), wasm_f32x4_const_splat(8388608.f)), wasm_i32x4_const_splat(255)); }
+static inline v128_t whole(v128_t v) {
+  return wasm_v128_and(wasm_f32x4_add(wasm_f32x4_floor(v), wasm_f32x4_const_splat(8388608.f)),
+                       wasm_i32x4_const_splat(255));
+}
 
 void _Z13ApplyColorMapPK9RColorMapP4RGBIi(const RColorMap *m, RGBI *p, int n) {
-    if (n < 1) return;
-    if (m->type == 0) {   /* opaque */
-        for (; n; n--, p++) { p->r = m->r[(uint8_t)p->r]; p->g = m->g[(uint8_t)p->g]; p->b = m->b[(uint8_t)p->b]; p->a = m->a[(uint8_t)p->a]; }
-        return;
-    }
-    if (m->type == 3) {   /* alpha multiplier alone */
-        v128_t k = wasm_i16x8_splat(m->mul[3]);
-        for (; n >= 2; n -= 2, p += 2) wasm_v128_store(p, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load(p), k), 8));
-        if (n) wasm_v128_store64_lane(p, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load64_zero(p), k), 8), 0);
-        return;
-    }
-    if (n >= 16) {
-        v128_t mul = wasm_f32x4_mul(wasm_f32x4_convert_i32x4(wasm_i32x4_load16x4(m->mul)), wasm_f32x4_const_splat(1 / 256.f));
-        v128_t add = wasm_f32x4_convert_i32x4(wasm_i32x4_load16x4(m->add)), zero = wasm_i32x4_const_splat(0);
-        float ka = wasm_f32x4_extract_lane(mul, 3), oa = wasm_f32x4_extract_lane(add, 3);
-        for (; n >= 4; n -= 4, p += 4) {
-            v128_t in[2] = {wasm_v128_load(p), wasm_v128_load(p + 2)};
-            v128_t sa = F(wasm_u32x4_shr(wasm_i32x4_shuffle(in[0], in[1], 1, 3, 5, 7), 16));
-            v128_t a = clamp255(wasm_f32x4_add(wasm_f32x4_mul(sa, wasm_f32x4_splat(ka)), wasm_f32x4_splat(oa)));
-            a = wasm_v128_and(a, wasm_f32x4_ne(sa, zero));
-            if (!wasm_v128_any_true(a)) { wasm_v128_store(p, zero); wasm_v128_store(p + 2, zero); continue; }
-            v128_t q = wasm_f32x4_mul(a, wasm_f32x4_const_splat(1 / 255.f)), o[4];
-#define PIX(i, half, lo) {             v128_t c = wasm_f32x4_mul(F(wasm_u32x4_extend_##lo##_u16x8(in[half])), wasm_v128_load32_splat(&rcp[p[i].a < 255 ? p[i].a : 255]));             c = wasm_f32x4_mul(clamp255(wasm_f32x4_add(wasm_f32x4_mul(c, mul), add)), wasm_i32x4_shuffle(q, q, i, i, i, i));             o[i] = whole(wasm_i32x4_shuffle(c, wasm_i32x4_shuffle(a, a, i, i, i, i), 0, 1, 2, 4)); }
-            PIX(0, 0, low) PIX(1, 0, high) PIX(2, 1, low) PIX(3, 1, high)
-            wasm_v128_store(p, wasm_i16x8_narrow_i32x4(o[0], o[1]));
-            wasm_v128_store(p + 2, wasm_i16x8_narrow_i32x4(o[2], o[3]));
-        }
-    }
+  if (n < 1) {
+    return;
+  }
+  if (m->type == 0) { /* opaque */
     for (; n; n--, p++) {
-        uint32_t a = m->a[(uint8_t)p->a], k = a + 1;
-        if (!a) { *p = (RGBI){0}; continue; }
-        if (p->a >= 255) {
-            p->r = m->r[(uint8_t)p->r] * k >> 8; p->g = m->g[(uint8_t)p->g] * k >> 8; p->b = m->b[(uint8_t)p->b] * k >> 8;
-        } else {
-            uint32_t u = unmultiplyTable[p->a];
-            p->r = m->r[(uint8_t)(p->r * u >> 8)] * k >> 8; p->g = m->g[(uint8_t)(p->g * u >> 8)] * k >> 8; p->b = m->b[(uint8_t)(p->b * u >> 8)] * k >> 8;
-        }
-        p->a = a;
+      p->r = m->r[(uint8_t)p->r];
+      p->g = m->g[(uint8_t)p->g];
+      p->b = m->b[(uint8_t)p->b];
+      p->a = m->a[(uint8_t)p->a];
     }
+    return;
+  }
+  if (m->type == 3) { /* alpha multiplier alone */
+    v128_t k = wasm_i16x8_splat(m->mul[3]);
+    for (; n >= 2; n -= 2, p += 2) {
+      wasm_v128_store(p, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load(p), k), 8));
+    }
+    if (n) {
+      wasm_v128_store64_lane(p, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load64_zero(p), k), 8), 0);
+    }
+    return;
+  }
+  if (n >= 16) {
+    v128_t mul = wasm_f32x4_mul(wasm_f32x4_convert_i32x4(wasm_i32x4_load16x4(m->mul)),
+                                wasm_f32x4_const_splat(1 / 256.f));
+    v128_t add = wasm_f32x4_convert_i32x4(wasm_i32x4_load16x4(m->add)), zero = wasm_i32x4_const_splat(0);
+    float ka = wasm_f32x4_extract_lane(mul, 3), oa = wasm_f32x4_extract_lane(add, 3);
+    for (; n >= 4; n -= 4, p += 4) {
+      v128_t in[2] = {wasm_v128_load(p), wasm_v128_load(p + 2)};
+      v128_t sa = F(wasm_u32x4_shr(wasm_i32x4_shuffle(in[0], in[1], 1, 3, 5, 7), 16));
+      v128_t a = clamp255(wasm_f32x4_add(wasm_f32x4_mul(sa, wasm_f32x4_splat(ka)), wasm_f32x4_splat(oa)));
+      a = wasm_v128_and(a, wasm_f32x4_ne(sa, zero));
+      if (!wasm_v128_any_true(a)) {
+        wasm_v128_store(p, zero);
+        wasm_v128_store(p + 2, zero);
+        continue;
+      }
+      v128_t q = wasm_f32x4_mul(a, wasm_f32x4_const_splat(1 / 255.f)), o[4];
+#define PIX(i, half, lo)                                                                   \
+  {                                                                                        \
+    v128_t c = wasm_f32x4_mul(F(wasm_u32x4_extend_##lo##_u16x8(in[half])),                 \
+                              wasm_v128_load32_splat(&rcp[p[i].a < 255 ? p[i].a : 255]));  \
+    c = wasm_f32x4_mul(clamp255(wasm_f32x4_add(wasm_f32x4_mul(c, mul), add)),              \
+                       wasm_i32x4_shuffle(q, q, i, i, i, i));                              \
+    o[i] = whole(wasm_i32x4_shuffle(c, wasm_i32x4_shuffle(a, a, i, i, i, i), 0, 1, 2, 4)); \
+  }
+      PIX(0, 0, low)
+      PIX(1, 0, high) PIX(2, 1, low) PIX(3, 1, high) wasm_v128_store(p, wasm_i16x8_narrow_i32x4(o[0], o[1]));
+      wasm_v128_store(p + 2, wasm_i16x8_narrow_i32x4(o[2], o[3]));
+    }
+  }
+  for (; n; n--, p++) {
+    uint32_t a = m->a[(uint8_t)p->a], k = a + 1;
+    if (!a) {
+      *p = (RGBI){0};
+      continue;
+    }
+    if (p->a >= 255) {
+      p->r = m->r[(uint8_t)p->r] * k >> 8;
+      p->g = m->g[(uint8_t)p->g] * k >> 8;
+      p->b = m->b[(uint8_t)p->b] * k >> 8;
+    } else {
+      uint32_t u = unmultiplyTable[p->a];
+      p->r = m->r[(uint8_t)(p->r * u >> 8)] * k >> 8;
+      p->g = m->g[(uint8_t)(p->g * u >> 8)] * k >> 8;
+      p->b = m->b[(uint8_t)(p->b * u >> 8)] * k >> 8;
+    }
+    p->a = a;
+  }
 }
