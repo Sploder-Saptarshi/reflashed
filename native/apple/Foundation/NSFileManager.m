@@ -12,214 +12,197 @@ int fw_vfs_rename(const char *from, const char *to);
 int fw_vfs_list(const char *dir, char *out, int n);  // names separated by \n
 const char *fw_bundle_path(void);
 const char *fw_documents_path(void);
+int fw_vfs_times(const char *path, double *modified, double *created);
+id NSSearchPathForDirectoriesInDomains(NSUInteger directory, NSUInteger domains, BOOL expandTilde);
+
+@interface NSDirectoryEnumerator : NSObject
+- (id)initWithPath:(id)path;
+@end
 
 @interface NSFileManager : NSObject
 @end
 
-@interface FWDirEnum : NSObject {
-@public
-  id _stack, _base;
-  id _cur;
+static void clear_error(id *error) {
+  if (error) {
+    *error = nil;
+  }
 }
-@end
 
 @implementation NSFileManager
 
 + (id)defaultManager {
-  static id m;
-  if (!m) {
-    m = [[self alloc] init];
+  static id manager;
+  if (!manager) {
+    manager = [[self alloc] init];
   }
-  return m;
+  return manager;
 }
 
-- (BOOL)fileExistsAtPath:(id)p isDirectory:(BOOL *)d {
-  int isd = 0;
-  long s;
-  BOOL r = fw_vfs_stat(fw_utf8(p), &isd, &s) == 0;
-  if (d) {
-    *d = isd;
+- (BOOL)fileExistsAtPath:(id)path isDirectory:(BOOL *)directory {
+  int is_directory = 0;
+  long size;
+  BOOL exists = fw_vfs_stat(fw_utf8(path), &is_directory, &size) == 0;
+  if (directory) {
+    *directory = is_directory;
   }
-  return r;
+  return exists;
 }
 
-- (BOOL)fileExistsAtPath:(id)p {
-  return [self fileExistsAtPath:p isDirectory:0];
+- (BOOL)fileExistsAtPath:(id)path {
+  return [self fileExistsAtPath:path isDirectory:0];
 }
 
-- (BOOL)isReadableFileAtPath:(id)p {
-  return [self fileExistsAtPath:p];
+- (BOOL)isReadableFileAtPath:(id)path {
+  return [self fileExistsAtPath:path];
 }
 
-- (BOOL)isWritableFileAtPath:(id)p {
-  return ![p hasPrefix:[NSString stringWithUTF8String:fw_bundle_path()]];
+- (BOOL)isWritableFileAtPath:(id)path {
+  return ![path hasPrefix:[NSString stringWithUTF8String:fw_bundle_path()]];
 }
 
-- (BOOL)isExecutableFileAtPath:(id)p {
-  (void)p;
+- (BOOL)isExecutableFileAtPath:(id)path {
+  (void)path;
   return NO;
 }
 
-- (BOOL)isDeletableFileAtPath:(id)p {
-  return [self isWritableFileAtPath:p];
+- (BOOL)isDeletableFileAtPath:(id)path {
+  return [self isWritableFileAtPath:path];
 }
 
-- (BOOL)createDirectoryAtPath:(id)p withIntermediateDirectories:(BOOL)i attributes:(id)a error:(id *)e {
-  (void)a;
-  if (e) {
-    *e = nil;
-  }
-  if (i) {
-    id acc = @"";
-    for (id c in [p pathComponents]) {
-      acc = [acc stringByAppendingPathComponent:c];
-      if (![self fileExistsAtPath:acc]) {
-        fw_vfs_mkdir(fw_utf8(acc));
+- (BOOL)createDirectoryAtPath:(id)path
+    withIntermediateDirectories:(BOOL)with_parents
+                     attributes:(id)attributes
+                          error:(id *)error {
+  (void)attributes;
+  clear_error(error);
+  if (with_parents) {
+    id parent = @"";
+    for (id part in [path pathComponents]) {
+      parent = [parent stringByAppendingPathComponent:part];
+      if (![self fileExistsAtPath:parent]) {
+        fw_vfs_mkdir(fw_utf8(parent));
       }
     }
     return YES;
   }
-  return fw_vfs_mkdir(fw_utf8(p)) == 0;
+  return fw_vfs_mkdir(fw_utf8(path)) == 0;
 }
 
-- (BOOL)createFileAtPath:(id)p contents:(id)d attributes:(id)a {
-  (void)a;
-  return [d ? d : [NSData data] writeToFile:p atomically:YES];
+- (BOOL)createFileAtPath:(id)path contents:(id)data attributes:(id)attributes {
+  (void)attributes;
+  return [data ? data : [NSData data] writeToFile:path atomically:YES];
 }
 
-- (BOOL)removeItemAtPath:(id)p error:(id *)e {
-  if (e) {
-    *e = nil;
-  }
-  BOOL d = NO;
-  if (![self fileExistsAtPath:p isDirectory:&d]) {
+- (BOOL)removeItemAtPath:(id)path error:(id *)error {
+  clear_error(error);
+  BOOL is_directory = NO;
+  if (![self fileExistsAtPath:path isDirectory:&is_directory]) {
     return NO;
   }
-  if (d) {
-    for (id c in [self contentsOfDirectoryAtPath:p error:0]) {
-      [self removeItemAtPath:[p stringByAppendingPathComponent:c] error:0];
+  if (is_directory) {
+    for (id name in [self contentsOfDirectoryAtPath:path error:0]) {
+      [self removeItemAtPath:[path stringByAppendingPathComponent:name] error:0];
     }
   }
-  return fw_vfs_unlink(fw_utf8(p)) == 0;
+  return fw_vfs_unlink(fw_utf8(path)) == 0;
 }
 
-- (BOOL)removeItemAtURL:(id)u error:(id *)e {
-  return [self removeItemAtPath:[u path] error:e];
+- (BOOL)removeItemAtURL:(id)url error:(id *)error {
+  return [self removeItemAtPath:[url path] error:error];
 }
 
-- (BOOL)moveItemAtPath:(id)a toPath:(id)b error:(id *)e {
-  if (e) {
-    *e = nil;
-  }
-  return fw_vfs_rename(fw_utf8(a), fw_utf8(b)) == 0;
+- (BOOL)moveItemAtPath:(id)from toPath:(id)to error:(id *)error {
+  clear_error(error);
+  return fw_vfs_rename(fw_utf8(from), fw_utf8(to)) == 0;
 }
 
-- (BOOL)copyItemAtPath:(id)a toPath:(id)b error:(id *)e {
-  if (e) {
-    *e = nil;
-  }
-  BOOL d = NO;
-  if (![self fileExistsAtPath:a isDirectory:&d]) {
+- (BOOL)copyItemAtPath:(id)from toPath:(id)to error:(id *)error {
+  clear_error(error);
+  BOOL is_directory = NO;
+  if (![self fileExistsAtPath:from isDirectory:&is_directory]) {
     return NO;
   }
-  if (!d) {
-    return [[NSData dataWithContentsOfFile:a] writeToFile:b atomically:YES];
+  if (!is_directory) {
+    return [[NSData dataWithContentsOfFile:from] writeToFile:to atomically:YES];
   }
-  [self createDirectoryAtPath:b withIntermediateDirectories:YES attributes:nil error:0];
-  for (id c in [self contentsOfDirectoryAtPath:a error:0]) {
-    [self copyItemAtPath:[a stringByAppendingPathComponent:c]
-                  toPath:[b stringByAppendingPathComponent:c]
+  [self createDirectoryAtPath:to withIntermediateDirectories:YES attributes:nil error:0];
+  for (id name in [self contentsOfDirectoryAtPath:from error:0]) {
+    [self copyItemAtPath:[from stringByAppendingPathComponent:name]
+                  toPath:[to stringByAppendingPathComponent:name]
                    error:0];
   }
   return YES;
 }
 
-- (id)contentsOfDirectoryAtPath:(id)p error:(id *)e {
-  if (e) {
-    *e = nil;
-  }
-  int n = fw_vfs_list(fw_utf8(p), 0, 0);
-  if (n < 0) {
+- (id)contentsOfDirectoryAtPath:(id)path error:(id *)error {
+  clear_error(error);
+  int length = fw_vfs_list(fw_utf8(path), 0, 0);
+  if (length < 0) {
     return nil;
   }
-  char *b = malloc(n + 1);
-  fw_vfs_list(fw_utf8(p), b, n + 1);
-  id r = [fw_str(b) componentsSeparatedByString:@"\n"];
-  free(b);
-  id out = [NSMutableArray array];
-  for (id s in r) {
-    if ([s length]) {
-      [out addObject:s];
+  char *lines = malloc(length + 1);
+  fw_vfs_list(fw_utf8(path), lines, length + 1);
+  id names = [NSMutableArray array];
+  for (id name in [fw_str(lines) componentsSeparatedByString:@"\n"]) {
+    if ([name length]) {
+      [names addObject:name];
     }
   }
-  return out;
+  free(lines);
+  return names;
 }
 
-- (id)enumeratorAtPath:(id)p {
-  FWDirEnum *en = [[FWDirEnum alloc] init];
-  en->_base = [p copy];
-  en->_stack = [[NSMutableArray alloc] init];
-  for (id c in [self contentsOfDirectoryAtPath:p error:0]) {
-    [en->_stack addObject:c];
-  }
-  return [en autorelease];
+- (id)enumeratorAtPath:(id)path {
+  return [[[NSDirectoryEnumerator alloc] initWithPath:path] autorelease];
 }
 
-- (id)attributesOfItemAtPath:(id)p error:(id *)e {
-  extern int fw_vfs_times(const char *, double *, double *);
-  int d;
-  long s;
-  double mt, ct;
-  if (fw_vfs_stat(fw_utf8(p), &d, &s) || fw_vfs_times(fw_utf8(p), &mt, &ct)) {
-    if (e) {
-      *e = [objc_lookUpClass("NSError") errorWithDomain:@"NSCocoaErrorDomain" code:260 userInfo:nil];
+- (id)attributesOfItemAtPath:(id)path error:(id *)error {
+  int is_directory;
+  long size;
+  double modified, created;  // in milliseconds
+  if (fw_vfs_stat(fw_utf8(path), &is_directory, &size) || fw_vfs_times(fw_utf8(path), &modified, &created)) {
+    if (error) {
+      *error = [objc_lookUpClass("NSError") errorWithDomain:@"NSCocoaErrorDomain" code:260 userInfo:nil];
     }
     return nil;
   }
-  if (e) {
-    *e = nil;
-  }
-  Class D = objc_lookUpClass("NSDate");
+  clear_error(error);
+  Class date = objc_lookUpClass("NSDate");
   return [NSDictionary
-      dictionaryWithObjectsAndKeys:[NSNumber numberWithLongLong:s], @"NSFileSize",
-                                   d ? @"NSFileTypeDirectory" : @"NSFileTypeRegular", @"NSFileType",
-                                   [D dateWithTimeIntervalSince1970:mt / 1000], @"NSFileModificationDate",
-                                   [D dateWithTimeIntervalSince1970:ct / 1000], @"NSFileCreationDate",
-                                   [NSNumber numberWithInt:d ? 0755 : 0644], @"NSFilePosixPermissions",
-                                   [NSNumber numberWithInt:501], @"NSFileOwnerAccountID", @"mobile",
-                                   @"NSFileOwnerAccountName", [NSNumber numberWithInt:501],
-                                   @"NSFileGroupOwnerAccountID", @"mobile", @"NSFileGroupOwnerAccountName",
-                                   nil];
+      dictionaryWithObjectsAndKeys:[NSNumber numberWithLongLong:size], @"NSFileSize",
+                                   is_directory ? @"NSFileTypeDirectory" : @"NSFileTypeRegular",
+                                   @"NSFileType", [date dateWithTimeIntervalSince1970:modified / 1000],
+                                   @"NSFileModificationDate",
+                                   [date dateWithTimeIntervalSince1970:created / 1000], @"NSFileCreationDate",
+                                   [NSNumber numberWithInt:is_directory ? 0755 : 0644],
+                                   @"NSFilePosixPermissions", [NSNumber numberWithInt:501],
+                                   @"NSFileOwnerAccountID", @"mobile", @"NSFileOwnerAccountName",
+                                   [NSNumber numberWithInt:501], @"NSFileGroupOwnerAccountID", @"mobile",
+                                   @"NSFileGroupOwnerAccountName", nil];
 }
 
-- (id)attributesOfFileSystemForPath:(id)p error:(id *)e {
-  (void)p;
-  if (e) {
-    *e = nil;
-  }
+- (id)attributesOfFileSystemForPath:(id)path error:(id *)error {
+  (void)path;
+  clear_error(error);
   return [NSDictionary
       dictionaryWithObjectsAndKeys:[NSNumber numberWithLongLong:1ll << 32], @"NSFileSystemSize",
                                    [NSNumber numberWithLongLong:1ll << 31], @"NSFileSystemFreeSize", nil];
 }
 
-- (BOOL)setAttributes:(id)a ofItemAtPath:(id)p error:(id *)e {
-  (void)a;
-  (void)p;
-  if (e) {
-    *e = nil;
-  }
+- (BOOL)setAttributes:(id)attributes ofItemAtPath:(id)path error:(id *)error {
+  (void)attributes;
+  (void)path;
+  clear_error(error);
   return YES;
 }
 
-- (BOOL)createSymbolicLinkAtPath:(id)p withDestinationPath:(id)d error:(id *)e {
-  return [self copyItemAtPath:d toPath:p error:e];
+- (BOOL)createSymbolicLinkAtPath:(id)path withDestinationPath:(id)target error:(id *)error {
+  return [self copyItemAtPath:target toPath:path error:error];
 }
 
-- (id)destinationOfSymbolicLinkAtPath:(id)p error:(id *)e {
-  (void)p;
-  if (e) {
-    *e = nil;
-  }
+- (id)destinationOfSymbolicLinkAtPath:(id)path error:(id *)error {
+  (void)path;
+  clear_error(error);
   return nil;
 }
 
@@ -227,93 +210,33 @@ const char *fw_documents_path(void);
   return [NSString stringWithUTF8String:fw_documents_path()];
 }
 
-- (BOOL)changeCurrentDirectoryPath:(id)p {
-  (void)p;
+- (BOOL)changeCurrentDirectoryPath:(id)path {
+  (void)path;
   return YES;
 }
 
-- (id)URLsForDirectory:(NSUInteger)d inDomains:(NSUInteger)m {
-  extern id NSSearchPathForDirectoriesInDomains(NSUInteger, NSUInteger, BOOL);
-  id out = [NSMutableArray array];
-  for (id p in NSSearchPathForDirectoriesInDomains(d, m, YES)) {
-    [out addObject:[NSURL fileURLWithPath:p]];
+- (id)URLsForDirectory:(NSUInteger)directory inDomains:(NSUInteger)domains {
+  id urls = [NSMutableArray array];
+  for (id path in NSSearchPathForDirectoriesInDomains(directory, domains, YES)) {
+    [urls addObject:[NSURL fileURLWithPath:path]];
   }
-  return out;
+  return urls;
 }
 
-- (const char *)fileSystemRepresentationWithPath:(id)p {
-  return [p UTF8String];
+- (const char *)fileSystemRepresentationWithPath:(id)path {
+  return [path UTF8String];
 }
 
-- (id)stringWithFileSystemRepresentation:(const char *)s length:(NSUInteger)n {
-  return [NSString stringWithFileSystemRepresentation:s length:n];
+- (id)stringWithFileSystemRepresentation:(const char *)path length:(NSUInteger)length {
+  return [NSString stringWithFileSystemRepresentation:path length:length];
 }
 
-- (id)displayNameAtPath:(id)p {
-  return [p lastPathComponent];
+- (id)displayNameAtPath:(id)path {
+  return [path lastPathComponent];
 }
 
-- (id)contentsAtPath:(id)p {
-  return [NSData dataWithContentsOfFile:p];
-}
-
-@end
-
-@implementation FWDirEnum
-
-- (void)dealloc {
-  [_stack release];
-  [_base release];
-  [_cur release];
-  [super dealloc];
-}
-
-- (id)nextObject {
-  if (![_stack count]) {
-    return nil;
-  }
-  id rel = [[[_stack objectAtIndex:0] retain] autorelease];
-  [_stack removeObjectAtIndex:0];
-  [_cur release];
-  _cur = [rel retain];
-  id full = [_base stringByAppendingPathComponent:rel];
-  BOOL d = NO;
-  if ([[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&d] && d) {
-    for (id c in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:full error:0]) {
-      [_stack addObject:[rel stringByAppendingPathComponent:c]];
-    }
-  }
-  return rel;
-}
-
-- (void)skipDescendents {
-  id prefix = [_cur stringByAppendingString:@"/"];
-  NSUInteger i = 0;
-  while (i < [_stack count]) {
-    if ([[_stack objectAtIndex:i] hasPrefix:prefix]) {
-      [_stack removeObjectAtIndex:i];
-    } else {
-      i++;
-    }
-  }
-}
-
-- (void)skipDescendants {
-  [self skipDescendents];
-}
-
-- (id)fileAttributes {
-  return [[NSFileManager defaultManager] attributesOfItemAtPath:[_base stringByAppendingPathComponent:_cur]
-                                                          error:0];
-}
-
-- (id)allObjects {
-  id a = [NSMutableArray array];
-  id o;
-  while ((o = [self nextObject])) {
-    [a addObject:o];
-  }
-  return a;
+- (id)contentsAtPath:(id)path {
+  return [NSData dataWithContentsOfFile:path];
 }
 
 @end

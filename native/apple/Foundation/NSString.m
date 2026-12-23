@@ -21,8 +21,8 @@ static int lower(unichar c) {
   return [[[self alloc] initWithUTF8String:s] autorelease];
 }
 
-+ (id)stringWithCString:(const char *)s encoding:(NSUInteger)e {
-  return [[[self alloc] initWithCString:s encoding:e] autorelease];
++ (id)stringWithCString:(const char *)s encoding:(NSUInteger)encoding {
+  return [[[self alloc] initWithCString:s encoding:encoding] autorelease];
 }
 
 + (id)stringWithCString:(const char *)s {
@@ -41,11 +41,11 @@ static int lower(unichar c) {
   return [[[self alloc] initWithCapacity:n] autorelease];
 }
 
-+ (id)stringWithFormat:(id)fmt, ... {
-  va_list ap;
-  va_start(ap, fmt);
-  id r = [[self alloc] initWithFormat:fmt arguments:ap];
-  va_end(ap);
++ (id)stringWithFormat:(id)format, ... {
+  va_list arguments;
+  va_start(arguments, format);
+  id r = [[self alloc] initWithFormat:format arguments:arguments];
+  va_end(arguments);
   return [r autorelease];
 }
 
@@ -53,22 +53,22 @@ static int lower(unichar c) {
   return [[[self alloc] initWithBytes:s length:n encoding:NSUTF8StringEncoding] autorelease];
 }
 
-+ (id)stringWithContentsOfFile:(id)path encoding:(NSUInteger)e error:(id *)err {
++ (id)stringWithContentsOfFile:(id)path encoding:(NSUInteger)encoding error:(id *)error {
   id d = [objc_lookUpClass("NSData") dataWithContentsOfFile:path];
   if (!d) {
-    if (err) {
-      *err = nil;
+    if (error) {
+      *error = nil;
     }
     return nil;
   }
-  return [[[self alloc] initWithData:d encoding:e] autorelease];
+  return [[[self alloc] initWithData:d encoding:encoding] autorelease];
 }
 
-+ (id)stringWithContentsOfFile:(id)path usedEncoding:(NSUInteger *)e error:(id *)err {
-  if (e) {
-    *e = NSUTF8StringEncoding;
++ (id)stringWithContentsOfFile:(id)path usedEncoding:(NSUInteger *)encoding error:(id *)error {
+  if (encoding) {
+    *encoding = NSUTF8StringEncoding;
   }
-  return [self stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:err];
+  return [self stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:error];
 }
 
 - (id)description {
@@ -77,8 +77,8 @@ static int lower(unichar c) {
 
 - (NSUInteger)hash {
   NSUInteger n = [self length], h = n;
-  unichar t[64];
-  const unichar *c = fw_strchars(self, t, 64);
+  unichar room[64];
+  const unichar *c = fw_strchars(self, room, 64);
   for (NSUInteger i = 0; i < n; i++) {
     h = h * 31 + c[i];
   }
@@ -100,17 +100,17 @@ static int lower(unichar c) {
   if (n != [o length]) {
     return NO;
   }
-  unichar t1[64], t2[64];
-  return !memcmp(fw_strchars(self, t1, 64), fw_strchars(o, t2, 64), n * 2);
+  unichar room1[64], room2[64];
+  return !memcmp(fw_strchars(self, room1, 64), fw_strchars(o, room2, 64), n * 2);
 }
 
-- (NSComparisonResult)compare:(id)o options:(NSUInteger)opt range:(NSRange)r {
+- (NSComparisonResult)compare:(id)o options:(NSUInteger)options range:(NSRange)r {
   NSUInteger m = fw_strlen(o);
-  unichar t1[64], t2[64];
-  const unichar *a = fw_strchars(self, t1, 64) + r.location, *b = fw_strchars(o, t2, 64);
+  unichar room1[64], room2[64];
+  const unichar *a = fw_strchars(self, room1, 64) + r.location, *b = fw_strchars(o, room2, 64);
   NSUInteger n = r.length;
   for (NSUInteger i = 0; i < n && i < m; i++) {
-    if ((opt & NSNumericSearch) && a[i] >= '0' && a[i] <= '9' && b[i] >= '0' && b[i] <= '9') {
+    if ((options & NSNumericSearch) && a[i] >= '0' && a[i] <= '9' && b[i] >= '0' && b[i] <= '9') {
       NSUInteger x = i, y = i;
       double va = 0, vb = 0;
       while (x < n && a[x] >= '0' && a[x] <= '9') {
@@ -129,7 +129,7 @@ static int lower(unichar c) {
       continue;
     }
     int ca = a[i], cb = b[i];
-    if (opt & NSCaseInsensitiveSearch) {
+    if (options & NSCaseInsensitiveSearch) {
       ca = lower(ca);
       cb = lower(cb);
     }
@@ -140,8 +140,8 @@ static int lower(unichar c) {
   return n == m ? NSOrderedSame : n < m ? NSOrderedAscending : NSOrderedDescending;
 }
 
-- (NSComparisonResult)compare:(id)o options:(NSUInteger)opt {
-  return [self compare:o options:opt range:(NSRange){0, [self length]}];
+- (NSComparisonResult)compare:(id)o options:(NSUInteger)options {
+  return [self compare:o options:options range:(NSRange){0, [self length]}];
 }
 
 - (NSComparisonResult)compare:(id)o {
@@ -152,26 +152,26 @@ static int lower(unichar c) {
   return [self compare:o options:NSCaseInsensitiveSearch];
 }
 
-- (NSRange)rangeOfString:(id)s options:(NSUInteger)opt range:(NSRange)r {
+- (NSRange)rangeOfString:(id)s options:(NSUInteger)options range:(NSRange)r {
   NSUInteger m = fw_strlen(s);
-  unichar t1[64], t2[64];
-  const unichar *a = fw_strchars(self, t1, 64), *b = fw_strchars(s, t2, 64);
+  unichar room1[64], room2[64];
+  const unichar *a = fw_strchars(self, room1, 64), *b = fw_strchars(s, room2, 64);
   if (!m || m > r.length) {
     return (NSRange){NSNotFound, 0};
   }
   NSUInteger first = r.location, last = r.location + r.length - m;
-  if (opt & NSAnchoredSearch) {
-    if (opt & NSBackwardsSearch) {
+  if (options & NSAnchoredSearch) {
+    if (options & NSBackwardsSearch) {
       first = last;
     } else {
       last = first;
     }
   }
   for (NSUInteger k = 0; k <= last - first; k++) {
-    NSUInteger i = (opt & NSBackwardsSearch) ? last - k : first + k, j = 0;
+    NSUInteger i = (options & NSBackwardsSearch) ? last - k : first + k, j = 0;
     for (; j < m; j++) {
       int x = a[i + j], y = b[j];
-      if (opt & NSCaseInsensitiveSearch) {
+      if (options & NSCaseInsensitiveSearch) {
         x = lower(x);
         y = lower(y);
       }
@@ -186,19 +186,19 @@ static int lower(unichar c) {
   return (NSRange){NSNotFound, 0};
 }
 
-- (NSRange)rangeOfString:(id)s options:(NSUInteger)opt {
-  return [self rangeOfString:s options:opt range:(NSRange){0, [self length]}];
+- (NSRange)rangeOfString:(id)s options:(NSUInteger)options {
+  return [self rangeOfString:s options:options range:(NSRange){0, [self length]}];
 }
 
 - (NSRange)rangeOfString:(id)s {
   return [self rangeOfString:s options:0];
 }
 
-- (NSRange)rangeOfCharacterFromSet:(id)set options:(NSUInteger)opt range:(NSRange)r {
-  unichar t[64];
-  const unichar *a = fw_strchars(self, t, 64);
+- (NSRange)rangeOfCharacterFromSet:(id)set options:(NSUInteger)options range:(NSRange)r {
+  unichar room[64];
+  const unichar *a = fw_strchars(self, room, 64);
   for (NSUInteger k = 0; k < r.length; k++) {
-    NSUInteger i = (opt & NSBackwardsSearch) ? r.location + r.length - 1 - k : r.location + k;
+    NSUInteger i = (options & NSBackwardsSearch) ? r.location + r.length - 1 - k : r.location + k;
     if ([set characterIsMember:a[i]]) {
       return (NSRange){i, 1};
     }
@@ -225,8 +225,8 @@ static int lower(unichar c) {
 }
 
 - (id)substringWithRange:(NSRange)r {
-  unichar t[64];
-  return fw_strn(fw_strchars(self, t, 64) + r.location, r.length);
+  unichar room[64];
+  return fw_strn(fw_strchars(self, room, 64) + r.location, r.length);
 }
 
 - (id)substringFromIndex:(NSUInteger)i {
@@ -243,11 +243,11 @@ static int lower(unichar c) {
   return [r autorelease];
 }
 
-- (id)stringByAppendingFormat:(id)fmt, ... {
-  va_list ap;
-  va_start(ap, fmt);
-  id s = [[NSStringImpl alloc] initWithFormat:fmt arguments:ap];
-  va_end(ap);
+- (id)stringByAppendingFormat:(id)format, ... {
+  va_list arguments;
+  va_start(arguments, format);
+  id s = [[NSStringImpl alloc] initWithFormat:format arguments:arguments];
+  va_end(arguments);
   id r = [self stringByAppendingString:s];
   [s release];
   return r;
@@ -319,8 +319,8 @@ static int lower(unichar c) {
 
 - (id)stringByTrimmingCharactersInSet:(id)set {
   NSUInteger n = [self length], a = 0, b = n;
-  unichar t[64];
-  const unichar *c = fw_strchars(self, t, 64);
+  unichar room[64];
+  const unichar *c = fw_strchars(self, room, 64);
   while (a < b && [set characterIsMember:c[a]]) {
     a++;
   }
@@ -370,16 +370,16 @@ static int lower(unichar c) {
   return *s == 'Y' || *s == 'y' || *s == 'T' || *s == 't' || (*s >= '1' && *s <= '9');
 }
 
-- (const char *)cStringUsingEncoding:(NSUInteger)e {
-  if (e == NSUTF8StringEncoding) {
+- (const char *)cStringUsingEncoding:(NSUInteger)encoding {
+  if (encoding == NSUTF8StringEncoding) {
     return [self UTF8String];
   }
   NSUInteger n = [self length];
   char *b = malloc(n + 1);
-  unichar t[64];
-  const unichar *c = fw_strchars(self, t, 64);
+  unichar room[64];
+  const unichar *c = fw_strchars(self, room, 64);
   for (NSUInteger i = 0; i < n; i++) {
-    if (c[i] > 0xff && e != NSUTF8StringEncoding) {
+    if (c[i] > 0xff && encoding != NSUTF8StringEncoding) {
       free(b);
       return 0;
     }
@@ -394,8 +394,8 @@ static int lower(unichar c) {
   return [self UTF8String];
 }
 
-- (BOOL)getCString:(char *)buf maxLength:(NSUInteger)max encoding:(NSUInteger)e {
-  const char *s = [self cStringUsingEncoding:e];
+- (BOOL)getCString:(char *)buf maxLength:(NSUInteger)max encoding:(NSUInteger)encoding {
+  const char *s = [self cStringUsingEncoding:encoding];
   if (!s) {
     return NO;
   }
@@ -407,35 +407,36 @@ static int lower(unichar c) {
   return YES;
 }
 
-- (BOOL)canBeConvertedToEncoding:(NSUInteger)e {
-  return e == NSUTF8StringEncoding || e == NSUnicodeStringEncoding || [self cStringUsingEncoding:e] != 0;
+- (BOOL)canBeConvertedToEncoding:(NSUInteger)encoding {
+  return encoding == NSUTF8StringEncoding || encoding == NSUnicodeStringEncoding ||
+         [self cStringUsingEncoding:encoding] != 0;
 }
 
-- (NSUInteger)lengthOfBytesUsingEncoding:(NSUInteger)e {
-  if (e == NSUTF8StringEncoding) {
-    unichar t[64];
-    return fw_utf16_to_utf8(fw_strchars(self, t, 64), [self length], 0);
+- (NSUInteger)lengthOfBytesUsingEncoding:(NSUInteger)encoding {
+  if (encoding == NSUTF8StringEncoding) {
+    unichar room[64];
+    return fw_utf16_to_utf8(fw_strchars(self, room, 64), [self length], 0);
   }
-  if (e == NSUnicodeStringEncoding || e == NSUTF16LittleEndianStringEncoding ||
-      e == NSUTF16BigEndianStringEncoding) {
+  if (encoding == NSUnicodeStringEncoding || encoding == NSUTF16LittleEndianStringEncoding ||
+      encoding == NSUTF16BigEndianStringEncoding) {
     return [self length] * 2;
   }
   return [self length];
 }
 
-- (id)dataUsingEncoding:(NSUInteger)e allowLossyConversion:(BOOL)l {
+- (id)dataUsingEncoding:(NSUInteger)encoding allowLossyConversion:(BOOL)l {
   (void)l;
-  Class D = objc_lookUpClass("NSData");
-  if (e == NSUnicodeStringEncoding || e == NSUTF16LittleEndianStringEncoding) {
-    unichar t[64];
-    return [D dataWithBytes:fw_strchars(self, t, 64) length:[self length] * 2];
+  Class data_class = objc_lookUpClass("NSData");
+  if (encoding == NSUnicodeStringEncoding || encoding == NSUTF16LittleEndianStringEncoding) {
+    unichar room[64];
+    return [data_class dataWithBytes:fw_strchars(self, room, 64) length:[self length] * 2];
   }
-  const char *s = e == NSUTF8StringEncoding ? [self UTF8String] : [self cStringUsingEncoding:e];
-  return s ? [D dataWithBytes:s length:strlen(s)] : nil;
+  const char *s = encoding == NSUTF8StringEncoding ? [self UTF8String] : [self cStringUsingEncoding:encoding];
+  return s ? [data_class dataWithBytes:s length:strlen(s)] : nil;
 }
 
-- (id)dataUsingEncoding:(NSUInteger)e {
-  return [self dataUsingEncoding:e allowLossyConversion:NO];
+- (id)dataUsingEncoding:(NSUInteger)encoding {
+  return [self dataUsingEncoding:encoding allowLossyConversion:NO];
 }
 
 - (const char *)fileSystemRepresentation {
@@ -469,12 +470,12 @@ static int lower(unichar c) {
   [self getCharacters:b range:(NSRange){0, [self length]}];
 }
 
-- (BOOL)writeToFile:(id)path atomically:(BOOL)a encoding:(NSUInteger)e error:(id *)err {
+- (BOOL)writeToFile:(id)path atomically:(BOOL)a encoding:(NSUInteger)encoding error:(id *)error {
   (void)a;
-  if (err) {
-    *err = nil;
+  if (error) {
+    *error = nil;
   }
-  return [[self dataUsingEncoding:e] writeToFile:path atomically:YES];
+  return [[self dataUsingEncoding:encoding] writeToFile:path atomically:YES];
 }
 
 - (NSUInteger)countByEnumeratingWithState:(NSFastEnumerationState *)s objects:(id *)o count:(NSUInteger)n {

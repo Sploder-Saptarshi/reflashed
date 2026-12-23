@@ -9,30 +9,34 @@ long long lseek(int, long long, int);
 int ftruncate(int, long long);
 int fsync(int);
 
+enum { READ, WRITE, READ_WRITE };  // open
+
+enum { FROM_START, FROM_CURRENT, FROM_END };  // lseek
+
 @interface NSFileHandle : NSObject {
 @public
   int _fd;
-  BOOL _close;
+  BOOL _closes;
 }
 @end
 
 @implementation NSFileHandle
 
-+ (id)openAt:(id)p flags:(int)f {
-  int fd = open(fw_utf8(p), f);
++ (id)openAt:(id)path flags:(int)flags {
+  int fd = open(fw_utf8(path), flags);
   return fd < 0 ? nil : [[[self alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease];
 }
 
-+ (id)fileHandleForReadingAtPath:(id)p {
-  return [self openAt:p flags:0];
++ (id)fileHandleForReadingAtPath:(id)path {
+  return [self openAt:path flags:READ];
 }
 
-+ (id)fileHandleForWritingAtPath:(id)p {
-  return [self openAt:p flags:1];
++ (id)fileHandleForWritingAtPath:(id)path {
+  return [self openAt:path flags:WRITE];
 }
 
-+ (id)fileHandleForUpdatingAtPath:(id)p {
-  return [self openAt:p flags:2];
++ (id)fileHandleForUpdatingAtPath:(id)path {
+  return [self openAt:path flags:READ_WRITE];
 }
 
 + (id)fileHandleWithStandardOutput {
@@ -47,10 +51,10 @@ int fsync(int);
   return [[[self alloc] initWithFileDescriptor:-1 closeOnDealloc:NO] autorelease];
 }
 
-- (id)initWithFileDescriptor:(int)fd closeOnDealloc:(BOOL)c {
+- (id)initWithFileDescriptor:(int)fd closeOnDealloc:(BOOL)closes {
   if ((self = [super init])) {
     _fd = fd;
-    _close = c;
+    _closes = closes;
   }
   return self;
 }
@@ -60,7 +64,7 @@ int fsync(int);
 }
 
 - (void)dealloc {
-  if (_close && _fd >= 0) {
+  if (_closes && _fd >= 0) {
     close(_fd);
   }
   [super dealloc];
@@ -77,51 +81,51 @@ int fsync(int);
   _fd = -1;
 }
 
-- (id)readDataOfLength:(NSUInteger)n {
-  id d = [NSMutableData dataWithLength:n];
-  long k = _fd < 0 ? 0 : read(_fd, [d mutableBytes], n);
-  [d setLength:k > 0 ? k : 0];
-  return d;
+- (id)readDataOfLength:(NSUInteger)length {
+  id data = [NSMutableData dataWithLength:length];
+  long count = _fd < 0 ? 0 : read(_fd, [data mutableBytes], length);
+  [data setLength:count > 0 ? count : 0];
+  return data;
 }
 
 - (id)readDataToEndOfFile {
-  id d = [NSMutableData data];
-  char b[16384];
-  long k;
-  while (_fd >= 0 && (k = read(_fd, b, sizeof b)) > 0) {
-    [d appendBytes:b length:k];
+  id data = [NSMutableData data];
+  char part[16384];
+  long count;
+  while (_fd >= 0 && (count = read(_fd, part, sizeof part)) > 0) {
+    [data appendBytes:part length:count];
   }
-  return d;
+  return data;
 }
 
 - (id)availableData {
   return [self readDataToEndOfFile];
 }
 
-- (void)writeData:(id)d {
-  if (_fd >= 0 || _fd == 1 || _fd == 2) {
-    write(_fd, [d bytes], [d length]);
+- (void)writeData:(id)data {
+  if (_fd >= 0) {
+    write(_fd, [data bytes], [data length]);
   }
 }
 
 - (unsigned long long)offsetInFile {
-  return _fd < 0 ? 0 : (unsigned long long)lseek(_fd, 0, 1);
+  return _fd < 0 ? 0 : (unsigned long long)lseek(_fd, 0, FROM_CURRENT);
 }
 
 - (unsigned long long)seekToEndOfFile {
-  return _fd < 0 ? 0 : (unsigned long long)lseek(_fd, 0, 2);
+  return _fd < 0 ? 0 : (unsigned long long)lseek(_fd, 0, FROM_END);
 }
 
-- (void)seekToFileOffset:(unsigned long long)o {
+- (void)seekToFileOffset:(unsigned long long)offset {
   if (_fd >= 0) {
-    lseek(_fd, (long long)o, 0);
+    lseek(_fd, (long long)offset, FROM_START);
   }
 }
 
-- (void)truncateFileAtOffset:(unsigned long long)o {
+- (void)truncateFileAtOffset:(unsigned long long)offset {
   if (_fd >= 0) {
-    ftruncate(_fd, (long long)o);
-    lseek(_fd, (long long)o, 0);
+    ftruncate(_fd, (long long)offset);
+    lseek(_fd, (long long)offset, FROM_START);
   }
 }
 

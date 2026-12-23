@@ -5,109 +5,111 @@ const char *fw_documents_path(void);
 
 @interface NSUserDefaults : NSObject {
 @public
-  id _d;
+  id _values;
 }
 @end
+
+static id defaults_path(void) {
+  return
+      [[NSString stringWithUTF8String:fw_documents_path()] stringByAppendingPathComponent:@".defaults.plist"];
+}
 
 @implementation NSUserDefaults
 
 + (id)standardUserDefaults {
-  static NSUserDefaults *u;
-  if (!u) {
-    u = [[self alloc] init];
-    id d = fw_plist_read_file([[NSString stringWithUTF8String:fw_documents_path()]
-        stringByAppendingPathComponent:@".defaults.plist"]);
-    u->_d = d ? [d mutableCopy] : [[NSMutableDictionary alloc] init];
+  static NSUserDefaults *defaults;
+  if (!defaults) {
+    defaults = [[self alloc] init];
+    id kept = fw_plist_read_file(defaults_path());
+    defaults->_values = kept ? [kept mutableCopy] : [[NSMutableDictionary alloc] init];
   }
-  return u;
+  return defaults;
 }
 
-- (id)objectForKey:(id)k {
-  return [_d objectForKey:k];
+- (id)objectForKey:(id)key {
+  return [_values objectForKey:key];
 }
 
-- (void)setObject:(id)o forKey:(id)k {
-  if (o) {
-    [_d setObject:o forKey:k];
+- (void)setObject:(id)value forKey:(id)key {
+  if (value) {
+    [_values setObject:value forKey:key];
   } else {
-    [_d removeObjectForKey:k];
+    [_values removeObjectForKey:key];
   }
 }
 
-- (void)removeObjectForKey:(id)k {
-  [_d removeObjectForKey:k];
+- (void)removeObjectForKey:(id)key {
+  [_values removeObjectForKey:key];
 }
 
-- (id)stringForKey:(id)k {
-  id o = [_d objectForKey:k];
-  return [o isKindOfClass:objc_lookUpClass("NSString")]   ? o
-         : [o isKindOfClass:objc_lookUpClass("NSNumber")] ? [o stringValue]
-                                                          : nil;
+- (id)stringForKey:(id)key {
+  id value = [_values objectForKey:key];
+  return [value isKindOfClass:objc_lookUpClass("NSString")]   ? value
+         : [value isKindOfClass:objc_lookUpClass("NSNumber")] ? [value stringValue]
+                                                              : nil;
 }
 
-- (id)arrayForKey:(id)k {
-  id o = [_d objectForKey:k];
-  return [o isKindOfClass:objc_lookUpClass("NSArray")] ? o : nil;
+- (id)arrayForKey:(id)key {
+  id value = [_values objectForKey:key];
+  return [value isKindOfClass:objc_lookUpClass("NSArray")] ? value : nil;
 }
 
-- (id)dictionaryForKey:(id)k {
-  id o = [_d objectForKey:k];
-  return [o isKindOfClass:objc_lookUpClass("NSDictionary")] ? o : nil;
+- (id)dictionaryForKey:(id)key {
+  id value = [_values objectForKey:key];
+  return [value isKindOfClass:objc_lookUpClass("NSDictionary")] ? value : nil;
 }
 
-- (id)dataForKey:(id)k {
-  id o = [_d objectForKey:k];
-  return [o isKindOfClass:objc_lookUpClass("NSData")] ? o : nil;
+- (id)dataForKey:(id)key {
+  id value = [_values objectForKey:key];
+  return [value isKindOfClass:objc_lookUpClass("NSData")] ? value : nil;
 }
 
-- (BOOL)boolForKey:(id)k {
-  return [[_d objectForKey:k] boolValue];
+- (BOOL)boolForKey:(id)key {
+  return [[_values objectForKey:key] boolValue];
 }
 
-- (NSInteger)integerForKey:(id)k {
-  return [[_d objectForKey:k] intValue];
+- (NSInteger)integerForKey:(id)key {
+  return [[_values objectForKey:key] intValue];
 }
 
-- (float)floatForKey:(id)k {
-  return [[_d objectForKey:k] floatValue];
+- (float)floatForKey:(id)key {
+  return [[_values objectForKey:key] floatValue];
 }
 
-- (double)doubleForKey:(id)k {
-  return [[_d objectForKey:k] doubleValue];
+- (double)doubleForKey:(id)key {
+  return [[_values objectForKey:key] doubleValue];
 }
 
-- (void)setBool:(BOOL)v forKey:(id)k {
-  [self setObject:[NSNumber numberWithBool:v] forKey:k];
+- (void)setBool:(BOOL)value forKey:(id)key {
+  [self setObject:[NSNumber numberWithBool:value] forKey:key];
 }
 
-- (void)setInteger:(NSInteger)v forKey:(id)k {
-  [self setObject:[NSNumber numberWithInt:v] forKey:k];
+- (void)setInteger:(NSInteger)value forKey:(id)key {
+  [self setObject:[NSNumber numberWithInt:value] forKey:key];
 }
 
-- (void)setFloat:(float)v forKey:(id)k {
-  [self setObject:[NSNumber numberWithFloat:v] forKey:k];
+- (void)setFloat:(float)value forKey:(id)key {
+  [self setObject:[NSNumber numberWithFloat:value] forKey:key];
 }
 
-- (void)setDouble:(double)v forKey:(id)k {
-  [self setObject:[NSNumber numberWithDouble:v] forKey:k];
+- (void)setDouble:(double)value forKey:(id)key {
+  [self setObject:[NSNumber numberWithDouble:value] forKey:key];
 }
 
-- (void)registerDefaults:(id)d {
-  for (id k in d) {
-    if (![_d objectForKey:k]) {
-      [_d setObject:[d objectForKey:k] forKey:k];
+- (void)registerDefaults:(id)defaults {
+  for (id key in defaults) {
+    if (![_values objectForKey:key]) {
+      [_values setObject:[defaults objectForKey:key] forKey:key];
     }
   }
 }
 
 - (BOOL)synchronize {
-  return [_d writeToFile:[[NSString stringWithUTF8String:fw_documents_path()]
-                             stringByAppendingPathComponent:@".defaults.plist"]
-              atomically:YES];
+  return [_values writeToFile:defaults_path() atomically:YES];
 }
 
 - (id)dictionaryRepresentation {
-  return [[_d copy] autorelease];
+  return [[_values copy] autorelease];
 }
 
 @end
