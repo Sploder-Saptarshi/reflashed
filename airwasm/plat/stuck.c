@@ -11,3 +11,7 @@ void air_enter_timeout(struct { void *core; bool on; } *t, void *core) { t->core
 // instead, with the message on the console and the element's error.
 int printf(const char *, ...);
 void _ZN10CorePlayer19OutOfMemoryShutdownEv(void *player) { printf("Out of memory: the movie has been stopped.\n"); __builtin_trap(); }
+
+// JSON and XML check the memory stack at every level, but their levels are cheap there and dear on the browser's own stack, whose
+// end cannot be caught. irpatch.txt gives each level some bytes more, so that error #1023 comes first; this keeps them.
+void air_stack_pad(void *p) { __asm__ volatile("" :: "r"(p)); }

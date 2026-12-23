@@ -2383,7 +2383,8 @@ right (Adobe's stops the script as well). `run.js` leaves out the error texts an
 - Where Adobe's player crashes, ours stops too: `new Vector.<int>(-1)`, AMF nested over 3000 deep, `(a|b)*c` over 6000+ letters.
 - Recursion ends (#1023) at about 50-65% of Adobe's depth: 338 nested `dispatchEvent` against 740, 3408 plain calls against 5174. The
   browser's stack is fixed (984 KB in Chromium; the deepest of these cases needs more than 500 KB of it), and running out of that would be fatal,
-  so the limit stays. JSON nested over 6000 deep stops the movie; Adobe's gives an error or reads it.
+  so the limit stays. JSON or XML nested over about 1500 (XML) to 3500 (arrays) deep gives #1023 as well (Adobe's: over 10000 for JSON). It stopped the movie
+  before: they check the memory stack, where their levels are cheap, and the browser's own stack ended first; irpatch.txt makes a level cost more there.
 
 **Cross-site loads**: AIR adds `x-flash-version` and its own `User-Agent`. To another site the first makes the browser ask before the
 request (a CORS preflight), which servers that merely send `Access-Control-Allow-Origin: *` do not answer, so such files never loaded.
@@ -2427,3 +2428,14 @@ irpatch.txt takes the question out. ruffle.html's harness prints the stack of a 
 
 **The mouse wheel in AS2**: text fields did not scroll at all, since they have no DisplayObject and the wheel stopped there; now it goes to the field's
 RichEdit in both languages. `Mouse` listeners get the clip under the mouse as second argument (`SObject::GetOwnerThread` of `DisplayList::HitTest`).
+
+**Random input** (`tools/tests/monkey.js`): mouse, wheel, keyboard, text, resizing, focus, pause and volume at random, 120 to 250 inputs a movie. Nothing
+stopped or hung in the first 150 corpus movies with input or text or in 50 rounds over eight full games.
+
+**The extension in Firefox 115 to 127**: the build without wasm tail calls goes into the Firefox package, and `legacy.js` stands in for content scripts in the
+page's world (new in 128): `window.eval` in the page at document_start, or a `<script>` of the extension's where the page's policy forbids eval (Firefox lets
+it through). The player's scripts come the same way from bridge.js. `sender.origin` came in 126, so the bridge says when its page has none. Firefox
+before 127 leaves "access your data for all websites" of a new extension to the visitor: the options page asks at the installation.
+
+**The context menu and the page's styles**: the checked items and "Quality" inherited the page's centred text. The menu starts from `all: initial` now, and
+has its own values for what a page may say about `ul` and `li` and so do the dialogs of `airsettings.js` (`tools/tests/menustyle.js` compares pictures).

@@ -475,3 +475,15 @@ SorensonCodec s/^define linkonce_odr (.*)@_ZN15VideoCompressor11HaveMessageEv\(/
 SorensonCodec $a declare zeroext i1 @_ZN15VideoCompressor11HaveMessageEv(ptr)
 netstreamglue s/^define (.*)@_ZN7avmplus15NetStreamObjectD2Ev\((.*)$/&\n  call void @air_netstream_gone(ptr %0)/
 netstreamglue $a declare void @air_netstream_gone(ptr)
+JSONClass s/^define (.*)@_ZN7avmplus10JSONParser10parseValueEv\((.*)$/&\n  %pad = alloca [80 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+JSONClass s/^define (.*)@_ZN7avmplus10JSONParser11parseObjectEv\((.*)$/&\n  %pad = alloca [80 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+JSONClass $a declare void @air_stack_pad(ptr)
+E4XNode s/^define (.*)@_ZNK7avmplus7E4XNode16_deepCopyForeignEPNS_7AvmCoreEPNS_8ToplevelEPNS_9NamespaceE\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+E4XNode s/^define (.*)@_ZNK7avmplus7E4XNode7_equalsEPNS_8ToplevelEPNS_7AvmCoreEPS0_\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+E4XNode s/^define (.*)@_ZNK7avmplus7E4XNode9_deepCopyEPNS_7AvmCoreEPNS_8ToplevelEPNS_9NamespaceE\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+E4XNode $a declare void @air_stack_pad(ptr)
+XMLObject s/^define (.*)@_ZNK7avmplus9XMLObject13__toXMLStringERNS_11PrintWriterERNS_6RCListINS_9NamespaceEEEib\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+XMLObject s/^define (.*)@_ZNK7avmplus9XMLObject14getDescendantsEPKNS_9MultinameE\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+XMLObject $a declare void @air_stack_pad(ptr)
+XMLListObject s/^define (.*)@_ZN7avmplus13XMLListObject13_resolveValueEv\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
+XMLListObject $a declare void @air_stack_pad(ptr)
