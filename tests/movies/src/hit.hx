@@ -1,6 +1,6 @@
 // size=200:100
 // Where a click counts: only on the drawn shape, not near it (AIR for phones takes one up to 40 pixels off). A click
-// 6 pixels outside the circle's corner side, in the bounding box, and one just outside the square (airwasm/web/keytest.js).
+// 6 pixels outside the circle's corner side, in the bounding box, and one just outside the square (reflashed/web/keytest.js).
 import flash.display.*;
 class Main {
   static function main() {

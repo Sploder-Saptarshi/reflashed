@@ -1,4 +1,4 @@
-// Links and the page's say over a movie (docs/NOTES.md, Session 82): node airwasm/web/pagetest.js
+// Links and the page's say over a movie (docs/NOTES.md, Session 82): node reflashed/web/pagetest.js
 // getURL / navigateToURL, allowScriptAccess, allowNetworking and pageDomain with a real <embed> on a page of the SWF's
 // own site and of another one. Env: WASM=<player>. Uses tools/tests/page.swf. The expected values are Flash Player's
 // documented rules: #2152 full screen without the page's leave or a click, #2060 ExternalInterface, #2051 javascript:, #2137 _self/_top/_parent, #2146 allowNetworking, #2149 fscommand.

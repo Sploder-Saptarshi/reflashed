@@ -1,8 +1,8 @@
 // The start, loading and error screens in every size, from a slow server: NODE_PATH=$(npm root -g) node tools/tests/startscreen.js [shots dir]
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium, firefox } = require('playwright'), R = path.join(__dirname, '../..'), W = process.env.AIRW || '/home/user/dl/air/w', SHOTS = process.argv[2];
-const file = (u) => u === '/reflashed.js' ? 'web/reflashed.js' : u.startsWith('/js/air/') ? 'airwasm/web/' + u.slice(8) : u.startsWith('/js/') ? 'web/' + u.slice(4) : u === '/assets/air_player.wasm' ? process.env.WASM || W + '/pl/air_player.wasm'
-  : u === '/assets/gl_extra.json' ? 'airwasm/plat/gl_extra.json' : u.startsWith('/assets/fonts/') ? 'airwasm/web/' + u.slice(8) : u.startsWith('/assets/') ? 'web/' + u.slice(8) : u === '/A%20long%20movie%20name%20%26%20more.swf' ? 'tools/tests/pageapi.swf' : null;
+const file = (u) => u === '/reflashed.js' ? 'web/reflashed.js' : u.startsWith('/js/air/') ? 'reflashed/web/' + u.slice(8) : u.startsWith('/js/') ? 'web/' + u.slice(4) : u === '/assets/air_player.wasm' ? process.env.WASM || W + '/pl/air_player.wasm'
+  : u === '/assets/gl_extra.json' ? 'reflashed/plat/gl_extra.json' : u.startsWith('/assets/fonts/') ? 'reflashed/web/' + u.slice(8) : u.startsWith('/assets/') ? 'web/' + u.slice(8) : u === '/A%20long%20movie%20name%20%26%20more.swf' ? 'tools/tests/pageapi.swf' : null;
 const TYPE = { '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' }, SIZES = [[16, 16], [40, 20], [90, 24], [32, 200], [60, 60], [120, 90], [234, 60], [728, 90], [160, 600], [150, 140], [300, 250], [550, 400]];
 const srv = http.createServer(async (q, r) => { const u = q.url.split('?')[0]; if (u === '/') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<!doctype html><body style="background:#456;margin:8px"><script src="/reflashed.js"></script>'); }
   const f = file(u), p = f && path.resolve(R, f); if (!p || !fs.existsSync(p)) { r.writeHead(404); return r.end(); }

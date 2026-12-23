@@ -1,4 +1,4 @@
-// Keyboard and focus with real browser keys (docs/NOTES.md, Session 82): node airwasm/web/keytest.js
+// Keyboard and focus with real browser keys (docs/NOTES.md, Session 82): node reflashed/web/keytest.js
 // The movie is an <embed>, so its keys need a click first, as in a browser with Flash Player. Uses tools/tests/keys.swf.
 // Env: WASM=<player>. Values: Windows key codes and Flash's KeyLocation (1 left, 2 right, 3 keypad).
 const http = require('http'), fs = require('fs'), path = require('path');

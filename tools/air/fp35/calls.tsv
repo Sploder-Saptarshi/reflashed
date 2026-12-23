@@ -1,4 +1,4 @@
-# Calls of the lifted FP35 code that go to AIR, to the MMgc bridge (airwasm/plat/mmgc/fp35gc.cpp) or nowhere,
+# Calls of the lifted FP35 code that go to AIR, to the MMgc bridge (reflashed/plat/mmgc/fp35gc.cpp) or nowhere,
 # instead of lifting FP35's own copy. Rows as fp35lift takes them: kind key armv7 value witness note.
 # MMgc internals: FP35's out-of-line copies carry debug checks and touch GC structures by FP35's layout.
 call	_ZN4MMgc8RCObject12IncrementRefEv	-	void (ptr)	-	MMgc bridge

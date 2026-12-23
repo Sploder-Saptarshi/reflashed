@@ -1,7 +1,7 @@
 #!/bin/bash
 # build_ff.sh <ffmpeg source> <workdir>: FFmpeg's H.264, AAC and MP3 decoders for wasm32 -> <workdir>/ff/{libavcodec,libavutil}.a.
 # AIR's iOS library left the first two to the phone's hardware, and its MP3 decoder isn't desktop Flash Player's; everything else (containers, buffering, timing, the other
-# codecs) is AIR's own. The archives link into the player, which airwasm/ff/airff.c calls (LGPL 2.1, no GPL parts).
+# codecs) is AIR's own. The archives link into the player, which reflashed/ff/airff.c calls (LGPL 2.1, no GPL parts).
 # ff/ffmpeg.patch gives them the deviations of Flash Player's own decoders; it is made for FFmpeg n7.1.1.
 set -e
 P=$(cd "$(dirname "$0")/../ff" && pwd)/ffmpeg.patch

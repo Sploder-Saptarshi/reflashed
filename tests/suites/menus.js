@@ -11,7 +11,7 @@ let bad = 0, n = 0;
 const one = (c, i) => new Promise((ok) => {
   const [name, at, want, pick] = c; out[i] = c;
   if ((only.length && !only.includes(name)) || (!as3 && name[0] === 'b')) return ok();
-  execFile('node', [path.join(root, 'airwasm/web/airtest.js'), name + '.swf', `${dir}/${i}.png`], { cwd: path.join(root, 'airwasm/web'), timeout: 90000, env: { ...process.env, TESTDIR: dir, CLICK: at + ',right', WAIT: '500', MOUSEWAIT: '500' } }, (e, so) => {
+  execFile('node', [path.join(root, 'reflashed/web/airtest.js'), name + '.swf', `${dir}/${i}.png`], { cwd: path.join(root, 'reflashed/web'), timeout: 90000, env: { ...process.env, TESTDIR: dir, CLICK: at + ',right', WAIT: '500', MOUSEWAIT: '500' } }, (e, so) => {
     const m = /^menu: (.*)$/m.exec(so || ''), got = m && m[1] !== 'null' ? JSON.parse(m[1]).join(' ; ') : 'none'; n++;
     if (got !== want) { bad++; console.log(`FAIL ${name} at ${at}\n  want ${want}\n  got  ${got}`); }
     out[i] = [name, at, got]; ok();

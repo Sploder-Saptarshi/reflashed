@@ -9,7 +9,7 @@ retargets that bitcode to wasm32 (layouts frozen to armv7 offsets, ARM asm and N
 small wasm runtime), re-implements the Apple frameworks it calls over browser APIs, adds AVM1 (AS1/AS2) lifted
 from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles methods to wasm.
 
-- `airwasm/`: the player (host, platform layer, Objective-C runtime and frameworks, JIT, web pages)
+- `reflashed/`: the player (host, platform layer, Objective-C runtime and frameworks, JIT, web pages)
 - `tools/air/`: the retarget passes (FreezeLayout, AsmFix, ObjcLower, GcSpill) and the analysis/lift tools
 - `web/`: `<reflashed-player>` polyfill (`reflashed.js`), GL ES -> WebGL (`gles2.js`), context menu
 - `site/`: the deployable site (`tools/make_site.sh` fills `assets/` and `js/`)

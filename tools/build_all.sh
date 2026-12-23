@@ -47,7 +47,7 @@ sdk() {
 }
 avmplus() {
   [ -d $AVMPLUS/.git ] || git clone https://github.com/adobe/avmplus $AVMPLUS
-  cd $AVMPLUS; git checkout -q -f 858d034; git clean -fdq; git apply $R/airwasm/avmplus-air32.patch
+  cd $AVMPLUS; git checkout -q -f 858d034; git clean -fdq; git apply $R/reflashed/avmplus-air32.patch
 }
 plugins() {
   rm -rf $W/wa $W/v_nt/wa; cd $T; for p in FreezeLayout AsmFix ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse; do echo $p; done |
@@ -63,7 +63,7 @@ unpack() { # both slices' bitcode
 vp6c() { bash $T/vp6c.sh $W; [ -s $W/bc7/vp6c.bc ]; }
 ffmpeg() { # the H.264, AAC and MP3 decoders (LGPL)
   [ -d $B/ffmpeg/.git ] || git clone -q --depth 1 -b n7.1.1 https://github.com/FFmpeg/FFmpeg $B/ffmpeg
-  git -C $B/ffmpeg checkout -q -f n7.1.1; bash $R/airwasm/player/build_ff.sh $B/ffmpeg $W
+  git -C $B/ffmpeg checkout -q -f n7.1.1; bash $R/reflashed/player/build_ff.sh $B/ffmpeg $W
 }
 gcsafe() { # functions that can't reach a garbage collection (nogc_full.txt), so GcSpill can leave them alone
   mkdir -p $W/ill_full $W/nm
@@ -120,15 +120,15 @@ fp35lift() {
   python3 -I $T/fp35global.py $F/fp35dbg_arm64 $W/fp35/global.swf
   python3 -I $T/fp35settings.py $F/fp35dbg_arm64 $W/fp35/settings.swf
 }
-jit() { FORCE=1 bash $R/airwasm/jit/build_jit.sh $W; }
-player() { REARCHIVE=1 bash $R/airwasm/player/build.sh $W; bash $R/airwasm/player/release.sh $W; }
-playernt() { bash $R/airwasm/player/variant.sh $W nt; }
+jit() { FORCE=1 bash $R/reflashed/jit/build_jit.sh $W; }
+player() { REARCHIVE=1 bash $R/reflashed/player/build.sh $W; bash $R/reflashed/player/release.sh $W; }
+playernt() { bash $R/reflashed/player/variant.sh $W nt; }
 
 redo "plugins retarget" $T/{FreezeLayout,AsmFix,ObjcLower,GcSpill,ThreadCoro,TraceFn,LayoutDump,FieldUse}.cpp $T/{A64Graft.h,retarget.sh,asmonly.txt,nospill.txt,interpsplit.py,textdraw.py}
 redo retarget $T/{irpatch,weaken}.txt
-redo "avmplus jit" $R/airwasm/avmplus-air32.patch
-redo jit $R/airwasm/jit/{build_jit.sh,airjit.cpp,wasmback.cpp,jitstubs.cpp} $T/jitprep.py
-redo ffmpeg $R/airwasm/ff/ffmpeg.patch $R/airwasm/player/build_ff.sh
+redo "avmplus jit" $R/reflashed/avmplus-air32.patch
+redo jit $R/reflashed/jit/{build_jit.sh,airjit.cpp,wasmback.cpp,jitstubs.cpp} $T/jitprep.py
+redo ffmpeg $R/reflashed/ff/ffmpeg.patch $R/reflashed/player/build_ff.sh
 redo fp35lift $T/{fp35lift.cpp,fp35tables.py,fp35global.py,fp35settings.py}
 step sdk "downloading the AIR SDK (Adobe) and checking it"
 step avmplus "getting avmplus"

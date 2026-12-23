@@ -1,4 +1,4 @@
-// Camera and microphone with Chromium's fake devices (docs/NOTES.md, Session 86): node airwasm/web/capturetest.js
+// Camera and microphone with Chromium's fake devices (docs/NOTES.md, Session 86): node reflashed/web/capturetest.js
 // Env: WASM=<player>, SETTINGS_SWF=<fp35settings.py's settings.swf>, SHOTS=<dir>, ONLY=<part, from 0>, V=1. Uses tools/tests/capture.swf.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');

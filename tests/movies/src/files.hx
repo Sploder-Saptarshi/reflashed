@@ -1,5 +1,5 @@
 // size=300:100
-// File dialogs: FileReference.browse, load, save, download, upload and FileReferenceList (airwasm/web/filetest.js).
+// File dialogs: FileReference.browse, load, save, download, upload and FileReferenceList (reflashed/web/filetest.js).
 // Columns of 50 pixels: open, save, cancel, several, download, upload.
 import flash.events.*;
 import flash.net.*;

@@ -1,6 +1,6 @@
 // The pages the extension tests use: start(ruffleDir) -> { base, close() }; a second server is "another site", without CORS headers
 const http = require('http'), fs = require('fs'), path = require('path');
-const T = path.join(__dirname, '..'), FONTS = path.join(__dirname, '../../../airwasm/web/fonts'); let RUF = null;
+const T = path.join(__dirname, '..'), FONTS = path.join(__dirname, '../../../reflashed/web/fonts'); let RUF = null;
 const EMBED = '<embed id="m" src="/pageapi.swf" width="200" height="100" allowscriptaccess="always">', ST3D = '<embed id="m" src="/st3dtri60.swf" width="200" height="200">';
 let other = 0;
 const SPLASH = (on) => `<body style="background:#456"><script>window.RufflePlayer={config:{polyfills:false,splashScreen:${on}}};window.seen=[];window.addEventListener("load",()=>{const p=RufflePlayer.newest().createPlayer();p.id="m";p.style.width="300px";p.style.height="200px";document.body.appendChild(p);p.ruffle().load({url:"/ruffleopt.swf",autoplay:"on"});` +

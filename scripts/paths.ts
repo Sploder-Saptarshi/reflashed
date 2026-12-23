@@ -19,12 +19,12 @@ export const EXTENSIONS = fromRoot('build/extension');
 /** The native build's folder (tools/build_all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
 export const WORK = process.env.W ?? path.join(homedir(), 'air-build/w');
 
-const { AIR_WASM, AIR_WASM_NT, SETTINGS_SWF, DING_WAV } = process.env;
+const { REFLASHED_WASM, REFLASHED_WASM_NT, SETTINGS_SWF, DING_WAV } = process.env;
 
 /** air_player.wasm as released, and the same without wasm tail calls. */
-export const PLAYER_WASM = AIR_WASM ?? path.join(WORK, 'pl/air_player.opt.wasm');
+export const PLAYER_WASM = REFLASHED_WASM ?? path.join(WORK, 'pl/air_player.opt.wasm');
 export const PLAYER_WASM_NT =
-  AIR_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../v_nt/pl/air_player.opt.wasm');
+  REFLASHED_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../v_nt/pl/air_player.opt.wasm');
 
 /** Flash Player's own Settings movie (tools/air/fp35settings.py), and Windows 7's ding (tools/win7ding.sh). */
 export const OPTIONAL_ASSETS = {

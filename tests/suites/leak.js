@@ -1,6 +1,6 @@
 // leak.js [movie.swf ...]: after destroy() nothing may keep a player (its wasm memory is 128 MB or more): each movie is played and
 // destroyed three times, and all of the players must be collected. WASM=<player>
-const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright'), { map, types } = require('../../airwasm/web/sitesrv.js');
+const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright'), { map, types } = require('../../reflashed/web/sitesrv.js');
 const T = __dirname, movies = process.argv.length > 2 ? process.argv.slice(2) : ['as3.swf', 'click.swf', 'cursor.swf', 'capture.swf'].map((f) => path.join(T, f));
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x').pathname;

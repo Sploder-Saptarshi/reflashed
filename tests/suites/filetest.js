@@ -1,4 +1,4 @@
-// File dialogs with the browser's own file picker (docs/NOTES.md, Session 82): node airwasm/web/filetest.js
+// File dialogs with the browser's own file picker (docs/NOTES.md, Session 82): node reflashed/web/filetest.js
 // Uses tools/tests/files.swf. Env: WASM=<player>, LOG=1. The browser's save dialog can't be driven, so saving takes the download way.
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { chromium } = require('playwright');

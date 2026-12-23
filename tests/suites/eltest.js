@@ -3,12 +3,12 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium, firefox } = require('playwright');
 const R = path.join(__dirname, '..'), W = process.env.AIRW || '/home/user/dl/air/w';
-// the site layout from the source tree: /reflashed.js, /js/* (web/, js/air/* = airwasm/web/), /assets/* (the AIR player and its tables, fonts)
+// the site layout from the source tree: /reflashed.js, /js/* (web/, js/air/* = reflashed/web/), /assets/* (the AIR player and its tables, fonts)
 const map = (u) => { if (u === '/reflashed.js') return path.join(__dirname, 'reflashed.js');
-  if (u.startsWith('/js/air/')) return path.join(R, 'airwasm/web', u.slice(8)); if (u.startsWith('/js/')) return path.join(__dirname, u.slice(4));
+  if (u.startsWith('/js/air/')) return path.join(R, 'reflashed/web', u.slice(8)); if (u.startsWith('/js/')) return path.join(__dirname, u.slice(4));
   if (u.startsWith('/assets/')) { const n = u.slice(8); if (n === 'air_player.wasm') return process.env.WASM || path.join(W, 'pl/air_player.wasm');
     if (n === 'air_player_nt.wasm') return process.env.WASM_NT || path.join(W, 'v_nt/pl/air_player.wasm');
-    if (n === 'gles2_sigs.json') return path.join(__dirname, n); if (n === 'gl_extra.json') return path.join(R, 'airwasm/plat', n); if (n.startsWith('fonts/')) return path.join(R, 'airwasm/web', n); return null; }
+    if (n === 'gles2_sigs.json') return path.join(__dirname, n); if (n === 'gl_extra.json') return path.join(R, 'reflashed/plat', n); if (n.startsWith('fonts/')) return path.join(R, 'reflashed/web', n); return null; }
   if (u.startsWith('/tests/')) return path.join(R, 'tools/tests', u.slice(7)); if (u.startsWith('/pages/')) return path.join(R, 'tools/tests/pages', u.slice(7)); return null; };
 const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
 const srv = http.createServer((q, r) => { if (/\/report\?/.test(q.url)) { console.log('REPORT', decodeURIComponent(q.url.split('m=')[1] || '').slice(0, 200)); r.writeHead(200, { 'content-length': 0 }); return r.end(); } const f = map(q.url.split('?')[0]); if (!f || !fs.existsSync(f)) { console.log('404', q.url); r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-length': fs.statSync(f).size, 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });

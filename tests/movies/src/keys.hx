@@ -1,4 +1,4 @@
-// Keyboard and focus: every key event, activate/deactivate, and Key.isDown's AS3 twin (none), traced (airwasm/web/keytest.js).
+// Keyboard and focus: every key event, activate/deactivate, and Key.isDown's AS3 twin (none), traced (reflashed/web/keytest.js).
 import flash.events.*;
 import flash.display.*;
 class Main {

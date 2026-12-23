@@ -1,5 +1,5 @@
 // @ts-nocheck
-// The page's cameras and microphones for the player (airwasm/plat/capture.c, objc/fw/Audio.m), through
+// The page's cameras and microphones for the player (reflashed/plat/capture.c, objc/fw/Audio.m), through
 // getUserMedia.
 //
 // Two questions stand between a movie and a device: Flash Player's own (o.privacy, o.ask: the Settings

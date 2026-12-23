@@ -1,7 +1,7 @@
 // A drag that leaves the player, step by step: NODE_PATH=$(npm root -g) CHROME=<chromium> node tools/tests/dragtest.js [drag|drag2]
 // The movies are drag.swf (AS3, tools/tests/hx/drag.hx) and drag2.swf (AS2, its script is in it); <movie>.txt is what Adobe's Flash Player 32 for Windows traced for the same steps (docs/NOTES.md, Session 96).
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright'), { map, types } = require('../../airwasm/web/sitesrv.js');
+const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright'), { map, types } = require('../../reflashed/web/sitesrv.js');
 const SWF = process.argv[2] || 'drag';
 const PAGE = '<!doctype html><body style="margin:0"><script src="/reflashed.js"></script><script>const e = Reflashed.createPlayer({ autoplay: "on", trace: true }); e.style.cssText = "position:absolute;left:0;top:0;width:320px;height:240px"; e.addEventListener("reflashed-trace", (t) => { for (const l of t.detail.split(/\\r|\\n/)) console.log("T " + l.trim()); }); document.body.append(e); e.load("/tests/' + SWF + '.swf");</script>';
 const STEPS = [[50, 50], [120, 120], 'down', [160, 130], [250, 130], [300, 130], [400, 140], [500, 300], [200, 130], [400, 130], 'up outside', [450, 130], [200, 150], [100, 100], 'down', [150, 150], 'up inside', [180, 180], [500, 200]];

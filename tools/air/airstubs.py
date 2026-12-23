@@ -149,7 +149,7 @@ def patch(raw):
     a.splice(m, o[c[2] + 2][0], o[c[6] + 2][0], '', {})
 
     # What the movie put there: AIR for iOS keeps text only. Here everything but text (which goes to the page's clipboard,
-    # airwasm/plat/desktop.c) stays in the object: the native names in order, their values and their handlers. putURL and
+    # reflashed/plat/desktop.c) stays in the object: the native names in order, their values and their handlers. putURL and
     # getURL, which a web movie can't reach any more, do the natives' security checks (a user's action; a paste).
     u = dict(names(CB)); u.update(used(a.trait(CB, 'convertFlashFormat', 'method').b)); u.update(used(a.trait(CB, 'hasFormat', 'method').b)); u.update(used(a.trait(CB, 'setData', 'method').b))
     AR, OB = next(i for i, x in enumerate(a.mns) if x and x[0] == 7 and a.local(i) == 'Array'), next(i for i, x in enumerate(a.mns) if x and x[0] == 7 and a.local(i) == 'Object')

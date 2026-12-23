@@ -1,4 +1,4 @@
-# jitprep.py <in.bc> <airdefs.txt> <out.bc>: prepare a JIT-mode avmplus module (airwasm/jit) to link beside
+# jitprep.py <in.bc> <airdefs.txt> <out.bc>: prepare a JIT-mode avmplus module (reflashed/jit) to link beside
 # AIR's own bitcode.
 #  1. The JIT keeps its own Verifier/FrameState/CodeWriter (the JIT build tracks extra per-value state), so
 #     those classes are renamed to same-length names: AIR's copies stay untouched.

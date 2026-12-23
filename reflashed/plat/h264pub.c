@@ -1,7 +1,7 @@
 // H.264 publishing: NetStream.videoStreamSettings = new H264VideoStreamSettings(), as Flash Player 11 has it on the desktop.
 //
 // AIR's phones have only the property, empty: every published camera is Sorenson H.263. The video goes to the browser's
-// encoder here (WebCodecs, host_venc_* in airwasm/web/airhost.js) and comes back as FLV tag bodies for the same messages:
+// encoder here (WebCodecs, host_venc_* in reflashed/web/airhost.js) and comes back as FLV tag bodies for the same messages:
 // an AVC sequence header, then the pictures. The encoder answers later, so a message is about a picture seen before; its
 // time is the picture's. Where the browser has no encoder for it, Sorenson goes out as before.
 // SorensonVideoCompressor::CreateVideoMessage, HaveMessage and the destructors' notes come from tools/air/irpatch.txt.

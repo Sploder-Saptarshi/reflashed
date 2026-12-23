@@ -1,4 +1,4 @@
-// FPS run for the AIR player in headless Chromium: node airwasm/web/airfps.js <swf> [shotprefix]
+// FPS run for the AIR player in headless Chromium: node reflashed/web/airfps.js <swf> [shotprefix]
 // Counts presents (frames that reach the canvas) per 5 s window. Env: TESTDIR, WASM, CHROME, QS,
 // PERF=total ms (default 60000), KEYS="ms:Key,ms:Key" (page.keyboard.press at those times), SHOTS="ms,ms" (screenshots), LOG=1.
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -9,7 +9,7 @@ const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(process.env.TESTDIR || path.join(R, 'tools/tests'), u.slice(7));
   if (u === '/gles2.js' || u === '/gles2_sigs.json' || u === '/swfsize.js') return path.join(R, 'web', u.slice(1));
-  if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
+  if (u === '/gl_extra.json') return path.join(R, 'reflashed/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };

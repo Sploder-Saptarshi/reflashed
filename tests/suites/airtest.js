@@ -1,4 +1,4 @@
-// Headless Chromium test for the AIR player: node airwasm/web/airtest.js <swf> [out.png]
+// Headless Chromium test for the AIR player: node reflashed/web/airtest.js <swf> [out.png]
 // Prints the stage pixel at PX (default 160,120 from the top left) once frames run (st3d.swf: [26,153,51,255]).
 // Env: WASM=<air_player.wasm> (default /home/user/dl/air/w/pl/air_player.wasm), TESTDIR=<dir with SWFs>,
 //      WAIT=ms (default 20000), QS=extra query (e.g. &trace=1, &flashvars=role%3Drecv), LOG=1 (print the page log),
@@ -12,7 +12,7 @@ const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(process.env.TESTDIR || path.join(R, 'tools/tests'), u.slice(7));
   if (/^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu\.(js|css)|vendor\/7css\/[\w.]+)$/.test(u)) return path.join(R, 'web', u.slice(1));
-  if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
+  if (u === '/gl_extra.json') return path.join(R, 'reflashed/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.swf': 'application/x-shockwave-flash', '.css': 'text/css', '.ttf': 'font/ttf' };

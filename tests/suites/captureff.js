@@ -1,5 +1,5 @@
 // The Settings panel's device tabs in Firefox (WebDriver BiDi, Firefox's fake devices; its question is answered by a preference):
-// DISPLAY=:77 FIREFOX=<firefox> [SHOTS=<dir>] [WASM=<player>] node airwasm/web/captureff.js
+// DISPLAY=:77 FIREFOX=<firefox> [SHOTS=<dir>] [WASM=<player>] node reflashed/web/captureff.js
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process'), { map, types } = require('./sitesrv.js');
 const PAGE = '<!DOCTYPE html><body style="margin:0"><script>window.TRACKS=[];window.GUM=0;const g=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=(c)=>{GUM++;return g(c).then((s)=>{TRACKS.push(...s.getTracks());return s;});};window.Reflashed={config:{autoplay:"on",camera:"allow"}}</script><script src="/reflashed.js"></script><reflashed-player id=p src="/t.swf" style="display:block;width:550px;height:400px" allowscriptaccess=always></reflashed-player><script>customElements.whenDefined("reflashed-player").then(()=>p.load("/t.swf"))</script>';
 const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; if (u === '/') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end(PAGE); }

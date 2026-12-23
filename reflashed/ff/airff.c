@@ -1,4 +1,4 @@
-// H.264 and AAC for AIR's video pipeline, decoded by FFmpeg (airwasm/player/build_ff.sh).
+// H.264 and AAC for AIR's video pipeline, decoded by FFmpeg (reflashed/player/build_ff.sh).
 // AIR's iOS runtime has everything of Flash's NetStream but these two decoders, which it left to the phone's hardware.
 // Both classes here are the shape of AIR's own software codecs: the H.264 decoder is a SyncVideoAdapterBase next to
 // Sorenson's and VP6's, the AAC one a CSoundDecomp next to MP3's. AIR's factories are air_orig_* (tools/air/irpatch.txt).

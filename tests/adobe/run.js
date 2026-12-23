@@ -1,8 +1,8 @@
 // node tools/tests/adobe/run.js [name ...]: our trace output of each movie here against Adobe's (<name>.txt). Env: WASM, CHROME, V=1.
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright');
-const R = path.join(__dirname, '../../..'), D = path.join(R, 'airwasm/web'), types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
+const R = path.join(__dirname, '../../..'), D = path.join(R, 'reflashed/web'), types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css' };
 const WASM = process.env.WASM || '/home/user/dl/air/w/pl/air_player.wasm', TZ = { dates: 'Europe/Berlin' }, TICKS = { endless: 1100 };
-const map = (u) => u === '/air_player.wasm' ? WASM : u.startsWith('/t/') ? path.join(__dirname, u.slice(3)) : u === '/gl_extra.json' ? path.join(R, 'airwasm/plat/gl_extra.json')
+const map = (u) => u === '/air_player.wasm' ? WASM : u.startsWith('/t/') ? path.join(__dirname, u.slice(3)) : u === '/gl_extra.json' ? path.join(R, 'reflashed/plat/gl_extra.json')
   : /^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu)/.test(u) ? path.join(R, 'web', u.slice(1)) : path.join(D, u);
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ['.', 'as2stress'].flatMap((d) => fs.readdirSync(path.join(__dirname, d)).filter((f) => f.endsWith('.txt')).map((f) => path.posix.join(d, f.slice(0, -4))));
 // Adobe's is the debug player, which adds the text of an uncaught error and its stack

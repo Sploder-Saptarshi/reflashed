@@ -1,4 +1,4 @@
-// The Settings panel against what Flash Player does (docs/NOTES.md, Session 82): node airwasm/web/settingstest.js
+// The Settings panel against what Flash Player does (docs/NOTES.md, Session 82): node reflashed/web/settingstest.js
 // Env: WASM=<player>, SETTINGS_SWF=<fp35settings.py's settings.swf>, SHOTS=<dir> (a screenshot per tab). Uses tools/tests/settings.swf.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');

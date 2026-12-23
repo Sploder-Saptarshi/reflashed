@@ -1,5 +1,5 @@
-// Our SIMD rows (airwasm/plat/blendrgb.c, rasterrow.c) against AIR's own code, random pixels. The player must export both:
-//   EXTRA_EXP="$(sed -n 's/^\/\/ exports: //p' tools/tests/blendrgb.js)" REARCHIVE=1 bash airwasm/player/build.sh $W && node tools/tests/blendrgb.js $W/pl/air_player.wasm
+// Our SIMD rows (reflashed/plat/blendrgb.c, rasterrow.c) against AIR's own code, random pixels. The player must export both:
+//   EXTRA_EXP="$(sed -n 's/^\/\/ exports: //p' tools/tests/blendrgb.js)" REARCHIVE=1 bash reflashed/player/build.sh $W && node tools/tests/blendrgb.js $W/pl/air_player.wasm
 // A few differences of one level are expected in "0j" alone (rows that are not premultiplied: AIR's carry runs into the next channel).
 // exports: --export=gUseNEON --export=air_orig_BlendRGB --export=air_blend_rgb --export=air_orig_CompositeRGB --export=air_composite_rgb --export=air_orig_CompositeSolid --export=air_composite_solid --export=air_orig_PixelBlit32Ato32 --export=_ZL18PixelBlit32Ato32_CRK11BlitContext --export=air_orig_GetBackground32 --export=_ZN7CRaster15GetBackground32EPS_iiP4RGBI --export=_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb
 const fs=require('fs');const m=new WebAssembly.Module(fs.readFileSync(process.argv[2]));

@@ -194,7 +194,7 @@ export interface FlashPlayer {
   resume(): void;
   stop(): void;
   setVolume(volume: number): void;
-  /** One of the plug-in's own methods (airwasm/plat/pageapi.c). */
+  /** One of the plug-in's own methods (reflashed/plat/pageapi.c). */
   call(op: number, args?: PageCall): unknown;
   /** A command of the context menu. */
   cmd(name: string, arg?: number): void;

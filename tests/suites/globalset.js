@@ -1,8 +1,8 @@
 // Global Settings on a site that brings the player itself (no extension): NODE_PATH=$(npm root -g) node tools/tests/globalset.js [shots dir]
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright'), R = path.join(__dirname, '../..'), W = process.env.AIRW || '/home/user/dl/air/w', SHOTS = process.argv[2];
-const file = (u) => u === '/reflashed.js' ? 'web/reflashed.js' : u.startsWith('/js/air/') ? 'airwasm/web/' + u.slice(8) : u.startsWith('/js/') ? 'web/' + u.slice(4) : u === '/assets/air_player.wasm' ? W + '/pl/air_player.wasm' : u === '/assets/settings.swf' ? W + '/fp35/settings.swf'
-  : u === '/assets/gl_extra.json' ? 'airwasm/plat/gl_extra.json' : u.startsWith('/assets/fonts/') ? 'airwasm/web/' + u.slice(8) : u.startsWith('/assets/') ? 'web/' + u.slice(8) : /\.swf$/.test(u) ? 'tools/tests' + u : null;
+const file = (u) => u === '/reflashed.js' ? 'web/reflashed.js' : u.startsWith('/js/air/') ? 'reflashed/web/' + u.slice(8) : u.startsWith('/js/') ? 'web/' + u.slice(4) : u === '/assets/air_player.wasm' ? W + '/pl/air_player.wasm' : u === '/assets/settings.swf' ? W + '/fp35/settings.swf'
+  : u === '/assets/gl_extra.json' ? 'reflashed/plat/gl_extra.json' : u.startsWith('/assets/fonts/') ? 'reflashed/web/' + u.slice(8) : u.startsWith('/assets/') ? 'web/' + u.slice(8) : /\.swf$/.test(u) ? 'tools/tests' + u : null;
 const TYPE = { '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
 const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; if (u === '/') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<!doctype html><body style="background:#567"><script>window.Reflashed={config:{autoplay:"on",volume:0.9,quality:"low"}}</script><script src="/reflashed.js"></script><embed id="m" src="/pageapi.swf" width="560" height="380">'); }
   const f = file(u), p = f && path.resolve(R, f); if (!p || !fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r); });

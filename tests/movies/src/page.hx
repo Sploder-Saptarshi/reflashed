@@ -2,7 +2,7 @@
 import flash.external.ExternalInterface;
 import flash.net.*;
 class Main {
-  // driven by airwasm/web/pagetest.js: what the page's allowScriptAccess / allowNetworking and domain let a movie do.
+  // driven by reflashed/web/pagetest.js: what the page's allowScriptAccess / allowNetworking and domain let a movie do.
   // FlashVars: go = "<window>|<address>|<POST data or nothing>", opened after the report
   static var out = "";
   static function t(name:String, f:Void->Dynamic) { var r; try { r = "" + f(); } catch (e:Dynamic) { var m = ~/#(\d+)/; r = m.match("" + e) ? m.matched(1) : "" + e; } out += name + "=" + r + ";"; }

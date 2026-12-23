@@ -1,4 +1,4 @@
-// Camera and microphone: the page's devices (airwasm/web/aircapture.js) behind AIR's Camera and Microphone classes.
+// Camera and microphone: the page's devices (reflashed/web/aircapture.js) behind AIR's Camera and Microphone classes.
 //
 // AIR has all of Flash Player's machinery (CoreCamera, CameraInstance, Microphone, their manager classes, codecs and
 // publishing); what a browser's Flash Player adds, and what the iOS classes did with AVFoundation, is here:

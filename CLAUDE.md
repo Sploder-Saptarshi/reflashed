@@ -22,22 +22,22 @@ When you finish work, add a new Session section to NOTES.md and update HOWTO.md 
   (fp35 tables, global.swf, field maps). They live under `/home/user/dl/...` and `/home/user/work/...`.
 - **Never commit third-party SWFs or corpus data.** Run Python that parses untrusted files with `python3 -I`.
 - A full retarget of all 1134 modules takes ~10 minutes on 4 cores; prefer retargeting one module
-  (`bash tools/air/retarget.sh $W/bc7/<m>.bc $W/wa`, then `REARCHIVE=1 bash airwasm/player/build.sh $W`).
+  (`bash tools/air/retarget.sh $W/bc7/<m>.bc $W/wa`, then `REARCHIVE=1 bash reflashed/player/build.sh $W`).
 
 ## Pipeline and layout
 
 armv7 bitcode (`$W/bc7`, arm64 slice in `$W/a64/bc`) -> `tools/air/retarget.sh` (opt passes AsmFix, ObjcLower,
-FreezeLayout; O2 for wasm32 with SIMD128; GcSpill; llc) -> `$W/wa/*.o` -> `airwasm/player/build.sh` (framework,
-platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs; wasm-ld) -> `$W/pl/air_player.wasm`
--> `airwasm/player/release.sh` (wasm-opt -O3 + brotli) -> `tools/make_site.sh` (site zip).
+FreezeLayout; O2 for wasm32 with SIMD128; GcSpill; llc) -> `$W/wa/*.o` -> `reflashed/player/build.sh` (framework,
+platform layer, libc, JIT from `reflashed/jit/build_jit.sh`, FP35 AVM1 lift, stubs; wasm-ld) -> `$W/pl/air_player.wasm`
+-> `reflashed/player/release.sh` (wasm-opt -O3 + brotli) -> `tools/make_site.sh` (site zip).
 
-- `airwasm/objc/`: Objective-C runtime and the re-implemented Apple frameworks (Foundation, CF, UIKit, CG, ...).
-- `airwasm/plat/`: platform pieces (ExternalInterface, LocalConnection, context menu, AVM1 glue, VFS, libc).
-- `airwasm/jit/`: JIT glue (`airjit.cpp`) and the wasm back end (`wasmback.cpp`); `airwasm/avmplus-air32.patch`
+- `reflashed/objc/`: Objective-C runtime and the re-implemented Apple frameworks (Foundation, CF, UIKit, CG, ...).
+- `reflashed/plat/`: platform pieces (ExternalInterface, LocalConnection, context menu, AVM1 glue, VFS, libc).
+- `reflashed/jit/`: JIT glue (`airjit.cpp`) and the wasm back end (`wasmback.cpp`); `reflashed/avmplus-air32.patch`
   patches avmplus (commit 858d034) to AIR's layouts and the wasm back end.
-- `airwasm/web/`: host JS (`airhost.js`, `aircapture.js`, `airgl.js`, `airglyphs.js`, `airsettings.js`, `airplayer.js`), test page
+- `reflashed/web/`: host JS (`airhost.js`, `aircapture.js`, `airgl.js`, `airglyphs.js`, `airsettings.js`, `airplayer.js`), test page
   `air.html`, harnesses `airtest.js`, `aircorpus.js`, `airfps.js`.
-- `airwasm/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `airwasm/player/build_ff.sh`, Session 80);
+- `reflashed/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `reflashed/player/build_ff.sh`, Session 80);
   H.264 goes to the browser's hardware decoder first (WebCodecs, Session 81).
 - `web/`: `reflashed.js` (`<reflashed-player>`), `gles2.js` + `gles2_sigs.json`, `ctxmenu.js/.css`, `swfsize.js`,
   `eltest.js` (element API tests with tools/tests/pages).
@@ -47,9 +47,9 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
 
 ```bash
 W=/home/user/dl/air/w; export CHROME=/opt/pw-browsers/chromium   # or wherever Chromium is; ~/air-build/w after build_all.sh
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W
-node airwasm/web/aircorpus.js                                   # corpus, must be 45/45 (AS2 4/4)
-cd airwasm/web && node airtest.js st3dtri60.swf out.png         # px [64,65,127,255]
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W
+node reflashed/web/aircorpus.js                                   # corpus, must be 45/45 (AS2 4/4)
+cd reflashed/web && node airtest.js st3dtri60.swf out.png         # px [64,65,127,255]
 bash tools/make_site.sh                                         # AIR-only site zip
 ```
 
@@ -60,5 +60,5 @@ st3dtri60 pixel, eitest 14/14 (`INIT=../../tools/tests/eitest_init.js WAIT=7000 
 
 DRM video, H.264 publishing in browsers without `VideoEncoder` (Sorenson is sent),
 browsers without wasm exceptions or SIMD (before Chrome 95, Firefox 100, Safari 16.4; Safari 14 work paused). Browsers without wasm tail calls
-(Chrome 95-111, Firefox 100-120) and all Safaris (Session 96) get `air_player_nt.wasm` (`airwasm/player/variant.sh $W nt`, Session 72). ActionScript Workers need JSPI (Chrome 137, Firefox 153), else
+(Chrome 95-111, Firefox 100-120) and all Safaris (Session 96) get `air_player_nt.wasm` (`reflashed/player/variant.sh $W nt`, Session 72). ActionScript Workers need JSPI (Chrome 137, Firefox 153), else
 `Worker.isSupported` is false; sockets and RTMP need a WebSocket proxy (`tools/socketproxy.js`).

@@ -1,4 +1,4 @@
-// Camera and Microphone (airwasm/web/capturetest.js): what they are, their status events, pictures and sound.
+// Camera and Microphone (reflashed/web/capturetest.js): what they are, their status events, pictures and sound.
 import flash.external.ExternalInterface as EI;
 import flash.media.*;
 import flash.events.*;

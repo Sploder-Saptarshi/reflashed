@@ -22,7 +22,7 @@ const far = (p, a, b) => p.evaluate(async (l) => { const [x, y] = await Promise.
     const p = await b.newPage({ viewport: { width: 700, height: 420 } }), shots = {}, snap = async (n) => { shots[n] = await p.screenshot(); if (OUT) fs.writeFileSync(path.join(OUT, `${name}-${n}.png`), shots[n]); };
     await p.route('**/*', (r) => r.fulfill({ contentType: 'text/html', headers: head, body: '<!doctype html><body></body>' })); await p.goto('http://x.test/');
     await p.evaluate(([css, win]) => { if (css) { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [s]; } window.ReflashedWindowCSS = win; }, [css, rd('web/vendor/7css/7.scoped.css') + rd('web/ctxmenu.css')]);
-    for (const f of ['web/ctxmenu.js', 'airwasm/web/airsettings.js']) await p.evaluate(rd(f));
+    for (const f of ['web/ctxmenu.js', 'reflashed/web/airsettings.js']) await p.evaluate(rd(f));
     const menu = () => p.evaluate((q) => { window.got = 0; FlashContextMenu.show(20, 20, q).then((i) => { got = i && i.id; }); }, items);
     await menu(); await p.waitForTimeout(300); await snap('menu'); await p.mouse.move(60, 130); await p.waitForTimeout(300); await snap('submenu');
     const at = await p.evaluate(() => { const r = document.getElementById('flash-ctxmenu-host').shadowRoot.querySelector('[aria-haspopup] [role=menu]').lastChild.getBoundingClientRect(); return [r.left + 20, r.top + 10]; });

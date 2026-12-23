@@ -72,7 +72,7 @@ export async function copyAssets(outDir: string): Promise<void> {
 
   const files = [
     fromRoot('src/gl/gles2_sigs.json'),
-    fromRoot('airwasm/plat/gl_extra.json'),
+    fromRoot('reflashed/plat/gl_extra.json'),
     ...optionalAssets().map(([, file]) => file),
   ];
 

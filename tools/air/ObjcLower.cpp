@@ -1,5 +1,5 @@
 // Pass plugin "objc-lower": make AIR's Objective-C (Apple non-fragile ABI, armv7) runnable on the wasm
-// runtime in airwasm/objc/. Run before freeze-layout.
+// runtime in reflashed/objc/. Run before freeze-layout.
 //   - objc_msgSend[_stret](...) / objc_msgSendSuper2[_stret](...) become an IMP lookup
 //     (objc_msg_lookup / objc_msg_lookup_super2) and a direct indirect call with the call site's own
 //     signature; a nil receiver selects a per-signature function that returns zero.

@@ -4,7 +4,7 @@
 //   npm run build:site          build/site and build/reflashed-site.zip: to put on a web server
 //   npm run build:extension     build/extension: Chrome and Firefox extensions, unpacked and zipped
 //
-// W (or AIR_WASM) says where the native build is: see paths.ts.
+// W (or REFLASHED_WASM) says where the native build is: see paths.ts.
 
 import { existsSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
@@ -37,7 +37,7 @@ if (!(target in targets)) {
 }
 
 if (target !== 'web' && !existsSync(PLAYER_WASM)) {
-  console.error(`no ${PLAYER_WASM}: build it first (docs/HOWTO.md), or say where it is with W or AIR_WASM`);
+  console.error(`no ${PLAYER_WASM}: build it first (docs/HOWTO.md), or say where it is with W or REFLASHED_WASM`);
   process.exit(1);
 }
 

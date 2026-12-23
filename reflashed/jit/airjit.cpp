@@ -4,7 +4,7 @@
  * a method the JIT can take is verified with the JIT's own verifier (CodegenLIR as the code writer) and its
  * LIR is turned into a wasm function by wasmback.cpp; anything else goes to AIR's verifyMethod, after which
  * the method also gets a JIT->interpreter entry so compiled code can call it.
- * Compiled with airwasm/avmcfg/air-features-jit.h (JIT on, AIR's layouts kept; see that file).
+ * Compiled with reflashed/avmcfg/air-features-jit.h (JIT on, AIR's layouts kept; see that file).
  */
 #include "avmplus.h"
 #include "CodegenLIR.h"
@@ -51,7 +51,7 @@ void* airjit_newIfaceSite(MethodInfo* m)
     return s;
 }
 
-// JIT calls to a method that returns a Number (CodegenLIR, AIRWASM_JIT): a new MethodEnv's entry is
+// JIT calls to a method that returns a Number (CodegenLIR, REFLASHED_JIT): a new MethodEnv's entry is
 // BaseExecMgr::delegateInvoke, which returns an Atom; in wasm an indirect call must match the callee's type,
 // so resolve the entry first (as delegateInvoke does), then call it as a Number-returning function.
 double airjit_dcall(MethodEnv* env, int32_t argc, uint32_t* ap)

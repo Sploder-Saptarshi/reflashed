@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
   const ok = (n, v, x) => { if (!v) bad++; console.log((v ? 'ok   ' : 'FAIL ') + n + (v ? '' : ' ' + JSON.stringify(x))); };
   await p.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="background:#8c5"><p>Text of the page</p><p style="margin-top:430px">More text</p></body>' })); await p.goto('http://x.test/');
   await p.evaluate((c) => { window.ReflashedWindowCSS = c; window.$w = (q) => { const h = document.getElementById('flash-settings-host'); return h && h.shadowRoot.querySelector(q); }; window.focused = () => { let a = document.activeElement; while (a && a.shadowRoot) a = a.shadowRoot.activeElement; return a; }; }, rd('web/vendor/7css/7.scoped.css') + rd('web/ctxmenu.css'));
-  for (const f of ['web/ctxmenu.js', 'airwasm/web/airsettings.js']) await p.addScriptTag({ content: rd(f) });
+  for (const f of ['web/ctxmenu.js', 'reflashed/web/airsettings.js']) await p.addScriptTag({ content: rd(f) });
   const box = () => p.evaluate(() => { const w = $w('.window'); if (!w) return null; return [w.offsetLeft, w.offsetTop, w.offsetWidth, w.offsetHeight]; });
   const sel = () => p.evaluate(() => String(getSelection())), eq = (x, y) => JSON.stringify(x) === JSON.stringify(y), m = p.mouse;
   const dragTo = async (x, y, dx, dy, up = true) => { await m.move(x, y); await m.down(); await m.move(x + dx / 2, y + dy / 2); await m.move(x + dx, y + dy); if (up) await m.up(); };

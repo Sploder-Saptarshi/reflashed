@@ -61,7 +61,7 @@ index 9d0cba4..825ac9d 100644
      struct Config
      {
 -    #ifdef VMCFG_NANOJIT
-+    #if defined(VMCFG_NANOJIT) && defined(AIRWASM_JIT)
++    #if defined(VMCFG_NANOJIT) && defined(REFLASHED_JIT)
 +        // AIR's Config has no JIT fields; the wasm JIT keeps one process-wide copy.
 +        static nanojit::Config njconfig;
 +        static JitConfig jitconfig;
@@ -90,9 +90,9 @@ index 9d0cba4..825ac9d 100644
          uint32_t const          m_activeApiVersionSeriesMask;
  
 -#ifdef VMCFG_NANOJIT
-+#if defined(VMCFG_NANOJIT) && defined(AIRWASM_JIT)
++#if defined(VMCFG_NANOJIT) && defined(REFLASHED_JIT)
 +    public:
-+        static bool m_flushBindingCachesNextSweep;  // not in AIR's AvmCore; see airwasm/jit
++        static bool m_flushBindingCachesNextSweep;  // not in AIR's AvmCore; see reflashed/jit
 +    private:
 +#elif defined(VMCFG_NANOJIT)
          // when set, we flush all binding caches at the end of the next gc sweep.
@@ -208,7 +208,7 @@ index 2fd7909..b753c6e 100644
      using namespace nanojit;
  
 -    #if defined _MSC_VER && !defined AVMPLUS_ARM
-+    #if defined AIRWASM_JIT
++    #if defined REFLASHED_JIT
 +    // the wasm back end turns calls to this marker into its own setjmp (a wasm try/catch)
 +    extern "C" int airjit_setjmp_marker(void* jmpbuf, int);
 +    #  define SETJMP ((uintptr_t)airjit_setjmp_marker)
@@ -220,14 +220,14 @@ index 2fd7909..b753c6e 100644
  
  // include this outside any namespace to appease Eclipse CDT indigo C++ indexer.
  #include "../core/jit-calls.h"
-+#ifdef AIRWASM_JIT
++#ifdef REFLASHED_JIT
 +namespace avmplus {
 +    // AIR's interpreter library has no interface method tables, so interface calls look the
-+    // concrete method up at run time, cached per call site (airwasm/jit/airjit.cpp).
++    // concrete method up at run time, cached per call site (reflashed/jit/airjit.cpp).
 +    MethodEnv* airjit_iface(VTable* vtable, void* site);
 +    void* airjit_newIfaceSite(MethodInfo* m);
-+    extern "C" int air_poll_left;   // airwasm/plat/green.c
-+    // LIR -> wasm back end (airwasm/jit/wasmback.cpp); returns a function-table index or NULL.
++    extern "C" int air_poll_left;   // reflashed/plat/green.c
++    // LIR -> wasm back end (reflashed/jit/wasmback.cpp); returns a function-table index or NULL.
 +    GprMethodProc airjit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +    FUNCTION(FUNCADDR(airjit_iface), SIG2(P,P,P), airjit_iface)
 +    // a call to a method that returns a Number: the MethodEnv's entry can still be BaseExecMgr::delegateInvoke,
@@ -245,8 +245,8 @@ index 2fd7909..b753c6e 100644
  			branchAndSavePC(interrupted, interrupt_label);
          }
 +#else
-+#ifdef AIRWASM_JIT
-+        // the handler can return: it looks at the clock (script timeout) and lets the movie's workers run (airwasm/jit/airjit.cpp)
++#ifdef REFLASHED_JIT
++        // the handler can return: it looks at the clock (script timeout) and lets the movie's workers run (reflashed/jit/airjit.cpp)
 +        if (state->targetOfBackwardsBranch) {
 +            CodegenLabel& go_on = createLabel("go_on");
 +            suspendCSE();
@@ -273,7 +273,7 @@ index 2fd7909..b753c6e 100644
          }
          case OP_callinterface:
          {
-+#ifdef AIRWASM_JIT
++#ifdef REFLASHED_JIT
 +            LIns* vtable = loadVTable(obj, objType);
 +            method = callIns(FUNCTIONID(airjit_iface), 2, vtable, InsConstPtr(airjit_newIfaceSite((MethodInfo*)method_id)));
 +            opcode = OP_callmethod;   // from here on it is an ordinary call through a MethodEnv
@@ -293,7 +293,7 @@ index 2fd7909..b753c6e 100644
                  fid = FUNCTIONID(acalli);
                  break;
              }
-+#ifdef AIRWASM_JIT
++#ifdef REFLASHED_JIT
 +            if (rbt == BUILTIN_number) {
 +                (void)target;
 +                out = callIns(FUNCTIONID(airjit_dcall), 3, method, InsConst(argc, /*tainted*/true), apAddr);
@@ -333,7 +333,7 @@ index 2fd7909..b753c6e 100644
              log = pool->isVerbose(VB_jit,info) ? log : &sink;
          )
  
-+#ifdef AIRWASM_JIT
++#ifdef REFLASHED_JIT
 +        (void)log;
 +        GprMethodProc code = airjit_assemble(frag, info, *lir_alloc);
 +        PERFM_NTPROF_END("compile");
@@ -370,14 +370,14 @@ index 501f918..1cadc95 100644
          }
      }
  
-+#ifdef AIRWASM_JIT
-+    // LIR -> wasm back end (airwasm/jit/wasmback.cpp); returns a function-table index or NULL.
++#ifdef REFLASHED_JIT
++    // LIR -> wasm back end (reflashed/jit/wasmback.cpp); returns a function-table index or NULL.
 +    GprMethodProc airjit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +#endif
 +
      void* InvokerCompiler::assemble()
      {
-+#ifdef AIRWASM_JIT
++#ifdef REFLASHED_JIT
 +        return (void*)airjit_assemble(frag, method, *lir_alloc);
 +#else
          CodeMgr* codeMgr = method->pool()->codeMgr;
@@ -448,7 +448,7 @@ index 0696e02..e550c9d 100644
  
      public:
 -#ifdef VMCFG_NANOJIT
-+#if defined(VMCFG_NANOJIT) && defined(AIRWASM_JIT)
++#if defined(VMCFG_NANOJIT) && defined(REFLASHED_JIT)
 +        static CodeMgr* codeMgr;   // AIR's PoolObject has no slot: one CodeMgr for all pools
 +#elif defined(VMCFG_NANOJIT)
          CodeMgr* codeMgr;   // points to unmanaged memory and so, not traced
@@ -475,7 +475,7 @@ index 85c838c..b3e0ab3 100644
          bool pad[2];
  
 -#if  defined(VMCFG_NANOJIT) || defined(VMCFG_HALFMOON_AOT_RUNTIME)
-+#if  (defined(VMCFG_NANOJIT) && !defined(AIRWASM_JIT)) || defined(VMCFG_HALFMOON_AOT_RUNTIME)
++#if  (defined(VMCFG_NANOJIT) && !defined(REFLASHED_JIT)) || defined(VMCFG_HALFMOON_AOT_RUNTIME)
      private:
          ImtHolder       GC_STRUCTURE(imt);
  #endif
@@ -595,7 +595,7 @@ index c858377..6eadafe 100644
      friend class CodegenLIR;
      friend class halfmoon::JitFriend;
      friend class LirHelper;
-+#ifdef AIRWASM_JIT
++#ifdef REFLASHED_JIT
 +    // AIR's BaseExecMgr is 40 bytes; JIT state lives in statics (one core per process here).
 +    static OSR *current_osr;
 +    static JITObserver *jit_observer;

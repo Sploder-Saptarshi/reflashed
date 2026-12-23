@@ -19,7 +19,7 @@ grep -E "^$b " $T/weaken.txt 2>/dev/null | while read m pre; do
   sed -i -E "s/^define (dso_local )?([^@]*)@($pre[^(]*)\(/define weak \2@\3(/; s/^@($pre[^ ]*) = (internal |private )?/@\1 = weak /" "$out/$b.f.ll"; done
 grep -E "^$b " $T/irpatch.txt 2>/dev/null | while read -r m expr; do sed -i -E "$expr" "$out/$b.f.ll"; done
 if [ "$b" = Interpreter ]; then python3 -I $T/interpsplit.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && opt-18 -passes=simplifycfg "$out/$b.s.ll" -S -o "$out/$b.f.ll" && rm "$out/$b.s.ll"; fi
-# text selection and the caret in text fields (airwasm/plat/textdraw.c)
+# text selection and the caret in text fields (reflashed/plat/textdraw.c)
 if [ "$b" = edittext ]; then python3 -I $T/textdraw.py "$out/$b.f.ll" "$out/$b.s.ll" >> "$out/$b.log" && mv "$out/$b.s.ll" "$out/$b.f.ll" || { echo textdraw > "$out/$b.fail"; exit; }; fi
 # the background threads as coroutines (ThreadCoro.cpp); LLVM splits them in the default<O2> run below
 case "$b" in filestream|NetStream|AsyncAVDecoder|VP6Codec|FileReference|ShaderJobGlue|messagestream|microphone)

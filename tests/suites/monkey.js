@@ -1,7 +1,7 @@
 // node tools/tests/monkey.js <first seed> <count> <swf...>: random mouse, wheel, keyboard, text, resize, focus and volume input on each movie in turn,
 // through <reflashed-player>; prints the movies that stop, trap or hang, with the last inputs. A seed gives the same inputs, not the same timing.
 // Env: WASM, CHROME, N (inputs a movie, 120), SHOW=1 (every movie).
-const http=require('http'),fs=require('fs'),path=require('path'),{chromium}=require('playwright'),{map,types}=require('../../airwasm/web/sitesrv.js');
+const http=require('http'),fs=require('fs'),path=require('path'),{chromium}=require('playwright'),{map,types}=require('../../reflashed/web/sitesrv.js');
 const [s0,cnt,...files]=process.argv.slice(2),N=+process.env.N||120;
 const rng=s=>()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
 const html=`<body style="margin:0"><script>addEventListener('click',e=>{if(e.target.closest&&e.target.closest('a'))e.preventDefault()},true);window.open=()=>null;window.Reflashed={config:{autoplay:'on',scriptStuck:()=>true}}</script><script src=/reflashed.js></script><reflashed-player id=p style="display:block;width:550px;height:400px"></reflashed-player><textarea id=t></textarea>`;

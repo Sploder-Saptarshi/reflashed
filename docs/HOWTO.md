@@ -29,26 +29,26 @@ Browser for the tests: any Playwright whose `chromium.launch()` works, or `CHROM
 
 | Changed | Do |
 |---|---|
-| `web/`, `airwasm/web/` (JavaScript) | nothing: the tests serve the source files; `tools/make_site.sh` for the site |
-| `airwasm/objc`, `airwasm/plat`, `airwasm/rt`, `tools/air/airstubs.py` | `REARCHIVE=1 bash airwasm/player/build.sh $W` |
-| `airwasm/jit`, avmplus | delete the object in `$W/wj`, `bash airwasm/jit/build_jit.sh $W`, then `build.sh` as above |
+| `web/`, `reflashed/web/` (JavaScript) | nothing: the tests serve the source files; `tools/make_site.sh` for the site |
+| `reflashed/objc`, `reflashed/plat`, `reflashed/rt`, `tools/air/airstubs.py` | `REARCHIVE=1 bash reflashed/player/build.sh $W` |
+| `reflashed/jit`, avmplus | delete the object in `$W/wj`, `bash reflashed/jit/build_jit.sh $W`, then `build.sh` as above |
 | `tools/air/irpatch.txt`, `weaken.txt` | `GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/<module>.bc $W/wa` for each module named, look for `$W/wa/<module>.fail`, then `build.sh` |
-| for release | `bash airwasm/player/release.sh $W`, `bash airwasm/player/variant.sh $W nt`, `bash tools/make_site.sh`, `bash tools/make_extension.sh` |
+| for release | `bash reflashed/player/release.sh $W`, `bash reflashed/player/variant.sh $W nt`, `bash tools/make_site.sh`, `bash tools/make_extension.sh` |
 
 ## Tests
 
 `WASM=<player.wasm>` picks the player in all of them, `CHROME=<path>` the browser.
 
 ```bash
-node airwasm/web/aircorpus.js                         # 45/45; again with QS='&jit=0'
-(cd airwasm/web && node airtest.js st3dtri60.swf o.png)   # px [64,65,127,255]
-(cd airwasm/web && INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js eitest.swf)   # 14/14
+node reflashed/web/aircorpus.js                         # 45/45; again with QS='&jit=0'
+(cd reflashed/web && node airtest.js st3dtri60.swf o.png)   # px [64,65,127,255]
+(cd reflashed/web && INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js eitest.swf)   # 14/14
 QS='?test=1' node web/eltest.js                       # the element; PAGE=api: options, plug-in methods; PAGE=lcpage: LocalConnection
-node airwasm/web/settingstest.js                      # also capturetest, filetest, keytest, pagetest
+node reflashed/web/settingstest.js                      # also capturetest, filetest, keytest, pagetest
 node tools/tests/leak.js                              # nothing left after destroy()
 node tools/tests/adobe/run.js                         # traces against those recorded from Adobe's player
 node tools/tests/fuzz.js 0 500 *.swf                  # damaged copies of movies: prints those that trap or hang
-RUFFLE=<ruffle clone> OUT=res.json node airwasm/web/ruffle.js [regex]   # Ruffle's movies with Adobe's traces (about 4700)
+RUFFLE=<ruffle clone> OUT=res.json node reflashed/web/ruffle.js [regex]   # Ruffle's movies with Adobe's traces (about 4700)
 ```
 
 `PAGE=swfpage QS='?swf=align.swf&w=600&h=400&salign=tl' STEPS='w:2000;s:out.png' node web/eltest.js | grep REPORT` plays one movie
@@ -99,42 +99,42 @@ python3 -I tools/air/layoutcmp.py hmasm /tmp/x86full.txt
 python3 -I tools/air/fieldsdump.py <sdk>/lib/aot/lib/air-fields.arm-air.txt tools/air/avmplus_cc.sh -DAVMFEATURE_JIT=0 -DAVMFEATURE_AOT=1 -DAVMFEATURE_HALFMOON_AOT_RUNTIME=1
 ```
 
-## Session 61: AIR engine on wasm (airwasm/)
+## Session 61: AIR engine on wasm (reflashed/)
 
 ```bash
 # avmplus at the pinned commit, patched to AIR's layouts (outside the repo)
-git clone https://github.com/adobe/avmplus /home/user/airsrc/avmplus && (cd /home/user/airsrc/avmplus && git checkout 858d034 && git apply $OLDPWD/airwasm/avmplus-air32.patch)
+git clone https://github.com/adobe/avmplus /home/user/airsrc/avmplus && (cd /home/user/airsrc/avmplus && git checkout 858d034 && git apply $OLDPWD/reflashed/avmplus-air32.patch)
 clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/FreezeLayout.cpp -o tools/air/FreezeLayout.so
 # W = work dir with bc7/ (Session 59 extract of libRuntimeInterpreter armv7) and vmset_i.txt (module list)
 mkdir $W/wi && cat $W/vmset_i.txt | xargs -P4 -I{} bash tools/air/retarget.sh $W/bc7/{}.bc $W/wi
-airwasm/build.sh $W                         # -> $W/air.wasm
+reflashed/build.sh $W                         # -> $W/air.wasm
 python3 -I tools/air/abc_tests.py /tmp/abct # test and benchmark ABC files
-node airwasm/run.mjs $W/air.wasm /tmp/abct/t_add.abc /tmp/abct/b_intloop.abc
+node reflashed/run.mjs $W/air.wasm /tmp/abct/t_add.abc /tmp/abct/b_intloop.abc
 # native i386 reference from the same IR
 mkdir $W/ni && cat $W/vmset_i.txt | xargs -P4 -I{} bash tools/air/retarget_native.sh $W/bc7/{}.bc $W/ni
-airwasm/build_native.sh $W && $W/air_native /tmp/abct/b_intloop.abc
+reflashed/build_native.sh $W && $W/air_native /tmp/abct/b_intloop.abc
 # layout checks after changing the patch or avmcfg
-python3 -I tools/air/forcelayout.py <ir-ll-dir> airwasm/hcc.sh /tmp/force.cpp
-airwasm/hcc.sh /tmp/force.cpp -fsyntax-only -Xclang -fno-access-control -Xclang -fdump-record-layouts > /tmp/force.dump
+python3 -I tools/air/forcelayout.py <ir-ll-dir> reflashed/hcc.sh /tmp/force.cpp
+reflashed/hcc.sh /tmp/force.cpp -fsyntax-only -Xclang -fno-access-control -Xclang -fdump-record-layouts > /tmp/force.dump
 python3 -I tools/air/layoutcheck.py <ir-ll-dir> /tmp/force.dump
-python3 -I tools/air/vtcheck.py <ir-ll-dir> airwasm/hcc.sh avmplus::AvmCore avmplus::Toplevel
+python3 -I tools/air/vtcheck.py <ir-ll-dir> reflashed/hcc.sh avmplus::AvmCore avmplus::Toplevel
 ```
 
-## Session 62: JIT build and tests (airwasm/jit)
+## Session 62: JIT build and tests (reflashed/jit)
 
 ```bash
 clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/GcSpill.cpp -o tools/air/GcSpill.so
-airwasm/rebuild_all.sh $W              # retarget AIR modules (with gc-spill), JIT modules, link air.wasm and airj.wasm
-airwasm/jit/build_jit.sh $W            # JIT modules only (incremental); then: JIT=1 OUT=$W/airj.wasm airwasm/build.sh $W
+reflashed/rebuild_all.sh $W              # retarget AIR modules (with gc-spill), JIT modules, link air.wasm and airj.wasm
+reflashed/jit/build_jit.sh $W            # JIT modules only (incremental); then: JIT=1 OUT=$W/airj.wasm reflashed/build.sh $W
 python3 -I tools/air/abc_tests.py /tmp/abct
-node airwasm/run.mjs $W/airj.wasm /tmp/abct/b_fnloop.abc   # env: AIRJIT=0 (interpreter only), AIRJIT_ALL=1 (JIT all
+node reflashed/run.mjs $W/airj.wasm /tmp/abct/b_fnloop.abc   # env: AIRJIT=0 (interpreter only), AIRJIT_ALL=1 (JIT all
                                                            # builtins first), AIRJIT_TRACE=1, AIR_GC_MODE=2 (GC at every
                                                            # allocation), AIRJIT_DUMP=x.wasm (save a rejected module)
 python3 -I tools/air/jitlayoutdiff.py /tmp/force_i.dump /tmp/force_jit.dump   # layouts: interpreter vs JIT headers
 ```
 ```bash
 # Haxe-built JIT tests (apt-get install haxe): each tests/*.hx has class Main { static function run():String }
-airwasm/tests/run.sh $W/airj.wasm                 # JIT off vs on must match; GREEDY=1 adds a run with GC at every allocation
+reflashed/tests/run.sh $W/airj.wasm                 # JIT off vs on must match; GREEDY=1 adds a run with GC at every allocation
 # Haxe ABC loads in the bare VM after tools/air/abcrebase.py points flash.* classes at Object (no player classes yet);
 # Haxe features that need flash.Boot's player side (throw, {a:1} literals, Bool/UInt to String) fail in both modes.
 ```
@@ -152,7 +152,7 @@ ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/ret
 grep -h "trap id" $W/wa/*.log      # should list only *_NEON functions and CTPlayer::ComputeStackBase
 # player link (archive semantics; ObjC modules forced in)
 llvm-ar-18 rcs $W/pl/libair.a $(ls $W/wa/*.o | grep -v "sqlite3_all\|/MMgcPortMac.o\|/MacPortUtils.o")
-clang --target=wasm32 -O2 -ffreestanding -nostdlib -fno-builtin-malloc -c airwasm/objc/objc.c -o $W/pl/objc.o
+clang --target=wasm32 -O2 -ffreestanding -nostdlib -fno-builtin-malloc -c reflashed/objc/objc.c -o $W/pl/objc.o
 ```
 
 ## Session 64: AIR player in the browser
@@ -162,18 +162,18 @@ W=/home/user/dl/air/w
 for p in AsmFix ObjcLower TraceFn; do clang++-18 -shared -fPIC -O1 $(llvm-config-18 --cxxflags) tools/air/$p.cpp -o tools/air/$p.so; done
 # one module again (e.g. after an AsmFix change); REARCHIVE=1 rebuilds pl/libair.a
 bash tools/air/retarget.sh $W/bc7/CTPlayer.bc $W/wa
-# the player: framework ObjC (airwasm/objc/fw), plat/, generated GL entry points, stubs, link -> $W/pl/air_player.wasm
-REARCHIVE=1 bash airwasm/player/build.sh $W
+# the player: framework ObjC (reflashed/objc/fw), plat/, generated GL entry points, stubs, link -> $W/pl/air_player.wasm
+REARCHIVE=1 bash reflashed/player/build.sh $W
 # headless boot on a mock WebGL2 (GL call counts); TRACE=1 first ObjC send per class/selector, TRACE=2 every send,
 # VFSTRACE=1 missing paths, STACK=1 stack on failure
-node airwasm/player/run.mjs $W/pl/air_player.wasm tools/tests/st3dtri60.swf 2000
+node reflashed/player/run.mjs $W/pl/air_player.wasm tools/tests/st3dtri60.swf 2000
 # C++ function-entry trace: retarget a module with AIR_TRACE=<regex>, rebuild, run (TRACEN=n first n, TRACEAFTER=ms all later)
 AIR_TRACE='_ZN10CorePlayer' bash tools/air/retarget.sh $W/bc7/splayer.bc $W/wa
 # Chromium (scratch install; HOWTO note above): /home/user/work/nodetools + /tmp/chromium
-NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/airtest.js st3dtri60.swf out.png
+NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node reflashed/web/airtest.js st3dtri60.swf out.png
 #   prints the stage pixel at PX (default 160,120, top-left coords); QS='&gllog=1' GLLOG=1 dumps GL calls; LOG=1 page log
 ```
-- Page: airwasm/web/air.html?swf=<url> (air.js boots air_player.wasm with airhost.js + airgl.js + ../../web/gles2.js on WebGL2).
+- Page: reflashed/web/air.html?swf=<url> (air.js boots air_player.wasm with airhost.js + airgl.js + ../../web/gles2.js on WebGL2).
 - AIR's iOS launcher reads the descriptor from Info.plist keys (CTInitialWindowContent, CTNamespaceURI, renderMode, ...), as ADT writes them; airhost.js bundle() writes them, plus UILaunchStoryboardName (without it the launch orientation is 0 and AIR rotates the stage to portrait).
 
 ## Session 65: AIR player FPS, keys, error tracing
@@ -182,25 +182,25 @@ NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwa
 export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
 # FPS (presents per 5 s), keys at given times, screenshots
 TESTDIR=/home/user/work/swf_user QS='&test=1' PERF=75000 KEYS="20000:Enter,40000:Enter" SHOTS="30000,74000" \
-  node airwasm/web/airfps.js sm64.swf /tmp/sm      # -> /tmp/sm_30s.png ...
+  node reflashed/web/airfps.js sm64.swf /tmp/sm      # -> /tmp/sm_30s.png ...
 # every error the engine throws / uncaught errors: page query jittrace=4 (LOG=1 prints the page log)
-TESTDIR=... QS='&jittrace=4' LOG=1 node airwasm/web/airfps.js x.swf
+TESTDIR=... QS='&jittrace=4' LOG=1 node reflashed/web/airfps.js x.swf
 # player without the JIT
-NOJIT=1 bash airwasm/player/build.sh $W
+NOJIT=1 bash reflashed/player/build.sh $W
 # IR patches per module (tools/air/irpatch.txt) apply on retarget; after editing, retarget that module and REARCHIVE=1
 ```
 
 ## Session 66: ExternalInterface, LocalConnection, FlashVars, AVM1 field matching
 
 ```bash
-cd airwasm/web; export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
+cd reflashed/web; export NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium
 INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js eitest.swf     # EITEST DONE 14/14
 INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js lctest.swf     # both roles, got=1
 # LocalConnection between tabs (receiver page + sender page, page query &lctrace=1 logs block syncs)
 INIT=../../tools/tests/eitest_init.js WAIT=12000 SETTLE=11000 QS='&flashvars=role%3Drecv' \
   PAGE2='lctest.swf&flashvars=role%3Dsend' node airtest.js lctest.swf                     # recv got=1, send status
 # link map of the player
-LINKMAP=1 bash airwasm/player/build.sh $W     # -> $W/pl/air_player.map
+LINKMAP=1 bash reflashed/player/build.sh $W     # -> $W/pl/air_player.map
 # AVM1 field matching (FP35 Debugger arm64 slice in $FP; outputs are data, not committed)
 T=tools/air; for s in LayoutDump FieldUse; do clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) $T/$s.cpp -o $T/$s.so; done
 ls $W/bc7/*.bc | xargs -P8 -I{} sh -c 'b=$(basename {} .bc); opt-18 -load-pass-plugin=$T/LayoutDump.so -passes=layout-dump -disable-output {} > $W/layout/v7/$b.txt'   # same for a64/bc -> layout/a64
@@ -220,10 +220,10 @@ llvm-lipo-18 "$FP" -thin arm64 -output fp35dbg_arm64        # FP35 Debugger, arm
 # the table: runs fp35lift until the lift is clean; writes fp35.tsv, fp35lift.log, fp35.bc in the work dir
 #   roots0.txt holds the root functions (here _ZN10CorePlayer15HandleDoActionsEb); FP35DBG='Type+0xoff' traces one row
 cd /home/user/work/fp35lift && W=/home/user/dl/air/w python3 -I $REPO/tools/air/fp35tables.py ./fp35lift fp35dbg_arm64 $W/bc7 . roots0.txt 30
-cp fp35.bc $W/fp35/fp35.bc && bash $REPO/airwasm/player/build.sh $W      # lifted code + MMgc bridge go in
+cp fp35.bc $W/fp35/fp35.bc && bash $REPO/reflashed/player/build.sh $W      # lifted code + MMgc bridge go in
 # AVM1 smoke tests (green = right, t_false red)
 python3 -I tools/avm1smoke.py
-cd airwasm/web && for t in t_true t_false t_eq t_add t_var t_lt t_str; do TESTDIR=../../tools/tests/avm1 node airtest.js $t.swf /tmp/$t.png | grep px; done
+cd reflashed/web && for t in t_true t_false t_eq t_add t_var t_lt t_str; do TESTDIR=../../tools/tests/avm1 node airtest.js $t.swf /tmp/$t.png | grep px; done
 # a wasm stack for an error: page query &stack=1 (QS='&stack=1' LOG=1 with airtest.js)
 ```
 
@@ -234,16 +234,16 @@ W=/home/user/dl/air/w; export NODE_PATH=/home/user/work/nodetools/node_modules C
 python3 -I tools/air/fp35global.py /home/user/work/fp35lift/fp35dbg_arm64 $W/fp35/global.swf   # FP35's AS2 setup movie (data)
 # retarget: AIR_OPT (default O2, empty = off) and AIR_NEON (default 1) apply to every module; full run:
 ls $W/bc7/*.bc | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/retarget.sh {} $W/wa
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W     # pl/air_player.opt.wasm(.br)
-# airtest.js additions (from airwasm/web or with the path):
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W     # pl/air_player.opt.wasm(.br)
+# airtest.js additions (from reflashed/web or with the path):
 #   CLICK=x,y,right MENUPICK=<label>   right-click, print the menu, pick an item
 #   WHEEL=x,y,deltaY   KEYAT=20:Enter,40:Enter   RELOAD=1 (SharedObjects come back)   PAGESHOT=file.png
 #   PERF=ms [WARM=ms] [PROF=x.cpuprofile -> python3 -I tools/cpuprof.py x.cpuprofile]   MEMLOG=ms,n
 #   page query: &jit=0, &glerrors, &nostore, &stack=N
-TESTDIR=/home/user/work/swf_user KEYAT=20:Enter,40:Enter WARM=10000 PERF=15000 node airwasm/web/airtest.js sm64.swf x.png
-TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node airwasm/web/airtest.js sm64.swf x.png
+TESTDIR=/home/user/work/swf_user KEYAT=20:Enter,40:Enter WARM=10000 PERF=15000 node reflashed/web/airtest.js sm64.swf x.png
+TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node reflashed/web/airtest.js sm64.swf x.png
 # the element with the AIR engine: window.Reflashed = { config: { engine: 'air' } } or ?engine=air;
-# AIR_WASM=$W/pl/air_player.opt.wasm tools/make_site.sh adds it to the site
+# REFLASHED_WASM=$W/pl/air_player.opt.wasm tools/make_site.sh adds it to the site
 ```
 
 ## Session 69: rebuilding the AIR player in a new workspace
@@ -251,7 +251,7 @@ TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node airwasm/web/airtest.js sm64
 **`tools/build_all.sh` now does all of this in one command (Session 79);** the steps below are what it runs.
 
 ```bash
-REPO=/home/user/flash-wasm-recomp W=/home/user/dl/air/w FP35=/home/user/work/fp35lift
+REPO=$PWD W=/home/user/dl/air/w FP35=/home/user/work/fp35lift
 apt-get install -y llvm-18-dev llvm-14 binaryen && python3 -m pip install brotli     # llvm-dis-14: typed-pointer IR
 curl -LO https://airdownload.adobe.com/air/win/download/32.0/AIRSDK_Compiler.zip      # sha256 0a1fc18e...d28c (Session 59)
 unzip AIRSDK_Compiler.zip lib/aot/lib/libRuntimeInterpreter.arm-air.a -d sdk; L=sdk/lib/aot/lib/libRuntimeInterpreter.arm-air.a
@@ -277,8 +277,8 @@ python3 -I tools/air/fieldmatch.py $W/fielduse $FP35/fp35fields2.json $FP35/fiel
 echo _ZN10CorePlayer15HandleDoActionsEb > $FP35/roots0.txt
 (cd $FP35 && python3 -I $REPO/tools/air/fp35tables.py ./fp35lift fp35dbg_arm64 $W/bc7 . roots0.txt 30)   # 230 functions
 mkdir -p $W/fp35 && cp $FP35/fp35.bc $W/fp35/ && python3 -I tools/air/fp35global.py $FP35/fp35dbg_arm64 $W/fp35/global.swf
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W      # builds the JIT first if $W/wj is empty
-NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/aircorpus.js      # 41/41
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W      # builds the JIT first if $W/wj is empty
+NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node reflashed/web/aircorpus.js      # 41/41
 ```
 - The JIT is always linked (NOJIT=1 to leave it out); pages turn it off with `?jit=0`.
 - JIT debugging of "function signature mismatch": record the target and `ci->_typesig` before each indirect call in
@@ -287,7 +287,7 @@ NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwa
 ## Session 70: AIR only
 
 ```bash
-# the site (AIR engine only): needs the release player from airwasm/player/release.sh
+# the site (AIR engine only): needs the release player from reflashed/player/release.sh
 bash tools/make_site.sh /tmp/reflashed-site.zip      # unzip, then: python3 serve.py 8080 in reflashed-site/
 # <reflashed-player> API tests (web/eltest.js serves the site layout from the source tree; AIRW / WASM pick the player)
 QS='?test=1' node web/eltest.js                       # every check ok (test=1: preserveDrawingBuffer for the probes)
@@ -300,7 +300,7 @@ PAGE=lcpage QS='?test=1' node web/eltest.js
 # FP35's own Settings movie (Adobe data: work directory only); make_site.sh copies it into site/assets/
 python3 -I tools/air/fp35settings.py /home/user/work/fp35lift/fp35dbg_arm64 $W/fp35/settings.swf
 # after changing tools/air/fp35/calls.tsv or plat/mmgc: regenerate the FP35 tables (Session 67), copy fp35.bc to $W/fp35,
-# then REARCHIVE=1 bash airwasm/player/build.sh $W. After changing weaken.txt: retarget the module named there first.
+# then REARCHIVE=1 bash reflashed/player/build.sh $W. After changing weaken.txt: retarget the module named there first.
 ```
 - Sound-clock test: a suspended AudioContext resumed after 10 s must not leave a gap in presents (dojo-style movies
   with stream sound); compare the `presents` counter in `host.stats()` frame to frame.
@@ -308,10 +308,10 @@ python3 -I tools/air/fp35settings.py /home/user/work/fp35lift/fp35dbg_arm64 $W/f
 ## Session 72: two players (tail calls / none)
 
 ```bash
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W   # air_player.wasm: tail calls
-bash airwasm/player/variant.sh $W nt          # $W/v_nt/pl/air_player.opt.wasm: no tail calls (Chrome 95-111, Firefox 100-120, Safari)
-bash tools/make_site.sh out.zip               # ships both (AIR_WASM, AIR_WASM_NT); reflashed.js picks by WebAssembly.validate
-WASM=$W/v_nt/pl/air_player.wasm node airwasm/web/aircorpus.js                # corpus on the nt player
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W   # air_player.wasm: tail calls
+bash reflashed/player/variant.sh $W nt          # $W/v_nt/pl/air_player.opt.wasm: no tail calls (Chrome 95-111, Firefox 100-120, Safari)
+bash tools/make_site.sh out.zip               # ships both (REFLASHED_WASM, REFLASHED_WASM_NT); reflashed.js picks by WebAssembly.validate
+WASM=$W/v_nt/pl/air_player.wasm node reflashed/web/aircorpus.js                # corpus on the nt player
 NOTAIL=1 WASM=/nonexistent QS='?test=1' node web/eltest.js                   # the polyfill must pick air_player_nt.wasm
 wasm-dis $W/v_nt/pl/air_player.opt.wasm | grep -c return_call               # 0
 ```
@@ -323,8 +323,8 @@ wasm-dis $W/v_nt/pl/air_player.opt.wasm | grep -c return_call               # 0
 ```bash
 # after changing tools/air/irpatch.txt: retarget the modules it names in both players
 for m in SecurityContext SystemSecurityGlue LoaderInfoGlue; do GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/$m.bc $W/wa; done
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
-node airwasm/web/aircorpus.js sec_sandbox       # sandboxType remote, allowDomain works, loaderInfo.url http
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W && bash reflashed/player/variant.sh $W nt
+node reflashed/web/aircorpus.js sec_sandbox       # sandboxType remote, allowDomain works, loaderInfo.url http
 # a site-locked SWF as if served from its own site: Chromium --host-resolver-rules='MAP www.example.com:80 127.0.0.1:<port>'
 ```
 
@@ -333,8 +333,8 @@ node airwasm/web/aircorpus.js sec_sandbox       # sandboxType remote, allowDomai
 ```bash
 # after changing irpatch.txt / weaken.txt (sharedobject, privacyui, SecurityContext): retarget those modules, then both players
 for m in sharedobject privacyui SecurityContext; do GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/$m.bc $W/wa; done
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
-node airwasm/web/aircorpus.js so_rules sharedobj          # Flash Player's SharedObject rules
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W && bash reflashed/player/variant.sh $W nt
+node reflashed/web/aircorpus.js so_rules sharedobj          # Flash Player's SharedObject rules
 # where saves go: QS='&verbose=1' LOG=1 node airtest.js x.swf | grep '\[vfs\] write'   (Documents/#SharedObjects/<random>/<host>/<path>/)
 # a storage request by hand: the site, a movie that flushes > 100 KB, then Allow / Deny in the Settings movie
 ```
@@ -344,14 +344,14 @@ node airwasm/web/aircorpus.js so_rules sharedobj          # Flash Player's Share
 ```bash
 # after changing irpatch.txt (Runtime, CTContentPlayer, PlayerAvmCore): retarget those modules, then both players
 for m in Runtime CTContentPlayer PlayerAvmCore; do echo $W/bc7/$m.bc; done | GCSPILL_SAFE=$W/nogc_full.txt xargs -P3 -I{} bash tools/air/retarget.sh {} $W/wa
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
-node airwasm/web/aircorpus.js app_domain api_surface
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W && bash reflashed/player/variant.sh $W nt
+node reflashed/web/aircorpus.js app_domain api_surface
 # the API diff: AIR (AbcData / PlayerAvmCore IR) against FP35 (Mach-O) at a SWF version; --plan prints airapi.py's tables
 llvm-dis-18 $W/bc7/AbcData.bc -o /tmp/abcdata.ll; llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o /tmp/pac.ll
 python3 -I tools/air/apidiff.py /tmp/abcdata.ll /tmp/pac.ll /home/user/work/fp35lift/fp35dbg_arm64 --swf 32
 python3 -I tools/air/apidiff.py --plan /tmp/abcdata.ll /tmp/pac.ll /home/user/work/fp35lift/fp35dbg_arm64
 # the corpus without the JIT
-QS='&jit=0' node airwasm/web/aircorpus.js
+QS='&jit=0' node reflashed/web/aircorpus.js
 ```
 
 
@@ -360,11 +360,11 @@ QS='&jit=0' node airwasm/web/aircorpus.js
 ```bash
 # AIR_NEON now reaches AsmFix (retarget.sh exports it first); the modules with NEON paths:
 for m in raster bmpfilters geom jdcolor jidctint mcbmpcache; do echo $W/bc7/$m.bc; done | GCSPILL_SAFE=$W/nogc_full.txt xargs -P4 -I{} bash tools/air/retarget.sh {} $W/wa
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W && bash reflashed/player/variant.sh $W nt
 # frame cost and a profile; DPR=2 runs the page at devicePixelRatio 2 (airtest.js)
-TESTDIR=<dir> WARM=8000 PERF=8000 [DPR=2] [PROF=/tmp/x.cpuprofile] node airwasm/web/airtest.js rainbow.swf o.png
+TESTDIR=<dir> WARM=8000 PERF=8000 [DPR=2] [PROF=/tmp/x.cpuprofile] node reflashed/web/airtest.js rainbow.swf o.png
 python3 -I tools/cpuprof.py /tmp/x.cpuprofile
-# a C function of an AIR module replaced from airwasm/plat: rename it in irpatch.txt (define -> air_orig_X, plus a
+# a C function of an AIR module replaced from reflashed/plat: rename it in irpatch.txt (define -> air_orig_X, plus a
 # declare of the original name), write the original name in a plat/*.c file, retarget the module, build
 # Settings panel: right-click > Settings... on <reflashed-player> at several sizes (the panel sits in the shadow root)
 # Loading another SWF: site/index.html, pick files one after another with page.setInputFiles('#pick', f)
@@ -375,17 +375,17 @@ python3 -I tools/cpuprof.py /tmp/x.cpuprofile
 ```bash
 # after changing irpatch.txt's Runtime lines: retarget Runtime, build both players
 GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/Runtime.bc $W/wa
-REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W && bash airwasm/player/variant.sh $W nt
+REARCHIVE=1 bash reflashed/player/build.sh $W && bash reflashed/player/release.sh $W && bash reflashed/player/variant.sh $W nt
 # every engine error with the ActionScript methods on the stack; several clicks (x,y,button,wait ms after;...)
 TESTDIR=<dir> MOUSEAT=6000 CLICK='240,183,left,6000;150,230,left,8000;355,378,left,0' MOUSEWAIT=20000 WAIT=45000 \
-  LOG=1 QS='&jittrace=4' node airwasm/web/airtest.js algorithmcrew_109.swf o.png
+  LOG=1 QS='&jittrace=4' node reflashed/web/airtest.js algorithmcrew_109.swf o.png
 ```
 
 ## Session 78: typing into an input field in a test
 
 ```bash
 TESTDIR=<dir> MOUSEAT=20000 CLICK='275,242,left,4000;273,335,left,4000;300,150,left,1500' TYPE='Bob' WAIT=60000 SETTLE=500 \
-  node airwasm/web/airtest.js stick-rpg.swf o.png
+  node reflashed/web/airtest.js stick-rpg.swf o.png
 ```
 
 ## Session 79: exactness tests, reference players
@@ -412,11 +412,11 @@ XDG_RUNTIME_DIR=/run/user/0 WINEPREFIX=<dir> WINEARCH=win32 DISPLAY=:77 wine fla
 
 ```bash
 git clone --depth 1 -b n7.1.1 https://github.com/FFmpeg/FFmpeg ffmpeg
-bash airwasm/player/build_ff.sh ffmpeg $W     # H.264, AAC, MP3 -> $W/ff; applies airwasm/ff/ffmpeg.patch to the clone
+bash reflashed/player/build_ff.sh ffmpeg $W     # H.264, AAC, MP3 -> $W/ff; applies reflashed/ff/ffmpeg.patch to the clone
 bash tools/air/vp6c.sh $W                     # VP6's C routines from the arm64 slice -> $W/bc7/vp6c.bc
 GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/vp6c.bc $W/wa
-REARCHIVE=1 bash airwasm/player/build.sh $W
-# to change the decoders: edit the clone, then: git -C ffmpeg diff > airwasm/ff/ffmpeg.patch
+REARCHIVE=1 bash reflashed/player/build.sh $W
+# to change the decoders: edit the clone, then: git -C ffmpeg diff > reflashed/ff/ffmpeg.patch
 ```
 
 FFmpeg is LGPL 2.1 in this configuration (no GPL parts) and linked into the player: whoever hands out the built player
@@ -454,16 +454,16 @@ the browser's software decoder, for testing without a GPU. `player.host.videoSta
 
 ```bash
 export CHROME=/opt/pw-browsers/chromium
-node airwasm/web/keytest.js         # keys, focus, clipboard, input methods, hit areas (real browser events)
-node airwasm/web/settingstest.js    # the Settings panel
-node airwasm/web/filetest.js        # file dialogs: load, save, download, upload
-node airwasm/web/pagetest.js        # links, allowScriptAccess, allowNetworking (alone: it waits on timers)
+node reflashed/web/keytest.js         # keys, focus, clipboard, input methods, hit areas (real browser events)
+node reflashed/web/settingstest.js    # the Settings panel
+node reflashed/web/filetest.js        # file dialogs: load, save, download, upload
+node reflashed/web/pagetest.js        # links, allowScriptAccess, allowNetworking (alone: it waits on timers)
 ```
 
 Ruffle's SWF tests hold what Adobe's players print. They need a clone of github.com/ruffle-rs/ruffle outside this repository:
 
 ```bash
-RUFFLE=~/ruffle OUT=/tmp/r.json node airwasm/web/ruffle.js 'avm2/focus'     # no filter: all of them, some 15 minutes
+RUFFLE=~/ruffle OUT=/tmp/r.json node reflashed/web/ruffle.js 'avm2/focus'     # no filter: all of them, some 15 minutes
 ```
 
 Our own movies with Adobe's output beside them (geometry, maths, dates, recursion, Stage3D software mode, AS2 loading AS3):
@@ -501,7 +501,7 @@ Test movies (haxe 4; the command for each is in its first lines): `tools/tests/w
 `tools/tests/fxbench` (times of blend modes and filters, to compare with Adobe's player). `tools/tests/adobe/run.js` runs small
 movies against recorded Adobe output.
 
-Ruffle's corpus: `RUFFLE=<clone> V=1 OUT=r.json node airwasm/web/ruffle.js [regex]`.
+Ruffle's corpus: `RUFFLE=<clone> V=1 OUT=r.json node reflashed/web/ruffle.js [regex]`.
 
 ## Session 84: page parameters and the JavaScript API
 
@@ -529,8 +529,8 @@ node tools/tests/menuwin.js                                               # the 
 ## Session 86: camera and microphone
 
 ```bash
-node airwasm/web/capturetest.js          # WASM=<player> SETTINGS_SWF=<settings.swf> SHOTS=<dir> ONLY=<part> V=1; Chromium's fake devices
-DISPLAY=:77 FIREFOX=<firefox> node airwasm/web/captureff.js   # the device tabs in Firefox (its fake devices)
+node reflashed/web/capturetest.js          # WASM=<player> SETTINGS_SWF=<settings.swf> SHOTS=<dir> ONLY=<part> V=1; Chromium's fake devices
+DISPLAY=:77 FIREFOX=<firefox> node reflashed/web/captureff.js   # the device tabs in Firefox (its fake devices)
 ```
 
 Its movie: `haxe -main Main -swf capture.swf -swf-version 11.8` from `tools/tests/hx/capture.hx` (copied to `Main.hx`).
@@ -612,7 +612,7 @@ Old builds: archive.mozilla.org (with `distribution/policies.json` `DisableAppUp
 
 ```bash
 CHROME=/path/to/chrome-95..111 DISPLAY=:77 RUFFLE_JS=... node tools/tests/extension/oldchrome.js build/extension/chrome95   # one browser on a display: a covered window gets a frame a second
-git -C <ffmpeg> checkout . && bash airwasm/player/build_ff.sh <ffmpeg> $W    # after a change of ffmpeg.patch: it is applied to clean sources only
+git -C <ffmpeg> checkout . && bash reflashed/player/build_ff.sh <ffmpeg> $W    # after a change of ffmpeg.patch: it is applied to clean sources only
 ```
 
 The site has `.br` copies beside its scripts, tables and fonts. `serve.py` sends them; nginx does with `brotli_static on`, others send the plain files.
@@ -620,13 +620,13 @@ The site has `.br` copies beside its scripts, tables and fonts. `serve.py` sends
 ## Session 98: blending in older Firefox, Ruffle's API
 
 - `node tools/tests/extension/run.js <out>/chrome` has pages for a site's own `fetch()` (`ONLY=archive`) and for `<ruffle-embed>`, `<video>` and YouTube (`ONLY=forms`).
-- `airwasm/player/release.sh` needs `wasm-dis` (Binaryen, beside `wasm-opt`) and stops with "use a shuffle there" if a bitselect has a constant mask.
+- `reflashed/player/release.sh` needs `wasm-dis` (Binaryen, beside `wasm-opt`) and stops with "use a shuffle there" if a bitselect has a constant mask.
 - A Firefox bug in optimised wasm shows from the start with `javascript.options.wasm_baselinejit` set to `false`.
 
 ## Session 99: the context menu against Flash's
 
 ```bash
 node tools/tests/menus.js            # 50 right-clicks on 26 small movies (about a minute; needs python3, and haxe for the ActionScript 3 ones); menus.txt has what Flash shows
-CLICK=230,230,right MENUPICK=Box TESTDIR=<dir> node airwasm/web/airtest.js x.swf out.png    # (in airwasm/web) prints a menu and chooses an item; HOLD=key+key:seconds holds keys
+CLICK=230,230,right MENUPICK=Box TESTDIR=<dir> node reflashed/web/airtest.js x.swf out.png    # (in reflashed/web) prints a menu and chooses an item; HOLD=key+key:seconds holds keys
 ONLY=ruffleopt RUFFLE_JS=... node tools/tests/extension/run.js build/extension/chrome       # Ruffle's options; ONLY=file: a movie from the computer
 ```

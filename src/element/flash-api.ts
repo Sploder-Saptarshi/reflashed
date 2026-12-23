@@ -3,7 +3,7 @@
 
 import type { PageCall } from '../player/options';
 
-/** The numbers of the calls in airwasm/plat/pageapi.c. */
+/** The numbers of the calls in reflashed/plat/pageapi.c. */
 const Op = {
   GetVariable: 1,
   SetVariable: 2,

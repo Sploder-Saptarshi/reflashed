@@ -1,7 +1,7 @@
 build/
 package-lock.json
 src/gl/gles2_sigs.json
-airwasm/
+reflashed/
 tests/movies/
 tests/pages/vars.txt
 *.md

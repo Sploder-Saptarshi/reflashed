@@ -2,7 +2,7 @@
 // tone.swf's sound has no gaps while the page gets no animation frames (a hidden tab), the movie goes on there at about 10 frames a second;
 // sound the browser blocks goes on unheard and is heard after a click or key, also one outside the movie's frame; an audio clock that stands still holds nothing up.
 'use strict';
-const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process'), { chromium } = require('playwright'), { map, types } = require('../../airwasm/web/sitesrv.js');
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process'), { chromium } = require('playwright'), { map, types } = require('../../reflashed/web/sitesrv.js');
 // in the page: every buffer that is scheduled, and a switch that stops animation frames as a hidden page does
 const SPY = `{ const st = window.au = { ctx: [], n: 0, gap: 0, end: 0, stop: false, frozen: false }, A = window.AudioContext, raf = window.requestAnimationFrame.bind(window), held = [];
   window.AudioContext = class extends A { constructor(...a) { super(...a); st.ctx.push(this); } get currentTime() { return st.frozen ? (st.at = st.at || super.currentTime) : super.currentTime; } };

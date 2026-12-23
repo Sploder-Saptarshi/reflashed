@@ -1,10 +1,10 @@
 # lcabc.py <PlayerAvmCore.ll> <out.c>: AIR for iOS ships flash.net.LocalConnection as an AS3 stub (empty methods,
 # isSupported false) although the C++ LocalConnectionObject is compiled in. This writes a copy of avmglue's ABC
 # (avmplus::NativeID::avmglue_abc_data) with the LocalConnection methods made native (their bodies removed, so the
-# parser accepts them) and isSupported returning true, plus the method ids, in the order airwasm/plat/lconn.c's
+# parser accepts them) and isSupported returning true, plus the method ids, in the order reflashed/plat/lconn.c's
 # thunks expect. The copy keeps the original's size (the removed bodies leave zero padding, which the parser ignores).
 # flash.ui.ContextMenu, ContextMenuItem and ContextMenuBuiltInItems are stubs there too (isSupported false, every
-# property null): their properties become native (airwasm/plat/ctxmenu.c binds them to ContextMenuObject and
+# property null): their properties become native (reflashed/plat/ctxmenu.c binds them to ContextMenuObject and
 # ContextMenuItemObject, also compiled in), isSupported true, and ContextMenuItem's constructor puts its four arguments
 # into caption, separatorBefore, enabled, visible. airstubs.py does the rest (ContextMenu's constructor and clone, clipboard
 # items, and other stub classes).

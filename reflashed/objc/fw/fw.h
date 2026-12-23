@@ -42,7 +42,7 @@ IMP objc_msg_lookup(id, SEL); IMP class_getMethodImplementation(Class, SEL);
 void _objc_rootRetain(id); int _objc_rootRelease(id); uint32_t _objc_rootRetainCount(id);
 void *_Block_copy(const void *); void _Block_release(const void *);
 
-// host (JS) services, see airwasm/player
+// host (JS) services, see reflashed/player
 void host_log(const char *s, int n);
 void host_objc_unimpl(const char *cls, const char *what);
 double host_now(void);     // ms, monotonic

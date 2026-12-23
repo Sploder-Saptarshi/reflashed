@@ -5,15 +5,16 @@
 set -e
 W=$1; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air; A=${AVMPLUS:-/home/user/airsrc/avmplus}
 mkdir -p $W/wj/bc
-# what AIR defines: the VM-only set (wi/, rebuild_all.sh) or, for the player, every retargeted module (wa/)
-AD=$W/wi; ls $AD/*.o > /dev/null 2>&1 || AD=$W/wa
-[ -f $W/wj/airdefs.txt ] || for f in $AD/*.o; do llvm-nm-18 --defined-only $f 2>/dev/null; done | awk '{print $2, $3}' | sort -u > $W/wj/airdefs.txt
+# what AIR defines: every retargeted module
+[ -f $W/wj/airdefs.txt ] || for f in $W/wa/*.o; do llvm-nm-18 --defined-only $f 2>/dev/null; done | awk '{print $2, $3}' | sort -u > $W/wj/airdefs.txt
 SRCS=${JIT_SRCS:-"$A/core/CodegenLIR.cpp $A/core/LirHelper.cpp $A/core/InvokerCompiler.cpp $A/core/Verifier.cpp $A/core/FrameState.cpp $A/core/Coder.cpp
  $A/core/MethodEnv.cpp $A/nanojit/LIR.cpp $A/nanojit/Allocator.cpp $A/nanojit/Containers.cpp $A/nanojit/njconfig.cpp
  $A/nanojit/CodeAlloc.cpp $D/jit/airjit.cpp $D/jit/wasmback.cpp $D/jit/jitstubs.cpp $A/MMgc/GCGlobalNew.cpp $A/nanojit/Fragmento.cpp"}
+# a header that changed since the last build changes every object
+NEWEST_HEADER=$(ls -t $A/core/*.h $A/nanojit/*.h $A/MMgc/*.h $D/avmcfg/* $D/jit/*.h 2>/dev/null | head -1)
 for s in $SRCS; do
   b=$(basename $s .cpp)
-  if [ ! -f $W/wj/$b.o ] || [ $s -nt $W/wj/$b.o ] || [ -n "$FORCE" ]; then
+  if [ ! -f $W/wj/$b.o ] || [ $s -nt $W/wj/$b.o ] || [ $NEWEST_HEADER -nt $W/wj/$b.o ] || [ -n "$FORCE" ]; then
     FEAT=air-features-jit.h $D/hcc.sh $s -Xclang -fno-access-control -O2 -emit-llvm -c -o $W/wj/bc/$b.raw.bc
     python3 -I $T/jitprep.py $W/wj/bc/$b.raw.bc $W/wj/airdefs.txt $W/wj/bc/$b.bc
     rm -f $W/wj/$b.fail; AIRTOOLS=$T bash $T/retarget.sh $W/wj/bc/$b.bc $W/wj

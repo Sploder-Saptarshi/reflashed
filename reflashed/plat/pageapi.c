@@ -1,6 +1,6 @@
 /* What a web page tells the plug-in and asks of it: the HTML parameters scale, salign, bgcolor, menu, wmode, play and loop, and the
  * methods scripts call on the movie's element (SetVariable, GotoFrame, TGetProperty, ...). The player has the functions; the browser's
- * plug-in, which AIR for iOS lacks, called them. airwasm/web/airplayer.js has the JavaScript side. */
+ * plug-in, which AIR for iOS lacks, called them. reflashed/web/airplayer.js has the JavaScript side. */
 #include <stddef.h>
 #include <stdint.h>
 typedef struct { void *p; } Ref;   /* MMgc::GCRef, passed as its pointer */

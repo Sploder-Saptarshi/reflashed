@@ -1,5 +1,5 @@
 // Ruffle's SWF tests on the AIR player: each has the trace output Adobe's players print (output.txt).
-//   RUFFLE=<ruffle clone> node airwasm/web/ruffle.js [filter regex on the test path] ; get the clone (tests/tests/swfs) from
+//   RUFFLE=<ruffle clone> node reflashed/web/ruffle.js [filter regex on the test path] ; get the clone (tests/tests/swfs) from
 //   github.com/ruffle-rs/ruffle. Env: PAR (4), OUT=<results json>, V=1 (print differences), WASM, JIT=0, EVERY=n (each nth),
 //   LIST=<file with test names>
 // Verdicts: PASS; LOOSE (same but for what release players leave out, and the movie's address); MORE (the same, then
@@ -13,7 +13,7 @@ const map = (u) => {
   if (u === '/ruffle.html' && process.env.PAGE) return process.env.PAGE;
   if (u.startsWith('/t/')) return path.join(T, path.normalize('/' + u.slice(3)));
   if (/^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu\.(js|css)|vendor\/7css\/[\w.]+)$/.test(u)) return path.join(R, 'web', u.slice(1));
-  if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
+  if (u === '/gl_extra.json') return path.join(R, 'reflashed/plat/gl_extra.json');
   return path.join(__dirname, path.normalize(u));
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.ttf': 'font/ttf', '.swf': 'application/x-shockwave-flash', '.txt': 'text/plain', '.xml': 'text/xml', '.png': 'image/png', '.jpg': 'image/jpeg' };

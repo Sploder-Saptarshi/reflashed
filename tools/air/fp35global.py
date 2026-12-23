@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copies Flash Player 35's built-in AS2 setup SWF (the uncompressed FWS movie that CorePlayer::InitGlobalObject
 # pushes into a ScriptPlayer to make Math, String, MovieClip, setInterval and the other AS2 globals) out of the
-# FP35 Mach-O. AIR for iOS left it out (InitGlobalsWithoutScript); airwasm/plat/avm1.c plays it instead.
+# FP35 Mach-O. AIR for iOS left it out (InitGlobalsWithoutScript); reflashed/plat/avm1.c plays it instead.
 # The SWF is Adobe's data: it goes to the work directory, never into the repo.
 #   python3 -I tools/air/fp35global.py <fp35 binary> <workdir>/fp35/global.swf
 import struct, sys

@@ -1,7 +1,7 @@
 // AIR player corpus runner: every SWF in tools/tests/corpus (or the names given), each in its own page, same verdicts
 // as the old Flash 32 corpus runner: pass = stage pixel (160,120) is (0,204,0); FAIL(code) = (204,code,err); TRAP = the page stopped
 // with an error; HANG = no verdict before TMO. AS2 movies (as2_*) run on the AVM1 lifted from Flash Player 35 and count like the rest.
-//   NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwasm/web/aircorpus.js [names...]
+//   NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node reflashed/web/aircorpus.js [names...]
 //   env: WASM=<air_player.wasm> TMO=ms (30000) PAR=n (3) OUT=/tmp/aircorpus.json QS=&jit=0 (appended to the page URL)
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -11,7 +11,7 @@ const map = (u) => {
   if (u === '/air_player.wasm') return WASM;
   if (u.startsWith('/tests/')) return path.join(R, 'tools/tests', u.slice(7));
   if (/^\/(gles2\.js|gles2_sigs\.json|swfsize\.js|ctxmenu\.(js|css)|vendor\/7css\/[\w.]+)$/.test(u)) return path.join(R, 'web', u.slice(1));
-  if (u === '/gl_extra.json') return path.join(R, 'airwasm/plat/gl_extra.json');
+  if (u === '/gl_extra.json') return path.join(R, 'reflashed/plat/gl_extra.json');
   return path.join(__dirname, u === '/' ? 'air.html' : u.slice(1));
 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.ttf': 'font/ttf', '.swf': 'application/x-shockwave-flash' };

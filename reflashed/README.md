@@ -1,4 +1,4 @@
-# airwasm: AIR 32 engine bitcode on WebAssembly
+# The native side: the AIR 32 engine on WebAssembly
 
 AIR 32.0.0.116's iOS runtime (`libRuntimeInterpreter.arm-air.a`, armv7 bitcode) retargeted to wasm32,
 with a small host written against the open-source avmplus headers (github.com/adobe/avmplus,

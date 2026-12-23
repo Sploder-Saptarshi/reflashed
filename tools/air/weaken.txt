@@ -69,7 +69,7 @@ PosixPortUtils _Z23VMPI_getLocalTimeOffsetv
 PosixPortUtils _Z25VMPI_getDaylightSavingsTAd
 OSXDateTime _Z16DaylightSavingTAd
 OSXDateTime _Z8LocalTZAd
-# full screen from ActionScript 2 (airwasm/plat/fullscreen.c)
+# full screen from ActionScript 2 (reflashed/plat/fullscreen.c)
 CTPlayer _ZN8CTPlayer13SetFullScreenE
 splayer _ZN10CorePlayer21GetFocusedDisplayListEv
 splayer _ZN10CorePlayer14GetFocusedViewEv
@@ -87,13 +87,13 @@ fpadclient _ZN10FPADClient9broadcastEtPKcti
 fpadclient _ZN10FPADClient12getProxyInfoEv
 CTSecureSocket _ZN20PlatformSecureSocket9SupportedEv
 splayer _ZN10CorePlayer16GetFocusedWindowEv
-# Worker.isSupported (airwasm/plat/green.c)
+# Worker.isSupported (reflashed/plat/green.c)
 WorkerDomainProfile _ZNK10coreplayer18WorkerDomainCommon15IsSupportedImplEv
 WorkerProfile _ZNK10coreplayer12WorkerCommon15IsSupportedImplEv
-# workers' time slices (airwasm/jit/airjit.cpp)
+# workers' time slices (reflashed/jit/airjit.cpp)
 AvmCore _ZN7avmplus7AvmCore23handleInterruptToplevelE
 AvmCore _ZN7avmplus7AvmCore13setStackLimitE
-# camera and microphone (airwasm/plat/capture.c)
+# camera and microphone (reflashed/plat/capture.c)
 privacyui _ZN15SettingsManager7IsMuted
 privacyui _ZN15SettingsManager15DoPrivacyStatus
 privacyui _ZN15SettingsManager22GetPlayerStringSetting

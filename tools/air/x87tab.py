@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes airwasm/plat/x87tab.h: 2^(k/64) and atan(k/64) as sums of two doubles, for plat/x87.c."""
+"""Writes reflashed/plat/x87tab.h: 2^(k/64) and atan(k/64) as sums of two doubles, for plat/x87.c."""
 from decimal import Decimal as D, getcontext
 getcontext().prec = 60
 def dd(v):

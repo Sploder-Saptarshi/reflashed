@@ -372,7 +372,7 @@ def main():
     for k, n in (('__stack_chk_fail', 'noreturn'), ('__clang_call_terminate', 'noreturn'), ('_Unwind_Resume', 'unwinding: AIR builds without exceptions'),
                  ):
         add('call', k, '-', 'trap', '-', n)
-    # the Debugger's assert message: logged, and the code goes on, as in FP35 (airwasm/plat/avm1.c)
+    # the Debugger's assert message: logged, and the code goes on, as in FP35 (reflashed/plat/avm1.c)
     add('call', '_Z12mpi_debugstrPKc', '-', 'void (ptr)', '-', 'a failed FP35 debug assert: logged')
     if os.environ.get('FP35_SOFT_CHECKS'):   # diagnosis only: report a failed stack check instead of stopping
         rows.pop(('call', '__stack_chk_fail'), None); add('call', '__stack_chk_fail', '-', 'void ()', '-', 'diagnosis: logged')

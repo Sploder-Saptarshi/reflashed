@@ -18,7 +18,7 @@ OBJC_MODS=$(for o in $W/wa/*.o; do llvm-nm-18 $o 2>/dev/null | grep -qE " (U|D|d
 # keyboard input: a copy of CTPlayer::PostKeyboardEvent that can send a key's down and up separately (tools/air/keyevent.py)
 mkdir -p $P/key && python3 -I $T/keyevent.py $W/bc7/CTPlayer.bc $P/key/airkey.ll && llvm-as-18 $P/key/airkey.ll -o $P/key/airkey.bc && AIRTOOLS=$T bash $T/retarget.sh $P/key/airkey.bc $P/key
 [ -f $P/key/airkey.fail ] && { cat $P/key/airkey.log; exit 1; }
-# LocalConnection: avmglue's ABC with the stub class's methods made native (tools/air/lcabc.py, airwasm/plat/lconn.c)
+# LocalConnection: avmglue's ABC with the stub class's methods made native (tools/air/lcabc.py, reflashed/plat/lconn.c)
 mkdir -p $P/lc && llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o $P/lc/pac.ll && python3 -I $T/lcabc.py $P/lc/pac.ll $P/lc/avmglue_abc.c && clang $CF -c $P/lc/avmglue_abc.c -o $P/lc/avmglue_abc.o && rm $P/lc/pac.ll
 # AVM1: CorePlayer::HandleDoActions and what it calls, lifted from Flash Player 35 (tools/air/fp35tables.py and
 # fp35lift write <workdir>/fp35/fp35.bc; it replaces AIR's stub, which weaken.txt makes weak). Optimized like AIR's own
@@ -50,7 +50,7 @@ OBJS="$P/pb/pixelbender.o $P/pb/focus.o $P/fw/objc.o $(ls $P/fw/*.o | grep -v '/
 # it out (AIR's interpreter runs everything); a player with the JIT can also turn it off per page with ?jit=0
 JITO=""; if [ -z "$NOJIT" ]; then ls $W/wj/*.o > /dev/null 2>&1 || bash $D/jit/build_jit.sh $W; JITO="$(ls $W/wj/*.o)"; fi; OBJS="$OBJS $JITO"
 # H.264, AAC (ff/airff.c) and MP3 (ff/airmp3.c) over FFmpeg's decoders (player/build_ff.sh -> <workdir>/ff)
-FFA=""; [ -f $W/ff/libavcodec.a ] || { echo "no $W/ff/libavcodec.a: run airwasm/player/build_ff.sh <ffmpeg source> $W first"; exit 1; }
+FFA=""; [ -f $W/ff/libavcodec.a ] || { echo "no $W/ff/libavcodec.a: run reflashed/player/build_ff.sh <ffmpeg source> $W first"; exit 1; }
 for c in $D/ff/*.c; do clang-18 --target=wasm32-wasi ${WASI_SYSROOT:+--sysroot=$WASI_SYSROOT} -O2 -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -I$W/ff/include -c $c -o $W/ff/$(basename $c .c).o || exit 1; done
 FFA="$W/ff/libavcodec.a $W/ff/libavutil.a $W/ff/libffm.a $W/ff/libffrt.a"; for c in $D/ff/*.c; do OBJS="$OBJS $W/ff/$(basename $c .c).o"; done
 EXP="$EXTRA_EXP ${JITO:+--export=airjit_stats --export=airjit_enabled --export=airjit_trace --export=airjit_wstats --export=__c_longjmp }--export=main --export=air_key --export=air_focus --export=air_mouse --export=fw_resize --export=fw_vfs_set_times --export=fw_vfs_mkdir --export=air_invalidate --export=air_ctxmenu_wanted --export=air_ctxmenu_edit --export=air_ctxmenu_items --export=air_player_cmd --export=air_ei_callin --export=air_storage_answer --export=__wasm_call_ctors --export=objc_run_loads --export=fw_tick --export=air_coro_wake --export=fw_display_tick --export=fw_vfs_add_file --export=fw_vfs_add_held --export=fw_vfs_data --export=fw_next_timer --export=malloc --export=free --export=__indirect_function_table --export=__stack_pointer --export=objc_debug_last --export=objc_trace --export=fw_vfs_trace --export=air_astrace"

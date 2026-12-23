@@ -2,7 +2,7 @@
 // An output queue's enqueued buffers go to the host at once, and each goes back to the app through its callback, to be
 // refilled, when it has been heard, as Core Audio does on its own thread: the app takes that for the sound's position,
 // and video follows it. fw_audio_poll() runs from fw_tick on every turn of the host's event loop.
-// An input queue's buffers are filled from the page's microphone (airwasm/web/aircapture.js) as its sound arrives.
+// An input queue's buffers are filled from the page's microphone (reflashed/web/aircapture.js) as its sound arrives.
 #include "fw.h"
 
 int host_audio_open(double rate, int channels);   // -> host stream id

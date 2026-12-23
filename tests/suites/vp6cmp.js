@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib'), { execFileSync } = require('child_process');
 const W = process.env.W || '/home/user/dl/air/w', B = process.env.LLVM_BIN || '/usr/lib/llvm-18/bin', tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vp6cmp')); process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 const MODULES = 'DFrameR DSystemDependant DecompressVP6Dispatch FrameIni TokenEntropy boolhuff build cmisc context crecon deblock decodembs decodemode decodemv dering doptsystemdependant dquantize entropysetup gconst idctpart loopfilter on2_huffman on2_mem pb_globals postproc readtokens reconstruct-8B93F206F33747A0 simpledeblocker uoptsystemdependant vfwpbdll_if vp6_filters vp6c vputil yv12config yv12extend';
-execFileSync(B + '/clang', ['--target=wasm32', '-O2', '-c', path.join(__dirname, '../../airwasm/plat/codec.c'), '-o', tmp + '/codec.o']);
+execFileSync(B + '/clang', ['--target=wasm32', '-O2', '-c', path.join(__dirname, '../../reflashed/plat/codec.c'), '-o', tmp + '/codec.o']);
 execFileSync(B + '/wasm-ld', ['--no-entry', '--allow-undefined', '--export-all', ...MODULES.split(' ').map((m) => `${W}/wa/${m}.o`), tmp + '/codec.o', '-o', tmp + '/vp6.wasm']);
 const mod = new WebAssembly.Module(fs.readFileSync(tmp + '/vp6.wasm'));
 function decoder() {

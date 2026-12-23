@@ -760,7 +760,7 @@ function lcShared() {
   };
 
   try {
-    o.ch = new BroadcastChannel('airwasm-localconnection');
+    o.ch = new BroadcastChannel('reflashed-localconnection');
     o.ch.onmessage = (e) => {
       const d = e.data;
       if (d.t === 'hello') {
@@ -878,7 +878,7 @@ export function makeAIRHost(o) {
 
   const glyphs = makeGlyphs(fontTables);
 
-  // ---- ExternalInterface (airwasm/plat/extif.c): Flash's XML <-> JavaScript values
+  // ---- ExternalInterface (reflashed/plat/extif.c): Flash's XML <-> JavaScript values
   const xmlEsc = (t) =>
     String(t)
       .replace(/&/g, '&amp;')
@@ -2756,7 +2756,7 @@ export function makeAIRHost(o) {
 
       audio.delete(id);
     },
-    // the AS3 JIT (airwasm/jit): one compiled method is a small wasm module sharing memory, table, stack
+    // the AS3 JIT (reflashed/jit): one compiled method is a small wasm module sharing memory, table, stack
     // pointer and the longjmp tag; it goes into the table and its index is the method's entry point
     host_jit_compile: (p, n) => {
       try {
@@ -3203,14 +3203,14 @@ export function makeAIRHost(o) {
     addFile(
       BUNDLE + '/META-INF/AIR/application.xml',
       enc.encode(`<?xml version="1.0" encoding="utf-8"?>
-<application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.airwasm</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
+<application xmlns="http://ns.adobe.com/air/application/32.0"><id>com.example.reflashed</id><filename>AIRApp</filename><name>AIRApp</name><versionNumber>1.0.0</versionNumber>
 <initialWindow><content>${swfName}</content><renderMode>${mode}</renderMode><depthAndStencil>true</depthAndStencil><fullScreen>false</fullScreen><autoOrients>false</autoOrients><aspectRatio>landscape</aspectRatio></initialWindow><iPhone><requestedDisplayResolution>${o.screen && o.screen[2] > 1 ? 'high' : 'standard'}</requestedDisplayResolution></iPhone></application>`),
     );
     addFile(
       BUNDLE + '/Info.plist',
       enc.encode(`<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.example.airwasm</string><key>CFBundleExecutable</key><string>AIRApp</string><key>CFBundleName</key><string>AIRApp</string>
+<key>CFBundleIdentifier</key><string>com.example.reflashed</string><key>CFBundleExecutable</key><string>AIRApp</string><key>CFBundleName</key><string>AIRApp</string>
 <key>CFBundleShortVersionString</key><string>1.0.0</string><key>CFBundleVersion</key><string>1.0.0</string>
 <key>CTInitialWindowContent</key><string>${swfName}</string><key>CTInitialWindowTitle</key><string>AIRApp</string>
 <key>CTNamespaceURI</key><string>http://ns.adobe.com/air/application/32.0</string><key>CTMaxSWFMajorVersion</key><integer>${ver}</integer>

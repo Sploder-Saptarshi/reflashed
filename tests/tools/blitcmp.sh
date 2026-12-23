@@ -1,9 +1,9 @@
 #!/bin/bash
-# blitcmp.sh <workdir>: airwasm/plat/blit.c against AIR's own row blit: random rows, lengths, alignments and overlaps
+# blitcmp.sh <workdir>: reflashed/plat/blit.c against AIR's own row blit: random rows, lengths, alignments and overlaps
 # must give the same bytes. Needs <workdir>/wa/mcbmpcache.o (tools/air/retarget.sh).
 set -e
 W=$1; D=$(cd "$(dirname "$0")/../.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-clang --target=wasm32 -O2 -msimd128 -mbulk-memory -ffreestanding -nostdlib -c "$D/airwasm/plat/blit.c" -o "$T/blit.o"
+clang --target=wasm32 -O2 -msimd128 -mbulk-memory -ffreestanding -nostdlib -c "$D/reflashed/plat/blit.c" -o "$T/blit.o"
 wasm-ld --no-entry --allow-undefined --export=air_orig_PixelBlit32Ato32 --export=_ZL18PixelBlit32Ato32_CRK11BlitContext --export=__heap_base \
   --initial-memory=$((16*1024*1024)) "$T/blit.o" "$W/wa/mcbmpcache.o" -o "$T/cmp.wasm"
 node - "$T/cmp.wasm" <<'J'

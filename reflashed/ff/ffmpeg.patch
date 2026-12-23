@@ -116,7 +116,7 @@ index 0154fe1..771cb70 100644
      .p.priv_class          = &h264_class,
  };
 +
-+/* what the player asks of a stream before it gives it to the browser's decoder: airwasm/ff/airff.c */
++/* what the player asks of a stream before it gives it to the browser's decoder: reflashed/ff/airff.c */
 +int ff_h264_stream_info(AVCodecContext *avctx, int *o);
 +int ff_h264_stream_info(AVCodecContext *avctx, int *o)
 +{
