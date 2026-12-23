@@ -4,6 +4,21 @@ import { extension } from './config';
 import type { ReflashedPlayer } from './player-element';
 import { type Download, PROGRESS_INTERVAL_MS } from './runtime';
 
+/** A movie's file name, safe for the player's file system, and what the screens call it. */
+export function movieNames(url: URL): { name: string; title: string } {
+  const file = url.pathname.split('/').pop()!;
+  let name = (file || 'movie.swf').replace(/[^\w.-]/g, '_');
+  if (!/\.swf$/i.test(name)) {
+    name += '.swf';
+  }
+
+  try {
+    return { name, title: decodeURIComponent(file) || name };
+  } catch {
+    return { name, title: name };
+  }
+}
+
 /** Requests of ours go through the option `fetch`, the extension or the browser. */
 export function request(player: ReflashedPlayer, url: string): Promise<Response> {
   const own = player.option('fetch');

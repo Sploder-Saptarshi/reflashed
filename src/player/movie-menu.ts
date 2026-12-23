@@ -36,7 +36,7 @@ const QUALITIES = ['low', 'medium', 'high'];
 const LAST_PANEL = -1;
 const GLOBAL_SETTINGS = 4;
 
-/** Windows lets the chosen item fade away before a window opens: 10 pictures of a recording (Session 92 of the notes). */
+/** Windows lets the chosen item fade away before a window opens: 10 pictures of a recording. */
 const FADE = 320;
 
 type Item = contextMenu.MenuItem;

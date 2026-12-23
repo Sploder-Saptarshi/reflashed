@@ -19,7 +19,9 @@ import {
 } from './config';
 import { FlashPluginElement } from './flash-api';
 import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './html-params';
-import { readBody, request, rewriteAddress } from './movie-request';
+import { Letterbox } from './letterbox';
+import { advance, describeLoading, type Loading, type LoadingStage, newLoading } from './loading';
+import { movieNames, readBody, request, rewriteAddress } from './movie-request';
 import css from './player-element.css';
 import { playerOptions } from './player-options';
 import {
@@ -29,11 +31,9 @@ import {
   loadGlSignatures,
   loadPlayerScript,
   loadWasm,
-  newDownload,
   startInTurn,
-  wasmDownload,
 } from './runtime';
-import { describeDownload, downloadedPart, drawScreen, formatSize, type ScreenMode } from './screen';
+import { describeDownload, drawScreen, formatSize, type ScreenMode } from './screen';
 import * as swfHeader from './swf-header';
 
 export type PlayerState = 'idle' | 'loading' | 'ready' | 'starting' | 'running' | 'error';
@@ -61,14 +61,6 @@ interface View {
   w: number;
   h: number;
   dpr: number;
-}
-
-/** How far the start of a movie is, for the loading screen. */
-interface Loading {
-  /** 0 to 1; never goes back. */
-  fraction: number;
-  movie: Download;
-  stage: '' | 'wait' | 'player' | 'start';
 }
 
 /** The size until the SWF's header has been read. */
@@ -153,7 +145,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   private _starting?: Promise<this>;
   private _reloads = 0;
   private _hiding = 0;
-  private _barsKey = '';
+  private readonly _bars: Letterbox;
 
   // the size: which axes the page left open, whether the height follows the width, and what we gave them
   private _autoWidth = false;
@@ -174,6 +166,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     this.canvas = root.querySelector('canvas')!;
     this.ov = root.querySelector('.ov')!;
+    this._bars = new Letterbox(root.querySelector('.stage')!);
     new ResizeObserver(() => this._fit()).observe(this);
   }
 
@@ -384,30 +377,10 @@ export class ReflashedPlayer extends FlashPluginElement {
     const view = this._view;
     const swf = this.swfSize;
 
-    let x = 0;
-    let y = 0;
     if (exports && view && swf && !(exports.reflashed_page_scale() & 255) && !isTransparent(this.params)) {
-      const scale = Math.min(view.w / swf.w, view.h / swf.h);
-      x = Math.max(0, (view.w - swf.w * scale) / 2);
-      y = Math.max(0, (view.h - swf.h * scale) / 2);
-    }
-
-    const key = x.toFixed(2) + ' ' + y.toFixed(2);
-    if (key === this._barsKey) {
-      return;
-    }
-
-    this._barsKey = key;
-    const stage = this.shadowRoot!.querySelector('.stage')!;
-    stage.querySelectorAll('.bar').forEach((bar) => bar.remove());
-
-    const sides = x > 0.5 ? ['left', 'right'] : y > 0.5 ? ['top', 'bottom'] : [];
-    for (const side of sides) {
-      const bar = document.createElement('div');
-      const extent = x > 0.5 ? `top:0;bottom:0;width:${x}px` : `left:0;right:0;height:${y}px`;
-      bar.className = 'bar';
-      bar.style.cssText = `position:absolute;background:#000;pointer-events:none;${extent};${side}:0`;
-      stage.append(bar);
+      this._bars.draw(view, swf);
+    } else {
+      this._bars.clear();
     }
   }
 
@@ -552,7 +525,7 @@ export class ReflashedPlayer extends FlashPluginElement {
    * Where the start is, by what has come in: 30 % the movie, 55 % the player (once a page), the rest its start. Also as an
    * event, for pages that draw their own screen.
    */
-  _progress(stage?: Loading['stage']) {
+  _progress(stage?: LoadingStage) {
     const load = this._load;
     if (!load || this.state === 'ready') {
       return;
@@ -560,26 +533,8 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     load.stage = stage || load.stage;
 
-    const { movie } = load;
-    const name = this._title || 'the movie';
-    let message = 'Preparing the player';
-    let download: Download | null = null;
-
-    if (load.stage === 'wait') {
-      message = 'Waiting for another movie';
-    } else if (load.stage === 'start') {
-      message = 'Starting ' + name;
-    } else if (!movie.done) {
-      message = 'Downloading ' + name;
-      download = movie;
-    } else if (!wasmDownload.done && wasmDownload.loaded && downloadedPart(wasmDownload) < 1) {
-      message = 'Downloading the player';
-      download = wasmDownload;
-    }
-
-    const fraction =
-      load.stage === 'start' ? 0.9 : 0.3 * downloadedPart(movie) + 0.55 * downloadedPart(wasmDownload);
-    load.fraction = Math.max(load.fraction, fraction);
+    advance(load);
+    const [message, download] = describeLoading(load, this._title || 'the movie');
 
     this.dispatchEvent(
       new CustomEvent('reflashed-progress', {
@@ -701,8 +656,8 @@ export class ReflashedPlayer extends FlashPluginElement {
       }
 
       this._set('loading', 'runtime');
-      const movie = newDownload();
-      this._load = { fraction: 0, movie, stage: '' };
+      this._load = newLoading();
+      const { movie } = this._load;
       this._title = isBytes(source) ? source.name || '' : '';
 
       // the player comes in beside the movie
@@ -803,17 +758,9 @@ export class ReflashedPlayer extends FlashPluginElement {
   private async _download(url: URL, progress: Download): Promise<Uint8Array> {
     this.swfUrl = url.href;
 
-    const file = url.pathname.split('/').pop() || 'movie.swf';
-    this._name = file.replace(/[^\w.-]/g, '_');
-    if (!/\.swf$/i.test(this._name)) {
-      this._name += '.swf';
-    }
-
-    try {
-      this._title = decodeURIComponent(url.pathname.split('/').pop()!) || this._name;
-    } catch {
-      this._title = this._name;
-    }
+    const { name, title } = movieNames(url);
+    this._name = name;
+    this._title = title;
 
     // Flash gives a movie the variables of its address too (loaderInfo.parameters)
     const query = url.search.slice(1);
@@ -868,7 +815,11 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
 
     this._set('starting');
-    this._load ??= { fraction: 0, movie: { ...newDownload(), done: true }, stage: '' };
+    if (!this._load) {
+      this._load = newLoading();
+      this._load.movie.done = true;
+    }
+
     this._progress(isStarting() ? 'wait' : 'player');
 
     this._starting = startInTurn(async () => {
@@ -990,9 +941,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   destroy() {
     const running = this.instance;
     this.instance = null;
-    if (this._barsKey) {
-      this._letterbox();
-    }
+    this._bars.clear();
 
     this.shadowRoot!.getElementById('flash-settings-host')?.remove();
     try {
