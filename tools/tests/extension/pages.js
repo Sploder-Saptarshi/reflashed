@@ -1,0 +1,21 @@
+// The pages the extension tests use: start(ruffleDir) -> { base, close() }; a second server is "another site", without CORS headers
+const http = require('http'), fs = require('fs'), path = require('path');
+const T = path.join(__dirname, '..'); let RUF = null;
+const EMBED = '<embed id="m" src="/pageapi.swf" width="200" height="100" allowscriptaccess="always">', ST3D = '<embed id="m" src="/st3dtri60.swf" width="200" height="200">';
+let other = 0;
+const pages = {
+  '/plain': [EMBED + '<script>window.saw=navigator.plugins["Shockwave Flash"]&&navigator.plugins["Shockwave Flash"].description</script>'],
+  '/csp': [ST3D, { 'content-security-policy': "default-src 'none'; script-src 'self'; object-src 'self'; style-src 'none'" }],
+  '/ruffle': ['<script src="/ruffle/ruffle.js"></script>' + EMBED],
+  '/ruffleapi': ['<div id="c"></div><script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={autoplay:"on",salign:"tl"};window.addEventListener("load",()=>{const p=window.RufflePlayer.newest().createPlayer();p.id="m";p.style.width="200px";p.style.height="100px";document.getElementById("c").appendChild(p);p.ruffle().load({url:"/pageapi.swf",parameters:{a:"1"}})})</script><script src="/ruffle/ruffle.js"></script>'],
+  '/cross': () => [`<embed id="m" src="http://127.0.0.1:${other}/pageapi.swf" width="200" height="100" allowscriptaccess="always">`],
+  '/late': ['<div id="c"></div><script>setTimeout(()=>{document.getElementById("c").innerHTML=\'<object id="m" type="application/x-shockwave-flash" data="/pageapi.swf" width="200" height="100"></object>\'},500)</script>'],
+};
+const serve = () => http.createServer((q, r) => {
+  const u = q.url.split('?')[0], pg = typeof pages[u] === 'function' ? pages[u]() : pages[u];
+  if (pg) { r.writeHead(200, { 'content-type': 'text/html', ...pg[1] }); return r.end('<!doctype html><title>t</title><body>' + pg[0]); }
+  const f = u.startsWith('/ruffle/') && RUF ? path.join(RUF, path.basename(u)) : path.join(T, path.basename(u));
+  if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'content-type': /\.swf$/.test(f) ? 'application/x-shockwave-flash' : /\.js$/.test(f) ? 'text/javascript' : /\.wasm$/.test(f) ? 'application/wasm' : 'text/plain' }); fs.createReadStream(f).pipe(r);
+});
+exports.start = async (ruffle) => { RUF = ruffle; const a = serve().listen(0), b = serve().listen(0); await new Promise((ok) => setTimeout(ok, 100)); other = b.address().port; return { base: `http://localhost:${a.address().port}`, close: () => { a.close(); b.close(); } }; };

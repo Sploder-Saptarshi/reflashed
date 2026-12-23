@@ -2309,3 +2309,14 @@ before the movie's first frame. A page's bgcolor has a higher priority than the 
 
 **The plug-in's JavaScript methods** (GetVariable, SetVariable, TGotoLabel, ...) go through `air_page_call`. Volume was never
 connected: it is a master gain now. docs/API.md describes the configuration. Test: `PAGE=api` with web/eltest.js.
+
+## Session 85: browser extension
+
+`extension/` is an MV3 extension for Chromium and Firefox around the same `web/flashwasm.js` (its `host` glue replaces fetching and compiling).
+- A page's Content-Security-Policy that lacks `wasm-unsafe-eval` forbids `new WebAssembly.Module` in the page's world. In Chromium the
+  isolated world may compile, and a synchronous CustomEvent's detail carries the module over, so the JIT works at full speed.
+  Firefox refuses to clone a module across principals (cloneInto throws, postMessage gives `messageerror`): a frame of `player.html` there.
+- `player.html` is an extension page: a plain fetch there has the extension's host permissions and the visitor's cookies. Movies in it
+  load through policy.js with the rights of their own address, and allowScriptAccess is never.
+- `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies alone.
+- Tests with Ruffle 0.8.0 on the page, in Chromium and Firefox 162 (WebDriver BiDi over Node's WebSocket, no geckodriver).

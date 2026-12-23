@@ -22,6 +22,7 @@
 //   o.baseUrl       the page's base address: relative addresses in the movie are the page's, as in the browser (default: the SWF's)
 //   o.rewriteUrl(url) where a load really goes (the movie sees the address it asked for)
 //   o.fonts         device fonts: { 'Font name': 'url of a TrueType file' }, before the built-in ones
+//   o.fetch, o.compile(bytes), o.asset(name), o.assetSync(name)   instead of fetch, new WebAssembly.Module and o.assets (browser extension)
 //   o.workers       false: no ActionScript Workers              o.volume   0 to 1
 //   o.privacy()     'allow', 'deny' or 'ask': camera and microphone (default: the Settings panel's)
 //   o.storageRequest({url, need, used, answer(ok)}) a flush() needs more room (default: the Settings panel asks the user)
@@ -49,7 +50,7 @@
   // Arial, Times New Roman and Courier New), loaded on first use with a synchronous request (the player asks in the
   // middle of laying out text). One cache for every player on the page.
   const fontFiles = new Map();
-  const makeFontTables = (base, log, fontLog, own) => {
+  const makeFontTables = (base, log, fontLog, own, assetSync) => {
     const mine = new Map(Object.entries(own || {}).map(([k, v]) => [k.toLowerCase(), v]));
     const cache = new Map();
     return (name) => {
@@ -62,7 +63,7 @@
       if (!t) {
         t = new Map();
         try {
-          const b = fetchSyncBytes(file);
+          const b = assetSync && !custom ? assetSync(file.slice(file.indexOf('fonts/'))) : fetchSyncBytes(file);
           if (b) { const d = new DataView(b.buffer), num = d.getUint16(4); for (let i = 0; i < num; i++) { const e = 12 + i * 16, off = d.getUint32(e + 8), len = d.getUint32(e + 12); t.set(d.getUint32(e), b.subarray(off, off + len)); } }
         } catch (e) { log('font ' + file + ': ' + e.message); }
         fontFiles.set(file, t);
@@ -134,7 +135,7 @@
     const host = player.host = makeAIRHost({
       gl, canvas, sigs: o.sigs, makeGLES2, makeAIRGL, log, screen: screen0,
       fetchSync: o.fetchSync || ((rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } }),   // a file next to the SWF loaded by a relative URL
-      fontTables: makeFontTables(o.assets || location.href, log, o.fontLog, o.fonts),
+      fontTables: makeFontTables(o.assets || location.href, log, o.fontLog, o.fonts, o.assetSync),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
       textInput: (on) => textInput(on),

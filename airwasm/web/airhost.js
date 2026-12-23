@@ -263,7 +263,7 @@
     // import the same things (jit/wasmback.cpp), so the bodies go in as they are.
     const JIT_BATCH = 256, JIT_BATCH_BYTES = 4 << 20;
     let jitPending = [], jitPendingBytes = 0;
-    const jitInstance = (bytes) => new WebAssembly.Instance(new WebAssembly.Module(bytes), { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports;
+    const jitInstance = (bytes) => new WebAssembly.Instance(o.compile ? o.compile(bytes) : new WebAssembly.Module(bytes), { e: { m: mem, t: x.__indirect_function_table, sp: x.__stack_pointer, lj: x.__c_longjmp } }).exports;
     const leb = (n) => { const r = []; do { const c = n & 127; n >>>= 7; r.push(n ? c | 128 : c); } while (n); return r; };
     const jitSections = (b) => {   // id -> payload
       const r = {}; let i = 8;
@@ -490,7 +490,9 @@
         const method = str(m), init = { method, headers, redirect: 'follow', credentials: noCookies ? 'omit' : 'include' };
         if (len && method !== 'GET' && method !== 'HEAD') init.body = u8().slice(body, body + len);
         if (verbose) log(`[http] ${method} ${r.url}`);
-        fetch(o.rewriteUrl ? o.rewriteUrl(r.url) : r.url, init).then(async (res) => {
+        // a server that lets any page read its files (Access-Control-Allow-Origin: *) does so only without cookies
+        const go = o.fetch || fetch, at = o.rewriteUrl ? o.rewriteUrl(r.url) : r.url, here = globalThis.location;
+        go(at, init).catch((e) => { if (o.fetch || !here || !/^(GET|HEAD)$/.test(method) || init.credentials === 'omit' || new URL(at, here.href).origin === here.origin) throw e; return go(at, { ...init, credentials: 'omit' }); }).then(async (res) => {
           r.status = res.status; if (!o.rewriteUrl) r.url = res.url || r.url; r.headers = [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n');
           r.len = +(res.headers.get('content-length') ?? -1); r.state = 1;
           if (res.body) { const rd = res.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; r.chunks.push(value); } }

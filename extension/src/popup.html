@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Flash on WebAssembly</title><link rel="stylesheet" href="ui.css">
+<body class="popup"><header><img src="icons/48.png" alt=""><b>Flash on WebAssembly</b></header>
+<main>
+<div class="warn" id="grant" hidden>The browser has not let the extension work on web pages yet. <p><button id="allow">Allow on all sites</button></p></div>
+<p class="note" id="status">Looking at this page…</p>
+<section>
+<label class="row"><span>Play Flash on web pages</span><input type="checkbox" id="on"></label>
+<label class="row" id="siterow"><span>On this site<small id="host"></small></span><input type="checkbox" id="site"></label>
+</section>
+<p class="note" id="reload" hidden><button id="again">Reload the page to apply</button></p>
+<div class="buttons"><button class="plain" id="open">Open a movie</button><button class="plain" id="options">Settings</button></div>
+</main><script src="settings.js"></script><script src="popup.js"></script></body></html>

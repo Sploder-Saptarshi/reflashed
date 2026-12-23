@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Flash on WebAssembly",
+  "short_name": "Flash Wasm",
+  "version": "0.1.0",
+  "description": "Plays Flash movies and games on web pages, in place of Flash Player and Ruffle.",
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "permissions": ["storage", "scripting", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["<all_urls>"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src *; img-src * data: blob:; media-src * data: blob:; font-src 'self' data:; frame-ancestors http: https: 'self'"
+  },
+  "web_accessible_resources": [{ "resources": ["player/assets/*", "player.html"], "matches": ["<all_urls>"] }],
+  "minimum_chrome_version": "112"
+}

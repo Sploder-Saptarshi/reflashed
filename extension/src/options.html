@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Flash on WebAssembly: settings</title><link rel="stylesheet" href="ui.css">
+<body class="page"><header><img src="icons/48.png" alt=""><b>Flash on WebAssembly</b></header>
+<main>
+<div class="warn" id="grant" hidden>To play Flash on web pages the extension needs your permission to work on them. <p><button id="allow">Allow on all sites</button></p></div>
+<p class="note">Changes count from the next page you load. A setting left at “as the site asks” follows the page.</p>
+<h2>Where</h2><section>
+<label class="row"><span>Play Flash on web pages<small>In place of Flash Player and of Ruffle, also where a site brings its own copy of Ruffle</small></span><input type="checkbox" id="enabled"></label>
+<label class="row"><span>Open .swf addresses in the player</span><input type="checkbox" id="takeover"></label>
+<div class="row"><span>Sites switched off<small id="none">None. The toolbar button switches a site off.</small></span></div><div id="off"></div>
+</section>
+<h2>Playing</h2><section>
+<label class="row"><span>Start movies</span><select data-opt="autoplay"><option value="">as the site asks</option><option value="on">at once</option><option value="auto">at once when sound may play</option><option value="off">when I click</option></select></label>
+<label class="row"><span>Sound volume</span><select data-opt="volume"><option value="">as the site asks</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option><option value="0.25">25%</option><option value="0">silent</option></select></label>
+<label class="row"><span>Quality</span><select data-opt="quality"><option value="">as the site asks</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="best">best</option></select></label>
+<label class="row"><span>Hardware video decoding</span><select data-opt="hwVideo"><option value="">on</option><option value="false">off</option></select></label>
+</section>
+<h2>Privacy</h2><section>
+<label class="row"><span>Storing data on this computer<small>Saved games and settings of movies</small></span><select data-opt="storage"><option value="">ask above 100 KB</option><option value="allow">always allow</option><option value="deny">never</option></select></label>
+<label class="row"><span>Camera and microphone<small>The browser asks you as well</small></span><select data-opt="camera"><option value="">ask</option><option value="deny">never</option></select></label>
+<label class="row"><span>Links that movies open</span><select data-opt="openUrl"><option value="">open</option><option value="confirm">ask first</option><option value="deny">never open</option></select></label>
+</section>
+<h2>Connections</h2><section>
+<label class="row col"><span>Socket proxy<small>Browsers have no TCP connections. Multiplayer games and RTMP streams need a proxy that turns WebSockets into them: tools/socketproxy.js of this project, or websockify. {host}, {port} and {tls} stand for what the movie asks for.</small></span><input type="text" data-opt="socketProxy" placeholder="ws://127.0.0.1:8181/{host}/{port}?tls={tls}" spellcheck="false"></label>
+</section>
+</main><script src="settings.js"></script><script src="options.js"></script></body></html>

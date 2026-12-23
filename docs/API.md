@@ -33,6 +33,7 @@ Three places, the later ones winning:
 |---|---|---|
 | `polyfills` | `true` | replace `<object>`/`<embed>`; `false` leaves only `<flash-wasm-player>` |
 | `spoofPlugin` | `true` | tell detection scripts that Flash 32 is installed |
+| `favorFlash` | `true` | leave the page alone where the browser really has Flash Player |
 | `publicPath` | the script's folder | where `js/` and `assets/` are |
 | `preloadRuntime` | `true` | fetch the menu's style sheet at once |
 | `autoplay` | `'auto'` | `'on'`, `'off'` (a play button), `'auto'` (at once if the browser lets sound play) |
@@ -46,6 +47,7 @@ Three places, the later ones winning:
 | `socketProxy` | none | WebSocket proxy for Socket, XMLSocket and RTMP: `tools/socketproxy.js` or websockify |
 | `workers` | `true` | ActionScript Workers (Chrome and Edge 137, Firefox 153 and later) |
 | `urlRewrites` | none | `[['http://old.example/', '/files/'], [/\?v=\d+/, '']]` (the first that matches) or a function `(url) => url` |
+| `fetch` | none | a function like the browser's `fetch(url, init)` that makes the movie's requests (own headers, a cache, ...) |
 | `upgradeToHttps` | `true` | on an https page load `http:` addresses over https |
 | `baseUrl` | the page | what relative addresses in a movie are relative to; see below |
 | `fonts` | built in | `{ 'Font name': 'address of a TrueType file' }`, for device text |

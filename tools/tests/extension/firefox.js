@@ -1,0 +1,29 @@
+// The browser extension in Firefox (WebDriver BiDi). Headless Firefox may have no WebGL: use Xvfb and DISPLAY. FIREFOX=<firefox binary> [RUFFLE_JS=<dir with ruffle.js>] node tools/tests/extension/firefox.js <unpacked firefox dir>
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const EXT = path.resolve(process.argv[2] || 'build/extension/firefox'), RUF = process.env.RUFFLE_JS;
+let bad = 0; const check = (n, ok, more) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (more === undefined ? '' : ' ' + JSON.stringify(more))); }, sleep = (n) => new Promise((ok) => setTimeout(ok, n));
+(async () => {
+  const site = await require('./pages.js').start(RUF), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fwx-'));
+  fs.writeFileSync(path.join(dir, 'user.js'), Object.entries({ 'webgl.force-enabled': true, 'media.autoplay.default': 0, 'media.autoplay.blocking_policy': 0, 'browser.shell.checkDefaultBrowser': false, 'datareporting.policy.dataSubmissionEnabled': false, 'app.update.enabled': false }).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});\n`).join(''));
+  const ff = spawn(process.env.FIREFOX || 'firefox', [...(process.env.DISPLAY ? [] : ['--headless']), '--no-remote', '--profile', dir, '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, HOME: dir, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
+  const ws = await new Promise((ok, no) => { let t = ''; ff.stderr.on('data', (d) => { t += d; if (process.env.V) process.stderr.write(d); const m = /WebDriver BiDi listening on (\S+)/.exec(t); if (m) ok(new WebSocket(m[1] + '/session')); }); ff.on('exit', () => no(new Error('Firefox ended: ' + t.slice(-500)))); });
+  await new Promise((ok) => { ws.onopen = ok; }); let ids = 0; const wait = new Map();
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === 'log.entryAdded' && process.env.V) console.log('   [' + m.params.level + ']', (m.params.text || '').slice(0, 300)); const w = wait.get(m.id); if (w) { wait.delete(m.id); if (m.type === 'error') w[1](new Error(m.error + ': ' + m.message)); else w[0](m.result); } };
+  const cmd = (method, params = {}) => new Promise((ok, no) => { const id = ++ids; wait.set(id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); });
+  try {
+    await cmd('session.new', { capabilities: {} }); await cmd('session.subscribe', { events: ['log.entryAdded'] });
+    await cmd('webExtension.install', { extensionData: { type: 'path', path: EXT } }); await sleep(3000);
+    const open = async (u) => { const { context } = await cmd('browsingContext.create', { type: 'tab' }); await cmd('browsingContext.navigate', { context, url: u, wait: 'complete' }).catch((e) => console.log('   ' + e.message)); return context; };
+    const js = async (context, f) => { const r = await cmd('script.evaluate', { expression: `JSON.stringify((${f})())`, target: { context }, awaitPromise: true }); if (r.type === 'exception') throw new Error(r.exceptionDetails.text); return r.result.value === undefined ? undefined : JSON.parse(r.result.value); };
+    const runs = async (c) => { let s; for (let i = 0; i < 60; i++) { s = await js(c, `() => { const m = document.getElementById('m'); return m ? (m.state || '') + (m.ov && !m.ov.hidden ? ' ' + m.ov.textContent : '') : 'no element'; }`); if (/^(running|error)/.test(s)) break; await sleep(500); } return s; };
+    for (const [p, name] of [['plain', 'an <embed> plays'], ['csp', 'strict Content-Security-Policy'], ['cross', 'a movie from another site, no CORS headers'], ['late', 'added by a script later'], ...(RUF ? [['ruffle', "the site's own Ruffle stands back"], ['ruffleapi', "Ruffle's JavaScript API"]] : [])]) {
+      if (process.env.ONLY && !process.env.ONLY.split(',').includes(p)) continue;
+      const c = await open(site.base + '/' + p), s = await runs(c); check(name, s === 'running' && await js(c, `() => document.querySelectorAll('ruffle-embed,ruffle-object,ruffle-player').length === 0 && document.querySelectorAll('flash-wasm-player').length === 1`), s);
+      if (p === 'csp') { const t = await cmd('browsingContext.getTree', { root: c }), k = t.contexts[0].children[0]; check('in a frame of the extension', !!k && /^moz-extension:/.test(k.url)); if (k) { await sleep(6000); const r = await cmd('script.evaluate', { expression: 'FlashWasm.players[0].state + FlashWasm.players[0].instance.player.error', target: { context: k.context }, awaitPromise: true }).catch((e) => ({ result: { value: e.message } })); check('which plays it', r.result.value === 'runningnull', r.result.value); } }
+      if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/ff-${p}.png`, Buffer.from((await cmd('browsingContext.captureScreenshot', { context: c })).data, 'base64'));
+      await cmd('browsingContext.close', { context: c });
+    }
+    const c = await open(site.base + '/pageapi.swf'); await sleep(1500); const t = await cmd('browsingContext.getTree', { root: c }); check('a .swf address opens in the player', /^moz-extension:.*player\.html#/.test(t.contexts[0].url), t.contexts[0].url);
+  } catch (e) { bad++; console.log('FAIL ' + e.message); }
+  ff.removeAllListeners('exit'); ff.kill(); site.close(); ws.close(); await sleep(1000); fs.rmSync(dir, { recursive: true, force: true }); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+})();

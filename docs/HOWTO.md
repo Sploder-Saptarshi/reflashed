@@ -712,3 +712,14 @@ PAGE=api QS='?test=1' SHOT=api.png node web/eltest.js
 ```
 
 `tools/tests/src/pageapi.py` makes its movie, `tools/tests/pageapi.swf`.
+
+## Session 85: the browser extension
+
+```bash
+bash tools/make_extension.sh [out]                                        # [out]/chrome, [out]/firefox and zips (default build/extension)
+node tools/tests/extension/policy.js                                      # what a page may load through the extension
+RUFFLE_JS=<unpacked npm @ruffle-rs/ruffle> node tools/tests/extension/run.js build/extension/chrome
+DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.js build/extension/firefox   # Xvfb :77: headless Firefox had no WebGL
+```
+
+`extension/README.md` says how it is built and what it may do.

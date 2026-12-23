@@ -81,7 +81,7 @@
   const W = 215, H = 138, BODY_W = 213, BODY_H = 136, SHADE = 'rgba(0,0,0,.298)';
   const NUM = ['panel', 'gain', 'klimit'], BOOL = ['echosuppression', 'safefullscreen', 'allow', 'allowSecure', 'always', 'alwaysSecure'];
   const swfCache = new Map();
-  const settingsSwf = (url) => { if (!swfCache.has(url)) swfCache.set(url, fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)); return swfCache.get(url); };
+  const settingsSwf = (url, asset) => { if (!swfCache.has(url)) swfCache.set(url, (asset ? asset('settings.swf') : fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))).catch(() => null)); return swfCache.get(url); };
   const settingsUrl = (player) => { const so = player && player.startOpts; return so && window.AIRPlayer ? new URL('settings.swf', so.assets || location.href).href : null; };
   let swfPlayer = null, pending = null;   // pending: a storage request's answer(ok), until the user answers
   function closeSwf() { if (swfPlayer) { try { swfPlayer.stop(); } catch (e) { /* stopped */ } swfPlayer = null; } if (pending) { const a = pending; pending = null; a(false); } }
@@ -89,7 +89,7 @@
   const canDisplay = (player) => { const r = player.canvas.getBoundingClientRect(); return r.width >= W && r.height >= H; };
   // req (requestStorage): the movie's site asks for room; the settings movie's storage request (inputState.Mode 1)
   async function openSwf(player, req) {
-    const url = settingsUrl(player), bytes = url && await settingsSwf(url); if (!bytes) return false;
+    const url = settingsUrl(player), bytes = url && await settingsSwf(url, player.startOpts.asset); if (!bytes) return false;
     if (!canDisplay(player)) { if (req) req.answer(false); return 'small'; }
     if (player.stopped) return true;
     close();
