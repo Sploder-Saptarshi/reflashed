@@ -1,5 +1,5 @@
 // Pass plugin: print every identified struct type's layout under the module's own datalayout, for building
-// the arm64 -> armv7 field offset map (native/avm1/map_layouts.py). Output (stdout), one record per
+// the arm64 -> armv7 field offset map (native/avm1/tables/map_layouts.py). Output (stdout), one record per
 //   struct: S <name> <size> <align> <nfields> <packed> F <index> <offset> <alloc size> <type>
 // opt-18 -load-pass-plugin=./LayoutDump.so -passes=layout-dump -disable-output x.bc
 #include "llvm/IR/PassManager.h"

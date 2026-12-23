@@ -27,7 +27,7 @@ export const PLAYER_WASM = REFLASHED_WASM ?? path.join(WORK, 'player/reflashed.o
 export const PLAYER_WASM_NT =
   REFLASHED_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../no-tail-calls/player/reflashed.opt.wasm');
 
-/** Flash Player's own Settings movie (native/avm1/settings_movie.py), and Windows 7's ding (native/build/windows-ding.sh). */
+/** Flash Player's own Settings movie (native/avm1/movies/copy_movies.py), and Windows 7's ding (native/build/windows-ding.sh). */
 export const OPTIONAL_ASSETS = {
   'settings.swf': {
     file: SETTINGS_SWF ?? path.join(WORK, 'avm1/settings.swf'),

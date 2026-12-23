@@ -22,19 +22,18 @@ limit a file stays for the session only.
 
 ## The Settings panel is Flash Player's own movie
 
-- **Settings panel 1:1.** The HTML panel (src/settings/ openHtml) was a look-alike. FP35 carries its own Settings
-  movie (a CWS v6 SWF, 215x138) inside the binary; `native/avm1/settings_movie.py` copies it to `$W/avm1/settings.swf`
+- **Settings panel 1:1.** An HTML panel was a look-alike. FP35 carries its own Settings
+  movie (a CWS v6 SWF, 215x138) inside the binary; `native/avm1/movies/copy_movies.py` copies it to `$W/avm1/settings.swf`
   and puts one DoAction in front of frame 1 standing in for SettingsManager: `inputState` from FlashVars `is_*`,
   `CheckVisibility` (without it the movie ignores clicks), `System.security.escapeDomain` (without it the domain
-  line is empty), and a 50 ms poll that reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/
-  <answer>?...")`. src/settings/ `openSwf` plays it in a second ReflashedEngine over the movie (overlay `#flash-settings`,
-  keys go only to it while it is up, `openURL` takes the answers: `ok` closes, `klimit` sets the storage limit);
-  the HTML panel stays as the fallback when settings.swf is absent. The build copies it into the assets (scripts/bundle.ts).
+  line is empty), and a 20 ms poll that reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/
+  <answer>?...")`. `src/settings/panel-movie.ts` plays it in a second player over the movie; keys go only to it while it
+  is up. The build copies it into the assets (scripts/bundle.ts).
 
 ## The Settings panel inside the movie
 
 **Settings panel.** The panel (FP35's settings movie in a second player) was a fixed-position box over the page at the
-canvas's place: it did not move or scroll with the element and left the movie as it was. FP35 (dbg_a64.s):
+canvas's place: it did not move or scroll with the element and left the movie as it was. FP35 (its disassembly):
 SettingsManager::CanDisplay centres the 215 x 138 panel (times the scaling factor) in the View's client rect, the whole
 player area, not the stage rect, and returns false when that area is smaller than the panel; DoLayout gives the
 settings layer the inverse camera matrix, so the panel is 1:1 whatever the movie's scale mode. The movie is
@@ -61,7 +60,7 @@ the tab last shown; Flash Player does dim the movie behind it. **Links and page 
 has its own values for what a page may say about `ul` and `li` and so do the dialogs of `src/settings/`.
 
 **The microphone and camera tabs of the Settings panel** follow what a browser allows:
-- A browser names its devices only after a permission. Until then the lists hold a placeholder; `fwDevices` (`settings_movie.py`) rebuilds the open tab's menu
+- A browser names its devices only after a permission. Until then the lists hold a placeholder; `fwDevices` (`settings_code.py`) rebuilds the open tab's menu
   once the names are known. Chrome's "(vvvv:pppp)" is cut off, equal names are numbered.
 - Opening the microphone tab asks nothing: a note in its empty corner says "Click here to test the microphone.", and a click asks. The camera tab has Adobe's
   own click on the preview. The note also says when the browser waits for an answer, blocks the device, finds none, or the device is in use.
@@ -106,7 +105,7 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   `reflashed.settings:<origin>` record; `option()` of reflashed.js reads them where it reads the extension's settings (`user()`), so both work alike:
   the visitor's before the element's before the page's. Nothing chosen, nothing changes. Stored Data is Adobe's Website Storage and Website Privacy:
   hosts from the stored `.sol` keys and the `domains` record; Delete needs a second click.
-- **The "?" of the Settings panel** never worked: `getHelpURL` is `ASNative(2107, 99)`, which AIR does not have. settings_movie.py gives the button
+- **The "?" of the Settings panel** never worked: `getHelpURL` is `ASNative(2107, 99)`, which AIR does not have. `copy_movies.py` gives the button
   `fwHelpPage` (same length), which reports `help` to the page, and that opens Global Settings.
 - **The About window came too early.** Its animation is Windows' own 265 ms, but it began in the frame of the click. In the recording (30 pictures a
   second) the menu is gone at picture 2891, its chosen item fades until 2898 and the window's first trace is at 2901. The menu now waits 320 ms before

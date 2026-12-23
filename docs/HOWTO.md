@@ -230,9 +230,11 @@ python3 -I native/avmplus/checks/check_vtables.py ir native/build/compile-avmplu
 `all.sh` lifts the code when `native/avm1/` has changed. The tables, the log and the result (`fp35.tsv`, `fp35lift.log`,
 `fp35.bc`) are in `~/reflashed-build/flash-player-35`.
 
+In `native/avm1/tables/`:
+
 - A call that should go to another function than AIR's of the same name: `calls.tsv`.
-- A field that the matching puts in the wrong place: `layout_fixes.tsv`. `FP35DBG='<Type>+0x<offset>'` makes `lift_tables.py` say
-  how it found one.
+- A field that the matching puts in the wrong place: `layout_fixes.tsv`. The last columns of `fp35.tsv` say by which functions,
+  and how, a field was found.
 
 ## Adobe's players as the reference
 

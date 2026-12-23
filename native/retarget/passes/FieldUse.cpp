@@ -1,6 +1,6 @@
 // Pass plugin: for every defined function, the struct fields it addresses, under the module's own datalayout
-// (armv7 offsets for bc7/, arm64 for a64/), for matching Flash Player 35's arm64 field offsets to AIR's
-// fields (native/avm1/match_fields.py). Output (stdout):
+// (armv7 offsets for armv7 bitcode), for matching Flash Player 35's arm64 field offsets to AIR's
+// fields (native/avm1/tables/match_fields.py). Output (stdout):
 //   D <function>
 //   A <struct> <offset> <level>      one per GEP step into a struct with a constant index: the offset of that
 //                                    field within <struct> (level 0 = the GEP's source type, 1.. = nested
@@ -9,7 +9,8 @@
 //                                    0,<path...> (path dotted), and the byte offset it addresses (fp35lift's
 //                                    field witnesses)
 //   X <struct>                       a getelementptr instruction indexing <struct> by a variable (sizeof
-//   witness) L <struct>                       an alloca of <struct> (sizeof witness)
+//                                    witness)
+//   L <struct>                       an alloca of <struct> (sizeof witness)
 // opt-18 -load-pass-plugin=./FieldUse.so -passes=field-use -disable-output x.bc
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Module.h"

@@ -1,5 +1,5 @@
-// Flash Player's own Settings panel: the settings movie that is built into Flash Player 35 (native/avm1/settings_movie.py makes
-// settings.swf of it, Adobe's data, one per workspace), played by a second player over the first as
+// Flash Player's own Settings panel: the settings movie that is built into Flash Player 35 (native/avm1/movies/
+// copies it: Adobe's data, which is not in the repository), played by a second player over the first as
 // SettingsManager::ShowSettings shows it, a modal layer: the movie behind gets no input until it closes.
 //
 // The page has SettingsManager's part here (HandleSettingsDialog). It gives the settings it keeps to the movie, and gets

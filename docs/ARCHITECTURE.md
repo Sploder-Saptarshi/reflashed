@@ -58,9 +58,10 @@ avmplus is older than AIR 32. `avmplus/air32.patch` changes its classes to AIR's
 ## ActionScript 1 and 2 (`native/avm1/`)
 
 AIR has no AVM1. `fp35lift` translates that part of Flash Player 35 from arm64 machine code back to LLVM IR.
-Both players share most of their classes, though at other offsets: `find_fields.py` and `match_fields.py` find for each
-field in Flash Player the one in AIR, by comparing how the same functions use them. Calls that leave AVM1 go to AIR's
-function of the same name; `calls.tsv` has the exceptions.
+Both players share most of their classes, though at other offsets. The scripts in `tables/` find the counterparts:
+`match_fields.py` compares how the same functions of both players use their fields, and `lift_tables.py` runs `fp35lift` and
+answers what it asks until it lifts everything. Calls that leave AVM1 go to AIR's function of the same name; `calls.tsv` has
+the exceptions.
 
 ## The page's side (`src/`)
 

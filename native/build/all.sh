@@ -41,6 +41,7 @@ finished=$build/finished
 
 W=$build/work
 source "$repository/native/build/common.sh"
+TABLES=$NATIVE/avm1/tables
 
 [[ $build$repository != *" "* ]] || fail "paths with spaces do not work here: $build $repository"
 [[ $build/ != "$repository"/* ]] || fail "--work must be outside the repository"
@@ -238,11 +239,9 @@ air_facts() {
     }' "$list"
   done > "$W/facts/symbols.tsv"
   rm -r "${symbols:?}"
-  python3 -I "$NATIVE/avm1/map_layouts.py" "$W/facts/layouts" "$W/facts/layouts/map.json"
 }
 
 fp35_fields() {
-  local find=$NATIVE/avm1/find_fields.py match=$NATIVE/avm1/match_fields.py
   llvm-objdump-18 --arch=arm64 -d --no-show-raw-insn --section=__text "$fp35/fp35dbg_arm64" | awk -F'\t' '
     /^[0-9a-f]+ <.*>:$/ {
       name = $0; sub(/^[0-9a-f]+ </, "", name); sub(/>:$/, "", name)
@@ -257,14 +256,9 @@ fp35_fields() {
         if (callee !~ /\+0x[0-9a-f]+$/) operands = callee
       }
       print address "\t" $2 "\t" operands
-    }' > "$fp35/dbg_a64.s"
-
-  # Twice: the fields the first round matches help to type more code
-  python3 -I "$find" "$fp35/dbg_a64.s" "$W/facts/layouts" "$fp35/fp35fields.json"
-  python3 -I "$match" "$W/facts/field-uses" "$fp35/fp35fields.json" "$fp35/fieldmap.json"
-  python3 -I "$find" "$fp35/dbg_a64.s" "$W/facts/layouts" "$fp35/fp35fields2.json" --types "$W/facts/types" \
-    --fieldmap "$fp35/fieldmap.json"
-  python3 -I "$match" "$W/facts/field-uses" "$fp35/fp35fields2.json" "$fp35/fieldmap2.json"
+    }' > "$fp35/disassembly.txt"
+  python3 -I "$TABLES/map_layouts.py" "$W/facts/layouts" "$W/facts/layouts/map.json"
+  python3 -I "$TABLES/match_fields.py" "$fp35/disassembly.txt" "$fp35/field-map.json"
 }
 
 compile_lifter() { # <source>
@@ -276,14 +270,13 @@ fp35_lift() {
   each compile_lifter "$NATIVE"/avm1/fp35lift/*.cpp
   clang++ "$fp35"/lifter/*.o -o "$fp35/fp35lift" $(llvm-config-18 --ldflags --libs all --system-libs)
   rm -f "${fp35:?}/fp35.bc"
-  echo _ZN10CorePlayer15HandleDoActionsEb > "$fp35/roots0.txt"
-  (
-    cd "$fp35"
-    python3 -I "$NATIVE/avm1/lift_tables.py" ./fp35lift fp35dbg_arm64 "$W/bitcode/armv7" . roots0.txt 30
-  )
+  python3 -I "$TABLES/lift_tables.py" "$fp35/fp35lift" "$fp35/fp35dbg_arm64" "$fp35"
   cp "$fp35/fp35.bc" "$W/avm1/"
-  python3 -I "$NATIVE/avm1/global_movie.py" "$fp35/fp35dbg_arm64" "$W/avm1/global.swf"
-  python3 -I "$NATIVE/avm1/settings_movie.py" "$fp35/fp35dbg_arm64" "$W/avm1/settings.swf"
+}
+
+fp35_movies() {
+  mkdir -p "$W/avm1"
+  python3 -I "$NATIVE/avm1/movies/copy_movies.py" "$fp35/fp35dbg_arm64" "$W/avm1"
 }
 
 jit() {
@@ -318,8 +311,10 @@ air_steps() {
 fp35_steps() {
   step fp35_binary "downloading Flash Player 35 and checking it"
   step air_facts "collecting AIR's layouts and types"
-  step fp35_fields "matching Flash Player 35's fields to AIR's" "$NATIVE"/avm1/{find,match}_fields.py
-  step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/avm1/* "$NATIVE"/avm1/fp35lift/*
+  step fp35_fields "matching Flash Player 35's fields to AIR's" "$TABLES"/*.py
+  step fp35_lift "lifting ActionScript 1 and 2" \
+    "$finished/fp35_fields" "$NATIVE"/avm1/{tables,fp35lift}/*
+  step fp35_movies "copying ActionScript 2's globals and the Settings window" "$NATIVE"/avm1/movies/*.py
 }
 
 call() {

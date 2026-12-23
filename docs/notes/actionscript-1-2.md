@@ -16,10 +16,14 @@ calls, which makes its code readable for a program. `fp35lift` turns the missing
 Flash Player's code is 64-bit, AIR's layouts are 32-bit, and the two `CorePlayer` classes do not even have the same fields. No fixed table can
 translate one into the other: fields are matched one by one.
 
-`find_fields.py` and `match_fields.py` do it with the functions both have. In each they list which fields of which class are used, in both builds; where the counts agree, the sorted
-offsets pair up, and all functions vote. 26,208 shared functions give 9,686 fields in 2,141 classes.
+`match_fields.py` does it with the functions both have. `field_uses.py` lists which fields of which class each uses, in both builds; where the counts agree, the sorted
+offsets pair up, and all functions vote. It goes twice: with the first matches it can follow the objects that fields point to, too. 26,218 shared functions give 9,690
+fields in 2,145 classes.
 
 ## fp35lift and its tables
+
+`tables/` has the scripts. `air.py` reads what `$W/facts` says of AIR, and `flash_player.py` tells signatures from the disassembly; `field_rows.py` finds one field, and
+`lift_tables.py` has the loop, with a method for each kind of problem that fp35lift reports. A change that should change nothing has to give the same `fp35.tsv`.
 
 Its folder reads from the outside in: `image.h` (the Flash Player binary), `instructions.h` (arm64), `air.h` (AIR's bitcode) and `table.h` are what goes in;
 `lift.h` is a whole run, which `decode.cpp`, `witnesses.cpp` and `lift.cpp` implement; `function_lifter.*` turns one function into LLVM IR. `usage.h` describes the tables'
@@ -43,7 +47,7 @@ function of Flash Player and one of AIR, so a wrong guess is refused rather than
 ## The globals
 
 Flash Player defines ActionScript 2's globals by playing a small movie that is built into it. AIR for iOS replaced that with
-`InitGlobalsWithoutScript`, which sets up nothing. `global_movie.py` takes the movie out of Flash Player's binary at build time, and `avm1.c` plays it.
+`InitGlobalsWithoutScript`, which sets up nothing. `movies/copy_movies.py` takes the movie out of Flash Player's binary at build time, and `avm1.c` plays it.
 
 AIR for iOS also shows "Uncompiled ActionScript ... unsupported on iOS" before it queues a movie's script; an empty function takes that warning's place.
 

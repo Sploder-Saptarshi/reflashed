@@ -26,8 +26,8 @@ void _AvmAssertMsg(int cond, const char *msg) {
 // ActionScript that builds each class from ASnative functions. AIR for iOS left that movie out and calls
 // InitGlobalsWithoutScript, which makes only a few objects. This replaces it (weak-symbols.txt) and does what
 // FP35 does there: push the movie into the setup ScriptPlayer, finish it, stop it and run its actions.
-// native/avm1/global_movie.py copies the movie out of FP35 into the work directory and the build compiles
-// it in as fp35_global_swf (Adobe's data, never in the repo).
+// native/avm1/movies/copy_movies.py copies the movie out of FP35 into the work directory and the build
+// compiles it in as fp35_global_swf (Adobe's data, never in the repo).
 extern const unsigned char fp35_global_swf[];
 extern const int fp35_global_swf_len;
 void ScriptPlayer_PushDataBuf(void *sp, const unsigned char *data, int len, _Bool *, _Bool);
