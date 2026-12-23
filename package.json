@@ -1,0 +1,42 @@
+{
+  "name": "reflashed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Flash content on WebAssembly, built from Adobe AIR 32's own runtime bitcode",
+  "type": "module",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "build": "tsx scripts/build.ts web",
+    "build:site": "tsx scripts/build.ts site",
+    "build:extension": "tsx scripts/build.ts extension",
+    "typecheck": "tsc && tsc -p scripts",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "tsx tests/run.ts",
+    "icons": "tsx scripts/icons.ts",
+    "socket-proxy": "tsx scripts/socket-proxy.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/audioworklet": "^0.0.103",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^22.20.8",
+    "@types/pngjs": "^6.0.5",
+    "@types/ws": "^8.18.2",
+    "7.css": "^0.21.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "fflate": "^0.8.4",
+    "globals": "^17.15.1",
+    "playwright-core": "^1.63.0",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "smol-toml": "^1.9.1",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.77.0",
+    "ws": "^8.23.4"
+  }
+}

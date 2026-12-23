@@ -1,0 +1,9 @@
+{
+  // The build scripts and the tests, which Node runs with tsx
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "chrome"],
+    "rootDir": ".."
+  },
+  "include": [".", "../tests", "../src/globals.d.ts"]
+}

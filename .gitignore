@@ -1,16 +1,9 @@
+node_modules/
 build/
+*.zip
+
+# the LLVM passes and other build output of the native code
+tools/air/*.so
 *.o
 *.err
 __pycache__/
-site/assets/
-*.zip
-tools/air/FreezeLayout.so
-tools/air/GcSpill.so
-tools/air/ThreadCoro.so
-tools/air/AsmFix.so
-tools/air/ObjcLower.so
-tools/air/TraceFn.so
-site/js/
-tools/air/FieldUse.so
-tools/air/LayoutDump.so
-site/*.br

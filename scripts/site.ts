@@ -1,0 +1,51 @@
+// build/site: the player, a demo page and serve.py, to put on a web server; and the same as a zip.
+
+import { existsSync } from 'node:fs';
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { brotli, listFiles, zipFolder } from './archive';
+import { bundle, copyAssets } from './bundle';
+import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, SITE } from './paths';
+
+/** serve.py sends the brotli copies, as does any server set up for ready .br files; the others use the plain ones. */
+const COMPRESSED_TYPES = /\.(js|css|json|ttf|html|svg)$/;
+
+const DEMO_MOVIES = ['st3dtri60.swf', 'hover.swf'];
+
+export async function buildSite(): Promise<void> {
+  const withoutTailCalls = existsSync(PLAYER_WASM_NT) ? PLAYER_WASM_NT : undefined;
+  if (!withoutTailCalls) {
+    console.log(
+      `note: no ${PLAYER_WASM_NT}: Chrome before 112, Firefox before 121 and Safari can't load the player`,
+    );
+  }
+
+  await bundle({ outDir: SITE, minify: true, wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls } });
+  await copyAssets(SITE);
+  await cp(fromRoot('site'), SITE, { recursive: true });
+  await cp(fromRoot('extension/icons/reflashed.svg'), path.join(SITE, 'reflashed.svg'));
+  for (const movie of DEMO_MOVIES) {
+    await cp(fromRoot('tests/movies', movie), path.join(SITE, 'assets', movie));
+  }
+
+  const players = [
+    [PLAYER_WASM, 'air_player.wasm'],
+    ...(withoutTailCalls ? [[withoutTailCalls, 'air_player_nt.wasm']] : []),
+  ];
+  await Promise.all([
+    ...players.map(async ([file, name]) =>
+      writeFile(path.join(SITE, 'assets', name + '.br'), await brotli(await readFile(file), 24)),
+    ),
+    ...(await listFiles(SITE)).filter((file) => COMPRESSED_TYPES.test(file)).map(addBrotliCopy),
+  ]);
+
+  await zipFolder(SITE, fromRoot('build/reflashed-site.zip'), 'reflashed-site/');
+}
+
+async function addBrotliCopy(file: string): Promise<void> {
+  const bytes = await readFile(path.join(SITE, file));
+  const compressed = await brotli(bytes);
+  if (compressed.length < bytes.length) {
+    await writeFile(path.join(SITE, file + '.br'), compressed);
+  }
+}

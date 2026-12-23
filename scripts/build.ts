@@ -1,0 +1,44 @@
+// Builds what runs in the browser, around the native player (tools/build_all.sh makes that):
+//
+//   npm run build               build/web: the player and the test page, as the tests serve them
+//   npm run build:site          build/site and build/reflashed-site.zip: to put on a web server
+//   npm run build:extension     build/extension: Chrome and Firefox extensions, unpacked and zipped
+//
+// W (or AIR_WASM) says where the native build is: see paths.ts.
+
+import { existsSync } from 'node:fs';
+import { cp } from 'node:fs/promises';
+import path from 'node:path';
+import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
+import { buildExtensions } from './extension';
+import { fromRoot, PLAYER_WASM, WEB } from './paths';
+import { buildSite } from './site';
+
+async function buildWeb(): Promise<void> {
+  await bundle({
+    outDir: WEB,
+    entries: { ...PLAYER_ENTRIES, 'js/testpage': fromRoot('src/testpage/index.ts') },
+    wasm: { withTailCalls: existsSync(PLAYER_WASM) ? PLAYER_WASM : undefined },
+  });
+  await copyAssets(WEB);
+  await cp(fromRoot('src/testpage/index.html'), path.join(WEB, 'air.html'));
+}
+
+const targets: Record<string, () => Promise<void>> = {
+  web: buildWeb,
+  site: buildSite,
+  extension: buildExtensions,
+};
+
+const target = process.argv[2] ?? 'web';
+if (!(target in targets)) {
+  console.error(`usage: build.ts ${Object.keys(targets).join('|')}`);
+  process.exit(2);
+}
+
+if (target !== 'web' && !existsSync(PLAYER_WASM)) {
+  console.error(`no ${PLAYER_WASM}: build it first (docs/HOWTO.md), or say where it is with W or AIR_WASM`);
+  process.exit(1);
+}
+
+await targets[target]();

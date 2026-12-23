@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Reflashed test page</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #222;
+        color: #ddd;
+        font: 12px sans-serif;
+      }
+      #stage {
+        display: block;
+        background: #000;
+      }
+      #log {
+        white-space: pre;
+        max-height: 30vh;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" width="1024" height="768"></canvas>
+    <div id="log"></div>
+    <script src="js/player.js"></script>
+    <script src="js/testpage.js"></script>
+  </body>
+</html>

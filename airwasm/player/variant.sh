@@ -1,9 +1,9 @@
 #!/bin/bash
 # variant.sh <workdir> nt: the player without wasm tail calls (return_call), for Chrome 95-111 and Firefox 100-120,
-# which have SIMD and wasm exceptions but not tail calls, and for Safari (docs/NOTES.md, Session 96). web/reflashed.js loads it when
+# which have SIMD and wasm exceptions but not tail calls, and for Safari (docs/NOTES.md, Session 96). src/element/runtime.ts loads it when
 # WebAssembly.validate says the browser has no tail calls. Costs about 6-10% on the render benchmark.
 # Builds in <workdir>/v_nt: wa/ wj/ pl/ of its own, everything else linked to <workdir>'s.
-# Output: <workdir>/v_nt/pl/air_player.opt.wasm (tools/make_site.sh: AIR_WASM_NT -> assets/air_player_nt.wasm).
+# Output: <workdir>/v_nt/pl/air_player.opt.wasm (scripts/paths.ts).
 set -e
 W=$(cd "$1" && pwd); V=${2:-nt}; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air
 [ "$V" = nt ] || { echo "unknown variant $V"; exit 1; }

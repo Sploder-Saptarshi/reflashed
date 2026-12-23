@@ -8,7 +8,7 @@ set -e
 W=$1; D=$(cd "$(dirname "$0")/.." && pwd); T=$D/../tools/air; P=$W/pl; mkdir -p $P/fw $P/plat $P/gen
 CF="--target=wasm32 -O2 -mbulk-memory -msimd128 -mexception-handling -mllvm -wasm-enable-sjlj -msign-ext -ffreestanding -fno-builtin-malloc -nostdlib"
 bash $D/objc/build_fw.sh $P/fw > /dev/null
-python3 -I $T/gen_gl.py $D/../web/gles2_sigs.json $D/plat/gl_extra.json $P/plat/gl.c && clang $CF -c $P/plat/gl.c -o $P/plat/gl.o || exit 1
+python3 -I $T/gen_gl.py $D/../src/gl/gles2_sigs.json $D/plat/gl_extra.json $P/plat/gl.c && clang $CF -c $P/plat/gl.c -o $P/plat/gl.o || exit 1
 for c in $D/plat/*.c; do clang $CF -c $c -o $P/plat/$(basename $c .c).o || exit 1; done
 for c in $D/plat/*.cpp; do b=$(basename $c .cpp); $D/pcc.sh $c $P/plat/$b.bc && NOGCSPILL=1 AIRTOOLS=$T bash $T/retarget.sh $P/plat/$b.bc $P/plat; [ -f $P/plat/$b.fail ] && { cat $P/plat/$b.log; exit 1; }; done
 clang $CF -DAIR_PLAYER -c $D/rt/rt.c -o $P/rt.o

@@ -1,0 +1,191 @@
+// From the page's configuration (config.ts) to the player's options (player/options.ts).
+
+import type { PlayerOptions, PrivacyAnswer } from '../player/options';
+import { extension, type ReflashedConfig } from './config';
+import type { ReflashedPlayer } from './player-element';
+
+/** Options that go to the player as they are. */
+const PASSED_ON = [
+  'socketProxy',
+  'fonts',
+  'pageUrl',
+  'frameRate',
+  'playerVersion',
+  'scriptSeconds',
+  'wheel',
+  'gamepad',
+] as const;
+
+export function playerOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
+  const options: Partial<PlayerOptions> = {
+    ...storageOptions(player),
+    ...cameraOptions(player),
+    ...linkOptions(player),
+    onFSCommand: (command, args) => fsCommand(player, command, args),
+    rewriteUrl: (url) => player._rewrite(url),
+  };
+
+  for (const name of PASSED_ON) {
+    const value = player.option(name);
+    if (value) {
+      Object.assign(options, { [name]: value });
+    }
+  }
+
+  const scriptStuck = scriptLimit(player, options.scriptSeconds);
+  if (scriptStuck) {
+    options.scriptStuck = scriptStuck;
+  }
+
+  const globalSettings = extension ? extension.settings : player.option('globalSettings');
+  if (typeof globalSettings === 'function') {
+    options.globalSettings = globalSettings;
+  }
+
+  if (player.option('letterbox') === 'on') {
+    options.onFrame = () => player._letterbox();
+  }
+
+  if (player.option('workers') === false) {
+    options.workers = false;
+  }
+
+  if (player.option('contextMenu') === false) {
+    options.menu = false;
+  }
+
+  if (extension) {
+    const { fetch, compile, asset, assetSync } = extension;
+    Object.assign(options, { fetch, compile, asset, assetSync });
+  }
+
+  const fetch = player.option('fetch');
+  if (typeof fetch === 'function') {
+    options.fetch = fetch;
+  }
+
+  return options;
+}
+
+function storageOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
+  const options: Partial<PlayerOptions> = {};
+  const storage = player.option('storage');
+
+  if (storage === 'allow' || typeof storage === 'number') {
+    options.storageLimit = (url) => {
+      // the visitor's own "None" in the Settings panel stays
+      const visitors = window.FlashSettings?.limitBytes(url) ?? 0;
+      if (visitors === 0) {
+        return 0;
+      }
+
+      return storage === 'allow' || visitors < 0 ? -1 : Math.max(storage, visitors);
+    };
+  } else if (storage === 'deny') {
+    options.storageLimit = () => 0;
+  } else if (typeof storage === 'function') {
+    options.storageRequest = (request) =>
+      Promise.resolve(storage(request)).then(
+        (allow) => request.answer(!!allow),
+        () => request.answer(false),
+      );
+  }
+
+  const store = player.option('store');
+  if (store && typeof store === 'object') {
+    options.store = store;
+  } else if (store === 'none') {
+    options.store = null;
+  } else if (store === 'session') {
+    try {
+      options.store = window.sessionStorage;
+    } catch {
+      options.store = null;
+    }
+  }
+
+  return options;
+}
+
+function cameraOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
+  const camera = player.option('camera');
+  // the visitor's own "Deny" in the Settings panel stays
+  const denied = () => window.FlashSettings?.privacy(player.swfUrl) === 'deny';
+
+  if (camera === 'allow' || camera === 'deny') {
+    return { privacy: () => (denied() ? 'deny' : camera) };
+  }
+
+  if (typeof camera !== 'function') {
+    return {};
+  }
+
+  let given: PrivacyAnswer = 'ask';
+  return {
+    privacy: () => (denied() ? 'deny' : given),
+    privacyRequest: async (answer) => {
+      let allow = false;
+      try {
+        allow = !!(await camera({ url: player.swfUrl }));
+      } catch {
+        // no answer is a no
+      }
+
+      given = allow ? 'allow' : 'deny';
+      answer(allow);
+    },
+  };
+}
+
+function linkOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
+  const openUrl = player.option('openUrl');
+  if (typeof openUrl === 'function') {
+    return { openURL: openUrl };
+  }
+
+  switch (openUrl) {
+    case 'deny':
+      return { openURL: () => {} };
+    case 'confirm':
+      return { confirmURL: true };
+  }
+
+  return {};
+}
+
+/** What ends an ActionScript 1 or 2 script that runs for long. The player asks every 15 seconds. */
+function scriptLimit(player: ReflashedPlayer, seconds?: number): (() => boolean) | null {
+  const stuck: ReflashedConfig['scriptStuck'] = player.option('scriptStuck');
+  if (typeof stuck === 'function') {
+    return () => stuck({ url: player.swfUrl });
+  }
+
+  if (stuck === 'stop' || stuck === 'continue') {
+    return () => stuck === 'stop';
+  }
+
+  if (!seconds) {
+    return null;
+  }
+
+  let ranFor = 0;
+  let askedAt = 0;
+  return () => {
+    const now = performance.now();
+    ranFor = now - askedAt < 17000 ? ranFor + 15 : 15;
+    askedAt = now;
+    return ranFor >= seconds;
+  };
+}
+
+/** fscommand(): the player's onFSCommand, Ruffle's listeners and the page's <id>_DoFSCommand. */
+function fsCommand(player: ReflashedPlayer, command: string, args: string): void {
+  const id = player.id || player.getAttribute('name');
+  const pageFunction = id && (window as unknown as Record<string, unknown>)[id + '_DoFSCommand'];
+
+  for (const listener of [player.onFSCommand, ...(player._fs ?? []), pageFunction]) {
+    if (typeof listener === 'function') {
+      listener.call(player, command, args);
+    }
+  }
+}

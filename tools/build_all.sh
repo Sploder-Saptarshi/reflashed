@@ -32,14 +32,12 @@ SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
 apt_pkgs() {
   $SUDO apt-get update
   $SUDO apt-get install -y git curl unzip clang lld llvm-18 llvm-18-dev llvm-14 clang-18 g++ binaryen python3 python3-pip make wasi-libc libclang-rt-18-dev-wasm32
-  command -v node || $SUDO apt-get install -y nodejs
-  python3 -c 'import brotli' || $SUDO apt-get install -y python3-brotli
+  command -v npm || $SUDO apt-get install -y nodejs npm
 }
 [ -z "$APT" ] || step apt_pkgs "installing packages"
-miss=; for c in git curl unzip make clang clang++ wasm-ld opt-18 llc-18 llvm-config-18 llvm-lipo-18 llvm-dis-14 wasm-opt node python3; do command -v $c > /dev/null || miss="$miss $c"; done
+miss=; for c in git curl unzip make clang clang++ wasm-ld opt-18 llc-18 llvm-config-18 llvm-lipo-18 llvm-dis-14 wasm-opt node npm python3; do command -v $c > /dev/null || miss="$miss $c"; done
 [ -z "$miss" ] || { echo "missing tools:$miss"; exit 1; }
 clang --version | grep -q 'version 18' || { echo "clang must be version 18 (the bitcode tools are LLVM 18)"; exit 1; }
-python3 -I -c 'import brotli' || { echo "missing: python3 -m pip install brotli"; exit 1; }
 
 SDKSUM=0a1fc18ea9930e0d2e5931727012f64110b5630faa5d78f8572400cef5b8d28c
 sdk() {
@@ -153,7 +151,10 @@ step jit "building the ActionScript 3 JIT"
 rm -f $B/done/player; step player "linking and optimising the player"
 [ -z "$NT" ] || { rm -f $B/done/playernt; step playernt "building the player without tail calls"; }
 bash $T/../win7ding.sh $W/win7/ding.wav > $B/log/ding.txt 2>&1 || say "note: Windows 7's ding could not be fetched, About makes no sound"
-AIR_WASM=$W/pl/air_player.opt.wasm AIR_WASM_NT=$W/v_nt/pl/air_player.opt.wasm SETTINGS_SWF=$W/fp35/settings.swf bash $R/tools/make_site.sh $B/reflashed-site.zip > $B/log/site.txt 2>&1 || { tail $B/log/site.txt; exit 1; }
+site() {
+  cd $R; npm ci --no-audit --no-fund; npm run build:site
+}
+rm -f $B/done/site; step site "bundling the page's code and packing the site"
 grep note: $B/log/site.txt || true
-say "done: $B/reflashed-site.zip (unzip it and serve the folder over HTTP; demo.html is the test page)"
+say "done: $R/build/reflashed-site.zip (unzip it and serve the folder over HTTP; demo.html is the test page)"
 echo "player: $W/pl/air_player.wasm   for the test commands: export W=$W"

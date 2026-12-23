@@ -1,0 +1,51 @@
+// Where things are: the repository, what gets built, and the native build's folder.
+
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+
+export const ROOT = path.resolve(
+  import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname),
+  '..',
+);
+
+export const fromRoot = (...parts: string[]) => path.join(ROOT, ...parts);
+
+/** The scripts and data of the player as the tests serve them; the site is made from it. */
+export const WEB = fromRoot('build/web');
+export const SITE = fromRoot('build/site');
+export const EXTENSIONS = fromRoot('build/extension');
+
+/** The native build's folder (tools/build_all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
+export const WORK = process.env.W ?? path.join(homedir(), 'air-build/w');
+
+const { AIR_WASM, AIR_WASM_NT, SETTINGS_SWF, DING_WAV } = process.env;
+
+/** air_player.wasm as released, and the same without wasm tail calls. */
+export const PLAYER_WASM = AIR_WASM ?? path.join(WORK, 'pl/air_player.opt.wasm');
+export const PLAYER_WASM_NT =
+  AIR_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../v_nt/pl/air_player.opt.wasm');
+
+/** Flash Player's own Settings movie (tools/air/fp35settings.py), and Windows 7's ding (tools/win7ding.sh). */
+export const OPTIONAL_ASSETS = {
+  'settings.swf': {
+    file: SETTINGS_SWF ?? path.join(WORK, 'fp35/settings.swf'),
+    without: 'Settings opens the HTML panel',
+  },
+  'ding.wav': {
+    file: DING_WAV ?? path.join(WORK, 'win7/ding.wav'),
+    without: 'the About window makes no sound',
+  },
+};
+
+/** Those of the optional files that are there, by name; says so when one is not. */
+export function optionalAssets(): [name: string, file: string][] {
+  return Object.entries(OPTIONAL_ASSETS).flatMap(([name, { file, without }]): [string, string][] => {
+    if (existsSync(file)) {
+      return [[name, file]];
+    }
+
+    console.log(`note: no ${file}: ${without}`);
+    return [];
+  });
+}

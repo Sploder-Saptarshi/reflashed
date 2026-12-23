@@ -1,0 +1,18 @@
+{
+  // The browser code. Bundling is esbuild's: tsc only checks the types.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["audioworklet", "chrome"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    // class fields are assigned, not defined: Ruffle's API (extension/src/page.ts) has setters for some
+    "useDefineForClassFields": false
+  },
+  "include": ["src", "extension/src"]
+}

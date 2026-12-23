@@ -1,0 +1,50 @@
+// Whether a movie may start without a click.
+
+/** Whether the browser lets a movie that starts now be heard. */
+export function canAutoplay(): boolean {
+  try {
+    if (navigator.userActivation?.hasBeenActive) {
+      return true;
+    }
+
+    if (navigator.getAutoplayPolicy) {
+      return navigator.getAutoplayPolicy('audiocontext') === 'allowed';
+    }
+
+    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const running = context.state === 'running';
+
+    context.close();
+    return running;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * A movie no visitor can click (tiny, outside the page, transparent) is there for the page's scripts: it starts at once,
+ * as in Flash; its sound still waits for a gesture.
+ */
+export function isUnclickable(el: Element): boolean {
+  const rect = el.getBoundingClientRect();
+  if (!el.getClientRects().length) {
+    return false;
+  }
+
+  if (rect.width < 16 || rect.height < 16 || rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0) {
+    return true;
+  }
+
+  const style = getComputedStyle(el);
+  if (style.pointerEvents === 'none' || style.visibility === 'hidden') {
+    return true;
+  }
+
+  for (let e: Element | null = el; e; e = e.parentElement || (e.getRootNode() as ShadowRoot).host || null) {
+    if (getComputedStyle(e).opacity === '0') {
+      return true;
+    }
+  }
+
+  return false;
+}
