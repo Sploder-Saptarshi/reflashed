@@ -1,8 +1,8 @@
 // What ReflashedEngine.start() takes and gives.
 
-import type { FlashHost } from './host';
-import type { CommandName, PageCall } from './host/commands';
 import type { GLSignatures } from '../gl/signatures';
+import type { FlashHost } from './host';
+import type { CommandName, PageCall } from './host/page/commands';
 
 /** The HTML parameters of an <object> or <embed>, as the page has them. */
 export interface MovieParams {
@@ -204,7 +204,7 @@ export interface FlashPlayer {
   resume(): void;
   stop(): void;
   setVolume(volume: number): void;
-  /** One of the plug-in's own methods (reflashed/plat/page/pageapi.c). */
+  /** One of the plug-in's own methods (native/platform/page/pageapi.c). */
   call(op: number, args?: PageCall): unknown;
   /** A command of the context menu. */
   cmd(name: CommandName | number, argument?: string | number): number;

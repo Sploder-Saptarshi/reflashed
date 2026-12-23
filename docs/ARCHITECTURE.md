@@ -4,12 +4,12 @@
  AIR SDK 32 (iOS runtime,         Flash Player 35           avmplus              FFmpeg
  armv7 LLVM bitcode)              (arm64 debugger)          (open source)
         |                               |                       |                   |
-   retarget/                          fp35/                    jit/                ff/
+    retarget/                         avm1/                    jit/                codecs/
    LLVM passes, patches          lift AS1 and AS2       AS3 to wasm compiler   H.264, AAC, MP3
         |                               |                       |                   |
         +-------------------------------+-----------+-----------+-------------------+
                                                     |
-                     objc/ (Apple's frameworks), plat/ (platform), rt/
+                         apple/ (iOS's frameworks), platform/, runtime/
                                                     |
                                              reflashed.wasm
                                                     |  imported functions
@@ -20,7 +20,7 @@
                               a page, the site's viewer, the extension
 ```
 
-## From bitcode to WebAssembly (`reflashed/retarget/`)
+## From bitcode to WebAssembly (`native/retarget/`)
 
 AIR's iOS runtime is 1134 modules of armv7 bitcode. `retarget.sh` turns one into a wasm32 object:
 
@@ -28,7 +28,7 @@ AIR's iOS runtime is 1134 modules of armv7 bitcode. `retarget.sh` turns one into
    differently, and AIR's modules, our C++ and the JIT have to agree on them.
 2. **AsmFix** replaces ARM assembly. NEON code becomes SIMD; for functions that are nothing but assembly, the plain C++
    version is taken from the arm64 build of the same library.
-3. **ObjcLower** turns Objective-C messages and classes into calls of our small runtime (`objc/objc.c`).
+3. **ObjcLower** turns Objective-C messages and classes into calls of our small runtime (`apple/objc-runtime.c`).
 4. `weak-symbols.txt` and `ir-patches.txt` change AIR's own code: they give a function another name, so that ours can stand in
    for it, or change a line of it. The comments there say why.
 5. **ThreadCoro** makes coroutines of the background threads of some modules. A page has one thread.
@@ -36,26 +36,26 @@ AIR's iOS runtime is 1134 modules of armv7 bitcode. `retarget.sh` turns one into
    its reach. Every value that lives across a call which may collect is stored on the stack in memory first.
    `gc_graph.py` finds the functions that can never collect, for which this is not needed.
 
-## The platform (`reflashed/objc/`, `reflashed/plat/`)
+## The platform (`native/apple/`, `native/platform/`)
 
-The runtime believes it is an app on an iPad. The frameworks in `objc/fw/` answer it: files come from a virtual file system
+The runtime believes it is an app on an iPad. The frameworks in `apple/` answer it: files come from a virtual file system
 in which the page has put an app bundle with the movie, HTTP from the browser's `fetch()`, sound goes to Web Audio, and
 glyphs are drawn on a canvas.
 
-`plat/` has two kinds of code. Some is what AIR for iOS lacks or does otherwise than Flash Player on a web page: the context
+`platform/` has two kinds of code. Some is what AIR for iOS lacks or does otherwise than Flash Player on a web page: the context
 menu, ExternalInterface, LocalConnection, SharedObject rules, the security sandbox. Some replaces slow parts of the renderer
 by SIMD code with the same results to the bit; `tests/native` compares them with AIR's.
 
-## ActionScript 3 (`reflashed/jit/`)
+## ActionScript 3 (`native/jit/`)
 
 iOS does not allow compiling at run time, so AIR for iOS only has an interpreter. Its open-source sibling avmplus has the
-compiler's front end, which turns a method into LIR, a simple machine language. `wasmback.cpp` makes a WebAssembly function
-of that, and the page (`src/player/host/jit.ts`) compiles it and puts it into the player's function table. That happens when a method
+compiler's front end, which turns a method into LIR, a simple machine language. `wasm-backend.cpp` makes a WebAssembly function
+of that, and the page (`src/player/host/engine/jit.ts`) compiles it and puts it into the player's function table. That happens when a method
 is first called; what the compiler cannot take runs in AIR's interpreter.
 
-avmplus is older than AIR 32. `avmplus-air32.patch` changes its classes to AIR's layouts; `analysis/` checks that.
+avmplus is older than AIR 32. `avmplus/air32.patch` changes its classes to AIR's layouts; `avmplus/checks/` checks that.
 
-## ActionScript 1 and 2 (`reflashed/fp35/`)
+## ActionScript 1 and 2 (`native/avm1/`)
 
 AIR has no AVM1. `fp35lift` translates that part of Flash Player 35 from arm64 machine code back to LLVM IR.
 Both players share most of their classes, though at other offsets: `find_fields.py` and `match_fields.py` find for each
@@ -64,9 +64,13 @@ function of the same name; `calls.tsv` has the exceptions.
 
 ## The page's side (`src/`)
 
-- `player/host/`: the functions the player imports, a file for each subject (audio, http, input, storage, threads, ...).
-- `player/`: one movie on a canvas: the frame loop, keyboard and pointer, full screen, menu.
-- `element/`: `<reflashed-player>`, finding the page's `<object>` and `<embed>`, options, the plug-in's old methods.
+- `element/`: `<reflashed-player>`. `player-element.ts` is the element; around it are finding the page's `<object>` and
+  `<embed>` (`page/`), the options (`options/`), getting the movie's file (`movie/`), the start and loading screens
+  (`screen/`), its size (`size/`), and the methods and properties of Flash's plug-in (`flash-api.ts`).
+- `player/`: one movie on a canvas. `player.ts` puts it together: the frame loop, keyboard and pointer (`input/`), glyphs
+  (`text/`), full screen, menu and file dialogs (`page/`), camera and microphone (`capture/`).
+- `player/host/`: the functions that the player imports. `index.ts` collects them from `engine/` (memory, threads, the
+  JIT), `drawing/`, `media/`, `network/`, `files/`, `language/` and `page/`.
 - `gl/`: OpenGL ES 2 with iOS's extensions, on WebGL 2.
 - `windows/`, `settings/`: windows and menus as Windows 7 drew them; the Settings panel is Flash Player's own movie.
 

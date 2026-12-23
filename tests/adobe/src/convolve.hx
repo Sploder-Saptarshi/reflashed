@@ -3,7 +3,7 @@ import flash.display.*;
 import flash.filters.*;
 import flash.geom.*;
 
-/** Random convolution filters and radial gradients, hashed (plat/graphics/convolution.c, plat/graphics/radial.c). */
+/** Random convolution filters and radial gradients, hashed (platform/graphics/convolution.c, platform/graphics/radial.c). */
 class Main {
   static var seed = 1;
 

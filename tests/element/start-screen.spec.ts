@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from '@playwright/test';
 import { decode } from 'fast-png';
 import { fromRoot, PLAYER_WASM } from '../../scripts/paths';
-import type { ReflashedConfig } from '../../src/element/config';
+import type { ReflashedConfig } from '../../src/element/options/config';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { openPage } from '../lib/element';
 import type { TestServer } from '../lib/server';

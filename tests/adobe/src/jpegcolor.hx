@@ -1,6 +1,6 @@
 // movie: swf=11 size=400:400 fps=24 defs=fdb
 // JPEG decoding: every pixel of synthetic pictures (progressive 4:2:0 37x33, 4:2:2 35x32, 4:2:0 33x35, 4:2:0
-// 48x48), reflashed/plat/graphics/jpegcolor.c
+// 48x48), native/platform/graphics/jpegcolor.c
 import flash.display.*;
 
 @:bitmap("assets/jpeg_g.jpg") class G extends BitmapData {}

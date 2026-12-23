@@ -4,10 +4,10 @@
 // The manager runs it in the page's own world, but for Greasemonkey, whose scripts have one of their own: from there the
 // page's part goes into the page as text.
 
-import { toBase64 } from '../src/common/base64';
-import { fetchBytesSync } from '../src/common/fetch-sync';
 import { answerQuestions } from '../extension/src/answering';
 import { type Access, fetchByRules } from '../extension/src/policy';
+import { toBase64 } from '../src/common/base64';
+import { fetchBytesSync } from '../src/common/fetch-sync';
 import { managerFetch } from './manager';
 
 async function download(file: string): Promise<Response> {

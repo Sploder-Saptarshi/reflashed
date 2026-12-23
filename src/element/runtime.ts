@@ -3,7 +3,7 @@
 // js/player.js and assets/ (reflashed.wasm, gles2_sigs.json, gl_extra.json, fonts/ ...) are beside this script or under
 // config.publicPath. On a page with the browser extension they come from it.
 
-import { config, extension, Reflashed } from './config';
+import { config, extension, Reflashed } from './options/config';
 
 const scriptUrl = findScriptUrl();
 

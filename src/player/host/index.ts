@@ -3,33 +3,33 @@
 
 import { Gles } from '../../gl/gles';
 import { createCapture } from '../capture';
-import { createAudio } from './audio';
-import { createCodePages } from './code-pages';
-import { createCommands } from './commands';
 import { HostContext, type HostImports } from './context';
-import { createCursor } from './cursor';
-import { createExternalInterface } from './external-interface';
-import { createFiles } from './files';
+import { createImages } from './drawing/images';
+import { createText } from './drawing/text';
+import { createJit } from './engine/jit';
+import { createRuntime, missingImports } from './engine/runtime';
+import { createThreads } from './engine/threads';
+import { createFiles } from './files/app-bundle';
+import { createStorage } from './files/storage';
 import type { HostOptions } from './host-options';
-import { createHttp } from './http';
-import { createImages } from './images';
-import { createInput, type PlayerCall } from './input';
-import { createJit } from './jit';
-import { createLocalConnection } from './local-connection';
-import { createLocale } from './locale';
-import { readMenu } from './menu';
-import { createRuntime, missingImports } from './runtime';
-import { createSockets } from './sockets';
-import { createStorage } from './storage';
-import { createSystem } from './system';
-import { createText } from './text';
-import { createThreads } from './threads';
-import { createTimeZone } from './time-zone';
-import { createVideoDecoder } from './video-decoder';
-import { createVideoEncoder } from './video-encoder';
+import { createCodePages } from './language/code-pages';
+import { createLocale } from './language/locale';
+import { createTimeZone } from './language/time-zone';
+import { createAudio } from './media/audio';
+import { createVideoDecoder } from './media/video-decoder';
+import { createVideoEncoder } from './media/video-encoder';
+import { createHttp } from './network/http';
+import { createLocalConnection } from './network/local-connection';
+import { createSockets } from './network/sockets';
+import { createCommands } from './page/commands';
+import { createCursor } from './page/cursor';
+import { createExternalInterface } from './page/external-interface';
+import { createInput, type PlayerCall } from './page/input';
+import { readMenu } from './page/menu';
+import { createSystem } from './page/system';
 
 export type { HostOptions } from './host-options';
-export type { Menu, MenuItem } from './menu';
+export type { Menu, MenuItem } from './page/menu';
 
 /** Milliseconds the movie waits for the list of cameras and microphones. */
 const DEVICES_PATIENCE = 300;

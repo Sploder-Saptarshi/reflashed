@@ -59,7 +59,7 @@ export function limitBytes(url?: string): number {
 }
 
 /**
- * The keys that host/files.ts keeps files under. Flash Player names a site's folder after its host, with a "#" for some:
+ * The keys that host/files/app-bundle.ts keeps files under. Flash Player names a site's folder after its host, with a "#" for some:
  * .../#SharedObjects/<random>/#localhost/...
  */
 const STORED_FILE = /^reflashed:so:\/Documents\/#SharedObjects\/[^/]+\/#?([^/]+)\//;

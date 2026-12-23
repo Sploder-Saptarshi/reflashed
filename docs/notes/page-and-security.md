@@ -4,17 +4,17 @@ ExternalInterface, LocalConnection, HTML parameters, sandboxes, SharedObjects, l
 
 ## ExternalInterface, LocalConnection, FlashVars
 
-**ExternalInterface** (`platform/extif.c`, `ir-patches.txt` renames): AIR iOS compiles the platform side out
+**ExternalInterface** (`platform/page/extif.c`, `ir-patches.txt` renames): AIR iOS compiles the platform side out
 (`available()` false, CTPlayer::CallOut/EvalJS/AddCallback empty). Ours: CallOut/EvalJS go to the page
 (src/player/host/: dotted name or expression, Flash's XML invoke format), AddCallback defines `player.name(...)`, which
 calls `reflashed_ei_callin(xml)` -> ExternalInterfaceGlobalData::CallIn inside the player (reflashed_key_event mode 4 enters
 the player). objectID from the canvas id / `objectId` option. eitest 14/14.
 
 **LocalConnection.** AIR iOS ships flash.net.LocalConnection as an AS3 stub (empty methods, isSupported false) but
-links the C++ LocalConnectionObject. `native/as3-api/patch_avmglue.py` (build.sh, from bc7/PlayerAvmCore) writes a copy of
+links the C++ LocalConnectionObject. `native/as3-api/patch_avmglue.py` (player.sh, from AIR's PlayerAvmCore) writes a copy of
 avmglue's ABC with LC's 10 methods native (bodies removed; the parser rejects native methods with bodies;
 same size, zero padded) and isSupported's pushfalse -> pushtrue; `ir-patches.txt` points avmglue_abc_data at the copy and
-sends the one fillInMethods call to `reflashed_fillInMethods` (`platform/lconn.c`), which adds thunks
+sends the one fillInMethods call to `reflashed_fillInMethods` (`platform/system/lconn.c`), which adds thunks
 (GprMethodProc: argv[0] this, typed args unboxed, rest args as (argv+n, argc-n), void -> undefinedAtom 4).
 The manager in use is OsXLocalConnectionManager (OSXLocalConnection, linked whole for its Obj-C): in-process
 "shared memory", 64528-byte block at manager+36, lock time at +40, LcdLock/LcdUnlock return the depth.
@@ -26,7 +26,7 @@ receiving tab's own changes since its first block stay). Lock time comes from th
 (host_lc_ticks, 1/60 s) so tabs agree on message age. Results: one player both roles got=1 status=status;
 recv tab + send tab got=1 (green), sender status; sender alone status=error (as native).
 **FlashVars**: CTStageView sets "" ; CTPlayer::GetFlashVarsString (what ScriptPlayer::PushDataBuf asks for the
-root movie) is renamed and `platform/flashvars.c` returns the page's (`?flashvars=` in air.html,
+root movie) is renamed and `platform/page/flashvars.c` returns the page's (`?flashvars=` in air.html,
 `flashVars` option, string or object).
 
 ## The "remote" sandbox and the movie's address
@@ -46,7 +46,7 @@ throw sites of 3207 in the runtime) and Security.sandboxType reads "application"
   realm 5 "remote" (SecurityContext module), and the two realm-5 tests in SystemSecurityGlue compare with -1, so
   allowDomain / allowInsecureDomain return normally. Realm names: 0 remote, 1 localWithFile, 2 localWithNetwork,
   3 localTrusted, 5 application.
-- `loaderInfo.url` / `loaderURL` said app:/<name>; sitelocks compare them with their sites. platform/sandbox.c
+- `loaderInfo.url` / `loaderURL` said app:/<name>; sitelocks compare them with their sites. platform/system/sandbox.c
   wraps AIR's two getters (renamed by `ir-patches.txt`, LoaderInfoGlue) and turns app:/ into the web address
   (src/player/host/ `host_map_url`: the page's SWF URL for the main movie, other files relative to it). Relative loads
   still resolve against app:/ inside the runtime and go through the VFS (fetchSync next to the SWF), as before.

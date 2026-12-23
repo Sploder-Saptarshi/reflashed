@@ -38,7 +38,7 @@ debugger for macOS from archive.org.
 On Ubuntu 24.04, with about 7 GB of free disk space:
 
 ```bash
-bash reflashed/build/all.sh
+bash native/build/all.sh
 ```
 
 It installs the tools it needs, takes 10 to 20 minutes on four cores, and ends with `build/reflashed-site.zip`. Unzip that,
@@ -51,7 +51,7 @@ run `python3 serve.py` in it and open http://localhost:8080.
 | Folder | |
 |---|---|
 | `src/` | what runs in the page, in TypeScript: the player's host, the `<reflashed-player>` element, WebGL, the menu and settings windows |
-| `reflashed/` | the native side, in C, C++ and Objective-C: the bitcode translation, the frameworks, the JIT ([reflashed/README.md](reflashed/README.md)) |
+| `native/` | the native side, in C, C++ and Objective-C: the bitcode translation, the frameworks, the JIT ([native/README.md](native/README.md)) |
 | `extension/`, `userscript/` | the browser extension, and the userscript made of the same code |
 | `site/` | the viewer's pages |
 | `scripts/` | bundling, packing, the socket proxy |

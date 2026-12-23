@@ -1,0 +1,611 @@
+diff --git a/MMgc/GCHeap.h b/MMgc/GCHeap.h
+index 136bdf4..ede3d8f 100644
+--- a/MMgc/GCHeap.h
++++ b/MMgc/GCHeap.h
+@@ -116,7 +116,7 @@ namespace MMgc
+         /**
+          * A randomly-chosen session secret used for security hardening.
+          */
+-        uint32_t secret;
++        // AIR 32: no per-config secret field here (layout checked against AIR IR)
+ 
+         /**
+          * In GCDEBUG builds, if checkFixedMemory is true then a test is made to check whether
+@@ -471,6 +471,7 @@ namespace MMgc
+             HeapBlock *next;      // next entry on free list
+             bool committed;   // is block fully committed?
+             bool dirty;       // needs zero'ing, only valid if committed
++            void* _air_hb0;   // AIR 32: pointer added
+ #if defined(MMGC_MEMORY_PROFILER) && defined(MMGC_MEMORY_INFO)
+             StackTrace *allocTrace;
+             StackTrace *freeTrace;
+@@ -1062,6 +1063,7 @@ namespace MMgc
+         BasicList<OOMCallback*> callbacks;
+ 
+         GCThreadLocal<EnterFrame*> enterFrame;
++        GCThreadLocal<EnterFrame*> _air_tl0;   // AIR 32: second thread-local slot added
+         friend class EnterFrame;
+         MemoryStatus status;
+         uint32_t enterCount;
+diff --git a/MMgc/MMgc.h b/MMgc/MMgc.h
+index 3c9ddc6..744b90c 100644
+--- a/MMgc/MMgc.h
++++ b/MMgc/MMgc.h
+@@ -238,7 +238,7 @@ namespace MMgc
+ #ifndef AVMSHELL_BUILD
+ 
+ // Include host-specific partition definitions for Flash Player.
+-#include "../../../flash/avmglue/avmhost-partitions.h"
++#include "avmhost-partitions.h"
+ 
+ #else
+ 
+diff --git a/MMgc/OOM.h b/MMgc/OOM.h
+index 052b41c..cd9d1ab 100644
+--- a/MMgc/OOM.h
++++ b/MMgc/OOM.h
+@@ -72,6 +72,7 @@ namespace MMgc
+         private:
+             AbortUnwindObject *next;
+             AbortUnwindObject *previous;
++            void* _air_auo0;   // AIR 32: pointer added
+ 
+         friend class EnterFrame;
+     };
+diff --git a/core/AvmCore.h b/core/AvmCore.h
+index 9d0cba4..825ac9d 100644
+--- a/core/AvmCore.h
++++ b/core/AvmCore.h
+@@ -81,7 +81,11 @@ const int kBufferPadding = 16;
+ 
+     struct Config
+     {
+-    #ifdef VMCFG_NANOJIT
++    #if defined(VMCFG_NANOJIT) && defined(REFLASHED_JIT)
++        // AIR's Config has no JIT fields; the wasm JIT keeps one process-wide copy.
++        static nanojit::Config njconfig;
++        static JitConfig jitconfig;
++    #elif defined(VMCFG_NANOJIT)
+         // options for nanojit
+         nanojit::Config njconfig;
+         // options for CodegenLIR
+@@ -152,6 +156,7 @@ const int kBufferPadding = 16;
+         bool verifyquiet;
+ 
+         bool jitordie;      // Always JIT, and if the JIT fails then abort
++        uint32_t _air_cfg0, _air_cfg1;   // AIR 32: two i32 added
+     };
+ 
+     class MethodFrame;
+@@ -670,6 +675,7 @@ const int kBufferPadding = 16;
+ 
+     private:
+         // note, allocated using mmfx_new, *not* gc memory
++        int32_t _air_core0; bool _air_core1; void* _air_core2;   // AIR 32: added before livePools (IR fields 9-11)
+         LivePoolNode* livePools;
+ 
+         static const int k_atomDoesNotNeedCoerce_Masks[8];
+@@ -693,7 +699,11 @@ const int kBufferPadding = 16;
+         ApiVersionSeries const  m_activeApiVersionSeries;
+         uint32_t const          m_activeApiVersionSeriesMask;
+ 
+-#ifdef VMCFG_NANOJIT
++#if defined(VMCFG_NANOJIT) && defined(REFLASHED_JIT)
++    public:
++        static bool m_flushBindingCachesNextSweep;  // not in AIR's AvmCore; see native/jit
++    private:
++#elif defined(VMCFG_NANOJIT)
+         // when set, we flush all binding caches at the end of the next gc sweep.
+         bool m_flushBindingCachesNextSweep;
+ #endif
+@@ -2238,6 +2248,7 @@ const int kBufferPadding = 16;
+     public:
+         void setIsolate(Isolate* isolate);
+         Isolate* getIsolate() const;
++        virtual void disableShareableByteArray();   // AIR 32: added before getIsolateDesc
+         virtual int getIsolateDesc () const;
+         virtual int evaluateScriptBuffer(ScriptBuffer& buffer, bool enter_debugger_on_enter);
+ 
+diff --git a/core/ByteArrayGlue.h b/core/ByteArrayGlue.h
+index 3315f63..d9dc547 100644
+--- a/core/ByteArrayGlue.h
++++ b/core/ByteArrayGlue.h
+@@ -43,6 +43,13 @@ static inline void ByteArrayBuffer_free(void* p)
+     fm->Free(p);
+ }
+ 
++#ifdef VMCFG_AIRHOST
++// AIR 32 keys ByteArray buffer checks with avmplus::Secrets::byteArrayBufferKey, not GCHeap::secret.
++#define AVM_BA_SECRET avmplus::Secrets::byteArrayBufferKey
++#else
++#define AVM_BA_SECRET MMgc::GCHeap::secret
++#endif
++
+ namespace avmplus
+ {
+     VMPI_DECLARE_FAILFAST(ByteArrayValidationError)
+@@ -83,9 +90,9 @@ namespace avmplus
+             REALLY_INLINE uint8_t* getArray() const
+             {
+ 			#ifdef AVMPLUS_64BIT
+-                if ((uint32_t(uint64_t(array) >> 32) ^ uint32_t(uint64_t(array) & 0xffffffff) ^ MMgc::GCHeap::secret) != check_array) ByteArrayValidationError();
++                if ((uint32_t(uint64_t(array) >> 32) ^ uint32_t(uint64_t(array) & 0xffffffff) ^ AVM_BA_SECRET) != check_array) ByteArrayValidationError();
+ 			#else
+-                if ((uint32_t(array) ^ MMgc::GCHeap::secret) != check_array) ByteArrayValidationError();
++                if ((uint32_t(array) ^ AVM_BA_SECRET) != check_array) ByteArrayValidationError();
+ 			#endif
+                 return array;
+             }
+@@ -94,46 +101,46 @@ namespace avmplus
+             {
+                 array = a;
+ 			#ifdef AVMPLUS_64BIT
+-				check_array = uint32_t(uint64_t(array) >> 32) ^ uint32_t(uint64_t(array) & 0xffffffff) ^ MMgc::GCHeap::secret;
++				check_array = uint32_t(uint64_t(array) >> 32) ^ uint32_t(uint64_t(array) & 0xffffffff) ^ AVM_BA_SECRET;
+ 			#else
+-				check_array = uint32_t(array) ^ MMgc::GCHeap::secret;
++				check_array = uint32_t(array) ^ AVM_BA_SECRET;
+ 			#endif
+             }
+ 
+             REALLY_INLINE uint32_t getCapacity() const
+             {
+-                if ((capacity ^ MMgc::GCHeap::secret) != check_capacity) ByteArrayValidationError();
++                if ((capacity ^ AVM_BA_SECRET) != check_capacity) ByteArrayValidationError();
+                 return capacity;
+             }
+ 
+             REALLY_INLINE void setCapacity(uint32_t c)
+             {
+                 capacity = c;
+-				check_capacity = c ^ MMgc::GCHeap::secret;
++				check_capacity = c ^ AVM_BA_SECRET;
+             }
+ 
+             REALLY_INLINE uint32_t getLength() const
+             {
+-                if ((length ^ MMgc::GCHeap::secret) != check_length) ByteArrayValidationError();
++                if ((length ^ AVM_BA_SECRET) != check_length) ByteArrayValidationError();
+                 return length;
+             }
+ 
+             REALLY_INLINE void setLength(uint32_t l)
+             {
+                 length = l;
+-				check_length = l ^ MMgc::GCHeap::secret;
++				check_length = l ^ AVM_BA_SECRET;
+             }
+ 
+             REALLY_INLINE bool getCopyOnWrite() const
+             {
+-                if ((copyOnWrite ^ MMgc::GCHeap::secret) != check_copyOnWrite) ByteArrayValidationError();
++                if ((copyOnWrite ^ AVM_BA_SECRET) != check_copyOnWrite) ByteArrayValidationError();
+                 return copyOnWrite != 0;
+             }
+ 
+             REALLY_INLINE void setCopyOnWrite(bool b)
+             {
+                 copyOnWrite = b ? 0xffffffff : 0x00000000;
+-				check_copyOnWrite = copyOnWrite ^ MMgc::GCHeap::secret;
++				check_copyOnWrite = copyOnWrite ^ AVM_BA_SECRET;
+             }
+ 			
+         private:
+@@ -157,6 +164,7 @@ namespace avmplus
+             uint32_t check_capacity;
+             uint32_t check_length;
+             uint32_t check_copyOnWrite;
++            vmpi_spin_lock_t _air_lock;   // AIR 32: spin lock added
+         };
+ 
+ 
+diff --git a/core/CodegenLIR.cpp b/core/CodegenLIR.cpp
+index 2fd7909..b753c6e 100644
+--- a/core/CodegenLIR.cpp
++++ b/core/CodegenLIR.cpp
+@@ -220,7 +220,11 @@ namespace avmplus
+     using namespace MMgc;
+     using namespace nanojit;
+ 
+-    #if defined _MSC_VER && !defined AVMPLUS_ARM
++    #if defined REFLASHED_JIT
++    // the wasm back end turns calls to this marker into its own setjmp (a wasm try/catch)
++    extern "C" int reflashed_jit_setjmp_marker(void* jmpbuf, int);
++    #  define SETJMP ((uintptr_t)reflashed_jit_setjmp_marker)
++    #elif defined _MSC_VER && !defined AVMPLUS_ARM
+     #  define SETJMP ((uintptr_t)_setjmp3)
+     #elif defined AVMPLUS_MAC_CARBON
+     #  define SETJMP setjmpAddress
+@@ -231,6 +235,23 @@ namespace avmplus
+ 
+ // include this outside any namespace to appease Eclipse CDT indigo C++ indexer.
+ #include "../core/jit-calls.h"
++#ifdef REFLASHED_JIT
++namespace avmplus {
++    // AIR's interpreter library has no interface method tables, so interface calls look the
++    // concrete method up at run time, cached per call site (native/jit/jit.cpp).
++    MethodEnv* reflashed_jit_iface(VTable* vtable, void* site);
++    void* reflashed_jit_newIfaceSite(MethodInfo* m);
++    extern "C" int reflashed_poll_left;   // native/platform/system/green.c
++    // LIR -> wasm back end (native/jit/wasm-backend.cpp); returns a function-table index or NULL.
++    GprMethodProc reflashed_jit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
++    FUNCTION(FUNCADDR(reflashed_jit_iface), SIG2(P,P,P), reflashed_jit_iface)
++    // a call to a method that returns a Number: the MethodEnv's entry can still be BaseExecMgr::delegateInvoke,
++    // which returns an Atom, so the call goes through this helper, which resolves it first (a wasm call_indirect
++    // must match the callee's type exactly)
++    double reflashed_jit_dcall(MethodEnv* env, int32_t argc, uint32_t* ap);
++    FUNCTION(FUNCADDR(reflashed_jit_dcall), SIG3(D,P,I,P), reflashed_jit_dcall)
++}
++#endif
+ 
+ namespace avmplus
+ {
+@@ -2631,6 +2652,20 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+ 
+ 			branchAndSavePC(interrupted, interrupt_label);
+         }
++#else
++#ifdef REFLASHED_JIT
++        // the handler can return: it looks at the clock (script timeout) and lets the movie's workers run (native/jit/jit.cpp)
++        if (state->targetOfBackwardsBranch) {
++            CodegenLabel& go_on = createLabel("go_on");
++            suspendCSE();
++            LIns* at = InsConstPtr(&reflashed_poll_left);   // counted down here, so most turns cost no call
++            LIns* left = binaryIns(LIR_subi, loadIns(LIR_ldi, 0, at, ACCSET_OTHER, LOAD_VOLATILE), InsConst(1));
++            lirout->insStore(LIR_sti, left, at, 0, ACCSET_OTHER);
++            branchToLabel(LIR_jt, binaryIns(LIR_gti, left, InsConst(0)), go_on);
++            callIns(FUNCTIONID(handleInterruptMethodEnv), 1, env_param);
++            emitLabel(go_on);
++            resumeCSE();
++        }
+ #else
+         if (interruptable && core->config.interrupts && state->targetOfBackwardsBranch) {
+             LIns* interrupted = loadIns(LIR_ldi, offsetof(AvmCore,interrupted),
+@@ -2638,6 +2673,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+             LIns* cond = binaryIns(LIR_eqi, interrupted, InsConst(AvmCore::NotInterrupted));
+             branchToLabel(LIR_jf, cond, interrupt_label);
+         }
++#endif
+ #endif            
+     }
+ 
+@@ -5125,6 +5161,11 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+         }
+         case OP_callinterface:
+         {
++#ifdef REFLASHED_JIT
++            LIns* vtable = loadVTable(obj, objType);
++            method = callIns(FUNCTIONID(reflashed_jit_iface), 2, vtable, InsConstPtr(reflashed_jit_newIfaceSite((MethodInfo*)method_id)));
++            opcode = OP_callmethod;   // from here on it is an ordinary call through a MethodEnv
++#else
+             // method_id is pointer to interface method name (multiname)
+             uint32_t index = ImtHolder::hashIID(method_id);
+             LIns* vtable = loadVTable(obj, objType);
+@@ -5132,6 +5173,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+             method = loadIns(LIR_ldp, offsetof(VTable, imt.entries) + index * sizeof(ImtThunkEnv*), vtable, ACCSET_OTHER, LOAD_CONST);
+             // We don't need to blind method_id, as it is a MethodInfo* pointer, not a method index.
+             iid = InsConstPtr((void*)method_id);
++#endif
+             break;
+         }
+         case OP_construct:
+@@ -5251,6 +5293,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+                 fid = FUNCTIONID(acalli);
+                 break;
+             }
++#ifdef REFLASHED_JIT
++            if (rbt == BUILTIN_number) {
++                (void)target;
++                out = callIns(FUNCTIONID(reflashed_jit_dcall), 3, method, InsConst(argc, /*tainted*/true), apAddr);
++            } else
++#endif
+             // It is doubtful that a tainted 'argc' can be usefully exploited due to the
+             // density of surrounding code not under attacker control, but we expect
+             // the values to be small enough that we'll not blind them anyhow, so why
+@@ -5526,7 +5574,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+         LIns* cmp = binaryIns(LIR_geui, index, arrayLen);
+ #ifdef VMCFG_VECTOR_SMASH_PROTECTION
+         LIns* arrayData = loadIns(LIR_ldp, int32_t(arrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL);
+-		LIns* sessionSecret = InsConst(GCHeap::secret);
++		LIns* sessionSecret = InsConst(AVM_LIST_SECRET);
+ 		LIns* testCookie = binaryIns(LIR_xori, arrayLen, sessionSecret);
+ 		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(cookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
+ 		LIns* cksumCmp = binaryIns(LIR_eqi, testCookie, arrayCookie);
+@@ -5611,7 +5659,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+ 
+ #ifdef VMCFG_VECTOR_SMASH_PROTECTION
+         LIns* arrayData = loadIns(LIR_ldp, int32_t(denseArrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL );
+-		LIns* sessionSecret = InsConst(GCHeap::secret);
++		LIns* sessionSecret = InsConst(AVM_LIST_SECRET);
+ 		LIns* testCookie = binaryIns(LIR_xori, arraySimpleLen, sessionSecret);
+ 		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(denseArrayCookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
+ 		LIns* cksumCmp = binaryIns(LIR_eqi, testCookie, arrayCookie);
+@@ -5896,7 +5944,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+ 		// We are placing a lot of code between the suspendCSE()/resumeCSE() pair, however, and potentially giving up some
+ 		// CSE optimization.  Profile to see if it would be better to hoist the loads and ALU ops above the suspendCSE.
+ 		// Possibly hoist just the load of the session secret, as this load is eligible for CSE and likely to benefit.
+-		LIns* sessionSecret = InsConst(GCHeap::secret);
++		LIns* sessionSecret = InsConst(AVM_LIST_SECRET);
+ 		LIns* testCookie = binaryIns(LIR_xori, arrayLen, sessionSecret);
+         LIns* arrayData = loadIns(LIR_ldp, int32_t(arrayDataOffset), arrayPtr, ACCSET_OTHER, LOAD_NORMAL);
+ 		LIns* arrayCookie = loadIns(LIR_ldi, int32_t(cookieOffset), arrayData, ACCSET_OTHER, LOAD_NORMAL);
+@@ -9159,6 +9207,12 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+             log = pool->isVerbose(VB_jit,info) ? log : &sink;
+         )
+ 
++#ifdef REFLASHED_JIT
++        (void)log;
++        GprMethodProc code = reflashed_jit_assemble(frag, info, *lir_alloc);
++        PERFM_NTPROF_END("compile");
++        return code;
++#else
+         Assembler *assm = new (*lir_alloc) Assembler(mgr->codeAlloc, mgr->allocator, *lir_alloc, log, core->config.njconfig);
+         #ifdef VMCFG_VTUNE
+         assm->vtuneHandle = vtuneInit(info->getMethodName());
+@@ -9211,6 +9265,7 @@ FLOAT_ONLY(           !(v.sst_mask == (1 << SST_float)  && v.traits == FLOAT_TYP
+         }
+         #endif /* VMCFG_VTUNE */
+         return code;
++#endif
+     }
+ 
+     BindingCache::BindingCache(const Multiname* name, BindingCache* next)
+diff --git a/core/DomainEnv.h b/core/DomainEnv.h
+index 90e119c..4a2f9ac 100644
+--- a/core/DomainEnv.h
++++ b/core/DomainEnv.h
+@@ -121,6 +121,7 @@ namespace avmplus
+         // backing store / current size for global memory
+         uint8_t*                        m_globalMemoryBase;
+         uint32_t                        m_globalMemorySize;
++        uint32_t                        _air_domainenv0;   // AIR 32: i32 added
+         // the actual memory object (can be NULL)
+         GCMember<ByteArrayObject>       GC_POINTER(  m_globalMemoryProviderObject);
+         // note that m_baseCount is actually the number of bases, plus one:
+diff --git a/core/InvokerCompiler.cpp b/core/InvokerCompiler.cpp
+index 501f918..1cadc95 100644
+--- a/core/InvokerCompiler.cpp
++++ b/core/InvokerCompiler.cpp
+@@ -239,8 +239,16 @@ namespace avmplus
+         }
+     }
+ 
++#ifdef REFLASHED_JIT
++    // LIR -> wasm back end (native/jit/wasm-backend.cpp); returns a function-table index or NULL.
++    GprMethodProc reflashed_jit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
++#endif
++
+     void* InvokerCompiler::assemble()
+     {
++#ifdef REFLASHED_JIT
++        return (void*)reflashed_jit_assemble(frag, method, *lir_alloc);
++#else
+         CodeMgr* codeMgr = method->pool()->codeMgr;
+ 
+         verbose_only(if (pool->isVerbose(LC_Liveness, method)) {
+@@ -287,6 +295,7 @@ namespace avmplus
+         } else {
+             return NULL;
+         }
++#endif
+     }
+ 
+     void InvokerCompiler::call_method(LIns* env_param, LIns* argc_param)
+diff --git a/core/MethodClosure.h b/core/MethodClosure.h
+index 973798e..1a6ad33 100644
+--- a/core/MethodClosure.h
++++ b/core/MethodClosure.h
+@@ -96,6 +96,9 @@ namespace avmplus
+         
+         // Note: this field is not used by the Weak subclass
+         ATOM_WB GC_ATOM(m_savedThis); // can be null (e.g. WeakMethodClosure)
++        // AIR 32 keeps the weak references in MethodClosure itself (WeakMethodClosure adds no fields).
++        GCMember<MMgc::GCWeakRef> m_weakCallEnv;
++        GCMember<MMgc::GCWeakRef> m_weakSavedThis;
+         
+         GC_DATA_END(MethodClosure)
+ 
+@@ -115,9 +118,9 @@ namespace avmplus
+             // Bugzilla 500538, 767410: do NOT pass savedThis nor the
+             // call MethodEnv to the superclass ctor!
+             : MethodClosure(cvtable, NULL, nullObjectAtom)
+-            , m_weakCallEnv(call->GetWeakRef())
+-            , m_weakSavedThis(AvmCore::atomToScriptObject(savedThis)->GetWeakRef())
+         {
++            m_weakCallEnv = call->GetWeakRef();
++            m_weakSavedThis = AvmCore::atomToScriptObject(savedThis)->GetWeakRef();
+             AvmAssert(m_weakSavedThis != NULL);
+             m_call_ptr = (FunctionProc) callWeakMethodClosure;
+         }
+@@ -158,8 +161,6 @@ namespace avmplus
+         GC_DATA_BEGIN(WeakMethodClosure)
+ 
+     private:
+-        GCMember<MMgc::GCWeakRef> GC_POINTER(m_weakCallEnv);    // WeakRef to a MethodEnv*
+-        GCMember<MMgc::GCWeakRef> GC_POINTER(m_weakSavedThis);  // WeakRef to a ScriptObject*
+ 
+         GC_DATA_END(WeakMethodClosure)
+ 
+diff --git a/core/NativeFunction.h b/core/NativeFunction.h
+index 4aa993c..13bfe4d 100644
+--- a/core/NativeFunction.h
++++ b/core/NativeFunction.h
+@@ -152,7 +152,7 @@ namespace avmplus
+         AvmThunkNativeHandler handler;
+ #endif
+         GprMethodProc thunker;
+-#if defined(VMCFG_TELEMETRY_SAMPLER) && !defined(VMCFG_AOT)
++#if !defined(VMCFG_AOT)   /* AIR 32's interpreter build keeps samplerThunker (layout checked) */
+ 		GprMethodProc samplerThunker;
+ #endif
+         int32_t method_id;
+diff --git a/core/PoolObject.h b/core/PoolObject.h
+index 0696e02..e550c9d 100644
+--- a/core/PoolObject.h
++++ b/core/PoolObject.h
+@@ -227,7 +227,9 @@ namespace avmplus
+         GCMember<ExactStructContainer<HeapMultiname> > GC_POINTER(precompNames);   // a GCFinalizedObject
+ 
+     public:
+-#ifdef VMCFG_NANOJIT
++#if defined(VMCFG_NANOJIT) && defined(REFLASHED_JIT)
++        static CodeMgr* codeMgr;   // AIR's PoolObject has no slot: one CodeMgr for all pools
++#elif defined(VMCFG_NANOJIT)
+         CodeMgr* codeMgr;   // points to unmanaged memory and so, not traced
+ #endif
+ 
+diff --git a/core/Toplevel.h b/core/Toplevel.h
+index de67966..72cbee8 100644
+--- a/core/Toplevel.h
++++ b/core/Toplevel.h
+@@ -497,6 +497,7 @@ namespace avmplus
+         
+     protected:
+         GCMember<WeakValueHashtable>  GC_POINTER(_isolateInternedObjects);
++        void* _air_toplevel0;   // AIR 32: one GC member added
+         GC_DATA_END(Toplevel)
+     // ------------------------ DATA SECTION END
+     //
+diff --git a/core/VTable.h b/core/VTable.h
+index 85c838c..b3e0ab3 100644
+--- a/core/VTable.h
++++ b/core/VTable.h
+@@ -58,7 +58,7 @@ namespace avmplus
+         bool linked;    // @todo -- surely there's a spare bit we can use for this.
+         bool pad[2];
+ 
+-#if  defined(VMCFG_NANOJIT) || defined(VMCFG_HALFMOON_AOT_RUNTIME)
++#if  (defined(VMCFG_NANOJIT) && !defined(REFLASHED_JIT)) || defined(VMCFG_HALFMOON_AOT_RUNTIME)
+     private:
+         ImtHolder       GC_STRUCTURE(imt);
+ #endif
+diff --git a/core/avmplusList-inlines.h b/core/avmplusList-inlines.h
+index 4356d91..e9256c9 100644
+--- a/core/avmplusList-inlines.h
++++ b/core/avmplusList-inlines.h
+@@ -20,7 +20,7 @@ namespace avmplus
+         const size_t work_increment = 2000/sizeof(void*);
+ #ifdef VMCFG_VECTOR_SMASH_PROTECTION
+ 		// Recover length from cookie.
+-        const size_t work_count = cookie ^ MMgc::GCHeap::secret;
++        const size_t work_count = cookie ^ AVM_LIST_SECRET;
+ #else
+ 		// Length is cookie value.
+         const size_t work_count = cookie;
+@@ -46,7 +46,7 @@ namespace avmplus
+         const size_t work_increment = 2000/sizeof(void*);
+ #ifdef VMCFG_VECTOR_SMASH_PROTECTION
+ 		// Recover length from cookie.
+-        const size_t work_count = cookie ^ MMgc::GCHeap::secret;
++        const size_t work_count = cookie ^ AVM_LIST_SECRET;
+ #else
+ 		// Length is cookie value.
+         const size_t work_count = cookie;
+diff --git a/core/avmplusList.h b/core/avmplusList.h
+index b56a515..d559644 100644
+--- a/core/avmplusList.h
++++ b/core/avmplusList.h
+@@ -9,6 +9,18 @@
+ 
+ #include "TypeTraits.h"
+ 
++#ifdef VMCFG_AIRHOST
++// AIR 32 replaced GCHeap::secret with a block of keys: lists use values[301], ByteArray buffers their own.
++namespace avmplus { struct Secrets {
++    union AvmSecretsBlock { uint32_t values[1024]; };
++    static AvmSecretsBlock avmSecrets;
++    static uint32_t byteArrayBufferKey;
++}; }
++#define AVM_LIST_SECRET (avmplus::Secrets::avmSecrets.values[301])
++#else
++#define AVM_LIST_SECRET MMgc::GCHeap::secret
++#endif
++
+ namespace avmplus
+ {
+     /*
+@@ -127,7 +139,7 @@ namespace avmplus
+ 			if (gc) gc->SignalDependentAllocation(size);
+ 			LISTDATA* newBuffer = ::new(mem)ListData<STORAGE>();
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+-				newBuffer->cookie = MMgc::GCHeap::secret;
++				newBuffer->cookie = AVM_LIST_SECRET;
+ 			#endif
+ 			return newBuffer;
+ 		}
+@@ -157,7 +169,7 @@ namespace avmplus
+ 			len = newlength;
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+ 				AvmAssert(data != NULL);
+-				data->cookie = MMgc::GCHeap::secret ^ newlength;
++				data->cookie = AVM_LIST_SECRET ^ newlength;
+ 			#endif
+ 		}
+ 		
+@@ -172,7 +184,7 @@ namespace avmplus
+ 		{
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+ 				AvmAssert(data != NULL);
+-				if ((len ^ MMgc::GCHeap::secret) != data->cookie)
++				if ((len ^ AVM_LIST_SECRET) != data->cookie)
+ 				{
+ 					DataListLengthValidationError();
+ 				}
+@@ -235,7 +247,7 @@ namespace avmplus
+ 			// value of the cookie as a bogus length value due to the XOR encryption.
+             LISTDATA* newBuffer = new (gc, MMgc::kExact, MMgc::GCHeap::CheckForCallocSizeOverflow(totalElements-1, sizeof(STORAGE))) TracedListData<STORAGE>();
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+-				newBuffer->cookie = MMgc::GCHeap::secret;  // 0 ^ secret
++				newBuffer->cookie = AVM_LIST_SECRET;  // 0 ^ secret
+ 			#else
+ 				newBuffer->cookie = 0;
+ 			#endif
+@@ -246,7 +258,7 @@ namespace avmplus
+         {
+ 			// Reset length to zero.  The buffer may contain references that are no longer properly counted.
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+-				data->cookie = MMgc::GCHeap::secret;
++				data->cookie = AVM_LIST_SECRET;
+ 			#else
+ 				data->cookie = 0;
+ 			#endif
+@@ -277,7 +289,7 @@ namespace avmplus
+ 			len = newlength;
+ 			AvmAssert(data != NULL);
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+-				data->cookie = MMgc::GCHeap::secret ^ newlength;
++				data->cookie = AVM_LIST_SECRET ^ newlength;
+ 			#else
+ 				data->cookie = newlength;
+ 			#endif
+@@ -294,7 +306,7 @@ namespace avmplus
+ 		{
+ 			#ifdef VMCFG_VECTOR_SMASH_PROTECTION
+ 				AvmAssert(data != NULL);			
+-			    if ((len ^ MMgc::GCHeap::secret) != data->cookie)
++			    if ((len ^ AVM_LIST_SECRET) != data->cookie)
+ 				{
+ 					TracedListLengthValidationError();
+ 				}
+diff --git a/core/exec.h b/core/exec.h
+index c858377..6eadafe 100644
+--- a/core/exec.h
++++ b/core/exec.h
+@@ -506,10 +506,17 @@ private:
+     friend class CodegenLIR;
+     friend class halfmoon::JitFriend;
+     friend class LirHelper;
++#ifdef REFLASHED_JIT
++    // AIR's BaseExecMgr is 40 bytes; JIT state lives in statics (one core per process here).
++    static OSR *current_osr;
++    static JITObserver *jit_observer;
++    static JITNoise noise;
++#else
+     OSR *current_osr;
+     JITObserver *jit_observer; // Current JITObserver or NULL if not profiling.
+     JITNoise noise;  // Random number source for JIT hardening
+ #endif
++#endif
+ };
+ 
+ /**

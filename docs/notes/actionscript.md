@@ -83,7 +83,7 @@ innermost first).
 ## The desktop API; Pixel Bender; numbers and dates
 
 What AIR for iOS does otherwise than the desktop browser plug-in, found by comparing the built-in ActionScript of both
-(diff_api.py, bodydiff.py), by our own movies in Adobe's projectors (airdiff, clip, hit) and by Ruffle's 4,700 SWF tests
+(diff_api.py, diff_bodies.py), by our own movies in Adobe's projectors (airdiff, clip, hit) and by Ruffle's 4,700 SWF tests
 (their output.txt is Adobe's). AIR's side of each is replaced through `weak-symbols.txt`, `ir-patches.txt`, plat and
 class_bodies.py.
 
@@ -106,7 +106,7 @@ ssmir's opcodes and fills in ShaderData.
   could take those for the whole player.
 
 **Numbers.** Out-of-range double to int gives 0x80000000 as on x86 (wasm's saturating conversions do not). `Math` is Windows'
-x87 code (platform/system/x87.c, table from native/avmplus/checks/x87_tables.py): results differ from a C library's in the last digits. AVM1's `+` and `*`
+x87 code (platform/system/x87.c, table from native/platform/system/x87_tables.py): results differ from a C library's in the last digits. AVM1's `+` and `*`
 convert the left operand first (platform/script/avm1order.c); the lifted Mac code starts with the right one.
 
 **Dates** (platform/system/timezone.c, `host_tz_rule` in src/player/host/). AIR's localtime_r is UTC here, so AS3 dates ignored the visitor's

@@ -18,16 +18,16 @@ lifted from Flash Player 35, and an ActionScript 3 JIT.
 
 ## Layout
 
-- `src/`: the page's side, TypeScript. `element/`, `player/` (`host/` has the functions the wasm imports), `gl/`, `windows/`, `settings/`.
-- `reflashed/`: the native side; `reflashed/README.md` lists its folders. Build output goes to `$W/pl/reflashed.wasm`.
+- `src/`: the page's side, TypeScript. `docs/ARCHITECTURE.md` lists its folders; `player/host/` has the functions the wasm imports.
+- `native/`: what becomes `reflashed.wasm`; `native/README.md` lists its folders and those of the build output, `$W`.
 - `extension/` (its `src/page/` is the userscript's too), `userscript/`, `site/`, `scripts/`, `tests/`.
 
 ## Commands
 
 ```bash
-export W=~/reflashed-build/w CHROME=<chromium>            # W: after reflashed/build/all.sh
-bash reflashed/build/player.sh $W && bash reflashed/build/release.sh $W      # after a change of reflashed/objc, plat, rt
-W=$W bash reflashed/retarget/retarget.sh $W/bc7/<module>.bc $W/wa            # after a change of ir-patches.txt; then the line above
+export W=~/reflashed-build/work CHROME=<chromium>            # W: after native/build/all.sh
+bash native/build/player.sh $W && bash native/build/release.sh $W      # after a change of native/apple, platform, runtime
+W=$W bash native/retarget/retarget.sh $W/bitcode/armv7/<module>.bc $W/objects   # after a change of ir-patches.txt; then the line above
 npm run typecheck && npm run lint && npm run format
 npm test                                            # bundles src/ first; npm test -- corpus drawing external-interface: a part
 ```

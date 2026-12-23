@@ -11,7 +11,7 @@
 - [Video, sockets, RTMP](#video-sockets-rtmp)
 - [Site, extension and userscript](#site-extension-and-userscript)
 
-Commands run in the repository's folder. `W` is the native build's work folder: `export W=~/reflashed-build/w`, unless `all.sh` ran
+Commands run in the repository's folder. `W` is the native build's work folder: `export W=~/reflashed-build/work`, unless `all.sh` ran
 with `--work`. It holds Adobe's code and data, so nothing from it may be committed.
 
 ## Building from scratch
@@ -20,15 +20,15 @@ Ubuntu 24.04, Node 18.18 or later (the tests and the linter want 22), about 7 GB
 airdownload.adobe.com, archive.org, github.com and the package registries:
 
 ```bash
-bash reflashed/build/all.sh
+bash native/build/all.sh
 ```
 
 It downloads the AIR SDK, and Flash Player 35's standalone debugger for macOS for ActionScript 1 and 2. The top of the script
 lists its options.
 
-The result is `build/reflashed-site.zip`. If a step fails, the script shows the end of its log (all are in `~/reflashed-build/log`).
+The result is `build/reflashed-site.zip`. If a step fails, the script shows the end of its log (all are in `~/reflashed-build/logs`).
 Run it again after fixing the cause: finished steps are skipped, unless their sources changed. To redo one, delete its file
-in `~/reflashed-build/done`.
+in `~/reflashed-build/finished`.
 
 ## After a change
 
@@ -37,28 +37,28 @@ in `~/reflashed-build/done`.
 | `src/`, `site/` | nothing: `npm test` bundles first; `npm run build:site` and `npm run build:extension` for the packages |
 | `extension/` | `npm run build:extension`; `npm run build:userscript` |
 | `userscript/` | `npm run build:userscript` |
-| `reflashed/objc`, `plat`, `rt`, `ff` | `player.sh`, `release.sh` |
-| `reflashed/jit` | `jit.sh`, `player.sh`, `release.sh` |
-| `reflashed/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh` |
+| `native/apple`, `platform`, `runtime`, `codecs` | `player.sh`, `release.sh` |
+| `native/jit` | `jit.sh`, `player.sh`, `release.sh` |
+| `native/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh` |
 | the LLVM passes, or the retargeting itself | `all.sh` |
 
 ```bash
-bash reflashed/build/jit.sh $W
+bash native/build/jit.sh $W
 ```
 ```bash
-W=$W bash reflashed/retarget/retarget.sh $W/bc7/<module>.bc $W/wa    # look for $W/wa/<module>.fail
+W=$W bash native/retarget/retarget.sh $W/bitcode/armv7/<module>.bc $W/objects    # look for $W/objects/<module>.fail
 ```
 ```bash
-bash reflashed/build/player.sh $W && bash reflashed/build/release.sh $W
+bash native/build/player.sh $W && bash native/build/release.sh $W
 ```
 
-`jit.sh`, and `retarget/all-modules.sh $W`, compile only what is out of date. The JIT needs `AVMPLUS=<avmplus>` if that is
+`jit.sh`, and `native/retarget/all-modules.sh $W`, compile only what is out of date. The JIT needs `AVMPLUS=<avmplus>` if that is
 not beside the work folder.
 
 Older browsers get a second player. Build it before a release, or when you test in them:
 
 ```bash
-bash reflashed/build/no-tail-calls.sh $W
+bash native/build/no-tail-calls.sh $W
 ```
 
 On GitHub, a commit with `[build]` in its message builds all of this from the sources (`.github/workflows/build.yml`), tests it and
@@ -157,12 +157,12 @@ Options of the test page, such as `--query 'jit=0&stack' --log` with `npm run pl
 
 And when building:
 
-- `LINK_MAP=1 bash reflashed/build/player.sh $W` writes `$W/pl/reflashed.map`.
+- `LINK_MAP=1 bash native/build/player.sh $W` writes `$W/player/reflashed.map`.
 - `KEEP_IR=1` with `retarget.sh` keeps the module's final IR.
 - `AIR_TRACE='<regular expression>'` with `retarget.sh` logs each call of the functions whose names match. The page then
   needs `trace`.
 - The names of functions in stacks and profiles are only in `reflashed.wasm`, not in `reflashed.opt.wasm`:
-  `REFLASHED_WASM=$W/pl/reflashed.wasm npm run play -- ...`
+  `REFLASHED_WASM=$W/player/reflashed.wasm npm run play -- ...`
 
 If a fault shows only after a while in Firefox, try `javascript.options.wasm_baselinejit=false`: it may be a bug in its
 optimising compiler.
@@ -196,38 +196,38 @@ shapes; flashVars `from=0&count=1500`), `rastertiles`, `kids` (removing many chi
 
 To replace a C++ function of AIR's:
 
-1. In `reflashed/retarget/ir-patches.txt`, rename the definition in its module to `air_orig_<name>` and add a `declare` with the
+1. In `native/retarget/ir-patches.txt`, rename the definition in its module to `air_orig_<name>` and add a `declare` with the
    original name, as the lines there do.
-2. Write the function under its original name in a file of `reflashed/plat/`. It can call `air_orig_<name>`.
+2. Write the function under its original name in a file of `native/platform/`. It can call `air_orig_<name>`.
 3. Run `retarget.sh` for the module, then `player.sh`.
 
 `weak-symbols.txt` is for definitions which another object also has.
 
-The ActionScript half of AIR's classes is changed in `reflashed/abc/`: `flash_api.tsv` says which names a movie may see,
+The ActionScript half of AIR's classes is changed in `native/as3-api/`: `flash_api.tsv` says which names a movie may see,
 `class_bodies.py` has the bodies of methods that AIR leaves empty. These compare AIR's classes with Flash Player's:
 
 ```bash
-llvm-dis-18 $W/bc7/AbcData.bc -o /tmp/abcdata.ll && llvm-dis-18 $W/bc7/PlayerAvmCore.bc -o /tmp/avmcore.ll
-python3 -I reflashed/abc/diff_api.py /tmp/abcdata.ll /tmp/avmcore.ll ~/reflashed-build/fp35src/fp35dbg_arm64 --swf 32
-python3 -I reflashed/abc/diff_bodies.py $W/pl/lc/avmglue_abc.c ~/reflashed-build/fp35src/fp35dbg_arm64 avmglue
+llvm-dis-18 $W/bitcode/armv7/AbcData.bc -o /tmp/abcdata.ll && llvm-dis-18 $W/bitcode/armv7/PlayerAvmCore.bc -o /tmp/avmcore.ll
+python3 -I native/as3-api/diff_api.py /tmp/abcdata.ll /tmp/avmcore.ll ~/reflashed-build/flash-player-35/fp35dbg_arm64 --swf 32
+python3 -I native/as3-api/diff_bodies.py $W/player/as3-api/avmglue_abc.c ~/reflashed-build/flash-player-35/fp35dbg_arm64 avmglue
 ```
 
-After a change of `avmplus-air32.patch` or `avmcfg/`, compare the structures with AIR's (`ir` is a folder with the modules
+After a change of `avmplus/air32.patch` or `avmplus/config/`, compare the structures with AIR's (`ir` is a folder with the modules
 as `.ll`):
 
 ```bash
 export AVMPLUS=~/reflashed-build/avmplus
-hcc="bash reflashed/build/compile-avmplus.sh"
-python3 -I reflashed/analysis/force_layout.py ir reflashed/build/compile-avmplus.sh /tmp/force.cpp
+hcc="bash native/build/compile-avmplus.sh"
+python3 -I native/avmplus/checks/force_layout.py ir native/build/compile-avmplus.sh /tmp/force.cpp
 $hcc /tmp/force.cpp -fsyntax-only -Xclang -fno-access-control -Xclang -fdump-record-layouts > /tmp/force.dump
-python3 -I reflashed/analysis/check_layouts.py ir /tmp/force.dump
-python3 -I reflashed/analysis/check_vtables.py ir reflashed/build/compile-avmplus.sh avmplus::AvmCore avmplus::Toplevel
+python3 -I native/avmplus/checks/check_layouts.py ir /tmp/force.dump
+python3 -I native/avmplus/checks/check_vtables.py ir native/build/compile-avmplus.sh avmplus::AvmCore avmplus::Toplevel
 ```
 
 ## Flash Player 35: ActionScript 1 and 2
 
-`all.sh` lifts the code when `reflashed/fp35/` has changed. The tables, the log and the result (`fp35.tsv`, `fp35lift.log`,
-`fp35.bc`) are in `~/reflashed-build/fp35src`.
+`all.sh` lifts the code when `native/avm1/` has changed. The tables, the log and the result (`fp35.tsv`, `fp35lift.log`,
+`fp35.bc`) are in `~/reflashed-build/flash-player-35`.
 
 - A call that should go to another function than AIR's of the same name: `calls.tsv`.
 - A field that the matching puts in the wrong place: `layout_fixes.tsv`. `FP35DBG='<Type>+0x<offset>'` makes `lift_tables.py` say
@@ -257,8 +257,8 @@ FFmpeg decodes H.264, AAC and MP3 where the browser's own decoder is not used. T
 `~/reflashed-build/ffmpeg`, then:
 
 ```bash
-git -C ~/reflashed-build/ffmpeg diff > reflashed/ff/ffmpeg.patch
-git -C ~/reflashed-build/ffmpeg checkout . && bash reflashed/build/ffmpeg.sh ~/reflashed-build/ffmpeg $W
+git -C ~/reflashed-build/ffmpeg diff > native/codecs/ffmpeg.patch
+git -C ~/reflashed-build/ffmpeg checkout . && bash native/build/ffmpeg.sh ~/reflashed-build/ffmpeg $W
 ```
 
 As configured, FFmpeg is LGPL 2.1 and linked into the player. Whoever hands out a built player has to keep to that

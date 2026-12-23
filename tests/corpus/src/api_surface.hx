@@ -1,6 +1,6 @@
 // movie: swf=11.3 size=320:240 fps=30
-// A web movie sees Flash Player's API, not AIR's (reflashed/abc/flash_api.py, the FP API series in
-// reflashed/retarget/ir-patches.txt): AIR-only classes and members are hidden, a subclass may use their
+// A web movie sees Flash Player's API, not AIR's (native/as3-api/flash_api.py, the FP API series in
+// native/retarget/ir-patches.txt): AIR-only classes and members are hidden, a subclass may use their
 // names, versions follow the movie's SWF version (Worker is SWF 17), and ContextMenuBuiltInItems.clone /
 // System.disposeXML exist as in Flash Player.
 import flash.events.MouseEvent;

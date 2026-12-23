@@ -1,4 +1,4 @@
-// The rasteriser's rows, eight or four pixels at a time (reflashed/plat/graphics/blendrgb.c, rasterrow.c), against AIR's own code.
+// The rasteriser's rows, eight or four pixels at a time (native/platform/graphics/blendrgb.c, rasterrow.c), against AIR's own code.
 
 import { expect, test } from '@playwright/test';
 import { bench, isMissing, link, NativeModule } from './link';

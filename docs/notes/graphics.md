@@ -40,7 +40,7 @@ bitmaps are 2115 px wide and about 70% transparent; Flash Player blits the same 
 - retarget.sh exported AIR_NEON=1 after the first opt run, where AsmFix reads it, so every retarget before that
   pinned gUseNEON to 0 and no rasterizer NEON path ran. The export now comes first; raster, bmpfilters, geom,
   jdcolor, jidctint and mcbmpcache are the modules with gUseNEON (retargeted). That alone: 45-47 -> 27-30 ms a frame.
-- platform/raster3d.c replaces Blt32Perspective for the smooth, non-repeating case (`ir-patches.txt` renames raster.bc's
+- platform/graphics/raster3d.c replaces Blt32Perspective for the smooth, non-repeating case (`ir-patches.txt` renames raster.bc's
   to air_orig_Blt32Perspective, which still does the rest): four pixels at a time (one f32x4 divide, nearest, trunc,
   clamp, offsets), two pixels' 2 x 2 source blocks per bilinear step in i16x8 (top/bottom exact in 16 bits, the
   vertical mix in i32x4 extmul), and a pixel pair whose source pixels are all 0 gives 0 without the arithmetic. Against
@@ -64,7 +64,7 @@ redrawn every frame), Composite3dSlab, texSubImage2D.
 
 **zook's blur scenes.** Layers up to 8221x5259 at quality 3, mostly transparent. platform/graphics/blur.c is AIR's box blur four rows
 at a time in SIMD, now skipping transparent spans; platform/graphics/blit.c is PixelBlit32Ato32 in SIMD. Both are byte-identical to
-AIR's (blurcmp.sh, blitcmp.sh). In this container about 3.0-3.5 -> 4 fps in the scene; Adobe's Linux projector does
+AIR's (tests/native). About 3.0-3.5 -> 4 fps in the scene on four cores without a graphics card; Adobe's Linux projector does
 about 2 there. Filters run on the CPU in both. What is left: blur 46%, blits 18%, clearing and freeing the layers 20%;
 Flash can split filters over threads, we have one.
 

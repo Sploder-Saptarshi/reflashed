@@ -3,9 +3,14 @@
 // ExternalInterface callbacks of the movie become methods of the element. Names of our own that a page need not know start
 // with "_", so that they do not meet a movie's.
 
-import type { PageCall } from '../player/host/commands';
+import { addStyles } from '../common/styles';
+import type { PageCall } from '../player/host/page/commands';
 import type { FlashPlayer } from '../player/options';
 import { canAutoplay, isUnclickable } from './autoplay';
+import { FlashPluginElement } from './flash-api';
+import { movieNames, readBody, request, rewriteAddress } from './movie/request';
+import { parse as parseHeader, type SwfHeader } from './movie/swf-header';
+import { collectParams } from './options/collect-params';
 import {
   attributeName,
   attributeValue,
@@ -16,14 +21,10 @@ import {
   type ReflashedConfig,
   TAG,
   visitorOptions,
-} from './config';
-import { FlashPluginElement } from './flash-api';
-import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './html-params';
-import { Letterbox } from './letterbox';
-import { advance, describeLoading, type Loading, type LoadingStage, newLoading } from './loading';
-import { movieNames, readBody, request, rewriteAddress } from './movie-request';
+} from './options/config';
+import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './options/html-params';
+import { playerOptions } from './options/player-options';
 import css from './player-element.css';
-import { playerOptions } from './player-options';
 import {
   assetUrl,
   type Download,
@@ -33,8 +34,11 @@ import {
   loadWasm,
   startInTurn,
 } from './runtime';
-import { describeDownload, drawScreen, formatSize, type ScreenMode } from './screen';
-import * as swfHeader from './swf-header';
+import { advance, describeLoading, type Loading, type LoadingStage, newLoading } from './screen/loading';
+import { Overlay } from './screen/overlay';
+import { describeDownload, formatSize } from './screen/start-screen';
+import { ElementSize, PLACEHOLDER, type View } from './size/element-size';
+import { Letterbox } from './size/letterbox';
 
 export type PlayerState = 'idle' | 'loading' | 'ready' | 'starting' | 'running' | 'error';
 
@@ -52,20 +56,6 @@ export interface LoadOptions {
   swfBase?: string;
 }
 
-interface Size {
-  width: number;
-  height: number;
-}
-
-interface View {
-  w: number;
-  h: number;
-  dpr: number;
-}
-
-/** The size until the SWF's header has been read. */
-const PLACEHOLDER: Size = { width: 320, height: 240 };
-
 /** A bigger movie is dropped once the player has read it, and loaded again when needed. */
 const KEEP_BYTES = 1 << 20;
 
@@ -81,30 +71,13 @@ const READY_STATES: Record<PlayerState, number> = {
 const isBytes = (source: string | MovieBytes): source is MovieBytes =>
   typeof source === 'object' && !!source.bytes;
 
-/** Adds a style sheet to a shadow root: as an object, since a Content-Security-Policy may forbid <style>. */
-function addStyles(root: ShadowRoot, text: string): (text: string) => void {
-  try {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(text);
-    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-    return (changed) => sheet.replaceSync(changed);
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = text;
-    root.prepend(style);
-    return (changed) => {
-      style.textContent = changed;
-    };
-  }
-}
-
 export class ReflashedPlayer extends FlashPluginElement {
   state: PlayerState = 'idle';
   /** The running player. */
   instance: { backend: 'air'; player: FlashPlayer; canvas: HTMLCanvasElement } | null = null;
   swfUrl: string | null = null;
   /** The stage's size in the SWF's header. */
-  swfSize: swfHeader.SwfHeader | null = null;
+  swfSize: SwfHeader | null = null;
   swfBase?: string;
   params: HtmlParams = {};
   config: Partial<ReflashedConfig> = {};
@@ -130,8 +103,6 @@ export class ReflashedPlayer extends FlashPluginElement {
   _again: string | null = null;
   /** The parameters before load() added its own. */
   _given?: HtmlParams;
-  /** Neither the movie nor a screen shows. */
-  _isBare = false;
 
   private _title = '';
   private _volume: number | null = null;
@@ -139,21 +110,15 @@ export class ReflashedPlayer extends FlashPluginElement {
   private _connected = false;
   /** Taken out of the page while it ran. */
   private _gone = false;
-  private _view: View | null = null;
   private _load: Loading | null = null;
   private _loading?: Promise<unknown>;
   private _starting?: Promise<this>;
   private _reloads = 0;
-  private _hiding = 0;
+  private readonly _size: ElementSize;
+  private readonly _screen: Overlay;
   private readonly _bars: Letterbox;
 
-  // the size: which axes the page left open, whether the height follows the width, and what we gave them
-  private _autoWidth = false;
-  private _autoHeight = false;
-  private _keepRatio = false;
-  private _own: Size = { width: 0, height: 0 };
-  private _setOwnStyles?: (css: string) => void;
-  private readonly _onWindowResize = () => this._fit();
+  private readonly _onWindowResize = () => this._size.fit();
 
   constructor() {
     super();
@@ -166,8 +131,16 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     this.canvas = root.querySelector('canvas')!;
     this.ov = root.querySelector('.ov')!;
-    this._bars = new Letterbox(root.querySelector('.stage')!);
-    new ResizeObserver(() => this._fit()).observe(this);
+
+    const stage = root.querySelector<HTMLElement>('.stage')!;
+    this._bars = new Letterbox(stage);
+    this._size = new ElementSize(
+      this,
+      () => this.canvas,
+      (view) => this._onResize(view),
+    );
+    this._screen = new Overlay(this.ov, stage, (isBare) => this._size.setBackground(!isBare && !this._clear));
+    new ResizeObserver(() => this._size.fit()).observe(this);
   }
 
   // ---- in the page
@@ -177,12 +150,9 @@ export class ReflashedPlayer extends FlashPluginElement {
       this._connected = true;
       Reflashed.players.push(this);
 
-      // no size given (attribute, style or CSS): the element takes the SWF's once its header is read
-      this._autoWidth = !this.style.width && !this.hasAttribute('width') && !this.clientWidth;
-      this._autoHeight = !this.style.height && !this.hasAttribute('height') && !this.clientHeight;
-      this._ownSize(this._autoWidth ? PLACEHOLDER.width : 0, this._autoHeight ? PLACEHOLDER.height : 0);
+      this._size.open();
       if (extension || this.option('showLoading') === false) {
-        this._bare(true);
+        this._screen.hideMovie();
       }
     }
 
@@ -193,7 +163,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     // zooming the page or moving to another screen changes devicePixelRatio and resizes the window
     addEventListener('resize', this._onWindowResize);
-    this._fit();
+    this._size.fit();
   }
 
   /** Taken out of the page the movie stops, as in Flash, unless it was only moved; put back later, it starts again. */
@@ -219,153 +189,38 @@ export class ReflashedPlayer extends FlashPluginElement {
     if (name === 'width' || name === 'height') {
       const size = cssSize(value);
       if (size) {
-        this.style[name] = size;
-        if (name === 'height') {
-          this._keepRatio = false;
-        }
+        this._size.setByPage(name, size);
       }
     } else if (this.original) {
       void this._reload(value);
     }
   }
 
-  // ---- the properties of <embed> and <object>: a new address plays another movie
-
-  get width() {
-    return this._sizeProperty('width');
-  }
-
-  set width(value: string) {
-    this.setAttribute('width', value);
-  }
-
-  get height() {
-    return this._sizeProperty('height');
-  }
-
-  set height(value: string) {
-    this.setAttribute('height', value);
-  }
-
-  private _sizeProperty(name: 'width' | 'height') {
-    return this.getAttribute(name) || this.style[name].replace(/px$/, '') || String(this._own[name] || '');
-  }
-
-  get src() {
-    return this.getAttribute('src') || this.swfUrl || '';
-  }
-
-  set src(value: string) {
-    this.setAttribute('src', value);
-  }
-
-  get data() {
-    return this.getAttribute('data') || this.swfUrl || '';
-  }
-
-  set data(value: string) {
-    this.setAttribute('data', value);
-  }
-
-  get movie() {
-    return this.swfUrl || '';
-  }
-
-  set movie(value: string) {
-    void this._reload(value);
-  }
-
-  get Movie() {
-    return this.movie;
-  }
-
-  set Movie(value: string) {
-    void this._reload(value);
-  }
-
   // ---- its size
 
-  /**
-   * The size where the page gives none. It is a :host rule, not the element's own style, so that whatever the page sets,
-   * now or later, wins: pages add the player, call load() and give it a size after that.
-   */
-  _ownSize(width = 0, height = 0) {
-    this._own = { width: width || this._own.width, height: height || this._own.height };
-
-    const rules = [
-      this._own.width && `width:${this._own.width}px`,
-      this._own.height && `height:${this._own.height}px`,
-      (this._isBare || this._clear) && 'background:none',
-    ];
-
-    this._setOwnStyles ??= addStyles(this.shadowRoot!, '');
-    this._setOwnStyles(`:host{${rules.filter(Boolean).join(';')}}`);
+  protected get _defaultSize() {
+    return this._size.own;
   }
 
-  /** Whether the size on this axis is the one we gave. */
-  private _isOwnSize(axis: 'width' | 'height') {
-    return !this.style[axis] && Math.abs(parseFloat(getComputedStyle(this)[axis]) - this._own[axis]) < 0.5;
-  }
-
-  /** The SWF's header is read: the axes the page left open take its size; the height alone, its shape. */
-  private _setSwfSize(size: swfHeader.SwfHeader | null) {
-    this.swfSize = size;
-    if (!size) {
-      return;
-    }
-
-    this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: size }));
-    this.dispatchEvent(new CustomEvent('loadeddata'));
-
-    const width = this._autoWidth && this._isOwnSize('width');
-    const height = this._autoHeight && this._isOwnSize('height');
-
-    this._autoWidth = this._autoHeight = false;
-    if (width || height) {
-      this._ownSize(width ? size.w : 0, width && height ? size.h : 0);
-    }
-
-    this._keepRatio = height && !width;
-    this._fit();
-  }
-
-  /** The element's size in CSS pixels, or null while it has none. The canvas fills it; Flash does the scaling. */
-  private _measure(): View | null {
-    const width = this.clientWidth;
-    if (!width) {
-      return null;
-    }
-
-    const ratio = this.swfSize ? this.swfSize.h / this.swfSize.w : PLACEHOLDER.height / PLACEHOLDER.width;
-    const fitting = Math.max(1, Math.round(width * ratio));
-    if (this._keepRatio) {
-      this._ownSize(0, fitting);
-    }
-
-    let height = this.clientHeight;
-    // height:% in a parent without a height, or only a width given
-    if (height < 8) {
-      height = fitting;
-      if (this.style.height !== height + 'px') {
-        this.style.height = height + 'px';
-      }
-    }
-
-    this.canvas.style.width = '';
-    this.canvas.style.height = '';
-    return { w: width, h: height, dpr: window.devicePixelRatio || 1 };
-  }
-
-  private _fit() {
-    const view = this._measure();
-    const before = this._view;
-    if (!view || (before && before.w === view.w && before.h === view.h && before.dpr === view.dpr)) {
-      return;
-    }
-
-    this._view = view;
+  private _onResize(view: View) {
     this.instance?.player.resize();
     this.dispatchEvent(new CustomEvent('reflashed-resize', { detail: view }));
+  }
+
+  /** The page shows through a transparent movie, also while it loads. */
+  _clearBackground() {
+    this._clear = true;
+    this._size.setBackground(false);
+  }
+
+  private _setSwfSize(size: SwfHeader | null) {
+    this.swfSize = size;
+    if (size) {
+      this.dispatchEvent(new CustomEvent('loadedmetadata', { detail: size }));
+      this.dispatchEvent(new CustomEvent('loadeddata'));
+    }
+
+    this._size.setSwf(size);
   }
 
   /**
@@ -374,7 +229,7 @@ export class ReflashedPlayer extends FlashPluginElement {
    */
   _letterbox() {
     const exports = this.instance?.player.exports;
-    const view = this._view;
+    const { view } = this._size;
     const swf = this.swfSize;
 
     if (exports && view && swf && !(exports.reflashed_page_scale() & 255) && !isTransparent(this.params)) {
@@ -442,7 +297,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     const message = (error as Error)?.message || String(error);
     this._set('error', message);
     this._load = null;
-    this._overlay('err', 'Flash content failed to load: ' + message);
+    this._screen.show('err', 'Flash content failed to load: ' + message);
     logError(error);
   }
 
@@ -481,44 +336,9 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   // ---- the screen over the movie
 
-  /** The movie and the screens hidden: only the page, and the colour it gives the player, until the first frame. */
-  private _bare(on: boolean) {
-    if (this._isBare === on) {
-      return;
-    }
-
-    this._isBare = on;
-    this.shadowRoot!.querySelector<HTMLElement>('.stage')!.style.opacity = on ? '0' : '';
-    this._ownSize();
-  }
-
-  /** Shows a screen; null: the movie. */
-  _overlay(mode: ScreenMode | null, title = '', detail = '', fraction = 0) {
-    cancelAnimationFrame(this._hiding);
-    if (mode) {
-      this._bare(false);
-      drawScreen(this.ov, mode, title, detail, fraction);
-      return;
-    }
-
-    if (this.ov.hidden && !this._isBare) {
-      return;
-    }
-
-    // until the movie's first frame. No fade: that frame can block the page for a second, and a fade begun before it
-    // shows the screen a second time after it
-    this.ov.classList.add('out');
-    const hide = () => {
-      const player = this.instance?.player;
-      if (player?.running && !player.frames) {
-        this._hiding = requestAnimationFrame(hide);
-      } else {
-        this.ov.hidden = true;
-        this._bare(false);
-      }
-    };
-
-    hide();
+  /** The movie shows, from its first frame on. */
+  _hideScreen() {
+    this._screen.showMovie(() => this.instance?.player);
   }
 
   /**
@@ -548,11 +368,9 @@ export class ReflashedPlayer extends FlashPluginElement {
     );
 
     if (this.option('showLoading') === false) {
-      cancelAnimationFrame(this._hiding);
-      this.ov.hidden = true;
-      this._bare(true);
+      this._screen.hideAll();
     } else {
-      this._overlay('load', message, download ? describeDownload(download) : '', load.fraction);
+      this._screen.show('load', message, download ? describeDownload(download) : '', load.fraction);
     }
   }
 
@@ -648,8 +466,14 @@ export class ReflashedPlayer extends FlashPluginElement {
       throw new Error('player already running (destroy() first)');
     }
 
-    await this._collectParams(options);
-    this._fit();
+    this._given ??= { ...this.params };
+    if (options.config) {
+      this.config = { ...this.config, ...options.config };
+    }
+
+    await collectParams(this, options.params);
+    this.swfBase = options.swfBase || this.swfBase;
+    this._size.fit();
     try {
       if (!isBytes(source) && (await extension?.frame(this, new URL(source, location.href).href))) {
         return this;
@@ -688,7 +512,7 @@ export class ReflashedPlayer extends FlashPluginElement {
         /^https?:/.test(this.swfUrl!);
 
       this._again = canLoadAgain ? rewriteAddress(this, this.swfUrl!) : null;
-      this._setSwfSize(await swfHeader.parse(bytes));
+      this._setSwfSize(await parseHeader(bytes));
       this.swfBase ||= this.params.base
         ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/')
         : this.swfUrl || location.href;
@@ -704,46 +528,6 @@ export class ReflashedPlayer extends FlashPluginElement {
       this._error(e);
       throw e;
     }
-  }
-
-  /** The HTML parameters: from the markup, this element's attributes, its config, the page's config, load()'s own. */
-  private async _collectParams(options: LoadOptions) {
-    this._given ??= { ...this.params };
-    for (const name of HTML_PARAMS) {
-      if (!(name in this.params) && name !== 'align' && this.hasAttribute(name)) {
-        this.params[name] = this.getAttribute(name)!;
-      }
-    }
-
-    // the visitor's settings
-    await extension?.ready;
-
-    if (options.config) {
-      this.config = { ...this.config, ...options.config };
-    }
-
-    for (const settings of [this.config, config()]) {
-      const isOwn = settings === this.config;
-      for (const [option, value] of Object.entries(settings)) {
-        const name = option.toLowerCase() as keyof HtmlParams;
-        if (!HTML_PARAMS.includes(name) || name === 'align' || value === null || value === undefined) {
-          continue;
-        }
-
-        if (isOwn || !(name in this.params)) {
-          this.params[name] = value as string;
-        }
-      }
-    }
-
-    Object.assign(this.params, options.params);
-
-    const flashVars: unknown = this.params.flashvars;
-    if (flashVars && typeof flashVars === 'object') {
-      this.params.flashvars = new URLSearchParams(flashVars as Record<string, string>).toString();
-    }
-
-    this.swfBase = options.swfBase || this.swfBase;
   }
 
   private _mayStart() {
@@ -795,7 +579,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     const swf = this.swfSize;
     const facts = ['Click to play', formatSize(size), swf && `${swf.w} × ${swf.h}`];
-    this._overlay('play', this._title || this._name, facts.filter(Boolean).join(' · '));
+    this._screen.show('play', this._title || this._name, facts.filter(Boolean).join(' · '));
     await new Promise((resolve) => this.ov.addEventListener('click', resolve, { once: true }));
   }
 
@@ -827,7 +611,7 @@ export class ReflashedPlayer extends FlashPluginElement {
         this._progress('player');
         await this._start();
         this._load = null;
-        this._overlay(null);
+        this._hideScreen();
         this._set('running', this._name);
         if (this._connected && !this.isConnected) {
           this.disconnectedCallback();
@@ -850,18 +634,9 @@ export class ReflashedPlayer extends FlashPluginElement {
       this.style.background = 'transparent';
     }
 
-    const view = this._measure() ?? {
-      w: PLACEHOLDER.width,
-      h: PLACEHOLDER.height,
-      dpr: window.devicePixelRatio || 1,
-    };
-    this._view = view;
-
+    const view = this._size.measureForStart();
     const [wasm, sigs] = await Promise.all([loadWasm(), loadGlSignatures()]);
     this._progress('start');
-
-    const { params } = this;
-    const query = new URLSearchParams(location.search);
 
     const player = await window.ReflashedEngine!.start(canvas, {
       swf: bytes,
@@ -871,39 +646,14 @@ export class ReflashedPlayer extends FlashPluginElement {
       wasm,
       sigs,
       assets: assetUrl(''),
-      size: () => [(this._view ?? view).w, (this._view ?? view).h],
+      size: () => [this._size.view!.w, this._size.view!.h],
       dpr: view.dpr,
-      flashVars: params.flashvars || '',
-      allowScriptAccess: params.allowscriptaccess,
-      allowNetworking: params.allownetworking,
-      allowFullScreen: params.allowfullscreen,
-      allowFullScreenInteractive: params.allowfullscreeninteractive,
       fullscreenElement: this,
-      quality: params.quality ? String(params.quality).toLowerCase() : undefined,
       ...playerOptions(this),
-      params: {
-        scale: params.scale,
-        salign: params.salign,
-        bgcolor: params.bgcolor,
-        menu: params.menu,
-        wmode: params.wmode,
-        base: params.base,
-        play: params.play,
-        loop: params.loop,
-        forceScale: this.option('forceScale') === true,
-        forceAlign: this.option('forceAlign') === true,
-      },
-      baseUrl: this.option('baseUrl') || document.baseURI,
-      volume: this.volume,
-      jit: this.option('jit') !== false && query.get('jit') !== '0',
-      hwVideo: query.get('hwvideo') === '0' ? false : query.get('hwvideo') || this.option('hwVideo'),
-      test: query.has('test'),
-      asTrace: !!this.option('trace') || !!this._tracer || query.has('astrace'),
       keys: canvas,
       eiTarget: this,
       objectId: this.id || this.getAttribute('name') || '',
       log: (text) => this._log(text),
-      verbose: config().verbose,
       onError: (e) => this._error(e),
     });
 
@@ -912,7 +662,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
 
     this.instance = { backend: 'air', player, canvas };
-    this._fit();
+    this._size.fit();
   }
 
   private async _loadAgain() {
@@ -951,7 +701,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
 
     this._set('idle');
-    this._overlay(null);
+    this._hideScreen();
   }
 
   /** RGBA of a pixel, from the top left; default: the middle one (tests, with ?test=1). */

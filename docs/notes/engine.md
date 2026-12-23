@@ -118,7 +118,7 @@ the frameworks they use are written anew for the browser, so that as much of AIR
 
 - `ObjcLower.cpp` turns `objc_msgSend` into a lookup and an indirect call with the call site's own signature. A nil receiver gets a function that returns zero, one
   for each signature. Selectors have one address across all modules.
-- `objc.c` has classes (instance variables slide when our superclass is bigger than Apple's), categories, `+load` and `+initialize`, method caches, retain
+- `apple/objc-runtime.c` has classes (instance variables slide when our superclass is bigger than Apple's), categories, `+load` and `+initialize`, method caches, retain
   counts, properties and blocks.
 - The frameworks are Foundation, CoreFoundation, UIKit, CoreGraphics, CFNetwork and NSURLSession over fetch, Audio, libdispatch on the run loop, a keychain, and EAGL.
 - **Variadic methods**: clang makes a variadic call only where it sees a variadic declaration, and an armv7 callee reads the arguments from elsewhere otherwise. ObjcLower makes

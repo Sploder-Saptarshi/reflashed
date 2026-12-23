@@ -1,4 +1,4 @@
-// reflashed/plat/graphics/blur.c against AIR's own BoxBlurPass: random images, sizes, radii, qualities and strides give the same
+// native/platform/graphics/blur.c against AIR's own BoxBlurPass: random images, sizes, radii, qualities and strides give the same
 // bytes. A pass blurs the rows and turns the image: its columns are the result's rows.
 
 import { test } from '@playwright/test';

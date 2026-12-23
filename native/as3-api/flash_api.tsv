@@ -1,0 +1,146 @@
+# The names of AIR's player classes whose API version differs from Flash Player 35's, for flash_api.py: classes
+# (package, class, marker), then members (package, class, instance or static, name, kind, marker).
+# Written by "python3 -I native/as3-api/diff_api.py --plan ...", except for NativeMenu, NativeMenuItem and ContextMenu,
+# which are by hand. Public API names, as in Adobe's ActionScript reference.
+flash.desktop	InvokeEventReason	661
+flash.desktop	NativeApplication	661
+flash.desktop	NativeDragActions	661
+flash.desktop	NativeDragOptions	661
+flash.desktop	Updater	661
+flash.display	NativeWindow	661
+flash.events	DRMDeviceGroupErrorEvent	692
+flash.events	DRMDeviceGroupEvent	692
+flash.events	NativeDragEvent	661
+flash.events	PermissionEvent	661
+flash.events	TouchEventIntent	661
+flash.filesystem	StorageVolumeInfo	661
+flash.html	HTMLHost	661
+flash.html	HTMLLoader	661
+flash.html	HTMLPDFCapability	661
+flash.net	URLRequestDefaults	661
+flash.net.drm	DRMContentData	663
+flash.net.drm	DRMDeviceGroup	675
+flash.net.drm	DRMPlaybackTimeWindow	663
+flash.permissions	PermissionStatus	661
+flash.security	IURIDereferencer	661
+flash.security	RevocationCheckSettings	661
+flash.security	SignatureStatus	661
+flash.security	SignerTrustSettings	661
+flash.security	XMLSignatureValidator	661
+flash.system	SecurityPrivilege	661
+flash.display3D	Context3D	instance	createVideoTexture	method	706
+flash.display3D	Context3D	static	supportsVideoTexture	getter	706
+flash.display3D.textures	VideoTexture	instance	attachCamera	method	706
+flash.display3D.textures	VideoTexture	instance	attachNetStream	method	706
+flash.display3D.textures	VideoTexture	instance	videoHeight	getter	706
+flash.display3D.textures	VideoTexture	instance	videoWidth	getter	706
+flash.display	NativeMenu	instance	parent	getter	661
+flash.display	NativeMenu	instance	numItems	getter	661
+flash.display	NativeMenu	instance	items	getter	661
+flash.display	NativeMenu	instance	items	setter	661
+flash.display	NativeMenu	instance	addItem	method	661
+flash.display	NativeMenu	instance	addItemAt	method	661
+flash.display	NativeMenu	instance	containsItem	method	661
+flash.display	NativeMenu	instance	getItemAt	method	661
+flash.display	NativeMenu	instance	getItemByName	method	661
+flash.display	NativeMenu	instance	removeItem	method	661
+flash.display	NativeMenu	instance	removeItemAt	method	661
+flash.display	NativeMenu	instance	removeAllItems	method	661
+flash.display	NativeMenu	instance	getItemIndex	method	661
+flash.display	NativeMenu	instance	setItemIndex	method	661
+flash.display	NativeMenu	instance	addSubmenuAt	method	661
+flash.display	NativeMenu	instance	addSubmenu	method	661
+flash.display	NativeMenu	instance	display	method	661
+flash.display	NativeMenuItem	instance	menu	getter	661
+flash.display	NativeMenuItem	instance	name	getter	661
+flash.display	NativeMenuItem	instance	name	setter	661
+flash.display	NativeMenuItem	instance	isSeparator	getter	661
+flash.display	NativeMenuItem	instance	checked	getter	661
+flash.display	NativeMenuItem	instance	checked	setter	661
+flash.display	NativeMenuItem	instance	label	getter	661
+flash.display	NativeMenuItem	instance	label	setter	661
+flash.display	NativeMenuItem	instance	keyEquivalent	getter	661
+flash.display	NativeMenuItem	instance	keyEquivalent	setter	661
+flash.display	NativeMenuItem	instance	keyEquivalentModifiers	getter	661
+flash.display	NativeMenuItem	instance	keyEquivalentModifiers	setter	661
+flash.display	NativeMenuItem	instance	mnemonicIndex	getter	661
+flash.display	NativeMenuItem	instance	mnemonicIndex	setter	661
+flash.display	NativeMenuItem	instance	submenu	getter	661
+flash.display	NativeMenuItem	instance	submenu	setter	661
+flash.display	NativeMenuItem	instance	data	getter	661
+flash.display	NativeMenuItem	instance	data	setter	661
+flash.ui	ContextMenu	instance	numItems	getter	661
+flash.ui	ContextMenu	instance	items	getter	661
+flash.ui	ContextMenu	instance	items	setter	661
+flash.ui	ContextMenu	instance	addItemAt	method	661
+flash.ui	ContextMenu	instance	containsItem	method	661
+flash.ui	ContextMenu	instance	getItemAt	method	661
+flash.ui	ContextMenu	instance	removeItemAt	method	661
+flash.ui	ContextMenu	instance	getItemIndex	method	661
+flash.ui	ContextMenu	instance	removeAllItems	method	661
+flash.ui	ContextMenu	instance	display	method	661
+flash.events	DRMErrorEvent	instance	contentData	getter	663
+flash.events	DRMErrorEvent	instance	contentData	setter	663
+flash.events	DRMStatusEvent	instance	contentData	getter	663
+flash.events	DRMStatusEvent	instance	contentData	setter	663
+flash.events	DRMStatusEvent	instance	detail	getter	661
+flash.events	DRMStatusEvent	instance	isAnonymous	getter	661
+flash.events	DRMStatusEvent	instance	isAvailableOffline	getter	661
+flash.events	DRMStatusEvent	instance	isLocal	getter	663
+flash.events	DRMStatusEvent	instance	isLocal	setter	663
+flash.events	DRMStatusEvent	instance	policies	getter	661
+flash.events	DRMStatusEvent	instance	voucher	getter	663
+flash.events	DRMStatusEvent	instance	voucher	setter	663
+flash.events	DRMStatusEvent	instance	voucherEndDate	getter	661
+flash.events	Event	static	CLOSING	const	661
+flash.events	Event	static	DISPLAYING	const	661
+flash.events	Event	static	EXITING	const	661
+flash.events	Event	static	HTML_BOUNDS_CHANGE	const	661
+flash.events	Event	static	HTML_DOM_INITIALIZE	const	661
+flash.events	Event	static	HTML_RENDER	const	661
+flash.events	Event	static	LOCATION_CHANGE	const	661
+flash.events	Event	static	NETWORK_CHANGE	const	661
+flash.events	Event	static	USER_IDLE	const	661
+flash.events	Event	static	USER_PRESENT	const	661
+flash.events	FocusEvent	instance	direction	getter	661
+flash.events	FocusEvent	instance	direction	setter	661
+flash.events	GestureEvent	instance	commandKey	getter	661
+flash.events	GestureEvent	instance	commandKey	setter	661
+flash.events	GestureEvent	instance	controlKey	getter	661
+flash.events	GestureEvent	instance	controlKey	setter	661
+flash.events	MouseEvent	instance	clickCount	getter	661
+flash.events	MouseEvent	instance	commandKey	getter	661
+flash.events	MouseEvent	instance	commandKey	setter	661
+flash.events	MouseEvent	instance	controlKey	getter	661
+flash.events	MouseEvent	instance	controlKey	setter	661
+flash.events	MouseEvent	static	CONTEXT_MENU	const	678
+flash.events	MouseEvent	static	MIDDLE_CLICK	const	678
+flash.events	MouseEvent	static	MIDDLE_MOUSE_DOWN	const	678
+flash.events	MouseEvent	static	MIDDLE_MOUSE_UP	const	678
+flash.events	MouseEvent	static	RIGHT_CLICK	const	678
+flash.events	MouseEvent	static	RIGHT_MOUSE_DOWN	const	678
+flash.events	MouseEvent	static	RIGHT_MOUSE_UP	const	678
+flash.events	TouchEvent	instance	commandKey	getter	661
+flash.events	TouchEvent	instance	commandKey	setter	661
+flash.events	TouchEvent	instance	controlKey	getter	661
+flash.events	TouchEvent	instance	controlKey	setter	661
+flash.events	VideoTextureEvent	instance	codecInfo	const	706
+flash.events	VideoTextureEvent	instance	colorSpace	getter	706
+flash.events	VideoTextureEvent	instance	status	getter	706
+flash.events	VideoTextureEvent	static	RENDER_STATE	const	706
+flash.net	FileReference	instance	extension	getter	661
+flash.net	LocalConnection	instance	isPerUser	getter	660
+flash.net	LocalConnection	instance	isPerUser	setter	660
+flash.net	SecureSocket	instance	connect	method	674
+flash.net	SecureSocket	instance	serverCertificateStatus	getter	674
+flash.net	SecureSocket	static	isSupported	getter	674
+flash.net.drm	DRMContentData	instance	getVoucherAccessInfo	method	667
+flash.net.drm	DRMDeviceGroup	instance	serverUrl	getter	661
+flash.net.drm	DRMManager	instance	resetDRMVouchers	method	663
+flash.sensors	Geolocation	static	LOCATION_ACCURACY_BEST	const	661
+flash.sensors	Geolocation	static	LOCATION_ACCURACY_HUNDRED_METERS	const	661
+flash.sensors	Geolocation	static	LOCATION_ACCURACY_KILOMETER	const	661
+flash.sensors	Geolocation	static	LOCATION_ACCURACY_NEAREST_TEN_METERS	const	661
+flash.sensors	Geolocation	static	LOCATION_ACCURACY_THREE_KILOMETERS	const	661
+flash.system	Capabilities	static	languages	getter	661
+flash.system	System	static	disposeXML	method	667

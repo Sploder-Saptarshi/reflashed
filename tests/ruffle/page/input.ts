@@ -5,7 +5,7 @@ import type { RuffleInputEvent, RuffleKey } from '../protocol';
 import { browserKey, TEXT_CONTROLS } from './keys';
 import { sleep } from './sleep';
 
-/** The player's mouse events (src/player/host/input.ts) and the bits of held buttons. */
+/** The player's mouse events (src/player/host/page/input.ts) and the bits of held buttons. */
 const BUTTONS = {
   Left: { down: 1, up: 2, bit: 1 },
   Right: { down: 3, up: 4, bit: 2 },

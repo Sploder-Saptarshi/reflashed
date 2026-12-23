@@ -3,7 +3,7 @@
 // movie: name=rasterpaths_med swf=11 size=640:480 fps=30 defs=qmed
 // movie: name=rasterpaths_best swf=11 size=640:480 fps=30 defs=qbest
 // Still frame that reaches the less common per-pixel compositing paths (masks, blend modes,
-// layers, inverted/erase, wide strokes), for pixel checks of runtime/hand_raster.c.
+// layers, inverted/erase, wide strokes), for pixel checks of the renderer (native/platform/graphics/).
 import flash.display.*;
 import flash.geom.Matrix;
 

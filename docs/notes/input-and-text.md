@@ -23,7 +23,7 @@ themselves (infinite recursion hidden by the 60 KB stack): written out.
 - **Text colour.** CoreGraphics glyphs() drew red and blue swapped into BGRA contexts (`(info & 0x7000) == 0x2000`):
   the settings movie's blue text was orange. Fixed in apple/CoreGraphics.m.
 - **SMBZ spacebar (Key.isDown).** AIR iOS stubs `CTPlayer::IsKeyDown` to return false (no hardware keyboard), so AS2
-  `Key.isDown` was never true. `platform/keystate.c` overrides it (`weak-symbols.txt`) with `host_key_down`, a set of
+  `Key.isDown` was never true. `platform/page/keystate.c` overrides it (`weak-symbols.txt`) with `host_key_down`, a set of
   held key codes that src/player/ keeps from keydown/keyup (cleared on blur). SMBZ now continues on space.
 
 ## Input text fields
@@ -59,7 +59,7 @@ platform/page/cursor.c keeps the registry and the page shows url() cursors. Mous
 ## Keyboard, focus, mouse, buttons
 
 **Keyboard and focus.** A touch device has no key state and is always active. Key.isDown, isToggled, activate/deactivate,
-keyLocation and the layout's key codes come from the page (keystate.c, keyevent.py). View::HandleKeyPress sends copy, cut,
+keyLocation and the layout's key codes come from the page (keystate.c, keyboard_events.py). View::HandleKeyPress sends copy, cut,
 paste and selectAll to a focused object that is not a text field, never without a focus.
 - Text without a key (mode bit 16, Windows' WM_CHAR): input methods, characters outside the BMP one UTF-16 unit at a time.
 - A dead key (bit 17) has a keyDown and no text. The page is not told its character: the US layout's is used.

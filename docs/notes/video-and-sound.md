@@ -98,7 +98,7 @@ Page thread busy, 30 fps clips shown at 550 x 309, 4 cores without a GPU:
 
 ## Camera and microphone
 
-`platform/capture.c` (player side) and `src/player/capture/` (getUserMedia). AIR has Flash Player's own Camera, Microphone, codecs
+`platform/media/capture.c` (player side) and `src/player/capture/` (getUserMedia). AIR has Flash Player's own Camera, Microphone, codecs
 and publishing; what was missing is the privacy part, which AIR leaves empty, and the devices.
 - `SettingsManager::IsMuted(object, ask)` asks the host. Two questions: Flash Player's (the settings movie's Mode 2, `requestPrivacy` in
   src/settings/, answered 1 or 0), then the browser's, once, for all the kinds asked for meanwhile. Movies ask in every frame, so a
@@ -114,7 +114,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
 - Published to an RTMP server through scripts/socket-proxy.ts and read back with ffmpeg: Sorenson H.263, Nellymoser and Speex are right.
   `H264VideoStreamSettings`: see below.
 - A C declaration with another return type links with a warning and *traps when called*. There were three (SetVariable, SetStage3DPlane,
-  SBitmapCore::PICreate); player/build.sh fails on them now.
+  SBitmapCore::PICreate); player.sh fails on them now.
 
 ## Publishing H.264
 
@@ -132,7 +132,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
 ## Garbled VP6; sound that stops
 
 - **Garbled VP6 video** (Newgrounds 500616). `Copy12x12_C` came from the arm64 slice, whose rows are 16 bytes apart; the armv7 predictor and loop filter
-  around it use 12, so blocks with fractional motion across an old block edge were sheared. It is now in `platform/codec.c`.
+  around it use 12, so blocks with fractional motion across an old block edge were sheared. It is now in `platform/media/codec.c`.
   `tests/native/vp6.spec.ts` compares the decoder alone with FFmpeg: that movie's 119 frames, and 73 with their masks, are identical.
 - **Sound in a hidden tab.** The movie, and so its sound, was driven by animation frames, which a hidden tab does not get: 3.3 of 8 s were lost.
   After 60 ms without one, the sound's own `onended` events run the timers and the sound, and after 100 ms a whole frame (about 10 a second); a 500 ms

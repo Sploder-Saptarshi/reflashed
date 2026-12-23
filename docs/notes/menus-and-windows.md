@@ -29,7 +29,7 @@ limit a file stays for the session only.
   line is empty), and a 50 ms poll that reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/
   <answer>?...")`. src/settings/ `openSwf` plays it in a second ReflashedEngine over the movie (overlay `#flash-settings`,
   keys go only to it while it is up, `openURL` takes the answers: `ok` closes, `klimit` sets the storage limit);
-  the HTML panel stays as the fallback when settings.swf is absent. make_site.sh copies it into site/assets.
+  the HTML panel stays as the fallback when settings.swf is absent. The build copies it into the assets (scripts/bundle.ts).
 
 ## The Settings panel inside the movie
 
@@ -120,7 +120,7 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 - **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a browser does not say
   how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start one after another. The turning light is a CSS
   transform, which goes on while the start blocks the page. The player's bytes are counted on `response.clone()`: Chrome still fills its cache of
-  compiled code then (6.9 MB, as without). A compressed answer does not tell its real length; make_site.sh writes it into `WASM_BYTES`.
+  compiled code then (6.9 MB, as without). A compressed answer does not tell its real length; scripts/bundle.ts writes it into `WASM_BYTES`.
 - The screen goes without a fade, once the movie has drawn its first frame. A fade begun when the movie starts is cut by that first frame, which can
   block the page for a second (sploder.net/make/plat.php): the screen could show again after it.
 - A movie that starts by itself now loads the player beside the movie, not after it. Event `reflashed-progress` for pages with their own screen.

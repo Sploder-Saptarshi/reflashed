@@ -3,19 +3,19 @@
 import { Cleanup } from '../common/cleanup';
 import { fetchBytesSync } from '../common/fetch-sync';
 import { FlashSettings } from '../settings';
-import { download, showFileDialog } from './file-dialog';
-import { createFontTables } from './fonts';
 import { createFrameLoop } from './frame-loop';
-import { createFullScreen } from './full-screen';
-import { createGamepad } from './gamepad';
 import { createHost, type HostOptions } from './host';
-import { createKeyboard } from './keyboard';
-import { createMovieMenu } from './movie-menu';
+import { createGamepad } from './input/gamepad';
+import { createKeyboard } from './input/keyboard';
+import { listenToPointer } from './input/pointer';
 import type { FlashPlayer, OpenUrl, PlayerOptions } from './options';
-import { localStorageOrNull, openAddress, topAddress } from './page';
-import { listenToPointer } from './pointer';
-import { printPicture } from './print';
+import { localStorageOrNull, openAddress, topAddress } from './page/environment';
+import { download, showFileDialog } from './page/file-dialog';
+import { createFullScreen } from './page/full-screen';
+import { createMovieMenu } from './page/movie-menu';
+import { printPicture } from './page/print';
 import { createStage } from './stage';
+import { createFontTables } from './text/fonts';
 
 /** Frames until Print...'s picture is taken: its new size makes a still movie draw again first. */
 const FRAMES_TO_PRINT = 3;
@@ -40,7 +40,7 @@ function createGraphics(canvas: HTMLCanvasElement, { params, test }: PlayerOptio
   return gl;
 }
 
-/** The HTML parameters and the like, in the order of their numbers in plat/page/navigate.c. */
+/** The HTML parameters and the like, in the order of their numbers in platform/page/navigate.c. */
 function pageParameters(options: PlayerOptions, swfUrl: string): string[] {
   const { params = {}, baseUrl, projector } = options;
   const isAllowed = (value?: string) => (projector ? 'true' : value);

@@ -26,7 +26,7 @@ ones get a message that says so. Chrome before 112, Firefox before 121 and Safar
 tail calls, about 6-10% slower. No JSPI or cross-origin isolation needed.
 
 Video (FLV, MP4, StageVideo) plays; H.264, AAC and MP3 are decoded by FFmpeg n7.1.1 (LGPL 2.1, https://ffmpeg.org,
-changed by reflashed/ff/ffmpeg.patch in the project's repository).
+changed by native/codecs/ffmpeg.patch in the project's repository).
 
 Camera and microphone work on https pages and localhost, after Flash's question and the browser's. Sockets and RTMP need a WebSocket
 proxy (option socketProxy). ActionScript Workers need Chrome/Edge 137+ or Firefox 153+.

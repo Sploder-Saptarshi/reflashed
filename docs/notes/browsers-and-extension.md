@@ -12,7 +12,7 @@ What each browser needs, and playing Flash on pages that are not ours.
   Without tail calls the render benchmark drops from 36.2 to 32.7-34.0 presents/s (6-10%), so there are two players:
   `reflashed.wasm` (tail calls, the default) and `reflashed_nt.wasm` (`no-tail-calls.sh $W nt`; its objects are in `$W/no-tail-calls`). reflashed.js validates a
   26-byte module with one return_call and loads the nt player when the browser rejects it. The objc framework
-  objects (pl/fw) are only rebuilt when their sources change: delete them when switching flags.
+  objects ($W/player/apple) are only rebuilt when their sources change: delete them when switching flags.
 - **Safari before 16.4** is not supported: it lacks SIMD, and older ones wasm exceptions (15.2), bulk memory and non-trapping conversions (15).
 
 ## The extension
@@ -56,7 +56,7 @@ before 127 leaves "access your data for all websites" of a new extension to the 
 ## Chrome 95 to 111; smaller downloads
 
 - **Two Chrome packages.** Chrome 95 and 97 refuse a manifest with `'wasm-unsafe-eval'`, and a version 3 extension can't run wasm without it, so `chrome95` has a version 2 manifest
-  and `old-chrome.ts` stands in for `chrome.scripting`, `storage.session` and the promises. 95, 97, 102 and 111 pass all 18 checks.
+  and `extension/src/oldchrome.ts` stands in for `chrome.scripting`, `storage.session` and the promises. 95, 97, 102 and 111 pass all 18 checks.
   The page's own scripts are asked for by a synchronous request before the page's first script, so sites that look for Flash find it.
 - **Two Firefox packages.** One held both builds of the player (11.2 MB); now each holds one (6.9 MB).
 - **Smaller player, same speed**: 14.33 -> 13.76 MB, with brotli 3.05 -> 3.01 MB. Only code that never ran went: H.264 of 12 and 14 bits, FFmpeg's transforms for

@@ -2,8 +2,8 @@
 // starts with a click; the microphone's meter does here too, instead of asking because the tab was opened), and it may
 // refuse. The note is over an empty corner of the tab.
 
-import { CAMERA, MICROPHONE, type Kind } from '../player/capture/devices';
 import type { Capture } from '../player/capture';
+import { CAMERA, MICROPHONE, type Kind } from '../player/capture/devices';
 
 const CHECK_INTERVAL = 150;
 

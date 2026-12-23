@@ -1,6 +1,6 @@
-// Parts of the native player as WebAssembly modules of their own: sources of reflashed/plat, linked with objects of AIR's
-// that the native build made (<W>/wa). AIR's version of a function that reflashed/plat replaces is called air_orig_<name>
-// (reflashed/retarget/ir-patches.txt), so both can run on the same data.
+// Parts of the native player as WebAssembly modules of their own: sources of native/platform, linked with objects of AIR's
+// that the native build made (<W>/objects). AIR's version of a function that native/platform replaces is called air_orig_<name>
+// (native/retarget/ir-patches.txt), so both can run on the same data.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -21,13 +21,13 @@ const COMPILER_FLAGS = [
 ];
 const PAGE = 65536;
 
-export const nativeObject = (name: string) => path.join(WORK, 'wa', `${name}.o`);
+export const nativeObject = (name: string) => path.join(WORK, 'objects', `${name}.o`);
 
 /** Why the tests cannot run, or false. */
-export const isMissing = existsSync(path.join(WORK, 'wa')) ? false : `no native build in ${WORK}`;
+export const isMissing = existsSync(path.join(WORK, 'objects')) ? false : `no native build in ${WORK}`;
 
 export interface Parts {
-  /** Files of reflashed/plat. */
+  /** Files of native/platform. */
   sources: string[];
   /** Modules of AIR's. */
   objects: string[];
@@ -43,7 +43,7 @@ export function link({ sources, objects, exports, memory = 64 }: Parts): WebAsse
   try {
     const compiled = sources.map((source) => {
       const object = path.join(folder, `${path.basename(source)}.o`);
-      execFileSync('clang', [...COMPILER_FLAGS, '-c', fromRoot('reflashed/plat', source), '-o', object]);
+      execFileSync('clang', [...COMPILER_FLAGS, '-c', fromRoot('native/platform', source), '-o', object]);
       return object;
     });
 

@@ -1,7 +1,7 @@
 // Pages with <reflashed-player> elements that a test makes itself.
 
 import type { Page } from '@playwright/test';
-import type { ReflashedConfig } from '../../src/element/config';
+import type { ReflashedConfig } from '../../src/element/options/config';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import type { TestServer } from './server';
 

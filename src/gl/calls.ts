@@ -1,6 +1,6 @@
 // What the groups of OpenGL ES functions in this folder share.
 
-import type { WasmMemory } from '../player/host/memory';
+import type { WasmMemory } from '../player/host/engine/memory';
 
 /** The arguments of a call: 32 bits each, from number 1 on, as OpenGL's manual has them. */
 export class CallArguments {
@@ -65,7 +65,7 @@ export interface GLStats {
   getErrors: number;
   /** What glGetError said after the last picture, when errors are looked for. */
   presentError?: number;
-  /** Sound frames written (host/audio.ts). */
+  /** Sound frames written (host/media/audio.ts). */
   audioFrames?: number;
   /** The names and arguments of the calls, when it is there. */
   log?: string[];

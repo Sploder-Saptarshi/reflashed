@@ -17,24 +17,24 @@ export const SITE = fromRoot('build/site');
 export const EXTENSIONS = fromRoot('build/extension');
 export const USERSCRIPT = fromRoot('build/reflashed.user.js');
 
-/** The native build's folder (reflashed/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
-export const WORK = process.env.W ?? path.join(homedir(), 'reflashed-build/w');
+/** The native build's folder (native/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
+export const WORK = process.env.W ?? path.join(homedir(), 'reflashed-build/work');
 
 const { REFLASHED_WASM, REFLASHED_WASM_NT, SETTINGS_SWF, DING_WAV } = process.env;
 
 /** reflashed.wasm as released, and the same without wasm tail calls. */
-export const PLAYER_WASM = REFLASHED_WASM ?? path.join(WORK, 'pl/reflashed.opt.wasm');
+export const PLAYER_WASM = REFLASHED_WASM ?? path.join(WORK, 'player/reflashed.opt.wasm');
 export const PLAYER_WASM_NT =
-  REFLASHED_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../v_nt/pl/reflashed.opt.wasm');
+  REFLASHED_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../no-tail-calls/player/reflashed.opt.wasm');
 
-/** Flash Player's own Settings movie (reflashed/fp35/settings_movie.py), and Windows 7's ding (reflashed/build/windows-ding.sh). */
+/** Flash Player's own Settings movie (native/avm1/settings_movie.py), and Windows 7's ding (native/build/windows-ding.sh). */
 export const OPTIONAL_ASSETS = {
   'settings.swf': {
-    file: SETTINGS_SWF ?? path.join(WORK, 'fp35/settings.swf'),
+    file: SETTINGS_SWF ?? path.join(WORK, 'avm1/settings.swf'),
     without: 'Settings opens the HTML panel',
   },
   'ding.wav': {
-    file: DING_WAV ?? path.join(WORK, 'win7/ding.wav'),
+    file: DING_WAV ?? path.join(WORK, 'windows/ding.wav'),
     without: 'the About window makes no sound',
   },
 };

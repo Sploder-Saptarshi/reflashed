@@ -17,7 +17,7 @@ const USUAL_HEADERS =
 
 const folderOf = (address: string) => address.replace(/[^/]*$/, '');
 
-/** An error as the player's host reads it from a failed fetch (src/player/host/http.ts). */
+/** An error as the player's host reads it from a failed fetch (src/player/host/network/http.ts). */
 const networkError = (message: string, code: string) =>
   Object.assign(new TypeError(message), { cause: { code } });
 

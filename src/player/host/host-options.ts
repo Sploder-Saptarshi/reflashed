@@ -1,8 +1,8 @@
 // What the host needs from the player around it (player.ts), made from PlayerOptions and the page.
 
-import type { FileQuery, Fetch, OpenUrl, PlayerOptions, PrivacyAnswer, StorageRequest } from '../options';
 import type { GLSignatures } from '../../gl/signatures';
-import type { FontTables } from '../fonts';
+import type { FileQuery, Fetch, OpenUrl, PlayerOptions, PrivacyAnswer, StorageRequest } from '../options';
+import type { FontTables } from '../text/fonts';
 
 /** A file the visitor picked, or where the movie's file goes. */
 export interface PickedFile {
@@ -65,7 +65,7 @@ export interface HostOptions extends FromPlayer {
   fontTables: FontTables;
   textWidth(font: string, size: number, text: string): number;
 
-  /** An HTML parameter or the like, by its number in reflashed/plat/page/navigate.c. */
+  /** An HTML parameter or the like, by its number in native/platform/page/navigate.c. */
   pageParam(which: number): string;
   openURL: OpenUrl;
   fullscreen(on: boolean): void;

@@ -1,6 +1,6 @@
 build/
 package-lock.json
 src/gl/gles2_sigs.json
-reflashed/
+native/
 tests/movies/
 *.md

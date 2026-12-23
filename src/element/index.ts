@@ -7,10 +7,10 @@
 // belong to one player: docs/API.md.
 
 import { version } from '../../package.json';
-import { config, initConfig, Reflashed, TAG } from './config';
-import { scan, watchPage } from './page-content';
+import { config, initConfig, Reflashed, TAG } from './options/config';
+import { scan, watchPage } from './page/page-content';
+import { hasRealFlash, spoofPlugin } from './page/plugin';
 import { definePlayer, type ReflashedPlayer } from './player-element';
-import { hasRealFlash, spoofPlugin } from './plugin';
 
 // a page may hold the script twice
 if (!Reflashed.__loaded) {

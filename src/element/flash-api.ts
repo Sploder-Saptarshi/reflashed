@@ -1,9 +1,9 @@
-// The Flash plug-in's own methods, on the element that stands for its <object> or <embed>. They do nothing before the movie
-// runs. Frames count from 0; targets are "/" or "/clip/clip".
+// The Flash plug-in's own methods, and the properties of its <object> or <embed>, on the element that stands for them. The
+// methods do nothing before the movie runs. Frames count from 0; targets are "/" or "/clip/clip".
 
-import type { PageCall } from '../player/host/commands';
+import type { PageCall } from '../player/host/page/commands';
 
-/** The numbers of the calls in reflashed/plat/page/pageapi.c. */
+/** The numbers of the calls in native/platform/page/pageapi.c. */
 const Op = {
   GetVariable: 1,
   SetVariable: 2,
@@ -33,6 +33,70 @@ export abstract class FlashPluginElement extends HTMLElement {
   protected abstract _call(op: number, args?: PageCall): unknown;
   /** Whether a movie is there. */
   protected abstract get _hasMovie(): boolean;
+  /** The size where the page gives none. */
+  protected abstract get _defaultSize(): { width: number; height: number };
+  /** The movie's address. */
+  abstract swfUrl: string | null;
+  /** Plays another movie in place of this one. */
+  abstract _reload(address: string): Promise<unknown>;
+
+  // ---- properties: a new address plays another movie
+
+  get width() {
+    return this._sizeProperty('width');
+  }
+
+  set width(value: string) {
+    this.setAttribute('width', value);
+  }
+
+  get height() {
+    return this._sizeProperty('height');
+  }
+
+  set height(value: string) {
+    this.setAttribute('height', value);
+  }
+
+  private _sizeProperty(name: 'width' | 'height') {
+    return (
+      this.getAttribute(name) || this.style[name].replace(/px$/, '') || String(this._defaultSize[name] || '')
+    );
+  }
+
+  get src() {
+    return this.getAttribute('src') || this.swfUrl || '';
+  }
+
+  set src(value: string) {
+    this.setAttribute('src', value);
+  }
+
+  get data() {
+    return this.getAttribute('data') || this.swfUrl || '';
+  }
+
+  set data(value: string) {
+    this.setAttribute('data', value);
+  }
+
+  get movie() {
+    return this.swfUrl || '';
+  }
+
+  set movie(value: string) {
+    void this._reload(value);
+  }
+
+  get Movie() {
+    return this.movie;
+  }
+
+  set Movie(value: string) {
+    void this._reload(value);
+  }
+
+  // ---- methods
 
   GetVariable(name: string) {
     return this._call(Op.GetVariable, { a: String(name), text: true });

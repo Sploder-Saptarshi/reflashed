@@ -1,10 +1,10 @@
 // OpenGL ES for the player, on a WebGL 2 context. The player calls every function through host_gl, with its name and the
-// address of its arguments (reflashed/build/gl_entry_points.py makes that side).
+// address of its arguments (native/build/gl_entry_points.py makes that side).
 //
 // Functions that pass memory, or that differ between the two, are in the other files of this folder; the rest have the
 // same parameters in WebGL and are called by their signatures.
 
-import type { WasmMemory } from '../player/host/memory';
+import type { WasmMemory } from '../player/host/engine/memory';
 import { CallArguments, type GLCall, type GLCalls, type GLContext, GLObjects, type GLStats } from './calls';
 import { createDrawingCalls } from './drawing';
 import { createFramebuffers } from './framebuffers';

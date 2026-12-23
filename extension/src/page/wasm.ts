@@ -2,7 +2,7 @@
 // bridge's modules from the page, so there the movie plays in a frame of the extension's own page (player.ts), without
 // ExternalInterface.
 
-import type { ReflashedConfig } from '../../../src/element/config';
+import type { ReflashedConfig } from '../../../src/element/options/config';
 import type { ReflashedPlayer } from '../../../src/element/player-element';
 import type { FrameRequest } from '../player';
 import { ask, askNow, connected } from './bridge-client';
@@ -114,10 +114,9 @@ export async function playInFrame(player: ReflashedPlayer, url: string): Promise
   frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
   frame.src = await ask('page', { hash: JSON.stringify(request) });
 
-  player._overlay(null);
+  player._hideScreen();
   if (player.option('showLoading') === false) {
-    player._clear = true;
-    player._ownSize();
+    player._clearBackground();
   }
 
   await new Promise((resolve) => {

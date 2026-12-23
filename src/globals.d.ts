@@ -17,7 +17,7 @@ declare module '*.css' {
 
 // js/player.js puts these on the window; reflashed.js, which loads it, and pages use them there
 interface Window {
-  Reflashed?: import('./element/config').ReflashedGlobal;
+  Reflashed?: import('./element/options/config').ReflashedGlobal;
   ReflashedEngine?: {
     start(
       canvas: HTMLCanvasElement,
@@ -26,7 +26,7 @@ interface Window {
   };
   FlashSettings?: typeof import('./settings').FlashSettings;
   FlashContextMenu?: Pick<typeof import('./windows/context-menu'), 'show' | 'close' | 'isOpen'>;
-  SwfSize?: { parse: typeof import('./element/swf-header').parse };
+  SwfSize?: { parse: typeof import('./element/movie/swf-header').parse };
 
   // Safari
   webkitAudioContext?: typeof AudioContext;

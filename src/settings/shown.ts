@@ -1,7 +1,7 @@
 // The one window or panel that can be up on a page, and the movies' questions.
 
-import { openWindow, type WindowOptions } from '../windows/window';
 import type { FlashPlayer } from '../player/options';
+import { openWindow, type WindowOptions } from '../windows/window';
 
 /** The movie a window belongs to; none for one that a page opens itself. */
 export type Owner = FlashPlayer | null | undefined;

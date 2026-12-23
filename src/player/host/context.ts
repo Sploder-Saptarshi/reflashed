@@ -1,8 +1,8 @@
 // What the parts of the host share.
 
 import type { Gles } from '../../gl/gles';
+import { WasmMemory } from './engine/memory';
 import type { HostOptions } from './host-options';
-import { WasmMemory } from './memory';
 
 /**
  * Functions the player imports (`host_...`), by name. Numbers are pointers into its memory unless they say otherwise;

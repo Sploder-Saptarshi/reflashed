@@ -87,7 +87,7 @@ export async function copyAssets(outDir: string): Promise<void> {
 
   const files = [
     fromRoot('src/gl/gles2_sigs.json'),
-    fromRoot('reflashed/plat/graphics/gl_extra.json'),
+    fromRoot('native/platform/graphics/gl_extra.json'),
     ...optionalAssets().map(([, file]) => file),
   ];
 

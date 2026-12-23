@@ -1,7 +1,7 @@
 // What the visitor chose, kept in the page's localStorage as Flash Player's SettingsManager keeps it: `player` is its
 // "settings" SharedObject, and each of `domains` the "<domain>/settings" one of the site a movie came from.
 
-import type { ReflashedConfig } from '../element/config';
+import type { ReflashedConfig } from '../element/options/config';
 
 const KEY = 'reflashed.settings:' + location.origin;
 

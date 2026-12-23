@@ -1,11 +1,11 @@
 // The extension's own player page: a movie by its address (player.html#https://...swf, where .swf addresses are sent), or a
-// file from the computer. In a page's frame (page/csp.ts, Firefox) the address is JSON with the page's parameters.
+// file from the computer. In a page's frame (page/wasm.ts, Firefox) the address is JSON with the page's parameters.
 //
 // A movie here must not get the extension's rights: it loads by policy.ts with the rights of the site it came from, and it
 // has no scripts to call.
 
 import { toBase64 } from '../../src/common/base64';
-import type { ReflashedConfig, ReflashedGlobal } from '../../src/element/config';
+import type { ReflashedConfig, ReflashedGlobal } from '../../src/element/options/config';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import type { Fetch } from '../../src/player/options';
 import { byId } from './dom';
