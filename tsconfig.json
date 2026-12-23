@@ -14,5 +14,5 @@
     // class fields are assigned, not defined: Ruffle's API (extension/src/page.ts) has setters for some
     "useDefineForClassFields": false
   },
-  "include": ["src", "extension/src"]
+  "include": ["src", "site", "extension/src"]
 }

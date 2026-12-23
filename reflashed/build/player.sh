@@ -11,8 +11,12 @@ mkdir -p "$out"/{fw,plat,gen,key,lc,fp35,pb}
 
 # Apple's frameworks and the Objective-C runtime (objc/)
 build_frameworks() {
-  local source name
+  local source object name
   compile_wasm "$NATIVE/objc/objc.c" "$out/fw/objc.o"
+  for object in "$out"/fw/*.o; do # of sources that are gone
+    name=$(basename "$object" .o)
+    [ "$name" = objc ] || [ -f "$NATIVE/objc/fw/$name.m" ] || rm "$object"
+  done
   for source in "$NATIVE"/objc/fw/*.m; do
     name=$(basename "$source" .m)
     if older "$out/fw/$name.o" "$source" "$NATIVE/objc/fw/fw.h"; then

@@ -52,4 +52,4 @@ for name, s in sorted(sigs.items()):
     )
     out.append(f'{rt} gl{name}({args}) {{ {body} }}')
 open(sys.argv[3], 'w').write('\n'.join(out) + '\n')
-print(f'gen_gl: {len(sigs)} entry points')
+print(f'gl_entry_points: {len(sigs)} entry points')

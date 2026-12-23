@@ -1,4 +1,4 @@
-// More UIKit: pasteboard (host clipboard), fonts, images, alerts (host dialogs), labels/image views, touches
+// The rest of UIKit: pasteboard (host clipboard), fonts, images, alerts (host dialogs), labels/image views, touches
 // and gesture recognizers, storyboards.
 #include "fw.h"
 

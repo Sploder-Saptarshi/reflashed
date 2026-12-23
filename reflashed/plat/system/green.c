@@ -77,7 +77,7 @@ void *air_thread_mainthread(void) {
   return threads;
 }
 
-// its NSThread (Foundation2.m)
+// its NSThread (Foundation.m)
 void **air_thread_ns(void) {
   return &me->ns;
 }

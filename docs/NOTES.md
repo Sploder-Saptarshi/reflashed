@@ -938,7 +938,7 @@ Gates: corpus 45/45 (AS2 4/4); st3dtri60 [64,65,127,255]; eitest 14/14.
 
 Clicking an input TextField (stick-rpg's name field) stopped the player: AIR's TextEditController
 (CTTextEditController, the iOS soft-keyboard editor) puts a UITextField or UITextView over the field, and our UIKit
-had neither (stubgen's placeholder answered alloc only). UIKit2.m now has both (UITextView a subclass of UITextField)
+had neither (stubgen's placeholder answered alloc only). UIKitControls.m now has both (UITextView a subclass of UITextField)
 as UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is
 needed: the browser's keys reach the Flash text field through air_key (CTPlayer::PostKeyboardEvent), as on the
 desktop player. airtest.js: TYPE=text types after the clicks. Gates: corpus 45/45.
@@ -1142,7 +1142,7 @@ time zone. Flash on Windows applies this year's daylight saving rule to every ye
 
 **System and Stage in AS2.** `_highquality = 1` is high quality; System.useCodepage (non-Latin code pages of SWF 5 and
 `useCodepage`), exactSettings and showSettings; Stage properties in SWF 5/6; PrintJob and StageCapture functions
-(plat/page/print1.c); the focus handlers of a destroyed object (plat/mmgc/focus.cpp).
+(plat/page/printjob.c); the focus handlers of a destroyed object (plat/mmgc/focus.cpp).
 
 **Crashes.** AVM1's string comparison wrote past a buffer. A heap growth close to 4 GB wrapped (plat/system/heap.c). Endless
 recursion ends in #1023 at the wasm stack's limit. Long trace lines are no longer cut.

@@ -1,10 +1,10 @@
-// build/site: the player, a demo page and serve.py, to put on a web server; and the same as a zip.
+// build/site: the player, the viewer, a demo page and serve.py, to put on a web server; and the same as a zip.
 
 import { existsSync } from 'node:fs';
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotli, listFiles, zipFolder } from './archive';
-import { bundle, copyAssets } from './bundle';
+import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, SITE } from './paths';
 
 /** serve.py sends the brotli copies, as does any server set up for ready .br files; the others use the plain ones. */
@@ -20,9 +20,14 @@ export async function buildSite(): Promise<void> {
     );
   }
 
-  await bundle({ outDir: SITE, minify: true, wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls } });
+  await bundle({
+    outDir: SITE,
+    minify: true,
+    entries: { ...PLAYER_ENTRIES, viewer: fromRoot('site/viewer.ts') },
+    wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls },
+  });
   await copyAssets(SITE);
-  await cp(fromRoot('site'), SITE, { recursive: true });
+  await cp(fromRoot('site'), SITE, { recursive: true, filter: (file) => !file.endsWith('.ts') });
   await cp(fromRoot('extension/icons/reflashed.svg'), path.join(SITE, 'reflashed.svg'));
   for (const movie of DEMO_MOVIES) {
     await cp(fromRoot('tests/movies', movie), path.join(SITE, 'assets', movie));
