@@ -17,7 +17,7 @@ flags="${target[*]} -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext"
 flags+=" -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN"
 
 cd "$out/build"
-"$ffmpeg/configure" --enable-cross-compile --target-os=none --arch=wasm32 \
+"$ffmpeg/configure" --prefix="$out" --enable-cross-compile --target-os=none --arch=wasm32 \
   --cc=clang-18 --ld=clang-18 --ar=llvm-ar-18 --ranlib=llvm-ranlib-18 --nm=llvm-nm-18 \
   --extra-cflags="$flags" --extra-ldflags="$flags" --optflags=-O3 \
   --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network \
@@ -26,8 +26,8 @@ cd "$out/build"
   --enable-decoder=h264,aac,mp3float > configure.out 2>&1 || fail "$(tail -n 20 configure.out)"
 {
   make -j"$(nproc)" libavcodec/libavcodec.a libavutil/libavutil.a &&
-    make install-headers DESTDIR= INCDIR="$out/include"
-} > make.out 2>&1 || fail "$(grep -m5 error make.out || tail -n 5 make.out)"
+    make install-headers
+} > make.out 2>&1 || fail "$(grep -m5 -E 'error:|\*\*\*' make.out || tail -n 5 make.out)"
 cp libavcodec/libavcodec.a libavutil/libavutil.a "$out"
 
 # The mathematics the player's libc lacks, from wasi-libc, and clang's helpers for 128-bit numbers
