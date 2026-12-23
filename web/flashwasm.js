@@ -56,6 +56,12 @@
   const airSigs = () => once('airsigs', async () => { const [a, b] = await Promise.all(host ? ['gles2_sigs.json', 'gl_extra.json'].map((n) => host.asset(n).then((t) => JSON.parse(new TextDecoder().decode(t)))) : [fetch(AS('gles2_sigs.json')).then((r) => r.json()), fetch(AS('gl_extra.json')).then((r) => r.json())]); return { ...a, ...b }; });
   let chain = Promise.resolve();   // players start one after another (each instance needs ~hundreds of MB while starting)
   const serial = (f) => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
+  // a movie no visitor can click (tiny, outside the page, transparent) is there for the page's scripts: it starts at once, as in Flash; its sound still waits for a gesture
+  const unclickable = (el) => {
+    const r = el.getBoundingClientRect(); if (!el.getClientRects().length) return false; if (r.width < 16 || r.height < 16 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0) return true;
+    const c = getComputedStyle(el); if (c.pointerEvents === 'none' || c.visibility === 'hidden') return true;
+    for (let e = el; e; e = e.parentElement || (e.getRootNode() || {}).host) if (getComputedStyle(e).opacity === '0') return true; return false;
+  };
   const canAutoplay = () => { try { if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true; if (navigator.getAutoplayPolicy) return navigator.getAutoplayPolicy('audiocontext') === 'allowed'; const c = new (window.AudioContext || window.webkitAudioContext)(), ok = c.state === 'running'; c.close(); return ok; } catch (_) { return true; } };
 
   // ---- the player element
@@ -157,7 +163,7 @@
           try { await sizeLib(); this._setSwfSize(await window.SwfSize.parse(bytes)); } catch (_) { /* keep the placeholder size */ }
           if (!this.swfBase) this.swfBase = this.params.base ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/') : (this.swfUrl || location.href);
           await rt; this._bytes = bytes; this._name = name;
-          const ap = this.option('autoplay'), auto = ap === 'on' || ap === true || (ap === 'auto' && canAutoplay());
+          const ap = this.option('autoplay'), auto = ap === 'on' || ap === true || (ap === 'auto' && (canAutoplay() || unclickable(this)));
           if (!auto) { this._set('ready', 'click to play'); const b = document.createElement('button'); b.className = 'play'; b.title = 'Click to play'; b.setAttribute('aria-label', 'Click to play'); const f = document.createDocumentFragment(); f.append(b); this._overlay(f);
             await new Promise((ok) => { this.ov.addEventListener('click', ok, { once: true }); this._playResolve = ok; }); }
           return await this.play();

@@ -2451,3 +2451,8 @@ has its own values for what a page may say about `ul` and `li` and so do the dia
 - Panel and movies share one permission and one open device (`clone()` of the track): cameras in Firefox and on Windows often open only once.
 - Everything the panel opened stops when its tab or the panel closes.
 - Tests: `capturetest.js` (Chromium), `captureff.js` (Firefox).
+
+**Hidden helper movies**: sploder.net's physics creator keeps a 1x1 transparent movie outside the page that paints textures for the HTML5 test through
+ExternalInterface. With `autoplay: 'auto'` it waited for a click nobody could make. A movie that cannot be clicked (under 16 pixels, transparent,
+`pointer-events: none`, left of or above the page) starts at once now; its sound still waits for a gesture. The creator's own bug, the same in Adobe's
+player: after "Test Flash" `BackgroundEffect.skip` is 2 and a still effect (stars) in the background dialog is drawn only every second time.

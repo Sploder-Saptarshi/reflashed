@@ -36,7 +36,7 @@ Three places, the later ones winning:
 | `favorFlash` | `true` | leave the page alone where the browser really has Flash Player |
 | `publicPath` | the script's folder | where `js/` and `assets/` are |
 | `preloadRuntime` | `true` | fetch the menu's style sheet at once |
-| `autoplay` | `'auto'` | `'on'`, `'off'` (a play button), `'auto'` (at once if the browser lets sound play) |
+| `autoplay` | `'auto'` | `'on'`, `'off'` (a play button), `'auto'` (at once if the browser lets sound play, or if nobody could click the movie: tiny, transparent or outside the page) |
 | `showLoading` | `true` | the progress bar |
 | `volume` | `1` | 0 to 1; also `player.volume` |
 | `contextMenu` | `true` | Flash's right-click menu |

@@ -9,6 +9,7 @@ const pages = {
   '/ruffle': ['<script src="/ruffle/ruffle.js"></script>' + EMBED],
   '/ruffleapi': ['<div id="c"></div><script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={autoplay:"on",salign:"tl"};window.addEventListener("load",()=>{const p=window.RufflePlayer.newest().createPlayer();p.id="m";p.style.width="200px";p.style.height="100px";document.getElementById("c").appendChild(p);p.ruffle().load({url:"/pageapi.swf",parameters:{a:"1"}})})</script><script src="/ruffle/ruffle.js"></script>'],
   '/cross': () => [`<embed id="m" src="http://127.0.0.1:${other}/pageapi.swf" width="200" height="100" allowscriptaccess="always">`],
+  '/helper': ['<div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0"><embed id="m" src="/pageapi.swf" width="1" height="1" allowscriptaccess="always"></div><embed id="n" src="/pageapi.swf" width="200" height="100">'],
   '/late': ['<div id="c"></div><script>setTimeout(()=>{document.getElementById("c").innerHTML=\'<object id="m" type="application/x-shockwave-flash" data="/pageapi.swf" width="200" height="100"></object>\'},500)</script>'],
 };
 const serve = () => http.createServer((q, r) => {
