@@ -2616,3 +2616,18 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
   dragged object arrives under the pointer in that same move.
 - A dragged object waits at the edge while the pointer is outside, and after a release outside `startDrag` goes on when the pointer comes back, if the movie stops it only in a
   button's own mouseUp. sploder.net's 3D creator does that; the same drag in Adobe's player gives the same pictures.
+
+## Session 97: the extension in Chrome 95 to 111, smaller downloads
+
+- **Two Chrome packages.** Chrome 95 and 97 refuse a manifest with `'wasm-unsafe-eval'`, and a version 3 extension can't run wasm without it, so `chrome95` has a version 2 manifest
+  and `oldchrome.js` stands in for `chrome.scripting`, `storage.session` and the promises. 95, 97, 102 and 111 pass all 18 checks of `oldchrome.js` in tools/tests/extension.
+  The page's own scripts are asked for by a synchronous request before the page's first script, so sites that look for Flash find it.
+- **Two Firefox packages.** One held both builds of the player (11.2 MB); now each holds one (6.9 MB).
+- **Smaller player, same speed**: 14.33 -> 13.76 MB, with brotli 3.05 -> 3.01 MB. Only code that never ran went: H.264 of 12 and 14 bits, FFmpeg's transforms for
+  doubles and integers (AAC asks for floats), and names and producers in the wasm. Nothing is compiled for size (`-Os`).
+- **What Flash does with those streams** (an 8-bit clip with its SPS relabelled, in Adobe's Flash Player 32): 9 and 10 bits in High 10 play; profile 244 shows nothing at any depth,
+  8 bits 4:2:0 included. Ours showed 244; now it does not. (12 bits in High 10, which the standard does not have, is solid green there and black here.)
+- Checked old against new: six AAC and MP3 clips sample for sample, twelve clips and movies pixel for pixel. Busy time a picture: 720p H.264 12.1 -> 11.7 ms, Stick RPG 4.7 -> 4.3 ms,
+  compiling 65 -> 60 ms: the same within the noise.
+- **The site** has `.br` copies of scripts and fonts (reflashed.js 45 -> 14 KB, a font 411 -> 169 KB), and `serve.py` answers a returning visitor with 304 instead of the player again.
+- Not done: Binaryen 134 (0.1% more for four times the build time), fonts without their unused tables (the Liberation licence asks for another name then).

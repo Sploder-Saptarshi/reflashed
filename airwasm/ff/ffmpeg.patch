@@ -83,9 +83,20 @@ index 4e94136..5a9b6ca 100644
 +            }
  }
 diff --git a/libavcodec/h264_slice.c b/libavcodec/h264_slice.c
-index 84595b1..41c0126 100644
+index 84595b1..002a077 100644
 --- a/libavcodec/h264_slice.c
 +++ b/libavcodec/h264_slice.c
+@@ -987,8 +987,8 @@ static int h264_slice_header_init(H264Context *h)
+         goto fail;
+     }
+ 
+-    if (sps->bit_depth_luma < 8 || sps->bit_depth_luma > 14 ||
+-        sps->bit_depth_luma == 11 || sps->bit_depth_luma == 13
++    // Flash Player shows nothing above 10 bits; the code for 12 and 14 is left out
++    if (sps->bit_depth_luma < 8 || sps->bit_depth_luma > 10
+     ) {
+         av_log(h->avctx, AV_LOG_ERROR, "Unsupported bit depth %d\n",
+                sps->bit_depth_luma);
 @@ -1243,6 +1243,9 @@ static int h264_export_frame_props(H264Context *h)
              /* Most likely progressive */
      }
@@ -97,7 +108,7 @@ index 84595b1..41c0126 100644
                    (AV_FRAME_FLAG_TOP_FIELD_FIRST * top_field_first);
  
 diff --git a/libavcodec/h264dec.c b/libavcodec/h264dec.c
-index 0154fe1..683a82e 100644
+index 0154fe1..771cb70 100644
 --- a/libavcodec/h264dec.c
 +++ b/libavcodec/h264dec.c
 @@ -1171,3 +1171,20 @@ const FFCodec ff_h264_decoder = {
@@ -115,12 +126,124 @@ index 0154fe1..683a82e 100644
 +        s = h->ps.sps_list[i];
 +    if (!s)
 +        return 0;
-+    o[0] = s->chroma_format_idc == 1 && s->bit_depth_luma == 8 && s->bit_depth_chroma == 8 && s->frame_mbs_only_flag;
++    o[0] = s->profile_idc != 244 && s->chroma_format_idc == 1 && s->bit_depth_luma == 8 && s->bit_depth_chroma == 8 && s->frame_mbs_only_flag;
 +    o[1] = s->ref_frame_count;
 +    o[2] = s->vui.matrix_coeffs;
 +    o[3] = s->vui.video_full_range_flag > 0;
 +    return 1;
 +}
+diff --git a/libavcodec/h264dsp.c b/libavcodec/h264dsp.c
+index 1ba936b..33c6902 100644
+--- a/libavcodec/h264dsp.c
++++ b/libavcodec/h264dsp.c
+@@ -47,14 +47,6 @@
+ #include "h264dsp_template.c"
+ #undef BIT_DEPTH
+ 
+-#define BIT_DEPTH 12
+-#include "h264dsp_template.c"
+-#undef BIT_DEPTH
+-
+-#define BIT_DEPTH 14
+-#include "h264dsp_template.c"
+-#undef BIT_DEPTH
+-
+ #define BIT_DEPTH 8
+ #include "h264addpx_template.c"
+ #undef BIT_DEPTH
+@@ -139,12 +131,6 @@ av_cold void ff_h264dsp_init(H264DSPContext *c, const int bit_depth,
+     case 10:
+         H264_DSP(10);
+         break;
+-    case 12:
+-        H264_DSP(12);
+-        break;
+-    case 14:
+-        H264_DSP(14);
+-        break;
+     default:
+         av_assert0(bit_depth<=8);
+         H264_DSP(8);
+diff --git a/libavcodec/h264idct.c b/libavcodec/h264idct.c
+index 6a771af..549e4cc 100644
+--- a/libavcodec/h264idct.c
++++ b/libavcodec/h264idct.c
+@@ -39,10 +39,3 @@
+ #include "h264idct_template.c"
+ #undef BIT_DEPTH
+ 
+-#define BIT_DEPTH 12
+-#include "h264idct_template.c"
+-#undef BIT_DEPTH
+-
+-#define BIT_DEPTH 14
+-#include "h264idct_template.c"
+-#undef BIT_DEPTH
+diff --git a/libavcodec/h264pred.c b/libavcodec/h264pred.c
+index 25f9995..c6406df 100644
+--- a/libavcodec/h264pred.c
++++ b/libavcodec/h264pred.c
+@@ -45,14 +45,6 @@
+ #include "h264pred_template.c"
+ #undef BIT_DEPTH
+ 
+-#define BIT_DEPTH 12
+-#include "h264pred_template.c"
+-#undef BIT_DEPTH
+-
+-#define BIT_DEPTH 14
+-#include "h264pred_template.c"
+-#undef BIT_DEPTH
+-
+ static void pred4x4_127_dc_c(uint8_t *src, const uint8_t *topright,
+                              ptrdiff_t _stride)
+ {
+@@ -544,12 +536,6 @@ av_cold void ff_h264_pred_init(H264PredContext *h, int codec_id,
+         case 10:
+             H264_PRED(10)
+             break;
+-        case 12:
+-            H264_PRED(12)
+-            break;
+-        case 14:
+-            H264_PRED(14)
+-            break;
+         default:
+             av_assert0(bit_depth<=8);
+             H264_PRED(8)
+diff --git a/libavcodec/h264qpel.c b/libavcodec/h264qpel.c
+index 65fef03..b76a789 100644
+--- a/libavcodec/h264qpel.c
++++ b/libavcodec/h264qpel.c
+@@ -36,15 +36,6 @@
+ #undef BIT_DEPTH
+ #undef pixeltmp
+ 
+-#define pixeltmp int32_t
+-#define BIT_DEPTH 12
+-#include "h264qpel_template.c"
+-#undef BIT_DEPTH
+-
+-#define BIT_DEPTH 14
+-#include "h264qpel_template.c"
+-#undef BIT_DEPTH
+-
+ 
+ av_cold void ff_h264qpel_init(H264QpelContext *c, int bit_depth)
+ {
+@@ -88,12 +79,6 @@ av_cold void ff_h264qpel_init(H264QpelContext *c, int bit_depth)
+     case 10:
+         SET_QPEL(10);
+         break;
+-    case 12:
+-        SET_QPEL(12);
+-        break;
+-    case 14:
+-        SET_QPEL(14);
+-        break;
+     }
+ 
+ #if ARCH_AARCH64
 diff --git a/libavcodec/mpegaudiodec_template.c b/libavcodec/mpegaudiodec_template.c
 index c73b1e0..297f065 100644
 --- a/libavcodec/mpegaudiodec_template.c
@@ -177,3 +300,17 @@ index fbbd94e..91f32da 100644
  #else
      int64_t sum, sum2;
  #endif
+diff --git a/libavutil/tx.c b/libavutil/tx.c
+index 0aae4c7..ea0a7d5 100644
+--- a/libavutil/tx.c
++++ b/libavutil/tx.c
+@@ -339,8 +339,7 @@ static const FFTXCodelet * const ff_tx_null_list[] = {
+ /* Array of all compiled codelet lists. Order is irrelevant. */
+ static const FFTXCodelet * const * const codelet_list[] = {
+     ff_tx_codelet_list_float_c,
+-    ff_tx_codelet_list_double_c,
+-    ff_tx_codelet_list_int32_c,
++    // only the AAC decoder asks, for floats
+     ff_tx_null_list,
+ #if HAVE_X86ASM
+     ff_tx_codelet_list_float_x86,

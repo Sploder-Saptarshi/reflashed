@@ -12,7 +12,7 @@
 
   let blocked = null;   // the page's Content-Security-Policy forbids WebAssembly
   const sameOrigin = (u) => new URL(u, location.href).origin === location.origin;
-  const denied = (e) => /unsafe-eval|Content.Security|CSP/i.test(e.message);
+  const denied = (e) => /unsafe-eval|Content.Security|CSP|by embedder/i.test(e.message);
   const module = async (name) => {
     if (!blocked) try { return await WebAssembly.compile(await ask('asset', { name })); } catch (e) { if (!denied(e)) throw e; blocked = true; }
     return ask('module', { name });

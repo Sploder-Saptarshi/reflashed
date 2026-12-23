@@ -60,7 +60,7 @@
     return !v([1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 6, 64, 25, 11, 11]) || !v([1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]); };
   // its download, for the loading screens: counted on a copy of the answer (compiling the answer itself keeps the browser's cache of compiled code).
   // A compressed answer does not say how long it gets; tools/make_site.sh writes that here
-  const WASM_BYTES = { 'air_player.wasm': 14329306, 'air_player_nt.wasm': 14326413 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
+  const WASM_BYTES = { 'air_player.wasm': 13755133, 'air_player_nt.wasm': 13752521 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
   const count = async (r) => { const d = r.body.getReader(); for (let last = 0; ;) { const { done, value } = await d.read(); if (done) break; wasm.n += value.length; const t = performance.now(); if (t - last > 80) { last = t; tick(); } } if (!wasm.total) wasm.total = wasm.n; tick(); };
   const airModule = () => once('airwasm', async () => { const m = await getModule(); wasm.done = true; tick(); return m; });
   const getModule = async () => { if (old()) throw new Error(NEEDS); const n = airWasmName(); if (host) return host.module(n); wasm.n = 0; wasm.t = performance.now(); const r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);

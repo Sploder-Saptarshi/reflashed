@@ -150,14 +150,15 @@ static _Bool h264_consume(H264 *t, Payload *p, _Bool b) {
   return 1;
 }
 // The pictures Flash Player's decoder hands on are 8 bit 4:2:0, so:
-//  - of 4:2:2 only the even rows of the chroma count, and 4:4:4 shows nothing at all;
+//  - of 4:2:2 only the even rows of the chroma count, and 4:4:4 shows nothing at all, nor does anything of
+//    its profile (244), nor more than ten bits (the FFmpeg patch);
 //  - ten bits lose two: a - 2 >> 2, and the last pixel of a row (after the SIMD loop) a + 2 >> 2
 //    (of the picture as coded, so mostly in what is cropped);
 //  - streams that may have fields (the FFmpeg patch flags them) are deinterlaced: each row of the luma is the mean of
 //    itself and the next (also below the crop), the chroma stays.
 static _Bool h264_convert(H264 *t, AVFrame *f) {
   const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
-  if (!d || (d->nb_components > 1 && d->log2_chroma_w != 1)) return 0;
+  if (!d || t->cc->profile == 244 || (d->nb_components > 1 && d->log2_chroma_w != 1)) return 0;
   int gray = d->nb_components == 1, deep = d->comp[0].depth - 8, lace = !!(f->flags & AV_FRAME_FLAG_INTERLACED);
   if (!gray && d->log2_chroma_h == 0) { f->linesize[1] *= 2; f->linesize[2] *= 2; }
   if (!gray && !deep && !lace) return 1;

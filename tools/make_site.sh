@@ -26,6 +26,16 @@ if [ -f "$DING_WAV" ]; then cp "$DING_WAV" "$R/site/assets/ding.wav"; else echo 
 sz() { [ -f "$1" ] && stat -c %s "$1" || echo 0; }
 sed "s/const WASM_BYTES = {}/const WASM_BYTES = { 'air_player.wasm': $(sz "$AIR_WASM"), 'air_player_nt.wasm': $(sz "$AIR_WASM_NT") }/" "$R/web/reflashed.js" > "$R/site/reflashed.js"; grep -q "WASM_BYTES = { 'air" "$R/site/reflashed.js" || { echo "no WASM_BYTES in reflashed.js"; exit 1; }
  cp "$R/extension/icons/reflashed.svg" "$R/site/reflashed.svg"; cp "$R/tools/tests/st3dtri60.swf" "$R/tools/tests/hover.swf" "$R/site/assets/"   # demo.html test SWFs (our own)
+# brotli copies beside the scripts, tables and fonts: serve.py sends them, as does any server set up for ready .br files; the others use the plain ones
+(cd "$R/site" && python3 -I -c "
+import brotli, os
+for d, _, fs in os.walk('.'):
+    for f in fs:
+        p = os.path.join(d, f)
+        if f.endswith(('.js', '.css', '.json', '.ttf', '.html', '.svg')):
+            b = open(p, 'rb').read(); c = brotli.compress(b, quality=11, lgwin=22)
+            if len(c) < len(b): open(p + '.br', 'wb').write(c)
+")
 T="$(mktemp -d)"; mkdir "$T/reflashed-site"; cp -r "$R/site/." "$T/reflashed-site/"
 mkdir -p "$(dirname "$OUT")"; rm -f "$OUT"
 (cd "$T" && python3 -c "

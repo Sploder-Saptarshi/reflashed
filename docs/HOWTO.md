@@ -516,10 +516,10 @@ PAGE=api QS='?test=1' SHOT=api.png node web/eltest.js
 ## Session 85: the browser extension
 
 ```bash
-bash tools/make_extension.sh [out]                                        # [out]/chrome, [out]/firefox and zips (default build/extension)
+bash tools/make_extension.sh [out]                                        # [out]/{chrome,firefox,chrome95,firefox115} and zips (default build/extension)
 node tools/tests/extension/policy.js                                      # what a page may load through the extension
 RUFFLE_JS=<unpacked npm @ruffle-rs/ruffle> node tools/tests/extension/run.js build/extension/chrome
-DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.js build/extension/firefox   # Xvfb :77: headless Firefox had no WebGL; MARIONETTE=1 for Firefox 115
+DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.js build/extension/firefox   # Xvfb :77: headless Firefox had no WebGL; MARIONETTE=1 and .../firefox115 for Firefox 115
 node tools/tests/menustyle.js                                             # the menu and windows on pages with hostile styles
 node tools/tests/menuwin.js                                               # the menu and dialogs as windows: dragging, focus, text selection
 ```
@@ -607,3 +607,12 @@ SITE=<unzipped site> OUT=<dir> DISPLAY=:77 node tools/tests/browsers.js \
 ```
 
 Old builds: archive.mozilla.org (with `distribution/policies.json` `DisableAppUpdate`), Chromium snapshots, Playwright's WebKit builds (`MiniBrowser --autoplay-policy=allow {url}`).
+
+## Session 97: the extension in Chrome 95 to 111, smaller downloads
+
+```bash
+CHROME=/path/to/chrome-95..111 DISPLAY=:77 RUFFLE_JS=... node tools/tests/extension/oldchrome.js build/extension/chrome95   # one browser on a display: a covered window gets a frame a second
+git -C <ffmpeg> checkout . && bash airwasm/player/build_ff.sh <ffmpeg> $W    # after a change of ffmpeg.patch: it is applied to clean sources only
+```
+
+The site has `.br` copies beside its scripts, tables and fonts. `serve.py` sends them; nginx does with `brotli_static on`, others send the plain files.

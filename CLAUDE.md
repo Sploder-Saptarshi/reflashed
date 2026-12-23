@@ -41,7 +41,7 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
   H.264 goes to the browser's hardware decoder first (WebCodecs, Session 81).
 - `web/`: `reflashed.js` (`<reflashed-player>`), `gles2.js` + `gles2_sigs.json`, `ctxmenu.js/.css`, `swfsize.js`,
   `eltest.js` (element API tests with tools/tests/pages).
-- `extension/`: the Chrome and Firefox extension (`tools/make_extension.sh`, tests in `tools/tests/extension`, Session 85).
+- `extension/`: the Chrome and Firefox extension (`tools/make_extension.sh`, tests in `tools/tests/extension`, Session 85; packages for Chrome 95-111 and Firefox 115-120: Session 97).
 
 ## Commands
 
