@@ -15,11 +15,11 @@
     // glGetError is a synchronous round trip to the GPU process (a stall each time): counted in stats.getErrors
     if (gl.getError && !gl.__counted) { const ge = gl.getError.bind(gl); gl.getError = () => { stats.getErrors++; return ge(); }; gl.__counted = true; }
     const extTarget = (a) => (a === 0x1800 ? 0x8CE0 : a === 0x1801 ? 0x8D00 : a === 0x1802 ? 0x8D20 : a);   // GL_COLOR/DEPTH/STENCIL_EXT
-    const fbSize = (target) => {   // size of a framebuffer's colour attachment
-      const o = gl.getFramebufferAttachmentParameter(target, 0x8CE0, 0x8CD1), t = gl.getFramebufferAttachmentParameter(target, 0x8CE0, 0x8CD0);
-      if (t === 0x8D41 && o) { const old = gl.getParameter(0x8CA7); gl.bindRenderbuffer(0x8D41, o); const w = gl.getRenderbufferParameter(0x8D41, 0x8D42), h = gl.getRenderbufferParameter(0x8D41, 0x8D43); gl.bindRenderbuffer(0x8D41, old); return [w, h]; }
-      return [dw, dh];
-    };
+    // sizes of renderbuffers and what is attached for colour, noted as they are set: asking WebGL for them waits for the GPU
+    const rbSize = new WeakMap(), fbColor = new WeakMap(), fbOf = (target) => gl.getParameter(target === 0x8CA8 ? 0x8CAA : 0x8CA6);
+    const sized = (w, h) => { const rb = gl.getParameter(0x8CA7); if (rb) rbSize.set(rb, [w, h]); };
+    const attached = (target, att, rb) => { const fb = att === 0x8CE0 && fbOf(target); if (fb) fbColor.set(fb, rb); };
+    const fbSize = (target) => { const fb = fbOf(target), rb = fb && fbColor.get(fb); return (rb && rbSize.get(rb)) || [dw, dh]; };   // of its colour renderbuffer
     const samples = (n) => Math.min(n, gl.getParameter(0x8D57) || 0);
     // ---- client-side arrays: ES2 lets vertex attributes and indices point at ordinary memory, WebGL does not.
     // Such attributes are recorded and copied into scratch buffers at each draw; element buffers keep a shadow copy
@@ -64,8 +64,10 @@
       DrawArraysInstanced: (a) => { if (anyClient()) uploadClient((a[2] | 0) + (a[3] | 0) - 1); stats.draws++; gl.drawArraysInstanced(a[1], a[2] | 0, a[3] | 0, a[4] | 0); },
       InvalidateFramebuffer: (a) => gl.invalidateFramebuffer(a[1], u32s(a[3], a[2])),
       DiscardFramebufferEXT: (a) => gl.invalidateFramebuffer(a[1], u32s(a[3], a[2]).map(extTarget)),
-      RenderbufferStorageMultisample: (a) => gl.renderbufferStorageMultisample(a[1], samples(a[2]), a[3], a[4], a[5]),
-      RenderbufferStorageMultisampleAPPLE: (a) => gl.renderbufferStorageMultisample(a[1], samples(a[2]), a[3], a[4], a[5]),
+      RenderbufferStorage: (a) => { sized(a[3], a[4]); gl.renderbufferStorage(a[1], a[2], a[3], a[4]); },
+      RenderbufferStorageMultisample: (a) => { sized(a[4], a[5]); gl.renderbufferStorageMultisample(a[1], samples(a[2]), a[3], a[4], a[5]); },
+      RenderbufferStorageMultisampleAPPLE: (a) => { sized(a[4], a[5]); gl.renderbufferStorageMultisample(a[1], samples(a[2]), a[3], a[4], a[5]); },
+      FramebufferTexture2D: (a) => { attached(a[1], a[2], null); gl.framebufferTexture2D(a[1], a[2], a[3], objs[a[4]] || null, a[5] | 0); },
       ResolveMultisampleFramebufferAPPLE: () => {   // READ_FRAMEBUFFER_APPLE -> DRAW_FRAMEBUFFER_APPLE, whole colour buffer
         const [w, h] = fbSize(0x8CA8); const sc = gl.isEnabled(0x0C11); if (sc) gl.disable(0x0C11);
         gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, 0x4000, 0x2600); if (sc) gl.enable(0x0C11);
@@ -73,7 +75,7 @@
       // iOS has no window-system framebuffer: AIR's resolve and blit passes bind 0 for "the screen", which is
       // the framebuffer holding EAGL's drawable
       BindFramebuffer: (a) => gl.bindFramebuffer(a[1], a[2] ? objs[a[2]] : presentFB),
-      FramebufferRenderbuffer: (a) => { const rb = a[4] ? objs[a[4]] : null; gl.framebufferRenderbuffer(a[1], a[2], a[3], rb); if (rb && rb === drawable && a[2] === 0x8CE0) presentFB = gl.getParameter(0x8CA6); },
+      FramebufferRenderbuffer: (a) => { const rb = a[4] ? objs[a[4]] : null; gl.framebufferRenderbuffer(a[1], a[2], a[3], rb); attached(a[1], a[2], rb); if (rb && rb === drawable && a[2] === 0x8CE0) presentFB = gl.getParameter(0x8CA6); },
       DrawArrays: (a) => { if (anyClient()) uploadClient((a[2] | 0) + (a[3] | 0) - 1); stats.draws++; gl.drawArrays(a[1], a[2] | 0, a[3] | 0); },
       DrawElements: (a) => drawElems(a),
       BindBuffer: (a) => { if (a[1] === 0x8892) arrayBuf = a[2]; else if (a[1] === 0x8893) elemBuf = a[2]; gl.bindBuffer(a[1], objs[a[2]] || null); },
@@ -84,12 +86,12 @@
       EnableVertexAttribArray: (a) => { enabled.add(a[1]); gl.enableVertexAttribArray(a[1]); },
       DisableVertexAttribArray: (a) => { enabled.delete(a[1]); gl.disableVertexAttribArray(a[1]); },
       BufferData: (a) => {
-        const data = a[3] ? new Uint8Array(getBuf(), a[3], a[2]).slice() : null;
+        const src = a[3] ? new Uint8Array(getBuf(), a[3], a[2]) : null, data = src && a[1] === 0x8893 ? src.slice() : src;   // WebGL copies; a shadow must be ours
         if (a[1] === 0x8893 && elemBuf) shadow.set(elemBuf, data || new Uint8Array(a[2]));
         gl.bufferData(a[1], data || a[2], a[4]);
       },
       BufferSubData: (a) => {
-        const data = new Uint8Array(getBuf(), a[4], a[3]).slice();
+        const data = new Uint8Array(getBuf(), a[4], a[3]);
         if (a[1] === 0x8893 && elemBuf) { const sh = shadow.get(elemBuf); if (sh) sh.set(data.subarray(0, Math.max(0, Math.min(data.length, sh.length - a[2]))), a[2]); }
         gl.bufferSubData(a[1], a[2], data);
       },
@@ -117,7 +119,7 @@
       drawable = gl.getParameter(0x8CA7); dw = w; dh = h;
       // a nil drawable (0x0) only releases the storage; the screen keeps the last presented frame, as on iOS
       if (canvas && w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
-      gl.renderbufferStorage(0x8D41, 0x8058, w, h);   // RGBA8
+      sized(w, h); gl.renderbufferStorage(0x8D41, 0x8058, w, h);   // RGBA8
     }
     function present() {   // EAGLContext presentRenderbuffer: copy the drawable's framebuffer to the canvas
       if (stats.log) stats.log.push("EAGL.present");

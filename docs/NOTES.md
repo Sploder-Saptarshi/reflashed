@@ -2358,3 +2358,13 @@ fetch it again (from the browser's cache) if the movie is started again.
 **Blur** (`plat/blur.c`): AIR turns the picture, blurs the rows, and turns it back, with a second full-size buffer. Large pictures go in bands
 of columns instead, the same pixels (`tools/tests/blurcmp.sh`, "bands"). wasm memory never shrinks, so the peak is what counts: 701 -> 626 MB
 in a game that blurs a 165 MB picture.
+
+**Blocks of 1 MB and more** come straight from malloc now and go back when they are freed (MMgc's `LargeAlloc`, as on Windows; it was off
+because wasm has no virtual memory, see rt/port.cpp and irpatch.txt). In the heap's own regions a growing ByteArray left every earlier size
+behind, and small blocks in a region's tail kept it from being released. isle: 1065 -> 862 MB (528 of them are the unpacked SWF).
+Checked against Adobe's player: lengths over the limit (Error #1000), growing, shrinking, zeroed memory, compress, Vectors,
+domainMemory resized while in use, large BitmapData. A 512 MB string or `new Vector.<Number>(0x1fffffff)` stops both players.
+
+**GPU stalls**: resolving a multisampled picture asked WebGL for the renderbuffer's size (getRenderbufferParameter and
+getFramebufferAttachmentParameter wait for the GPU process). airgl.js notes sizes and attachments as they are set: script time of
+a small game halved (8.5 -> 4.3% of a core). The rest of the glGet calls are answered by the browser without a round trip.

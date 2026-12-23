@@ -25,7 +25,7 @@ function glExtensions(gl) {
     const putStr = (s, p, max, lenp) => { const b = new TextEncoder().encode(s); const n = Math.min(b.length, Math.max(0, max - 1)); u8(p, n + 1).set(b.subarray(0, n)); u8(p, n + 1)[n] = 0; if (lenp) dvf().setInt32(lenp, n, true); };
     // perf (Session 38): the getError() drains after glGet* and the getParameter() in TexParameter* were synchronous GPU round trips (14 % of main-thread time).
     // Drain only the first time a pname is used (to learn if it raises an error); track the 2D/cube texture bindings in JS instead of querying them. &glerr=1 (pp.js) keeps checking every call.
-    const gcl = {}; const drain = (k) => { if (gcl[k] === 1) return; gcl[k] = 1; while (gl.getError()); };
+    let maxAttribs = 0; const gcl = {}; const drain = (k) => { if (gcl[k] === 1) return; gcl[k] = 1; while (gl.getError()); };
     const tbu = []; let au = 0;   // per texture unit: [2D, cube] bindings
     const tbOf = (u) => tbu[u] || (tbu[u] = { 0xde1: null, 0x8513: null });
     const ulc = new Map();   // program object -> Map(name -> loc index): GetUniformLocation was 8000 sync calls per 20 s
@@ -60,7 +60,8 @@ function glExtensions(gl) {
         for (let i = 0; i < d.length; i += 4) { const r = d[i]; d[i] = d[i + 2]; d[i + 2] = r; }
       },
       GetError: () => gl.getError(), GetString: (a) => { const k = a[1]; if (!strCache[k]) { const s = new TextEncoder().encode((k === 0x1f03 ? glExtensions(gl) : k === 0x1f02 ? 'OpenGL ES 2.0 (WebGL 1.0)' : k === 0x8b8c ? 'OpenGL ES GLSL ES 1.00' : (gl.getParameter(k) || '')) + '\0'); const p = alloc(s.length); u8(p, s.length).set(s); strCache[k] = p; } return strCache[k]; },
-      GetIntegerv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setInt32(a[2] + 4 * i, v[i] | 0, true); else D.setInt32(a[2], typeof v === 'boolean' ? +v : (v | 0), true);  })(a); drain(a[1]); return r; },
+      GetIntegerv: (a) => { if (a[1] === 0x8869) { dvf().setInt32(a[2], maxAttribs || (maxAttribs = gl.getParameter(0x8869)), true); return; }   // Stage3D asks at every draw
+        const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setInt32(a[2] + 4 * i, v[i] | 0, true); else D.setInt32(a[2], typeof v === 'boolean' ? +v : (v | 0), true);  })(a); drain(a[1]); return r; },
       GetFloatv: (a) => { const r = ((a) => { const v = gl.getParameter(a[1]); const D = dvf(); if (v && v.length !== undefined) for (let i = 0; i < v.length; i++) D.setFloat32(a[2] + 4 * i, v[i], true); else D.setFloat32(a[2], +v || 0, true);  })(a); drain(a[1]); return r; },
       GetBooleanv: (a) => { const r = ((a) => { u8(a[2], 1)[0] = gl.getParameter(a[1]) ? 1 : 0;  })(a); drain(a[1]); return r; },
       GetBufferParameteriv: (a) => dvf().setInt32(a[3], gl.getBufferParameter(a[1], a[2]) | 0, true), GetRenderbufferParameteriv: (a) => dvf().setInt32(a[3], gl.getRenderbufferParameter(a[1], a[2]) | 0, true),

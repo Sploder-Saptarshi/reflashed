@@ -5,7 +5,9 @@
 extern "C" { void *valloc(size_t); void free(void*); double host_now(void); }
 extern "C" uintptr_t rt_stack_high(void);
 
-// No virtual memory in wasm: GCHeap then asks for aligned blocks and never reserves.
+// No virtual memory in wasm: GCHeap then asks for aligned blocks and never reserves. Blocks of 1 MB and more are the exception
+// (GCHeap::LargeAlloc, on by tools/air/irpatch.txt): they are "reserved" at address 0, so they come straight from malloc and go
+// back when they are freed. In the heap's own regions a big free block is only kept, and wasm memory never shrinks.
 bool AVMPI_useVirtualMemory() { return false; }
 bool AVMPI_areNewPagesDirty() { return true; }   // blocks come from malloc, which recycles memory
 bool AVMPI_canMergeContiguousRegions() { return false; }
@@ -14,9 +16,9 @@ unsigned long AVMPI_getPrivateResidentPageCount() { return 0; }
 void AVMPI_cleanStack(unsigned long) {}
 extern "C" { void *pthread_self(void); void *pthread_get_stackaddr_np(void *); }
 uintptr_t AVMPI_getThreadStackBase() { return (uintptr_t)pthread_get_stackaddr_np(pthread_self()); }
-void *AVMPI_reserveMemoryRegion(void *, unsigned long) { return 0; }
-bool AVMPI_releaseMemoryRegion(void *, unsigned long) { return false; }
-bool AVMPI_commitMemory(void *, unsigned long) { return false; }
+void *AVMPI_reserveMemoryRegion(void *at, unsigned long n) { return at ? 0 : valloc(n); }
+bool AVMPI_releaseMemoryRegion(void *p, unsigned long) { if (p) free(((void**)p)[-1]); return true; }
+bool AVMPI_commitMemory(void *, unsigned long) { return true; }
 bool AVMPI_decommitMemory(char *, unsigned long) { return false; }
 void *AVMPI_allocateAlignedMemory(unsigned long n) { return valloc(n); }
 void AVMPI_releaseAlignedMemory(void *p) { if (p) free(((void**)p)[-1]); }
