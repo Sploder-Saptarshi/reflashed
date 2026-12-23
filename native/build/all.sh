@@ -267,10 +267,14 @@ fp35_fields() {
   python3 -I "$match" "$W/facts/field-uses" "$fp35/fp35fields2.json" "$fp35/fieldmap2.json"
 }
 
+compile_lifter() { # <source>
+  clang++ -O1 -std=c++17 $(llvm-config-18 --cxxflags) -c "$1" -o "$fp35/lifter/$(basename "$1" .cpp).o"
+}
+
 fp35_lift() {
-  clang++ -O1 -std=c++17 $(llvm-config-18 --cxxflags) "$NATIVE/avm1/fp35lift.cpp" -o "$fp35/fp35lift" \
-    $(llvm-config-18 --ldflags --libs all --system-libs)
-  mkdir -p "$W/avm1"
+  mkdir -p "$fp35/lifter" "$W/avm1"
+  each compile_lifter "$NATIVE"/avm1/fp35lift/*.cpp
+  clang++ "$fp35"/lifter/*.o -o "$fp35/fp35lift" $(llvm-config-18 --ldflags --libs all --system-libs)
   rm -f "${fp35:?}/fp35.bc"
   echo _ZN10CorePlayer15HandleDoActionsEb > "$fp35/roots0.txt"
   (
@@ -315,7 +319,7 @@ fp35_steps() {
   step fp35_binary "downloading Flash Player 35 and checking it"
   step air_facts "collecting AIR's layouts and types"
   step fp35_fields "matching Flash Player 35's fields to AIR's" "$NATIVE"/avm1/{find,match}_fields.py
-  step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/avm1/*
+  step fp35_lift "lifting ActionScript 1 and 2" "$finished/fp35_fields" "$NATIVE"/avm1/* "$NATIVE"/avm1/fp35lift/*
 }
 
 call() {

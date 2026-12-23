@@ -21,6 +21,10 @@ offsets pair up, and all functions vote. 26,208 shared functions give 9,686 fiel
 
 ## fp35lift and its tables
 
+Its folder reads from the outside in: `image.h` (the Flash Player binary), `instructions.h` (arm64), `air.h` (AIR's bitcode) and `table.h` are what goes in;
+`lift.h` is a whole run, which `decode.cpp`, `witnesses.cpp` and `lift.cpp` implement; `function_lifter.*` turns one function into LLVM IR. `usage.h` describes the tables'
+rows. The lifter is deterministic: after a change that should change nothing, `fp35.bc` has to have the same bytes.
+
 `fp35lift` is driven by a table with rows of seven kinds (lift, call, result, data, field, sizeof, vtable). Every field and size has to be witnessed by a
 function of Flash Player and one of AIR, so a wrong guess is refused rather than compiled.
 
