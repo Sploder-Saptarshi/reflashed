@@ -110,8 +110,9 @@ a small game halved (8.5 -> 4.3% of a core). The rest of the glGet calls are ans
 
 ## Vector shapes; a slow game scene
 
-**Antialiased shapes** (`platform/graphics/scanlines.c`): the span routines of AIR's rasteriser in SIMD, the same pixels (random vector
-scenes, a checksum each, two builds compared; 9,000 scenes, none different). `BitmapData.draw` of 60 stacked shapes 16 -> 15.3 ms, in a layer
+**Antialiased shapes** (`platform/rasterizer/`: `active_edges.c` turns edges into runs, `paint_runs.c` runs into pixels, `blend_steps.c` prepares
+blend modes): the span routines of AIR's rasteriser in SIMD, the same pixels (random vector scenes, a checksum each, two builds compared;
+9,000 scenes, none different). `BitmapData.draw` of 60 stacked shapes 16 -> 15.3 ms, in a layer
 23 -> 18, multiply 24 -> 19.7, add 23.5 -> 19.7, overlay 25 -> 21.5; ordinary art (`Tiles.hx`) 9.33 -> 9.17. Adobe's projector is still faster on the
 stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one arena; faster on stacked shapes, slower in the game below.
 

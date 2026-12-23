@@ -492,7 +492,7 @@ XMLObject s/^define (.*)@_ZNK7avmplus9XMLObject14getDescendantsEPKNS_9MultinameE
 XMLObject $a declare void @reflashed_stack_pad(ptr)
 XMLListObject s/^define (.*)@_ZN7avmplus13XMLListObject13_resolveValueEv\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @reflashed_stack_pad(ptr %pad)/
 XMLListObject $a declare void @reflashed_stack_pad(ptr)
-# the antialiased scanlines (native/platform/graphics/scanlines.c); CalcColor stays for fills with blend modes
+# the antialiased scanlines (native/platform/rasterizer/); CalcColor stays for fills with blend modes
 raster s/^define (.*)@_ZN7CRaster9PaintSlabEi\(/define \1@air_orig_PaintSlab(/
 raster $a declare void @_ZN7CRaster9PaintSlabEi(ptr, i32)
 raster s/^define (.*)@_ZN7CRaster11PaintActiveEv\(/define \1@air_orig_PaintActive(/
