@@ -48,10 +48,19 @@
 
   let open_ = null;
   function close() { if (open_) { open_.remove(); open_ = null; } }
+  // Windows 7's window animations, measured frame by frame from a recording: [ms, opacity, scale, perspective (1/px), y]. The window
+  // comes up tilted and a little small, and tilts the other way as it goes.
+  const OPEN = [[0, 0, .925, 30, -1.6], [10, .12, .928, 29, -1.6], [43, .42, .9395, 25, -1.6], [77, .54, .950, 19, -1.4], [110, .64, .9595, 16, -1.1], [143, .76, .969, 11, -.8], [177, .845, .977, 7, -.5], [210, .91, .984, 4, -.3], [243, .97, .992, 1.5, -.1], [265, 1, 1, 0, 0]];
+  const CLOSE = [[0, 1, 1, 0, 0], [50, .99, .998, 0, 0], [83, .965, .994, -1, 0], [117, .91, .9883, -2.5, 0], [150, .80, .9813, -7.5, 0], [183, .58, .971, -16, 0], [217, .24, .9606, -30, 0], [250, 0, .948, -45, 0]];
+  function animate(win, frames) {
+    if (!win.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return null;
+    const T = frames[frames.length - 1][0];
+    return win.animate(frames.map(([t, a, k, q, y]) => ({ offset: t / T, opacity: a, transform: `translateY(${y}px) matrix3d(${k},0,0,0,0,${k},0,${q * 1e-5},0,0,1,0,0,0,0,1)` })), { duration: T });
+  }
   // centred on the player, as Flash Player draws its panel over the movie (the page's centre when there is none)
   function dialog(title, body, width, player) {
     close();
-    const w = document.createElement('div'); w.className = 'win7'; w.id = 'flash-settings';
+    const w = document.createElement('div'); w.className = 'win7 flash-window'; w.id = 'flash-settings';
     w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;-webkit-user-select:none;user-select:none;cursor:default;color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
     w.innerHTML = `<div class="window active" style="width:${width || 340}px"><div class="title-bar"><div class="title-bar-text"></div>` +
       `<div class="title-bar-controls"><button aria-label="Close" class="is-close"></button></div></div><div class="window-body has-space"></div></div>`;
@@ -62,13 +71,14 @@
     // a window as Windows' own: only what can be edited has selectable text, the title bar drags it (Escape puts it back, and
     // it cannot be lost off the page), and it is modal: a click beside it makes the frame blink
     const bar = w.querySelector('.title-bar'), edits = (t) => t.closest && t.closest('input,textarea,select');
-    const move = (x, y) => { const b = win.getBoundingClientRect(); win.style.left = Math.round(Math.max(120 - b.width, Math.min(innerWidth - 120, x))) + 'px'; win.style.top = Math.round(Math.max(0, Math.min(innerHeight - 24, y))) + 'px'; };
+    const shine = () => { win.style.setProperty('--shine-x', -parseFloat(win.style.left) + 'px'); win.style.setProperty('--shine-y', -parseFloat(win.style.top) + 'px'); };   // the glass's reflections stay where they are on the screen
+    const move = (x, y) => { win.style.left = Math.round(Math.max(120 - win.offsetWidth, Math.min(innerWidth - 120, x))) + 'px'; win.style.top = Math.round(Math.max(0, Math.min(innerHeight - 24, y))) + 'px'; shine(); };
     let drag = null;
     const drop = (back) => { if (!drag) return; const d = drag; drag = null; if (back) move(d.left, d.top); try { bar.releasePointerCapture(d.id); } catch (e) { /* the button is up */ } };
     bar.style.touchAction = 'none';
     bar.addEventListener('pointerdown', (e) => {
       if (e.button || drag || e.target.closest('button')) return;
-      const b = win.getBoundingClientRect(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: b.left, top: b.top }; bar.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: parseFloat(win.style.left), top: parseFloat(win.style.top) }; bar.setPointerCapture(e.pointerId);
     });
     bar.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) move(drag.left + e.clientX - drag.x, drag.top + e.clientY - drag.y); });
     bar.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drop(); });
@@ -85,17 +95,17 @@
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !edits(e.target)) e.preventDefault();   // would select the page
       else if (e.key === 'Tab') { const f = [...win.querySelectorAll('button:not(.is-close),input,select')].filter((x) => x.offsetParent && !x.disabled), n = f.length, i = f.indexOf(document.activeElement); if (n && (e.shiftKey ? i <= 0 : i === n - 1)) { e.preventDefault(); f[e.shiftKey ? n - 1 : 0].focus(); } }
     });
-    const fit = () => { const b = win.getBoundingClientRect(); move(b.left, b.top); }; window.addEventListener('resize', fit);
-    w.remove = ((rm) => () => { window.removeEventListener('resize', fit); clearInterval(blink); rm.call(w); if (player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
+    const fit = () => { move(parseFloat(win.style.left), parseFloat(win.style.top)); }; window.addEventListener('resize', fit);
+    w.remove = ((rm) => () => { window.removeEventListener('resize', fit); clearInterval(blink); w.id = 'flash-settings-closing'; w.style.pointerEvents = 'none'; const a = win.isConnected && animate(win, CLOSE); if (a) a.onfinish = a.oncancel = () => rm.call(w); else rm.call(w); if (player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
     w.addEventListener('contextmenu', (e) => e.preventDefault());
     document.body.appendChild(w); open_ = w; w.player = player; win.tabIndex = -1; win.style.outline = 'none'; win.focus({ preventScroll: true });
     w.place = () => {
       const r = player && player.canvas ? player.canvas.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
-      const b = win.getBoundingClientRect();
+      const b = { width: win.offsetWidth, height: win.offsetHeight };
       win.style.left = Math.max(0, Math.min(innerWidth - b.width, r.left + (r.width - b.width) / 2)) + 'px';
-      win.style.top = Math.max(0, Math.min(innerHeight - b.height, r.top + (r.height - b.height) / 2)) + 'px';
+      win.style.top = Math.max(0, Math.min(innerHeight - b.height, r.top + (r.height - b.height) / 2)) + 'px'; shine();
     };
-    w.place(); return w;
+    w.place(); animate(win, OPEN); return w;
   }
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
 

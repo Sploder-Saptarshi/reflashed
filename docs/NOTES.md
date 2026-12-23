@@ -2501,3 +2501,9 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   on the page), they are modal (a click beside one makes its frame blink instead of closing it), Tab stays inside, the focus returns to the movie.
 - **Selecting text**: none in the menu and the dialogs, except in fields; dragging or double-clicking in the movie selects nothing of the page; the text
   of the player's error message can be selected. Test: `tools/tests/menuwin.js`.
+- **Windows' opening and closing** (`OPEN` and `CLOSE` in `airsettings.js`): a perspective, scale and opacity fitted to each frame of the recording.
+  Opening: 265 ms from 0.925 of the size, tilted, fading in quickly; closing: 250 ms to 0.948, tilted the other way, fading late. No animation
+  with prefers-reduced-motion. The page behind is not darkened.
+- **Glass**: Windows 7 mixes the blurred background (49%), its brightness in the window colour (43%) and the colour (8%). For the default colour
+  #74b8fc a `backdrop-filter` and one tint give the same within 4/255 on average; the reflections keep their place on the screen. The filter is on
+  the animated element itself: on a child, an opacity below 1 above it would hide the page from it. Without `backdrop-filter`: the opaque frame.

@@ -8,10 +8,10 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
   await p.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="background:#8c5"><p>Text of the page</p><p style="margin-top:430px">More text</p></body>' })); await p.goto('http://x.test/');
   for (const f of ['web/vendor/7css/7.scoped.css', 'web/ctxmenu.css']) await p.addStyleTag({ content: rd(f) });
   for (const f of ['web/ctxmenu.js', 'airwasm/web/airsettings.js']) await p.addScriptTag({ content: rd(f) });
-  const box = () => p.evaluate(() => { const w = document.querySelector('#flash-settings .window'); if (!w) return null; const r = w.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+  const box = () => p.evaluate(() => { const w = document.querySelector('#flash-settings .window'); if (!w) return null; return [w.offsetLeft, w.offsetTop, w.offsetWidth, w.offsetHeight]; });
   const sel = () => p.evaluate(() => String(getSelection())), eq = (x, y) => JSON.stringify(x) === JSON.stringify(y), m = p.mouse;
   const dragTo = async (x, y, dx, dy, up = true) => { await m.move(x, y); await m.down(); await m.move(x + dx / 2, y + dy / 2); await m.move(x + dx, y + dy); if (up) await m.up(); };
-  await p.evaluate(() => FlashSettings.about(null)); const a = await box(); if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
+  await p.evaluate(() => FlashSettings.about(null)); await p.waitForTimeout(350); const a = await box(); if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
   ok('About client area 500 x 117', eq(await p.evaluate(() => { const c = document.querySelector('#flash-settings .window-body'); return [c.clientWidth, c.clientHeight]; }), [500, 117]));
   ok('OK has the focus', await p.evaluate(() => document.activeElement.textContent === 'OK'));
   await dragTo(a[0] + 100, a[1] + 12, 37, -61); let n = await box(); ok('title bar drags', eq(n, [a[0] + 37, a[1] - 61, a[2], a[3]]), n);
@@ -30,5 +30,8 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
   await p.evaluate(() => FlashSettings.openHtml(null)); await p.keyboard.press('Escape'); ok('Escape closes', !await box());
   await p.evaluate(() => { window.got = null; FlashContextMenu.show(50, 50, [{ id: 1, label: 'One' }, { id: 2, label: 'Two', check: true, checked: true }, { id: 3, label: 'Three' }]).then((i) => { got = i && i.id; }); });
   await p.waitForTimeout(300); await dragTo(100, 62, 0, 40, false); ok('the menu has no selection', await sel() === '', await sel()); await m.up(); await p.keyboard.press('Escape');
+  await p.evaluate(() => { FlashSettings.about(null); }); await p.waitForTimeout(350);
+  await p.evaluate(() => { FlashSettings.close(); }); ok('a closed window fades, out of the way', await p.evaluate(() => { const w = document.getElementById('flash-settings-closing'); return !!w && w.style.pointerEvents === 'none' && !document.getElementById('flash-settings'); }));
+  await p.waitForTimeout(400); ok('and is gone', await p.evaluate(() => !document.getElementById('flash-settings-closing')));
   await b.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
 })();

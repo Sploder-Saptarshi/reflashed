@@ -35,3 +35,13 @@
 #flash-ctxmenu-picked.win7 ul[role=menu]:before { content: none; }
 #flash-ctxmenu-picked.win7 ul[role=menu]>[role=menuitem]>* { border-color: #aecff7; background: #e3edf9; }
 :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7 { -webkit-user-select: none; user-select: none; cursor: default; }   /* a menu has no text to select */
+/* Aero glass for the dialogs' frame. Windows 7 mixes the blurred picture behind (49%), its brightness in the window colour (43%) and
+   the colour itself (8%); for the default colour #74b8fc that is, within 4/255 on average, this filter and this tint. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .flash-window.win7 .window { --glass: rgba(0, 120, 250, .154); -webkit-backdrop-filter: blur(4px) saturate(.617) brightness(.912); backdrop-filter: blur(4px) saturate(.617) brightness(.912);
+    background: var(--w7-w-glass), linear-gradient(var(--glass), var(--glass)); background-attachment: scroll; background-position: 0 0, 0 0, var(--shine-x, 0) var(--shine-y, 0), 0 0; }
+  .flash-window.win7 .window:not(.active) { --glass: rgba(255, 255, 255, .2); }
+  .flash-window.win7 .window:before { content: none; }
+  .flash-window.win7 .window>.title-bar { background: none; }
+}
+.flash-window.win7 .window>.title-bar { border-width: 1px 0 0; border-color: transparent; }   /* a caption of 22 pixels under the 8 of the frame */
