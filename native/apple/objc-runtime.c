@@ -520,16 +520,8 @@ SEL sel_registerName(const char *s) {
   return p;
 }
 
-SEL sel_getUid(const char *s) {
-  return sel_registerName(s);
-}
-
 const char *sel_getName(SEL s) {
   return s;
-}
-
-int sel_isEqual(SEL a, SEL b) {
-  return a == b || !strcmp(a, b);
 }
 
 Class objc_lookUpClass(const char *name) {
@@ -540,15 +532,6 @@ Class objc_lookUpClass(const char *name) {
     }
   }
   return 0;
-}
-
-Class objc_getClass(const char *name) {
-  return objc_lookUpClass(name);
-}
-
-Class objc_getMetaClass(const char *name) {
-  Class c = objc_lookUpClass(name);
-  return c ? c->isa : 0;
 }
 
 // ---- introspection used by Foundation
@@ -564,31 +547,9 @@ const char *class_getName(Class c) {
   return c ? c->ro->name : "nil";
 }
 
-int class_isMetaClass(Class c) {
-  return c && is_meta(c);
-}
-
-size_t class_getInstanceSize(Class c) {
-  realize(c);
-  return info(c)->size;
-}
-
 int class_respondsToSelector(Class c, SEL s) {
   realize(c);
   return slow(c, s, 0) || slow(c, s, 1);
-}
-
-IMP class_getMethodImplementation(Class c, SEL s) {
-  return lookup(c, s);
-}
-
-int class_isSubclass(Class c, Class of) {
-  for (; c; c = c->superclass) {
-    if (c == of) {
-      return 1;
-    }
-  }
-  return 0;
 }
 
 id class_createInstance(Class c, size_t extra) {
@@ -697,11 +658,6 @@ void objc_release(id o) {
   send0(o, s_release);
 }
 
-id objc_autorelease(id o) {
-  sels();
-  return send0(o, s_autorelease);
-}
-
 id objc_getProperty(id self, SEL cmd, ptrdiff_t off, int atomic) {
   (void)cmd;
   (void)atomic;
@@ -727,22 +683,6 @@ void objc_setProperty_nonatomic(id self, SEL cmd, id v, ptrdiff_t off) {
 void objc_setProperty_atomic(id self, SEL cmd, id v, ptrdiff_t off) {
   (void)cmd;
   setprop(self, v, off, 0);
-}
-
-void objc_setProperty_nonatomic_copy(id self, SEL cmd, id v, ptrdiff_t off) {
-  (void)cmd;
-  setprop(self, v, off, 1);
-}
-
-void objc_setProperty_atomic_copy(id self, SEL cmd, id v, ptrdiff_t off) {
-  (void)cmd;
-  setprop(self, v, off, 1);
-}
-
-void objc_setProperty(id self, SEL cmd, ptrdiff_t off, id v, int atomic, signed char copy) {
-  (void)cmd;
-  (void)atomic;
-  setprop(self, v, off, copy);
 }
 
 void objc_copyStruct(void *dst, const void *src, ptrdiff_t size, int atomic, int strong) {
@@ -803,7 +743,7 @@ enum {
   BLOCK_BYREF_CALLER = 128
 };
 
-// The block isa words; blocks/Blocks.m gives them class structures that answer copy/retain/release.
+// The classes of blocks
 void *_NSConcreteStackBlock[32], *_NSConcreteMallocBlock[32], *_NSConcreteGlobalBlock[32];
 
 void *_Block_copy(const void *arg) {
@@ -917,34 +857,6 @@ Ivar class_getInstanceVariable(Class c, const char *name) {
     }
   }
   return 0;
-}
-
-ptrdiff_t ivar_getOffset(Ivar v) {
-  return v && v->offset ? *v->offset : 0;
-}
-
-const char *ivar_getName(Ivar v) {
-  return v ? v->name : 0;
-}
-
-const char *ivar_getTypeEncoding(Ivar v) {
-  return v ? v->type : 0;
-}
-
-id object_getIvar(id o, Ivar v) {
-  return o && v ? *(id *)((char *)o + *v->offset) : 0;
-}
-
-void object_setIvar(id o, Ivar v, id val) {
-  if (o && v) {
-    *(id *)((char *)o + *v->offset) = val;
-  }
-}
-
-Ivar object_setInstanceVariable(id o, const char *name, void *val) {
-  Ivar v = class_getInstanceVariable(*(Class *)o, name);
-  object_setIvar(o, v, val);
-  return v;
 }
 
 // ---- method type encodings (key-value coding unboxes scalars by them)

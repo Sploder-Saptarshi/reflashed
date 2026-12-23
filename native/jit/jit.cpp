@@ -2,9 +2,9 @@
  *
  * AIR's BaseExecMgr has no JIT. We keep its code and swap one virtual, verifyMethod, in the object's vtable:
  * a method the JIT can take is verified with the JIT's own verifier (CodegenLIR as the code writer) and its
- * LIR is turned into a wasm function by wasm-backend.cpp; anything else goes to AIR's verifyMethod, after which
- * the method also gets a JIT->interpreter entry so compiled code can call it.
- * Compiled with native/avmplus/config/air-features-jit.h (JIT on, AIR's layouts kept; see that file).
+ * LIR is turned into a wasm function by wasm-backend.cpp; anything else goes to AIR's verifyMethod, after
+ * which the method also gets a JIT->interpreter entry so compiled code can call it. Compiled with
+ * native/avmplus/config/air-features-jit.h (JIT on, AIR's layouts kept; see that file).
  */
 #include "avmplus.h"
 #include "CodegenLIR.h"
@@ -263,9 +263,9 @@ public:
 };
 
 /* There is one thread, so what Flash does from others is done from the check at every loop's back edge: a
-   script is stopped after 15 seconds (#1502, then #1503), and workers (platform/system/green.c) get their turn.
-   Compiled code counts in reflashed_poll_left and comes to handleInterruptToplevel once in a while; the
-   interpreter comes at every turn, because `interrupted` is left at SafepointPoll. */
+   script is stopped after 15 seconds (#1502, then #1503), and workers (platform/system/worker_threads.c) get
+   their turn. Compiled code counts in reflashed_poll_left and comes to handleInterruptToplevel once in a
+   while; the interpreter comes at every turn, because `interrupted` is left at SafepointPoll. */
 extern "C" {
 bool reflashed_is_main(void);
 void reflashed_thread_core(void *core);
@@ -301,7 +301,7 @@ void reflashed_main_deadlock(void) {
 uint32_t GetProcessTime();
 extern "C" bool
 reflashed_timeout_off(AvmCore *) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
-// milliseconds more than usual (platform/page/pageapi.c)
+// milliseconds more than usual (platform/page/page_api.c)
 extern "C" int reflashed_script_extra;
 int reflashed_script_extra;
 

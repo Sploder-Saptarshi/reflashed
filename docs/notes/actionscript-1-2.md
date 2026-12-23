@@ -33,7 +33,7 @@ function of Flash Player and one of AIR, so a wrong guess is refused rather than
   equal ones. `layout_fixes.tsv` has what changed shape, such as SParser, where Flash Player 35 has a flag and a bounds field that AIR 32 lacks.
 - **Base classes and the collector's wrappers** are followed level by level (`GCMember<T>`, `GCMemberBase<T>`, `GCRef<T>`, `T*`), each with its witness.
 - **Virtual calls** need the class's virtual table in AIR.
-- **Calls that are not lifted** (`calls.tsv`): MMgc's inline functions, which are compiled from avmplus against AIR's layouts instead (`fp35gc.cpp`); printing and the
+- **Calls that are not lifted** (`calls.tsv`): MMgc's inline functions, which are compiled from avmplus against AIR's layouts instead (`avm1_gc.cpp`); printing and the
   debugger's console do nothing. Debug assertions are logged and the code goes on, as in Flash Player.
 
 ## The globals
@@ -46,5 +46,5 @@ AIR for iOS also shows "Uncompiled ActionScript ... unsupported on iOS" before i
 ## Memory that changes hands
 
 The lifted `DefineFunction2` gives `FunctionScriptObject::SetRegisterParameters` a `DebugRegisterRecord` from Flash Player's own allocator, and AIR's
-destructor frees it with `free()`, which traps. The call goes to a function of ours (`calls.tsv`, `fp35gc.cpp`) that frees the record at once. AIR needs it for the
+destructor frees it with `free()`, which traps. The call goes to a function of ours (`calls.tsv`, `avm1_gc.cpp`) that frees the record at once. AIR needs it for the
 debugger only.

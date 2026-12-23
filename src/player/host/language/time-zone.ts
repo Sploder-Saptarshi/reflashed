@@ -76,14 +76,7 @@ export function createTimeZone({ memory }: HostContext) {
   const imports: HostImports = {
     host_tz_offset: (time: number) => offsetAt(time) * 60,
 
-    host_tz_dst: (time: number) => {
-      const year = new Date(time).getFullYear();
-      const winter = Number(new Date(year, 0, 1));
-      const summer = Number(new Date(year, 6, 1));
-      return offsetAt(time) > Math.min(offsetAt(winter), offsetAt(summer)) ? 1 : 0;
-    },
-
-    // platform/system/timezone.c keeps the minute it was read in the first of its ten numbers
+    // platform/system/time_zone.c keeps the minute it was read in the first of its ten numbers
     host_tz_rule: (at: number) => {
       const rule = memory.int32(at, 10);
       const minute = (Date.now() / MINUTE) | 0;

@@ -1,4 +1,4 @@
-// native/platform/graphics/blit.c against AIR's own row blit: random rows, lengths, alignments and overlaps give the same bytes.
+// native/platform/graphics/bitmap_blit.c against AIR's own row blit: random rows, lengths, alignments and overlaps give the same bytes.
 
 import { test } from '@playwright/test';
 import { bench, expectSame, isMissing, link, NativeModule } from './link';
@@ -13,7 +13,7 @@ test.skip(!!isMissing, String(isMissing));
 
 test('a row of pixels over another', () => {
   const native = new NativeModule(
-    link({ sources: ['graphics/blit.c'], objects: ['mcbmpcache'], exports: [AIR, OURS] }),
+    link({ sources: ['graphics/bitmap_blit.c'], objects: ['mcbmpcache'], exports: [AIR, OURS] }),
   );
   const random = createRandom(1);
   const words = native.words();

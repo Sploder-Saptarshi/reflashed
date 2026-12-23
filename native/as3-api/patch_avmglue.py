@@ -4,8 +4,8 @@
 
 AIR for iOS ships some classes as ActionScript stubs (empty methods, isSupported false) although the C++ objects
 behind them are compiled in. Here their methods become native again, for the C functions in native/platform to serve:
- - flash.net.LocalConnection: native/platform/system/lconn.c;
- - flash.ui.ContextMenu, ContextMenuItem and ContextMenuBuiltInItems: native/platform/page/ctxmenu.c.
+ - flash.net.LocalConnection: native/platform/system/local_connection.c;
+ - flash.ui.ContextMenu, ContextMenuItem and ContextMenuBuiltInItems: native/platform/page/context_menu_classes.c.
 The generated C file holds the ABC and the methods' numbers, in the order those files expect.
 
 Then flash_api.py gives the names Flash Player's API versions, and class_bodies.py replaces the bodies of other stubs.
@@ -26,7 +26,7 @@ ABC_LENGTH = 358932
 METHOD_COUNT = 5572
 SPARE_BYTES = 4096
 
-LOCAL_CONNECTION = [  # the order of lconn.c's functions
+LOCAL_CONNECTION = [  # the order of local_connection.c's functions
     ('close', 'method'),
     ('connect', 'method'),
     ('domain', 'getter'),
@@ -44,7 +44,7 @@ def both(cls, *names):
     return [(cls, name, kind) for name in names for kind in ('getter', 'setter')]
 
 
-CONTEXT_MENU = [  # the order of ctxmenu.c's functions
+CONTEXT_MENU = [  # the order of context_menu_classes.c's functions
     *both('flash.ui.ContextMenu', 'builtInItems', 'customItems'),
     ('flash.ui.ContextMenu', 'hideBuiltInItems', 'method'),
     *both('flash.ui.ContextMenuItem', 'caption', 'separatorBefore', 'visible'),

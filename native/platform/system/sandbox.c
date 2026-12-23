@@ -3,16 +3,16 @@
 // Player puts a web page's SWF in the "remote" sandbox of its site, files its SharedObjects by site and SWF
 // path, and reports its URL. SecurityContextTable::GetContextForURLCore (renamed by
 // native/retarget/ir-patches.txt, SecurityContext) is where every security context gets its URL: an app:/
-// URL is changed in place to the web address it stands for (src/player/host/files/app-bundle.ts host_map_url), so the
-// realm ("remote"), the domain, relative URLs, policy files and the SharedObject folder
+// URL is changed in place to the web address it stands for (src/player/host/files/app-bundle.ts
+// host_map_url), so the realm ("remote"), the domain, relative URLs, policy files and the SharedObject folder
 // (#SharedObjects/<random>/<host>/<swf path>/<name>.sol) follow Flash Player's rules from the real address.
 //
 // loaderInfo.url / loaderURL as in the browser Flash Player. Our movies are packaged as the AIR app's SWF, so
 // AIR names them app:/<name>; the browser player gives the address the SWF came from (sitelocks test it).
 // AIR's two getters are renamed by native/retarget/ir-patches.txt (LoaderInfoGlue); these call them and
-// turn an app:/ address into the web address (src/player/host/files/app-bundle.ts host_map_url: the page's SWF URL for
-// the main movie, other files relative to it). The sandbox itself (Security.sandboxType "remote" instead of
-// "application") is a patch of SecurityContext in native/retarget/ir-patches.txt.
+// turn an app:/ address into the web address (src/player/host/files/app-bundle.ts host_map_url: the page's
+// SWF URL for the main movie, other files relative to it). The sandbox itself (Security.sandboxType "remote"
+// instead of "application") is a patch of SecurityContext in native/retarget/ir-patches.txt.
 #include <stdint.h>
 #include "../../air-names.h"
 

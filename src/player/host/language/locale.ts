@@ -135,7 +135,7 @@ function datePattern(locale: string, options: Intl.DateTimeFormatOptions): strin
 
 const known = new Map<string, string[]>();
 
-/** The fields in the order apple/CF.m reads them. */
+/** The fields in the order apple/CoreFoundation/CFFormatter.m reads them. */
 function describe(name: string): string[] {
   const locale = parseLocale(name);
   const id = locale.baseName;

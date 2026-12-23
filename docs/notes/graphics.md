@@ -40,7 +40,7 @@ bitmaps are 2115 px wide and about 70% transparent; Flash Player blits the same 
 - retarget.sh exported AIR_NEON=1 after the first opt run, where AsmFix reads it, so every retarget before that
   pinned gUseNEON to 0 and no rasterizer NEON path ran. The export now comes first; raster, bmpfilters, geom,
   jdcolor, jidctint and mcbmpcache are the modules with gUseNEON (retargeted). That alone: 45-47 -> 27-30 ms a frame.
-- platform/graphics/raster3d.c replaces Blt32Perspective for the smooth, non-repeating case (`ir-patches.txt` renames raster.bc's
+- platform/graphics/perspective_blit.c replaces Blt32Perspective for the smooth, non-repeating case (`ir-patches.txt` renames raster.bc's
   to air_orig_Blt32Perspective, which still does the rest): four pixels at a time (one f32x4 divide, nearest, trunc,
   clamp, offsets), two pixels' 2 x 2 source blocks per bilinear step in i16x8 (top/bottom exact in 16 bits, the
   vertical mix in i32x4 extmul), and a pixel pair whose source pixels are all 0 gives 0 without the arithmetic. Against
@@ -52,7 +52,7 @@ bitmaps are 2115 px wide and about 70% transparent; Flash Player blits the same 
 |---|---|---|
 | before (C path) | 45-47 | (not measured; ~4x the pixels) |
 | NEON paths on | 27-30 | 94 |
-| + raster3d.c | 28-31 | 81-95 |
+| + perspective_blit.c | 28-31 | 81-95 |
 
 At devicePixelRatio 1 the movie now keeps its 24 fps; on a 2x screen the player draws four times the pixels (AIR's
 high display resolution) and runs at 10-12 fps. Left: FillRect and BuildLinearGradientSlab (the planes' bitmaps are
@@ -63,14 +63,14 @@ redrawn every frame), Composite3dSlab, texSubImage2D.
 **isle's level transitions** came out wrong because the WebGL layer refused ReadPixels in BGRA.
 
 **zook's blur scenes.** Layers up to 8221x5259 at quality 3, mostly transparent. platform/graphics/blur.c is AIR's box blur four rows
-at a time in SIMD, now skipping transparent spans; platform/graphics/blit.c is PixelBlit32Ato32 in SIMD. Both are byte-identical to
+at a time in SIMD, now skipping transparent spans; platform/graphics/bitmap_blit.c is PixelBlit32Ato32 in SIMD. Both are byte-identical to
 AIR's (tests/native). About 3.0-3.5 -> 4 fps in the scene on four cores without a graphics card; Adobe's Linux projector does
 about 2 there. Filters run on the CPU in both. What is left: blur 46%, blits 18%, clearing and freeing the layers 20%;
 Flash can split filters over threads, we have one.
 
 ## Geometry; the "software" Stage3D
 
-**Geometry** (platform/graphics/geom.c). Off-stage objects in SWF 9 and hit tests of objects with no parent use AIR's shortcuts; replaced.
+**Geometry** (platform/graphics/geometry.c). Off-stage objects in SWF 9 and hit tests of objects with no parent use AIR's shortcuts; replaced.
 MatrixConcat, MatrixInvertTest, MatrixTransformPoint and MatrixDeltaTransformPoint are in C with Adobe's x87 rounding: wide
 sums, the determinant and the last sum rounded to float, then twips.
 
@@ -87,13 +87,13 @@ x86 SIMD code does (Intel's packed multiply keeps the high half without the half
 quality and SWF version. AVM1's Add2 calls valueOf in Windows' order. Object bounds depend on the SWF version *of the object's
 own movie* (> 10), not the root's. JPEG: Adobe's inverse DCT and colour conversion rounding, so pictures match bit for bit.
 
-**Four Stage3Ds** (platform/graphics/stage3ds.c). AIR's loops over them are unrolled for a count of one. Entry 0 alone still draws straight
+**Four Stage3Ds** (platform/graphics/stage3d_list.c). AIR's loops over them are unrolled for a count of one. Entry 0 alone still draws straight
 into the window's framebuffer. The first context for another entry switches all of them to textures, put in the window in
 order under the display list; entry 0's back buffer is configured again for that. StageVideo is offered for every SWF version.
 
 ## Blend modes and filters in SIMD
 
-**Effects.** Blend modes and filters have SIMD rows (platform/graphics/rasterrow.c and the filter code): most bitmap blends and filters take
+**Effects.** Blend modes and filters have SIMD rows (platform/graphics/row_copies.c and the filter code): most bitmap blends and filters take
 as long as in Adobe's Windows projector or less. Vector shapes are still about 1.5 times slower (60 shapes: 16 ms against 10.8 ms),
 colour transform, glow, colour matrix and smooth rotation 1.2 to 1.4 times. Radial gradients and convolution follow Windows' code:
 79 of 80 pictures equal, the other differs in one pixel by one level.
@@ -110,7 +110,7 @@ a small game halved (8.5 -> 4.3% of a core). The rest of the glGet calls are ans
 
 ## Vector shapes; a slow game scene
 
-**Antialiased shapes** (`platform/graphics/rasterrun.c`): the span routines of AIR's rasteriser in SIMD, the same pixels (random vector
+**Antialiased shapes** (`platform/graphics/scanlines.c`): the span routines of AIR's rasteriser in SIMD, the same pixels (random vector
 scenes, a checksum each, two builds compared; 9,000 scenes, none different). `BitmapData.draw` of 60 stacked shapes 16 -> 15.3 ms, in a layer
 23 -> 18, multiply 24 -> 19.7, add 23.5 -> 19.7, overlay 25 -> 21.5; ordinary art (`Tiles.hx`) 9.33 -> 9.17. Adobe's projector is still faster on the
 stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one arena; faster on stacked shapes, slower in the game below.
@@ -129,7 +129,7 @@ stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one a
 **Replaying after a death** (the same game, and a lighter one of the same engine):
 - The game froze for about a second. 638 of the 996 ms of tearing the level down was `SObject::CreateChildArrayCache`: a container's array of children
   was thrown away at every removal and built again by the next `numChildren`/`removeChildAt`, quadratic in the children. Now only the leaving child's
-  entry goes (`platform/script/children.c`, called from `DisplayList::RemoveParent` through `ir-patches.txt`). Removing 6000 children from the end: 1001 -> 41 ms;
+  entry goes (`platform/script/child_lists.c`, called from `DisplayList::RemoveParent` through `ir-patches.txt`). Removing 6000 children from the end: 1001 -> 41 ms;
   the first 220: 5 ms. The order after 16,000 random changes is the same. The teardown in the game: ~1000 -> 384 ms.
 - What is left is the game building its level (its own scripts, XML, `BitmapData.draw`; about 1.1 + 0.9 s under the profiler), nothing standing out.
 - Memory grows by about 13 MB at each replay of the lighter game: it loads its library SWFs with `loadBytes` again and keeps the old ones. Adobe's
@@ -144,7 +144,7 @@ stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one a
 ## Blending in older Firefox; a movie that needs too much memory
 
 - **White shapes where a blend mode should be, only in Firefox 128 and older.** Their optimising wasm compiler swaps the two sides of `v128.bitselect` when the mask is a constant made of whole
-  lanes (fuzzed: 280 of 2,835 such forms wrong in 115, 122, 124 and 128, none in 140; the baseline compiler is right, so it began after a while). `withAlpha` in blendrgb.c, the one user, is a shuffle now:
+  lanes (fuzzed: 280 of 2,835 such forms wrong in 115, 122, 124 and 128, none in 140; the baseline compiler is right, so it began after a while). `withAlpha` in blend_modes.c, the one user, is a shuffle now:
   same pixels, same cost. The player's other 1,475 forms of shuffles and constant operands are right in 100, 115, 121 and 140. `release.sh` stops if such a bitselect comes back.
   To see it at once: `javascript.options.wasm_baselinejit=false`. Checked with the reported movie in Firefox 100, 115, 121, 128 and 140.
 

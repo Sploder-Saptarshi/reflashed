@@ -1,5 +1,5 @@
 // Flash Player's context menu over the movie: the movie's own items, the built-in ones that its ContextMenu leaves on, then
-// Settings and About. src/windows/context-menu.ts draws it; most commands run in the player (platform/page/extif.c, reflashed_player_cmd).
+// Settings and About. src/windows/context-menu.ts draws it; most commands run in the player (platform/page/player_commands.c, reflashed_player_cmd).
 
 import { FlashSettings } from '../../settings/index';
 import * as contextMenu from '../../windows/context-menu';

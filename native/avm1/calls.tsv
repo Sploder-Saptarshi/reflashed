@@ -1,4 +1,4 @@
-# Calls of the lifted FP35 code that go to AIR, to the MMgc bridge (native/platform/mmgc/fp35gc.cpp) or nowhere,
+# Calls of the lifted FP35 code that go to AIR, to the MMgc bridge (native/platform/mmgc/avm1_gc.cpp) or nowhere,
 # instead of lifting FP35's own copy. Rows as fp35lift takes them: kind key armv7 value witness note.
 # MMgc internals: FP35's out-of-line copies carry debug checks and touch GC structures by FP35's layout.
 call	_ZN4MMgc8RCObject12IncrementRefEv	-	void (ptr)	-	MMgc bridge
@@ -47,6 +47,6 @@ call	_ZNK10ScriptAtom9GetNumberEv	-	double (ptr)	-	MMgc bridge
 call	_ZN20FunctionScriptObject21SetRegisterParametersEP19DebugRegisterRecord	-	void (ptr, ptr)	-	MMgc bridge: the record is dropped
 # The order of a+b and a*b: C++ leaves it open, and the Mac compiler converts the right operand first where Flash Player
 # for Windows converts the left one (Ruffle's avm1/add, swf4_actions_coercion_order). ActionAdd2 starts with the right
-# one on both. platform/script/avm1order.c
+# one on both. platform/script/avm1_operand_order.c
 site	_ZN10CorePlayer15HandleDoActionsEb+0x3358	-	reflashed_avm1_pop_second	-	ActionAdd
 site	_ZN10CorePlayer15HandleDoActionsEb+0x3778	-	reflashed_avm1_pop_second	-	ActionMultiply

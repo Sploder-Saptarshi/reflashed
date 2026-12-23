@@ -1,4 +1,4 @@
-// The rasteriser's rows, eight or four pixels at a time (native/platform/graphics/blendrgb.c, rasterrow.c), against AIR's own code.
+// The rasteriser's rows, eight or four pixels at a time (native/platform/graphics/blend_modes.c, row_copies.c), against AIR's own code.
 
 import { expect, test } from '@playwright/test';
 import { bench, isMissing, link, NativeModule } from './link';
@@ -26,7 +26,7 @@ let context: number;
 
 test.beforeAll(() => {
   const module = link({
-    sources: ['graphics/blendrgb.c', 'graphics/rasterrow.c', 'graphics/blit.c'],
+    sources: ['graphics/blend_modes.c', 'graphics/row_copies.c', 'graphics/bitmap_blit.c'],
     objects: ['raster', 'mcbmpcache'],
     exports: ['gUseNEON', DRAW, ...BLIT, ...BACKGROUND, ...COMPOSITE, ...COMPOSITE_SOLID, ...BLEND],
   });

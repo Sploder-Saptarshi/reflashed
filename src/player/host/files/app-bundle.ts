@@ -1,4 +1,4 @@
-// The files of the app the player believes it runs in (platform/system/vfs.c): the bundle AIR's packager would build around the
+// The files of the app the player believes it runs in (platform/system/file_system.c): the bundle AIR's packager would build around the
 // movie, files loaded relative to it, and the ones the visitor picks in FileReference's dialogs.
 
 import type { FileQuery } from '../../options';
@@ -215,7 +215,7 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
       }
     },
 
-    // FileReference (platform/page/filechooser.c)
+    // FileReference (platform/page/file_dialogs.c)
     host_file_dialog: (kind: number, text: number, title: number) => {
       void openDialog(kind, memory.string(text), memory.string(title));
       return 1;

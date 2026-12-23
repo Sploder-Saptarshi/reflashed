@@ -21,10 +21,6 @@ void _AvmAssertMsg(int cond, const char *msg) {
   }
 }
 
-void __stack_chk_fail(void) {
-  printf("[avm1] stack check failed\n");
-}
-
 // The AS2 globals (Math, String, MovieClip and its drawing methods, setInterval, XML and the rest). Flash
 // Player 35's CorePlayer::InitGlobalObject makes them by playing a built-in AS2 movie: one frame of
 // ActionScript that builds each class from ASnative functions. AIR for iOS left that movie out and calls

@@ -199,7 +199,7 @@ test.skip(!!isMissing, String(isMissing));
 test.skip(!movies.length, 'neither RUFFLE nor VP6_MOVIES is set');
 
 test("the same pixels as FFmpeg's", () => {
-  const module = link({ sources: ['media/codec.c'], objects: MODULES });
+  const module = link({ sources: ['media/codec_routines.c'], objects: MODULES });
   const folder = mkdtempSync(path.join(tmpdir(), 'reflashed-vp6-'));
   let videos = 0;
 

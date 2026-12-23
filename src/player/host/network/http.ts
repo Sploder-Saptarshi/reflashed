@@ -1,4 +1,4 @@
-// HTTP over fetch(). A request runs by itself; the player (apple/Network.m) asks for its state, headers and bytes.
+// HTTP over fetch(). A request runs by itself; the player (apple/Foundation/URLLoad.m) asks for its state, headers and bytes.
 
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import { encodeText } from '../engine/memory';

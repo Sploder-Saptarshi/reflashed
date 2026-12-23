@@ -9,7 +9,7 @@
 # 0 standard, 1 left, 2 right, 3 numeric keypad); bits 8-15: its key code when the page knows it (the layout's own,
 # as on Windows), 0 to have FlashKey::KeyCode work it out from the character. Bit 16: text without a key (no keyDown),
 # bit 17: a key without text (a dead key).
-# Mode bit 4 runs reflashed_entered_cb(view, arg, 0) (native/platform/page/extif.c) in place of the key, with the player entered
+# Mode bit 4 runs reflashed_entered_cb(view, arg, 0) (native/platform/page/player_view.c) in place of the key, with the player entered
 # (GC, AvmCore, CorePlayer): the way in for calls from the page, such as ExternalInterface callbacks.
 import re
 import subprocess

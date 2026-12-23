@@ -352,7 +352,7 @@ def refuse_app_formats(abc, clipboard):
 
 class ClipboardCode:
     """Pieces of code for Clipboard's methods. Everything but text, which goes to the page's clipboard
-    (native/platform/page/desktop.c), stays in the object: the native names in order, their values and their handlers.
+    (native/platform/page/capabilities.c), stays in the object: the native names in order, their values and their handlers.
     A piece takes the code that pushes the format's native name, such as "getlocal1"."""
 
     RESET = (

@@ -35,9 +35,12 @@ def write(name, lines):
 
 write(
     '_classes.m',
-    ['#include "fw.h"', *(f'@interface {c} : NSObject @end\n@implementation {c} @end' for c in classes)],
+    [
+        '#include "frameworks.h"',
+        *(f'@interface {c} : NSObject @end\n@implementation {c} @end' for c in classes),
+    ],
 )
-write('_strings.m', ['#include "fw.h"', *(f'id {s} = @"{s}";' for s in strings)])
+write('_strings.m', ['#include "frameworks.h"', *(f'id {s} = @"{s}";' for s in strings)])
 write(
     '_data.c',
     [f'__attribute__((aligned(16))) char stub_data_{i}[256] __asm__("{s}");' for i, s in enumerate(others)],

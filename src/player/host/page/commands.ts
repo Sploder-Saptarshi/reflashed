@@ -2,7 +2,7 @@
 
 import type { HostContext } from '../context';
 
-/** reflashed_player_cmd's numbers (platform/page/extif.c). */
+/** reflashed_player_cmd's numbers (platform/page/player_commands.c). */
 const COMMANDS = {
   zoomIn: 1,
   zoomOut: 2,
@@ -17,7 +17,7 @@ const COMMANDS = {
   /** A movie's own menu item, by its index. */
   item: 10,
   state: 11,
-  /** One of the text commands, by its number (textdraw.c). */
+  /** One of the text commands, by its number (text_fields.c). */
   edit: 12,
   storage: 13,
   showAll: 14,
@@ -35,7 +35,7 @@ export interface PlayState {
   at100: boolean;
 }
 
-/** Arguments of a method in platform/page/pageapi.c, which has the methods' numbers. */
+/** Arguments of a method in platform/page/page_api.c, which has the methods' numbers. */
 export interface PageCall {
   a?: string | null;
   b?: string | null;

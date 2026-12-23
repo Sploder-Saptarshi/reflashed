@@ -1,4 +1,4 @@
-// A published camera in H.264 (platform/media/h264pub.c), on the browser's encoder (WebCodecs). Where there is none the player
+// A published camera in H.264 (platform/media/h264_publishing.c), on the browser's encoder (WebCodecs). Where there is none the player
 // sends Sorenson H.263, as it does without H264VideoStreamSettings.
 
 import { errorMessage, type HostContext, type HostImports } from '../context';

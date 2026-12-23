@@ -4,7 +4,7 @@ ExternalInterface, LocalConnection, HTML parameters, sandboxes, SharedObjects, l
 
 ## ExternalInterface, LocalConnection, FlashVars
 
-**ExternalInterface** (`platform/page/extif.c`, `ir-patches.txt` renames): AIR iOS compiles the platform side out
+**ExternalInterface** (`platform/page/external_interface.c`, `ir-patches.txt` renames): AIR iOS compiles the platform side out
 (`available()` false, CTPlayer::CallOut/EvalJS/AddCallback empty). Ours: CallOut/EvalJS go to the page
 (src/player/host/: dotted name or expression, Flash's XML invoke format), AddCallback defines `player.name(...)`, which
 calls `reflashed_ei_callin(xml)` -> ExternalInterfaceGlobalData::CallIn inside the player (reflashed_key_event mode 4 enters
@@ -14,11 +14,11 @@ the player). objectID from the canvas id / `objectId` option. eitest 14/14.
 links the C++ LocalConnectionObject. `native/as3-api/patch_avmglue.py` (player.sh, from AIR's PlayerAvmCore) writes a copy of
 avmglue's ABC with LC's 10 methods native (bodies removed; the parser rejects native methods with bodies;
 same size, zero padded) and isSupported's pushfalse -> pushtrue; `ir-patches.txt` points avmglue_abc_data at the copy and
-sends the one fillInMethods call to `reflashed_fillInMethods` (`platform/system/lconn.c`), which adds thunks
+sends the one fillInMethods call to `reflashed_fillInMethods` (`platform/system/local_connection.c`), which adds thunks
 (GprMethodProc: argv[0] this, typed args unboxed, rest args as (argv+n, argc-n), void -> undefinedAtom 4).
 The manager in use is OsXLocalConnectionManager (OSXLocalConnection, linked whole for its Obj-C): in-process
 "shared memory", 64528-byte block at manager+36, lock time at +40, LcdLock/LcdUnlock return the depth.
-Between players: lconn.c wraps LcdLock/LcdUnlock (`ir-patches.txt` renames): outermost lock pulls the page's master
+Between players: local_connection.c wraps LcdLock/LcdUnlock (`ir-patches.txt` renames): outermost lock pulls the page's master
 copy into the block, last unlock pushes the bytes that changed (diff against what was pulled). Master is per
 page (in the page); tabs exchange diffs over BroadcastChannel, a new tab asks
 for the block (`hello`) and a tab that creates one announces it (`full`); a block arriving late is merged (the
@@ -26,7 +26,7 @@ receiving tab's own changes since its first block stay). Lock time comes from th
 (host_lc_ticks, 1/60 s) so tabs agree on message age. Results: one player both roles got=1 status=status;
 recv tab + send tab got=1 (green), sender status; sender alone status=error (as native).
 **FlashVars**: CTStageView sets "" ; CTPlayer::GetFlashVarsString (what ScriptPlayer::PushDataBuf asks for the
-root movie) is renamed and `platform/page/flashvars.c` returns the page's (`?flashvars=` in air.html,
+root movie) is renamed and `platform/page/flash_vars.c` returns the page's (`?flashvars=` in air.html,
 `flashVars` option, string or object).
 
 ## The "remote" sandbox and the movie's address
@@ -75,13 +75,13 @@ DiskUsageCallback, the .sol writer); what differed was the movie's address, the 
   site's saves), secure SharedObjects only for https SWFs, bad names / foreign paths / secure on http throw #2134.
   src/player/host/ keeps everything under `#SharedObjects` for the whole page origin (`reflashed:so:<path>`), so movies of one
   site share saves through localPath; the app's other files stay per movie (`reflashed:<swf url>:<path>`).
-- **Limit.** AIR's `SettingsManager::GetDiskUsageLimit` (privacyui) always said -2 (no limit). platform/system/sostore.c
+- **Limit.** AIR's `SettingsManager::GetDiskUsageLimit` (privacyui) always said -2 (no limit). platform/system/shared_object_limits.c
   replaces it (`weak-symbols.txt`): the page's Local Storage setting for the movie's host, 100 KB by default (Flash Player's),
   -2 for unlimited (`host_storage_limit` -> `FlashSettings.limitBytes(url)`, per host now). The host store layer no
   longer enforces a limit of its own.
 - **Pending.** AIR's `UpdateClient` returns 0 when the data does not fit (Flash Player's request step was taken out).
   `ir-patches.txt`: that case returns -1 (DispatchProc then answers "pending", already in AIR's code), and `reflashed_so_need`
-  records the bytes needed and free. sostore.c gives the SharedObject a request id (offset 168, the field
+  records the bytes needed and free. shared_object_limits.c gives the SharedObject a request id (offset 168, the field
   `SharedObjectList::DiskUsageCallback` matches) and asks the page (`host_storage_request`); the answer
   (`reflashed_storage_answer`) calls Flash Player's DiskUsageCallback, which flushes and sends netStatus
   `SharedObject.Flush.Success` (status) or `SharedObject.Flush.Failed` (error). Offsets: SharedObject+4 CorePlayer,
@@ -114,26 +114,26 @@ and three picks 400 ms apart: one player each time, the last one running.
 
 ## File dialogs
 
-**File dialogs** (platform/page/filechooser.c, vfs.c). iOS has none. FileReference's browse, load, save, download and upload use the
+**File dialogs** (platform/page/file_dialogs.c, file_system.c). iOS has none. FileReference's browse, load, save, download and upload use the
 page's: `fileDialog` in src/player/ opens a file input or saves a download, and AIR's file threads run once it answers.
 
 ## Loading, full screen, sockets
 
 **Loading.** .sol files are read before the first frame (a movie may read a SharedObject in frame 1). Signed Flex libraries
-(.swz) load with their digest and signature check (platform/system/swz.c).
+(.swz) load with their digest and signature check (platform/system/signed_libraries.c).
 
-**Full screen** (platform/page/fullscreen.c). `allowfullscreen`/`allowfullscreeninteractive`, a user's click or key within Flash's time,
+**Full screen** (platform/page/full_screen.c). `allowfullscreen`/`allowfullscreeninteractive`, a user's click or key within Flash's time,
 fullScreenSourceRect, Escape. fscommand goes to the page (`onFSCommand`, `<id>_DoFSCommand`). The user-action rule holds for
 clipboard writes and pop-ups as well.
 
-**Sockets** (platform/system/sock.c, src/player/host/). Socket, SecureSocket, XMLSocket and RTMP(S) go through a WebSocket proxy
+**Sockets** (platform/system/sockets.c, src/player/host/). Socket, SecureSocket, XMLSocket and RTMP(S) go through a WebSocket proxy
 (`scripts/socket-proxy.ts` or websockify); TLS is the proxy's work, its certificate result is passed on. Policy files are asked for
 on port 843 and the socket's own port as in Flash. RTMPT and RTMPS over HTTPS use fetch and need CORS. AIR's RTMP code waits
 in blocking loops: they are coroutines (ThreadCoro.cpp). iOS asks SCNetworkReachability first; that answers "reachable".
 
 ## HTML parameters and the plug-in's JavaScript methods
 
-**HTML parameters** (platform/page/pageapi.c, `reflashed_page_look`): scale, salign, bgcolor, menu, wmode, quality, base, play and loop are set
+**HTML parameters** (platform/page/page_api.c, `reflashed_page_look`): scale, salign, bgcolor, menu, wmode, quality, base, play and loop are set
 before the movie's first frame. A page's bgcolor has a higher priority than the movie's (DisplayList::SetBackgroundColor).
 - wmode=transparent: DisplayList byte 4 makes the rasterizer leave the background out, but the GL framebuffer is still cleared
   with the movie's colour unless the view's render mode is 5 (a transparent window). `reflashed_view_mode` answers 5 to the rasterizer

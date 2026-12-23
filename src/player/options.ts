@@ -204,7 +204,7 @@ export interface FlashPlayer {
   resume(): void;
   stop(): void;
   setVolume(volume: number): void;
-  /** One of the plug-in's own methods (native/platform/page/pageapi.c). */
+  /** One of the plug-in's own methods (native/platform/page/page_api.c). */
   call(op: number, args?: PageCall): unknown;
   /** A command of the context menu. */
   cmd(name: CommandName | number, argument?: string | number): number;

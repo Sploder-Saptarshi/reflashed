@@ -134,7 +134,7 @@ air_bitcode() {
   [ "$(ls "$W"/bitcode/armv7/*.bc | grep -vc '/vp6c.bc$')" = 1133 ]
 
   # The C code of VP6's decoder that the armv7 build has in assembly, as a module of its own. Not Copy12x12: arm64's
-  # writes another layout than armv7 reads (platform/media/codec.c has it).
+  # writes another layout than armv7 reads (platform/media/codec_routines.c has it).
   local parts
   parts=$(mktemp -d)
   llvm-extract-18 --func=_Z5IDct1PsS_S_ --func=_Z6IDct10PsS_S_ --func=_Z8IDctSlowPsS_S_ \

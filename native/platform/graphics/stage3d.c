@@ -4,7 +4,7 @@
 
 void *air_orig_CreateContext3DRenderStage(void *player, void *view, int mode, int profile, _Bool *pending,
                                           int n);
-void reflashed_stage3d_multi(void *view, int n);  // platform/graphics/stage3ds.c
+void reflashed_stage3d_multi(void *view, int n);  // platform/graphics/stage3d_list.c
 
 void *CTPlayer_CreateContext3DRenderStage(void *player, void *view, int mode, int profile, _Bool *pending,
                                           int n) {

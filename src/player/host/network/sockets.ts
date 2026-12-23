@@ -1,4 +1,4 @@
-// Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (platform/system/sock.c, scripts/socket-proxy.ts).
+// Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (platform/system/sockets.c, scripts/socket-proxy.ts).
 
 import type { SocketProxy } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';

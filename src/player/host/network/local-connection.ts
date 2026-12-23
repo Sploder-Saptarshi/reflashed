@@ -1,4 +1,4 @@
-// LocalConnection between players (platform/system/lconn.c).
+// LocalConnection between players (platform/system/local_connection.c).
 //
 // AIR keeps the names in use and the message on its way in one block of 64,528 bytes a player. All players of the page
 // share a master copy, and tabs of the same site tell each other its changes over a BroadcastChannel. A player's block

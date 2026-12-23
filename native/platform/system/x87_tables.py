@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes native/platform/system/x87tab.h: 2^(k/64) and atan(k/64) as sums of two doubles, for platform/system/x87.c."""
+"""Writes native/platform/system/x87_tables.h: 2^(k/64) and atan(k/64) as sums of two doubles, for platform/system/x87_math.c."""
 
 from decimal import Decimal as D
 from decimal import getcontext

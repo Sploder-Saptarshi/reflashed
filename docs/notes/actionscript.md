@@ -5,9 +5,9 @@ Classes, versions, domains, numbers, time limits, Workers, Pixel Bender: where A
 ## Classes AIR leaves out
 
 **APIs.** ContextMenu, ContextMenuItem, ContextMenuBuiltInItems and NativeMenuItem.enabled are AS3 stubs in AIR's
-avmglue ABC: native/as3-api/patch_avmglue.py makes 31 of their methods native (platform/page/ctxmenu.c), with real constructors.
+avmglue ABC: native/as3-api/patch_avmglue.py makes 31 of their methods native (platform/page/context_menu_classes.c), with real constructors.
 Relative URLLoader/Loader paths resolve against app:/ (the bundle): a bundle miss is fetched next to the SWF
-(platform/system/vfs.c -> host_bundle_fetch). Sockets fail as on a machine with no network (connect thread run inline: the
+(platform/system/file_system.c -> host_bundle_fetch). Sockets fail as on a machine with no network (connect thread run inline: the
 page has no threads); AVCaptureDevice reports no devices.
 
 ## Application domains, and the API web movies see
@@ -87,7 +87,7 @@ What AIR for iOS does otherwise than the desktop browser plug-in, found by compa
 (their output.txt is Adobe's). AIR's side of each is replaced through `weak-symbols.txt`, `ir-patches.txt`, plat and
 class_bodies.py.
 
-**API** (desktop.c, class_bodies.py). AIR leaves desktop classes out or stubs them: Capabilities, printing (a refused job as
+**API** (capabilities.c, class_bodies.py). AIR leaves desktop classes out or stubs them: Capabilities, printing (a refused job as
 without a printer), System, User-Agent, cursors, no microphone, full `toString()` of every event. Clipboard has its AS3 bodies
 here: formats in the order they were set, deferred handlers, object references. The browser's rule for it is kept: writing
 needs a user action (#2191), reading only in a paste (#2179); Adobe's projector lets a movie write at any time.
@@ -95,7 +95,7 @@ needs a user action (#2191), reading only in a paste (#2179); Adobe's projector 
 **A native class has no room for new slots**: the VM allocates sizeofInstance bytes. Clipboard's added slots first overlapped
 its C++ fields, then lay past its end. Its `avmglue_classEntries` entry and `createInstanceProc` had to grow (`ir-patches.txt`, 60/48).
 
-**Pixel Bender** (platform/mmgc/pixelbender.cpp). AIR for iOS keeps the shader interpreter (ssmir) and leaves the bytecode loader
+**Pixel Bender** (platform/mmgc/pixel_bender.cpp). AIR for iOS keeps the shader interpreter (ssmir) and leaves the bytecode loader
 out, so Shader, ShaderFilter, ShaderJob, beginShaderFill and blendShader did nothing. The loader turns the bytecode into
 ssmir's opcodes and fills in ShaderData.
 - Words are big-endian; the 16 bit register and integer fields inside them are swapped.
@@ -106,22 +106,22 @@ ssmir's opcodes and fills in ShaderData.
   could take those for the whole player.
 
 **Numbers.** Out-of-range double to int gives 0x80000000 as on x86 (wasm's saturating conversions do not). `Math` is Windows'
-x87 code (platform/system/x87.c, table from native/platform/system/x87_tables.py): results differ from a C library's in the last digits. AVM1's `+` and `*`
-convert the left operand first (platform/script/avm1order.c); the lifted Mac code starts with the right one.
+x87 code (platform/system/x87_math.c, table from native/platform/system/x87_tables.py): results differ from a C library's in the last digits. AVM1's `+` and `*`
+convert the left operand first (platform/script/avm1_operand_order.c); the lifted Mac code starts with the right one.
 
-**Dates** (platform/system/timezone.c, `host_tz_rule` in src/player/host/). AIR's localtime_r is UTC here, so AS3 dates ignored the visitor's
+**Dates** (platform/system/time_zone.c, `host_tz_rule` in src/player/host/). AIR's localtime_r is UTC here, so AS3 dates ignored the visitor's
 time zone. Flash on Windows applies this year's daylight saving rule to every year; so does this.
 
 **System and Stage in AS2.** `_highquality = 1` is high quality; System.useCodepage (non-Latin code pages of SWF 5 and
 `useCodepage`), exactSettings and showSettings; Stage properties in SWF 5/6; PrintJob and StageCapture functions
-(platform/page/printjob.c); the focus handlers of a destroyed object (platform/mmgc/focus.cpp).
+(platform/page/print_job.c); the focus handlers of a destroyed object (platform/mmgc/focus.cpp).
 
-**AS3 loaded over AS2's level 0** (platform/script/stageroot.c). Flash throws the VM away and builds a new Stage; AIR's belongs to the
+**AS3 loaded over AS2's level 0** (platform/script/stage_root.c). Flash throws the VM away and builds a new Stage; AIR's belongs to the
 window and stays, tied to the old root. `stage` was null and the movie never started. The new root now takes the Stage.
 
 ## Workers
 
-**Workers** (platform/system/green.c). AIR has the isolates and starts a pthread for each. Here each worker isolate is a green thread:
+**Workers** (platform/system/worker_threads.c). AIR has the isolates and starts a pthread for each. Here each worker isolate is a green thread:
 its own shadow stack and its own wasm stack through JSPI (WebAssembly.promising/Suspending), all on the page's thread. No
 SharedArrayBuffer and no special headers are needed; two workers do not run at once, they take turns at safepoints
 (5 ms slices), so the page stays alive while one spins.
@@ -140,7 +140,7 @@ clips removed inside their own events, watch/addProperty loops, ...) and `stress
 sizes, malformed ByteArrays, AMF, JSON, regular expressions, an exception in every frame). All print what Adobe's prints; two empty traces are
 right (Adobe's stops the script as well). The comparison leaves out the error texts and stacks that only the debug player has.
 - An AS2 object that is its own prototype made `ScriptObject::SetSlot` walk for ever. FP35 has the same loop, Windows' Flash 32 has not:
-  the walk ends after 256 now, as other lookups do (`platform/script/protochain.c`, `ir-patches.txt`, module splay).
+  the walk ends after 256 now, as other lookups do (`platform/script/prototype_chain.c`, `ir-patches.txt`, module splay).
 - Where Adobe's player crashes, ours stops too: `new Vector.<int>(-1)`, AMF nested over 3000 deep, `(a|b)*c` over 6000+ letters.
 - Recursion ends (#1023) at about 50-65% of Adobe's depth: 338 nested `dispatchEvent` against 740, 3408 plain calls against 5174. The
   browser's stack is fixed (984 KB in Chromium; the deepest of these cases needs more than 500 KB of it), and running out of that would be fatal,
@@ -149,7 +149,7 @@ right (Adobe's stops the script as well). The comparison leaves out the error te
 
 **Scripts that never end** stop after 15 seconds as in Flash Player. AIR has this limit switched off and partly compiled out:
 - `CorePlayer`'s constructor sets "no limit" (byte 936), and `EnterScriptTimeout`'s constructor does not start the clock; `ir-patches.txt` puts
-  both back (`reflashed_enter_timeout` in `platform/system/stuck.c`). The end of the scope, the deadline and the errors were still there.
+  both back (`reflashed_enter_timeout` in `platform/system/script_timeout.c`). The end of the scope, the deadline and the errors were still there.
 - AS3: error #1502, which a script can catch, then #1503, which it cannot. The JIT counts loop turns down (`reflashed_poll_left`), and looks
   at the clock at 0 (`reflashed_slice_poll`, `reflashed_script_timeout`); the interpreter polls likewise. Cost: nothing measurable in most loops, about 10% in the
   tightest vector loop. Recursion without a loop is not stopped, and is not in Adobe's player either. `tests/adobe/endless.swf` prints what Adobe's prints.

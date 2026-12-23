@@ -27,7 +27,7 @@ static void send(int force) {
 void reflashed_cursor_show(int type) {
   shown = type;
   send(0);
-} /* also from extif.c, after every mouse event */
+} /* also from mouse.c, after every mouse event */
 
 _Bool CTPlayer_SupportsCursor(void *player) {
   (void)player;

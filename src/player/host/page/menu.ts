@@ -1,4 +1,4 @@
-// The movie's part of the context menu: which built-in items it leaves, and its own (platform/page/ctxmenu.c).
+// The movie's part of the context menu: which built-in items it leaves, and its own (platform/page/context_menu.c).
 
 import type { HostContext } from '../context';
 
@@ -15,7 +15,7 @@ export interface Menu {
   /** Bits: save, zoom, quality, play, loop, rewind, forward and back, print. */
   builtins: number;
   items: MenuItem[];
-  /** Bits of the commands for the text under the mouse (textdraw.c, reflashed_edit_items). */
+  /** Bits of the commands for the text under the mouse (text_fields.c, reflashed_edit_items). */
   edit: number;
 }
 

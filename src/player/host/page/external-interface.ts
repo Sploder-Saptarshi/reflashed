@@ -1,4 +1,4 @@
-// ExternalInterface (platform/page/extif.c): the movie calls the page's functions, and adds its own to the player's element.
+// ExternalInterface (platform/page/external_interface.c): the movie calls the page's functions, and adds its own to the player's element.
 
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import { encodeText } from '../engine/memory';

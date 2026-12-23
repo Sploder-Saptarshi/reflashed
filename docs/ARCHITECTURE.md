@@ -9,7 +9,7 @@
         |                               |                       |                   |
         +-------------------------------+-----------+-----------+-------------------+
                                                     |
-                         apple/ (iOS's frameworks), platform/, runtime/
+                         apple/ (iOS's frameworks), platform/, c-library/
                                                     |
                                              reflashed.wasm
                                                     |  imported functions

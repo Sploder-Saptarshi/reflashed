@@ -1,7 +1,7 @@
 // MP3 as desktop Flash Player decodes it. AIR for iOS has libmad (fixed point, and no last frame: it wants
 // bytes of a next one); Flash Player 35 has a floating point decoder behind the same PlatformMp3Decoder
-// class. This is that class over FFmpeg's mp3float (with codecs/ffmpeg.patch): the framing rules below are Flash
-// Player's (CMpegBitStream::DoSync).
+// class. This is that class over FFmpeg's mp3float (with codecs/ffmpeg.patch): the framing rules below are
+// Flash Player's (CMpegBitStream::DoSync).
 #include <stdint.h>
 #include <string.h>
 #include "libavcodec/avcodec.h"

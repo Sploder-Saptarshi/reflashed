@@ -94,7 +94,7 @@ compile_objc() { # <source.m> <bitcode>: manual retain and release, as AIR was b
   clang "${IOS_FLAGS[@]}" -std=gnu11 -fobjc-runtime=ios-8.0 -fno-objc-arc \
     -fno-objc-convert-messages-to-runtime-calls -isystem "$(clang -print-resource-dir)/include" \
     -I"$NATIVE/apple" -Wno-objc-root-class -Wno-incomplete-implementation -Wno-deprecated-objc-isa-usage \
-    -Werror=objc-method-access "$1" -o "$2"
+    -Wno-objc-missing-super-calls -Werror=objc-method-access "$1" -o "$2"
 }
 
 compile_ios_cpp() { # <source.cpp> <bitcode>

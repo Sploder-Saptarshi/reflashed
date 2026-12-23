@@ -50,7 +50,7 @@ settings, found by trying flags against AIR's bitcode (`avmplus/checks/force_lay
 339 structures are then equal in size and offsets, and so are the virtual tables of the classes we use. (The checker also reports 21 that
 differ, which are artefacts of bit fields and unions.)
 
-AIR's MMgcPortMac and MacPortUtils (Mach's virtual memory) are replaced by `runtime/port.cpp`: WebAssembly has no virtual memory, so
+AIR's MMgcPortMac and MacPortUtils (Mach's virtual memory) are replaced by `platform/mmgc/mmgc_port.cpp`: WebAssembly has no virtual memory, so
 blocks are aligned and always there.
 
 ## The interpreter
@@ -104,7 +104,7 @@ AIR's library is fat, and its arm64 half has inline assembly in one place only, 
 LLVM IR. A function with any other, or one that uses a routine that exists as assembly only (`assembly-only.txt`), gets its arm64 body instead
 (`A64Graft.h`): structures are matched by name, padding lined up, 64-bit fields narrowed to armv7's 32, and calls cast to armv7's signatures. A graft
 that leaves any access on a structure without a match is refused. That covers 17 functions of the rasteriser, `MatrixTransformPoint`, the dispatch of VP6
-and Sorenson and `InitializeBlitLUT`. `ClipPackedShorts` is assembly in both halves and written in C (`codec.c`).
+and Sorenson and `InitializeBlitLUT`. `ClipPackedShorts` is assembly in both halves and written in C (`codec_routines.c`).
 
 ## Linking the player
 
@@ -159,12 +159,12 @@ the display list was at that time.
 
 ## Memory of big movies
 
-**Memory** (sm64, isle). runtime/rt.c has a coalescing allocator for big blocks; JIT modules are merged in batches; SWFs over
-1 MB stay outside wasm memory (platform/system/vfs.c "held" files). isle: 1467 -> 1047 MB at the peak.
+**Memory** (sm64, isle). c-library/memory.c has a coalescing allocator for big blocks; JIT modules are merged in batches; SWFs over
+1 MB stay outside wasm memory (platform/system/file_system.c "held" files). isle: 1467 -> 1047 MB at the peak.
 
 ## Crashes
 
-**Crashes.** AVM1's string comparison wrote past a buffer. A heap growth close to 4 GB wrapped (platform/system/heap.c). Endless
+**Crashes.** AVM1's string comparison wrote past a buffer. A heap growth close to 4 GB wrapped (platform/system/gc_heap.c). Endless
 recursion ends in #1023 at the wasm stack's limit. Long trace lines are no longer cut.
 
 ## Memory after a restart, and large blocks
@@ -180,7 +180,7 @@ collected by then, so it is probably Chromium keeping the buffers of recent WebG
 fetch it again (from the browser's cache) if the movie is started again.
 
 **Blocks of 1 MB and more** come straight from malloc now and go back when they are freed (MMgc's `LargeAlloc`, as on Windows; it was off
-because wasm has no virtual memory, see `port.cpp` and `ir-patches.txt`). In the heap's own regions a growing ByteArray left every earlier size
+because wasm has no virtual memory, see `mmgc_port.cpp` and `ir-patches.txt`). In the heap's own regions a growing ByteArray left every earlier size
 behind, and small blocks in a region's tail kept it from being released. isle: 1065 -> 862 MB (528 of them are the unpacked SWF).
 Checked against Adobe's player: lengths over the limit (Error #1000), growing, shrinking, zeroed memory, compress, Vectors,
 domainMemory resized while in use, large BitmapData. A 512 MB string or `new Vector.<Number>(0x1fffffff)` stops both players.
@@ -188,7 +188,7 @@ domainMemory resized while in use, large BitmapData. A 512 MB string or `new Vec
 ## Out of memory; damaged files
 
 **Out of memory**: AIR shuts the player down from inside itself and waits for its own thread, so the page hung. The movie stops now
-(`CorePlayer::OutOfMemoryShutdown`, platform/system/stuck.c). Adobe's process ends there.
+(`CorePlayer::OutOfMemoryShutdown`, platform/system/script_timeout.c). Adobe's process ends there.
 
 **Damaged movies** (`npm run fuzz:files`): copies of 772 movies with 1 to 12 random changes each. The first 1600 or so found the two hangs above
 (endless script, out of memory) and no traps; 1200 more with both fixed found nothing.

@@ -40,7 +40,7 @@ function createGraphics(canvas: HTMLCanvasElement, { params, test }: PlayerOptio
   return gl;
 }
 
-/** The HTML parameters and the like, in the order of their numbers in platform/page/navigate.c. */
+/** The HTML parameters and the like, in the order of their numbers in platform/page/navigation.c. */
 function pageParameters(options: PlayerOptions, swfUrl: string): string[] {
   const { params = {}, baseUrl, projector } = options;
   const isAllowed = (value?: string) => (projector ? 'true' : value);

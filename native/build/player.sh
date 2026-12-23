@@ -7,12 +7,12 @@
 W=${1:-$W}
 source "$(dirname "$0")/common.sh"
 out=$W/player
-mkdir -p "$out"/{apple,platform,placeholders,keyboard,as3-api,avm1,mmgc}
+mkdir -p "$out"/{apple,c-library,platform,placeholders,keyboard,as3-api,avm1,mmgc}
 
 build_framework() { # <source>
   local source=$1 name
   name=$(basename "$source" .m)
-  if older "$out/apple/$name.o" "$source" "$NATIVE/apple/fw.h"; then
+  if older "$out/apple/$name.o" "$source" "$NATIVE"/apple/{,*/}*.h; then
     compile_objc "$source" "$out/apple/$name.bc"
     retarget_without_gc_spill "$out/apple/$name.bc" "$out/apple"
   fi
@@ -21,8 +21,19 @@ build_framework() { # <source>
 # Apple's frameworks and the Objective-C runtime (apple/)
 build_frameworks() {
   compile_wasm "$NATIVE/apple/objc-runtime.c" "$out/apple/objc-runtime.o"
-  remove_stale_objects "$out/apple" objc-runtime.c "$NATIVE"/apple/*.m
-  each build_framework "$NATIVE"/apple/*.m
+  remove_stale_objects "$out/apple" objc-runtime.c "$NATIVE"/apple/*/*.m
+  each build_framework "$NATIVE"/apple/*/*.m
+}
+
+# compile_all <folder>: the C files that stdin lists
+compile_all() {
+  in_parallel sh -c 'folder=$0; clang "$@" -c {} -o "$folder/$(basename {} .c).o"' "$1" "${WASM_FLAGS[@]}"
+}
+
+# What iOS's libSystem and libc++ would answer (c-library/)
+build_c_library() {
+  rm -f "${out:?}"/c-library/*.o
+  printf '%s\n' "$NATIVE"/c-library/*.c | compile_all "$out/c-library"
 }
 
 build_platform_cpp() { # <source>
@@ -37,11 +48,9 @@ build_platform_layer() {
   rm -f "${out:?}"/platform/*.o
   python3 -I "$NATIVE/build/gl_entry_points.py" "$NATIVE/../src/gl/gles2_sigs.json" \
     "$NATIVE/platform/graphics/gl_extra.json" "$out/platform/gl.c"
-  printf '%s\n' "$out/platform/gl.c" "$NATIVE"/platform/*/*.c |
-    in_parallel sh -c 'folder=$0; clang "$@" -c {} -o "$folder/$(basename {} .c).o"' "$out/platform" "${WASM_FLAGS[@]}"
+  printf '%s\n' "$out/platform/gl.c" "$NATIVE"/platform/*/*.c | compile_all "$out/platform"
   each build_platform_cpp $(ls "$NATIVE"/platform/*/*.cpp | grep -v /mmgc/)
-  clang "${WASM_FLAGS[@]}" -DAIR_PLAYER -c "$NATIVE/runtime/rt.c" -o "$out/rt.o"
-  clang++ "${WASM_FLAGS[@]}" -fno-exceptions -fno-rtti -c "$NATIVE/runtime/port.cpp" -o "$out/port.o"
+  clang++ "${WASM_FLAGS[@]}" -fno-exceptions -fno-rtti -c "$NATIVE/platform/mmgc/mmgc_port.cpp" -o "$out/mmgc/mmgc_port.o"
 }
 
 # Like Apple's linker with -ObjC: modules with Objective-C are linked whole, the rest come from an archive when used
@@ -57,7 +66,7 @@ archive_air() {
     fi
   done > "$out/objc-modules.txt"
   rm -f "$out/libair.a"
-  # port.cpp takes the place of these two
+  # mmgc_port.cpp takes the place of these two
   llvm-ar-18 rcs "$out/libair.a" $(grep -v '/MMgcPortMac.o\|/MacPortUtils.o' <<< "$modules")
 }
 
@@ -81,16 +90,16 @@ rename_symbols() { # <in.bc> <out.bc> <sed expression>
 }
 
 # ActionScript 1 and 2, lifted from Flash Player 35 (avm1/): CorePlayer::HandleDoActions and what it calls, in place of
-# AIR's stub. Its calls into MMgc's inline functions go to fp35gc.cpp.
+# AIR's stub. Its calls into MMgc's inline functions go to avm1_gc.cpp.
 build_avm1() {
   local avm1=$out/avm1
   opt-18 -O2 "$W/avm1/fp35.bc" -o "$avm1/fp35.o2.bc"
   rename_symbols "$avm1/fp35.o2.bc" "$avm1/fp35lifted.bc" \
     's/@fp35__ZN10CorePlayer15HandleDoActionsEb\b/@_ZN10CorePlayer15HandleDoActionsEb/g'
   retarget "$avm1/fp35lifted.bc" "$avm1"
-  compile_avmplus "$NATIVE/platform/mmgc/fp35gc.cpp" "$avm1/fp35gc.raw.bc"
-  rename_symbols "$avm1/fp35gc.raw.bc" "$avm1/fp35gc.bc" 's/@fp35mm__/@/g'
-  retarget "$avm1/fp35gc.bc" "$avm1"
+  compile_avmplus "$NATIVE/platform/mmgc/avm1_gc.cpp" "$avm1/avm1_gc.raw.bc"
+  rename_symbols "$avm1/avm1_gc.raw.bc" "$avm1/avm1_gc.bc" 's/@fp35mm__/@/g'
+  retarget "$avm1/avm1_gc.bc" "$avm1"
 
   # the movie that defines ActionScript's own classes, which platform/script/avm1.c plays
   python3 -I "$NATIVE/build/embed.py" fp35_global_swf "$W/avm1/global.swf" "$avm1/globalswf.c"
@@ -125,6 +134,7 @@ build_placeholder() { # <source>
 # Stand-ins for what nothing defines yet: empty classes and zero data. Functions stay imports, which the page reports by
 # name when they are called.
 build_placeholders() {
+  local missing
   rm -f "${out:?}"/placeholders/*
   wasm-ld -o "$out/probe.wasm" --no-demangle --error-limit=0 "${link[@]}" 2> "$out/undef.log" || true
   wasm-ld -o "$out/probe.wasm" --allow-undefined "${link[@]}" 2> "$out/probe.log" || link_failed "$out/probe.log"
@@ -132,6 +142,11 @@ build_placeholders() {
     const module = new WebAssembly.Module(require('fs').readFileSync('$out/probe.wasm'));
     for (const { kind, name } of WebAssembly.Module.imports(module)) if (kind == 'function') console.log(name);
   " > "$out/funcs.txt"
+
+  # A C++ method or a function of ours can't be the page's: its declaration lacks air-names.h, or its file is not linked
+  missing=$(grep -E '^_Z|^[A-Z][A-Za-z0-9]*_|^(reflashed|air_orig|fw)_' "$out/funcs.txt" || true)
+  [ -z "$missing" ] || fail "nothing defines $(tr '\n' ' ' <<< "$missing")"
+
   python3 -I "$NATIVE/build/placeholders.py" "$out/undef.log" "$out/funcs.txt" "$out/placeholders"
   each build_placeholder "$out"/placeholders/*.m
   compile_wasm "$out/placeholders/_data.c" "$out/placeholders/_data.o"
@@ -139,7 +154,7 @@ build_placeholders() {
 
 link_failed() { # <log>
   rm -f "$out/reflashed.wasm"
-  grep -v '>>>\|mismatch' "$1" | head >&2
+  grep -v '>>>\|signature mismatch' "$1" | head >&2
   exit 1
 }
 
@@ -149,8 +164,8 @@ link_player() {
     -z stack-size=$((4 << 20)) --initial-memory=$((128 << 20)) --max-memory=$((2048 << 20)) \
     "${options[@]}" "${objects[@]}" "$out"/placeholders/*.o "${archives[@]}" 2> "$out/link.log" || link_failed "$out/link.log"
 
-  # A call through a wrong declaration links, and traps when it is reached. (mktime: a parser in FFmpeg nothing calls)
-  mismatches=$(grep -A2 'signature mismatch' "$out/link.log" | sed '/^--/d; /: mktime$/,+2d')
+  # A call through a wrong declaration links, and traps when it is reached
+  mismatches=$(grep -A2 'signature mismatch' "$out/link.log" || true)
   if [ -n "$mismatches" ]; then
     rm "$out/linked.wasm"
     fail "$mismatches"
@@ -166,18 +181,20 @@ link_player() {
 }
 
 build_frameworks
+build_c_library
 build_platform_layer
 archive_air
 build_keyboard_events
 build_avmglue
 build_avm1
-each build_mmgc_part pixelbender focus
+each build_mmgc_part pixel_bender focus
 [ -n "$(ls "$W"/jit/*.o 2> /dev/null)" ] || bash "$NATIVE/build/jit.sh" "$W"
 build_ffmpeg_glue
 
 options=(--no-entry --growable-table $(sed '/^#/d; s/^/--export=/' "$NATIVE/build/player-exports.txt"))
-objects=("$out"/mmgc/{pixelbender,focus}.o "$out"/apple/*.o "$out"/platform/*.o "$out/rt.o" "$out/port.o" "$out/keyboard/keyboard_events.o" "$out/as3-api/avmglue_abc.o"
-  "$out"/avm1/{fp35lifted,fp35gc,globalswf}.o
+objects=("$out"/mmgc/{mmgc_port,pixel_bender,focus}.o "$out"/apple/*.o "$out"/platform/*.o "$out"/c-library/*.o
+  "$out/keyboard/keyboard_events.o" "$out/as3-api/avmglue_abc.o"
+  "$out"/avm1/{fp35lifted,avm1_gc,globalswf}.o
   $(cat "$out/objc-modules.txt") "$W"/jit/*.o "${ffmpeg_glue[@]}")
 archives=("$out/libair.a" "$W"/codecs/lib{avcodec,avutil,ffm,ffrt}.a)
 link=("${options[@]}" "${objects[@]}" "${archives[@]}")

@@ -24,7 +24,7 @@ behind AIR's own decoder classes. `codecs/ffmpeg.patch` gives them the deviation
 VP6 on armv7 is assembly; `all.sh` takes the C routines from the arm64 slice (module 1134).
 
 **Threads.** AIR decodes on threads of its own. We have one, so four modules (filestream, NetStream, AsyncAVDecoder,
-VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), which platform/system/threads.c resumes.
+VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), which platform/system/background_threads.c resumes.
 
 **Picture, identical to the projector's for the clips compared:**
 - Quality: the desktop starts at "high" (4x4 samples), AIR iOS at medium; patched.
@@ -35,23 +35,23 @@ VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), w
 - H.264 deblocking: Flash's decoder (MainConcept) leaves the standard inside partitioned inter macroblocks, for intra
   macroblocks in P and B slices, and for streams that may hold fields; see the comments in ffmpeg.patch. 10 bit chroma
   is kept to 9 bits. PTS is the tag's time plus the signed 24 bit offset, held to +-8000 ms.
-- H.263 deblocking (platform/media/h263post.c), scaled software video (platform/media/bltcodec.c, with the desktop SIMD code's signed 16 bit
-  fraction), Video.smoothing and smoothed bitmaps (platform/media/video.c, for AS3 and AS2, platform/graphics/smooth.c).
+- H.263 deblocking (platform/media/h263_deblocking.c), scaled software video (platform/media/video_blit.c, with the desktop SIMD code's signed 16 bit
+  fraction), Video.smoothing and smoothed bitmaps (platform/media/video_smoothing.c, for AS3 and AS2, platform/graphics/smooth_bitmap.c).
 
-**StageVideo** (platform/media/stagevideo.c). In a window the desktop player has no GPU planes: it composites up to eight in
+**StageVideo** (platform/media/stage_video.c). In a window the desktop player has no GPU planes: it composites up to eight in
 software (CPUVideoPlane), also for old SWF versions. AIR iOS has one GPU plane. Its View was compiled with a
 ColorConverter_t 16 bytes longer than the converter's own, so it compared the wrong fields (`ir-patches.txt`, View). Two
 planes match the projector to the pixel. On the desktop GPU planes appear only in fullscreen; we stay in software there.
 
 **Sound:**
-- The AudioQueue (apple/Audio.m) calls back when a buffer has been heard, not when it was handed over: 8 buffers
+- The AudioQueue (apple/AudioToolbox/AudioQueue.m) calls back when a buffer has been heard, not when it was handed over: 8 buffers
   (186 ms) in flight, opened with one full and seven 32-frame silent ones. NetStream.time follows from this.
 - AAC: the first frame is silent but counts; more than two channels are folded down by position in the stream, whatever
   layout is declared. What still differs is AAC's noise substitution and Nelly's noise fill, random in both players.
 - MP3 (codecs/mp3.c): Flash's framing rules (8 KB window, `CMpegBitStream::DoSync`): the first sync needs two matching
   headers a frame apart, a frame whose bit reservoir is missing is silent as a whole, the last frame is played.
   Seeking matches the Windows projector (within 2 of 32768); the Linux projector differs from both.
-- Resampling (platform/graphics/resample.c): 32-tap Kaiser windowed sinc; iOS has an empty filter there. CSoundDecomp has 4-aligned
+- Resampling (platform/media/sound_resampling.c): 32-tap Kaiser windowed sinc; iOS has an empty filter there. CSoundDecomp has 4-aligned
   doubles (armv7 iOS), as every C mirror of an AIR object must.
 
 **NetStream.** 100 ms default buffer and 30 s behind the playhead, as on the desktop (iOS: 3 s). Event order and API
@@ -65,7 +65,7 @@ Still missing: camera, microphone, RTMP (sockets), DRM.
 
 ## H.264 in hardware; drawing video
 
-**Hardware decoding** (codecs/h264aac.c `h264_hw*`, src/player/host/ `host_vdec_*`). Where the browser decodes H.264 on the GPU
+**Hardware decoding** (codecs/h264.c `h264_hw*`, src/player/host/ `host_vdec_*`). Where the browser decodes H.264 on the GPU
 (WebCodecs, `hardwareAcceleration: 'prefer-hardware'`), the stream goes there, as with Flash Player's "Enable hardware
 acceleration" (on by default) and while `NetStream.useHardwareDecoder` is true. FFmpeg does the rest:
 - 8 bit 4:2:0 progressive streams only (`ff_h264_stream_info`, ffmpeg.patch): Flash shows the others in its own way.
@@ -86,7 +86,7 @@ acceleration" (on by default) and while `NetStream.useHardwareDecoder` is true. 
 The machines here have no GPU, so real hardware is untested; `?hwvideo=any` (also `hwVideo: 'any'` in the config) takes
 the browser's software decoder and runs the same code, `?hwvideo=0` never uses it.
 
-**Drawing.** The YUV to RGB conversion (platform/graphics/yuv.c) and AIR's MipMapHelper (32 bit) are SIMD now: the first about 3.5 times
+**Drawing.** The YUV to RGB conversion (platform/graphics/yuv_to_rgb.c) and AIR's MipMapHelper (32 bit) are SIMD now: the first about 3.5 times
 faster, both byte-identical to the old loops on random data and in 164 clips.
 
 Page thread busy, 30 fps clips shown at 550 x 309, 4 cores without a GPU:
@@ -98,7 +98,7 @@ Page thread busy, 30 fps clips shown at 550 x 309, 4 cores without a GPU:
 
 ## Camera and microphone
 
-`platform/media/capture.c` (player side) and `src/player/capture/` (getUserMedia). AIR has Flash Player's own Camera, Microphone, codecs
+`platform/media/camera_microphone.c` (player side) and `src/player/capture/` (getUserMedia). AIR has Flash Player's own Camera, Microphone, codecs
 and publishing; what was missing is the privacy part, which AIR leaves empty, and the devices.
 - `SettingsManager::IsMuted(object, ask)` asks the host. Two questions: Flash Player's (the settings movie's Mode 2, `requestPrivacy` in
   src/settings/, answered 1 or 0), then the browser's, once, for all the kinds asked for meanwhile. Movies ask in every frame, so a
@@ -107,7 +107,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
   *interned* type string: `PlayerAvmCore::constant(109)` is "status"; a new string with the same text finds nobody.
 - PlatformCamera's modes, start, stop and frames are replaced. Any size works: the page covers the wanted size and crops. Frames are BGRA,
   the bottom row first. A picture is pulled when the browser has a new one (requestVideoFrameCallback).
-- The microphone is an Audio Queue input (apple/Audio.m). `Microphone::ThreadBody` is a coroutine: `ir-patches.txt` puts a DoSleep(0) before
+- The microphone is an Audio Queue input (apple/AudioToolbox/AudioQueue.m). `Microphone::ThreadBody` is a coroutine: `ir-patches.txt` puts a DoSleep(0) before
   each provider read, since the provider itself sleeps too deep for one. An AudioWorklet from a blob records; ScriptProcessor where
   the page's CSP forbids blob scripts.
 - `getEnhancedMicrophone()` takes the sound from the other Microphone objects, which hear `Microphone.Unavailable`: documented behaviour.
@@ -118,7 +118,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
 
 ## Publishing H.264
 
-**H.264 publishing** (`platform/media/h264pub.c`, `host_venc_*` in src/player/host/). AIR's phones have `NetStream.videoStreamSettings` without code behind it.
+**H.264 publishing** (`platform/media/h264_publishing.c`, `host_venc_*` in src/player/host/). AIR's phones have `NetStream.videoStreamSettings` without code behind it.
 - The settings live in `GC::AllocRCRoot` memory, one per NetStream, dropped by its destructor. An RCObject held from a plain GCRoot would be
   freed by the reference counter.
 - `SorensonVideoCompressor::CreateVideoMessage` is asked for a message per picture. With H.264 settings on its NetStream the picture goes to WebCodecs'
@@ -132,7 +132,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
 ## Garbled VP6; sound that stops
 
 - **Garbled VP6 video** (Newgrounds 500616). `Copy12x12_C` came from the arm64 slice, whose rows are 16 bytes apart; the armv7 predictor and loop filter
-  around it use 12, so blocks with fractional motion across an old block edge were sheared. It is now in `platform/media/codec.c`.
+  around it use 12, so blocks with fractional motion across an old block edge were sheared. It is now in `platform/media/codec_routines.c`.
   `tests/native/vp6.spec.ts` compares the decoder alone with FFmpeg: that movie's 119 frames, and 73 with their masks, are identical.
 - **Sound in a hidden tab.** The movie, and so its sound, was driven by animation frames, which a hidden tab does not get: 3.3 of 8 s were lost.
   After 60 ms without one, the sound's own `onended` events run the timers and the sound, and after 100 ms a whole frame (about 10 a second); a 500 ms

@@ -52,7 +52,7 @@ Checked at 550x400 showall, 800x300 noscale, 300x600 exactfit, 215x138 noborder 
 ## Settings kept as SettingsManager keeps them
 
 **Settings panel** (src/settings/): one record as SettingsManager keeps it, per-site limits, "Remember", the storage request,
-the tab last shown; Flash Player does dim the movie behind it. **Links and page security** (navigate.c, sandbox): #2051,
+the tab last shown; Flash Player does dim the movie behind it. **Links and page security** (navigation.c, sandbox): #2051,
 #2060, #2137, #2146, #2149 by allowScriptAccess, allowNetworking and the sites of page and movie.
 
 ## The menu and the page's styles; device tabs
@@ -66,7 +66,7 @@ has its own values for what a page may say about `ul` and `li` and so do the dia
 - Opening the microphone tab asks nothing: a note in its empty corner says "Click here to test the microphone.", and a click asks. The camera tab has Adobe's
   own click on the preview. The note also says when the browser waits for an answer, blocks the device, finds none, or the device is in use.
 - Chrome ignores `deviceId: { ideal }` (it opened the default device every time), so a chosen device is asked for with `exact`, and any other if it is gone.
-- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and capture.c compared with `Camera`. A choice now reaches a running
+- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and camera_microphone.c compared with `Camera`. A choice now reaches a running
   movie too (`CameraInstanceManager::DefaultChanged`, `MicrophoneInstanceManager::DefaultChanged` and `SettingChanged` for volume and echo).
 - Panel and movies share one permission and one open device (`clone()` of the track): cameras in Firefox and on Windows often open only once.
 - Everything the panel opened stops when its tab or the panel closes.
@@ -153,7 +153,7 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 
 ## The reduced context menu; no loading screen
 
-- **Which menu a right-click opens** now follows Flash Player 32 (`CorePlayer::DoContextMenu`, `FindCustomContextMenu`, `AddCustomMenuItemsAS2`; platform/page/ctxmenu.c). We never looked at `Stage.showMenu`,
+- **Which menu a right-click opens** now follows Flash Player 32 (`CorePlayer::DoContextMenu`, `FindCustomContextMenu`, `AddCustomMenuItemsAS2`; platform/page/context_menu.c). We never looked at `Stage.showMenu`,
   `stage.showDefaultContextMenu`, an ActionScript 1 or 2 `menu` (AIR has no code for it) or the main movie's own menu when nothing is under the mouse, so such movies got the full menu. The nearest object with a menu, up through its parents,
   then the main movie's (version 7: only when nothing is under the mouse). `showMenu = false` hides the built-in items and keeps the movie's.
 - **No menu at all over an ActionScript 1 or 2 button**, or a clip with `onRelease`: AIR sends the event to the ActionScript 3 object under the mouse and these have none. It goes to the nearest parent that has one.

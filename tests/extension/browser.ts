@@ -120,6 +120,10 @@ export class Chromium extends PlaywrightBrowser {
       `--load-extension=${extension}`,
     );
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    // a page that opens before the extension has registered its scripts gets no player
+    const scripts = () =>
+      worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length);
+    await expect.poll(scripts).toBeGreaterThan(0);
     const { host } = new URL(worker.url());
     return new Chromium(context, profile, (name) => `chrome-extension://${host}/${name}`);
   }
@@ -254,6 +258,9 @@ const ALLOW_ALL_SITES = `
     await ExtensionPermissions.add(id, { permissions: [], origins: ['<all_urls>'] }, extension);
   })().then(() => done(null), (e) => done(String(e)));`;
 
+/** How many of the extension's scripts Firefox puts on pages. */
+const COUNT_SCRIPTS = `return WebExtensionPolicy.getByID('reflashed@reflashed').contentScripts.length;`;
+
 async function startFirefoxWithExtension(binary: string, name: string): Promise<ExtensionBrowser> {
   const isVersion115 = name === 'firefox115';
   const display = isVersion115 ? await startDisplay() : null;
@@ -264,6 +271,7 @@ async function startFirefoxWithExtension(binary: string, name: string): Promise<
   await driver.installAddon(path.join(EXTENSIONS, name), true);
   await driver.setContext(firefox.Context.CHROME);
   expect(await driver.executeAsyncScript(ALLOW_ALL_SITES)).toBeNull();
+  await expect.poll(() => driver.executeScript(COUNT_SCRIPTS)).toBeGreaterThan(0);
   await driver.setContext(firefox.Context.CONTENT);
   return new WebDriverBrowser(driver, display);
 }

@@ -1,6 +1,6 @@
 // Input methods (Chinese, Japanese, accents on a Mac) and a phone's keyboard only work on an editable element. So an
 // invisible one takes the keyboard focus from the canvas while a Flash text field has the movie's (UITextField in
-// apple/UIKitControls.m). Keys go to the movie from there too; only text that no key brought is read from it.
+// apple/UIKit/UITextField.m). Keys go to the movie from there too; only text that no key brought is read from it.
 
 import type { Cleanup } from '../../common/cleanup';
 import type { FlashHost } from '../host/index';
