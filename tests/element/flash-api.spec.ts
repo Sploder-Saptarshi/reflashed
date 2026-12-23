@@ -22,7 +22,9 @@ const call = (page: Page, name: string, ...args: unknown[]): Promise<unknown> =>
 const expectVariable = (page: Page, name: string) => expect.poll(() => call(page, 'GetVariable', name));
 
 test.beforeEach(async ({ page, server }) => {
+  // The movie loads vars.txt: from beside the page, or beside itself with a base.
   server.on('/site/vars.txt', (_request, response) => response.end('from=page'));
+  server.on('/movies/vars.txt', (_request, response) => response.end('from=swf'));
   await openPage(page, server);
 });
 
