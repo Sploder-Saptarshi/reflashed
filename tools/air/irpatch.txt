@@ -487,3 +487,15 @@ XMLObject s/^define (.*)@_ZNK7avmplus9XMLObject14getDescendantsEPKNS_9MultinameE
 XMLObject $a declare void @air_stack_pad(ptr)
 XMLListObject s/^define (.*)@_ZN7avmplus13XMLListObject13_resolveValueEv\((.*)$/&\n  %pad = alloca [160 x i8], align 4\n  call void @air_stack_pad(ptr %pad)/
 XMLListObject $a declare void @air_stack_pad(ptr)
+# the antialiased scanlines (airwasm/plat/rasterrun.c); CalcColor stays for fills with blend modes
+raster s/^define (.*)@_ZN7CRaster9PaintSlabEi\(/define \1@air_orig_PaintSlab(/
+raster $a declare void @_ZN7CRaster9PaintSlabEi(ptr, i32)
+raster s/^define (.*)@_ZN7CRaster11PaintActiveEv\(/define \1@air_orig_PaintActive(/
+raster $a declare void @_ZN7CRaster11PaintActiveEv(ptr)
+raster s/^define (.*)@_ZN7CRaster11PaintAARunsEv\(/define \1@air_orig_PaintAARuns(/
+raster $a declare void @_ZN7CRaster11PaintAARunsEv(ptr)
+raster s/^define (.*)@_ZN7CRaster13CompositeSlabEiiPP6RColori\(/define \1@air_orig_CompositeSlab(/
+raster $a declare void @_ZN7CRaster13CompositeSlabEiiPP6RColori(ptr, i32, i32, ptr, i32)
+raster s/^define linkonce_odr (.*)@(_ZNK4RRun9CalcColorEiiP4RGBI|_ZN13RRunAllocator10AllocBlockEv)\(/define weak_odr \1@\2(/
+raster s/^define internal fastcc (.*)@_ZL13BlendRGBPixelPK4RGBIPS_iPN7shaders5SSMIRE\((.*) unnamed_addr/define \1@air_orig_BlendPixel(\2/
+raster s/call fastcc void @_ZL13BlendRGBPixelPK4RGBIPS_iPN7shaders5SSMIRE\(/call void @air_orig_BlendPixel(/
