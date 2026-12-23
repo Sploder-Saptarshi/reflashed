@@ -102,6 +102,9 @@ def names(cls, menu, cont):   # if (cont == <cont>) { l = <cls>.names; j = l.joi
     look = setv('fwL', mem(v(cls), 'names')) + setv('fwJ', P('\n', 1) + v('fwL') + P('join') + CALLM) + ifnot(v('fwJ') + v('fwNames') + EQ2, new)
     return ifnot(v('cont') + P(cont) + EQ2 + NOT, look)
 code += setv('fwDevices', func([], names('Microphone', 'micmenu', 'microphone') + names('Camera', 'cammenu', 'camera')))
+# The help button calls getHelpURL, a native function (ASNative(2107, 99)) that AIR does not have; Adobe's help pages are gone too. It calls
+# fwHelpPage instead, a name of the same length: the page opens Global Settings.
+code += setv('fwHelpPage', func([], setv('AlertResponse', 'help')))
 code += callf('setInterval', v('fwReport'), 20) + POP + callf('setInterval', v('fwDevices'), 100) + POP
 code += b'\x00'
 
@@ -109,6 +112,10 @@ code += b'\x00'
 def title(m): return (m[1] + b'Reflashed' + m[2]).ljust(len(m[0]) - 1) + b'\0' if m[1] or m[2] else m[0]   # the bare name is a native dialog's, never shown
 swf, n = re.subn(rb'([^\0]*)Adobe Flash Player([^\0]*)\0', title, swf)
 if n < 30: sys.exit('fp35settings: only %d titles' % n)
+
+old = b'_parent\0\x1c\x96\x0c\0\0getHelpURL\0'
+if swf.count(old) != 1: sys.exit('fp35settings: no help button')
+swf = swf.replace(old, old.replace(b'getHelpURL', b'fwHelpPage'))
 
 b = swf[8:]; nb = b[0] >> 3; rl = (5 + 4 * nb + 7) // 8
 out = bytearray(b[:rl + 4]); i = rl + 4; done = False

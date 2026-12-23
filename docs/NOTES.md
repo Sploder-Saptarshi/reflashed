@@ -2528,3 +2528,18 @@ green when the browser is light, black when it is dark.
 The switches there stretch between their two sides (the knob's edges have transitions of their own; none with prefers-reduced-motion). The
 menu says "About Reflashed...", and the About and Settings windows are titled Reflashed (the titles inside the settings movie too, by fp35settings.py); the About box keeps Adobe's copyright and trademark
 lines. What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in, ExternalInterface, SharedObject paths.
+
+## Session 92: Global Settings, and when the menu's windows open
+
+- **Global Settings** used to open macromedia.com's `player_settings_<lang>` (a 404 now). With the extension it opens the extension's options page:
+  `options.globalSettings` -> page.js `host.settings` -> bridge.js -> background.js `openOptionsPage`. The bridge does it only within 5 seconds of a
+  trusted click or key, once each, since `Security.showSettings` lets a movie ask for it. The extension's own player page calls it directly.
+- Without the extension: a window of the player (`openGlobal` in airsettings.js). The site-wide choices are `opts` in the
+  `reflashed.settings:<origin>` record; `option()` of reflashed.js reads them where it reads the extension's settings (`user()`), so both work alike:
+  the visitor's before the element's before the page's. Nothing chosen, nothing changes. Stored Data is Adobe's Website Storage and Website Privacy:
+  hosts from the stored `.sol` keys and the `domains` record; Delete needs a second click.
+- **The "?" of the Settings panel** never worked: `getHelpURL` is `ASNative(2107, 99)`, which AIR does not have. fp35settings.py gives the button
+  `fwHelpPage` (same length), which reports `help` to the page, and that opens Global Settings.
+- **The About window came too early.** Its animation is Windows' own 265 ms, but it began in the frame of the click. In the recording (30 pictures a
+  second) the menu is gone at picture 2891, its chosen item fades until 2898 and the window's first trace is at 2901. The menu now waits 320 ms before
+  it opens About or Global Settings. The Settings panel, 13 to 18 pictures there, takes its time to load here anyway.

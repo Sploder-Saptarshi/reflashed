@@ -13,7 +13,10 @@
     asset: (d) => { const r = new XMLHttpRequest(); r.open('GET', url(d.name), false); r.overrideMimeType('text/plain; charset=x-user-defined'); r.send(); const t = r.responseText, b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; },
   };
   const b64 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  // Global Settings opens the extension's page, but only for the visitor: a movie or a page can ask for it without a click
+  let input = -1e9; for (const t of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(t, (e) => { if (e.isTrusted) input = performance.now(); }, true);
   const later = {
+    options: async () => { if (performance.now() - input > 5000) throw new Error('only after a click or a key'); input = -1e9; return msg({ t: 'options' }); },
     settings: async () => { const s = await chrome.storage.sync.get({ opts: {} }); return s.opts; },
     player: async () => {
       const { scripts } = await msg({ t: 'player' });   // Firefox before 128: by elements, one after the other (legacy.js)

@@ -40,6 +40,7 @@ Three places, the later ones winning:
 | `showLoading` | `true` | the progress bar |
 | `volume` | `1` | 0 to 1; also `player.volume` |
 | `contextMenu` | `true` | Flash's right-click menu |
+| `globalSettings` | built in | a function to run for **Global Settings...** in place of the player's own window (see [Global Settings](#global-settings)) |
 | `storage` | `'ask'` | SharedObjects: `'ask'` as Flash Player does above 100 KB, `'allow'` without asking, `'deny'`, a number of bytes, or a function `({ url, need, used }) => true/false` (or a promise of it; sizes in bytes) in place of Flash's question |
 | `store` | `'local'` | where SharedObjects are kept: `'local'`, `'session'`, `'none'`, or an object with localStorage's methods |
 | `camera` | `'ask'` | camera and microphone: `'ask'` with Flash Player's question, `'allow'` without it, `'deny'`, or a function `({ url }) => true/false` (or a promise of it) in its place. The browser always asks its own question as well, and has devices only for `https:` pages and localhost; a frame needs `allow="camera; microphone"` |
@@ -92,3 +93,16 @@ An `<object>` or `<embed>` keeps its `id` and `name`, and has the methods of the
 
 `GetVariable` and `SetVariable` reach ActionScript 1 and 2 variables, as in Flash; use ExternalInterface for ActionScript 3.
 `fscommand` calls `<id>_DoFSCommand(command, args)`.
+
+## Global Settings
+
+Adobe's Global Settings was a page of its web site, which is gone. **Global Settings...** in the menu, `Security.showSettings("settingsManager")` and
+the "?" of the Settings panel now open:
+
+- **with the browser extension**: the extension's settings page, which holds for every site;
+- **on a site that brings the player itself**: a window over the movie, for all movies of that site (a page cannot keep settings for other sites).
+  It has how movies start, volume, quality and hardware video; storage, camera and microphone, and links; and the sites whose movies stored data,
+  with their size, camera answer and a Delete button.
+
+What the visitor chooses there comes before the page's own configuration, from the next load of the page. It is kept in `localStorage` under
+`reflashed.settings:<origin>`. To use a settings page of your own, set `globalSettings: () => { ... }`.

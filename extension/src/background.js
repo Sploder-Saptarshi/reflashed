@@ -60,6 +60,7 @@ chrome.permissions.onAdded.addListener(apply);
 const SCRIPTS = ['ctxmenu.js', 'swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js'].map((n) => 'player/js/' + n);
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if (sender.id !== chrome.runtime.id || !m || !sender.tab) return;
+  if (m.t === 'options') { Promise.resolve(chrome.runtime.openOptionsPage()).then(() => answer({ ok: true }), (e) => answer({ error: e.message })); return true; }
   if (m.t === 'player') {
     const target = { tabId: sender.tab.id, frameIds: [sender.frameId] };
     // Chrome on a busy computer fails now and then to read one of the files; nothing has run then, so once more

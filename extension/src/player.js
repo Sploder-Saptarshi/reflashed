@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 let player = null, original = false;
 const ready = (async () => {
-  const s = await Settings.get(); window.Reflashed = { config: { publicPath: 'player/', polyfills: false, spoofPlugin: false, autoplay: 'on', allowFullScreen: 'true', allowFullScreenInteractive: 'true', ...s.opts, allowScriptAccess: 'never' } };
+  const s = await Settings.get(); window.Reflashed = { config: { publicPath: 'player/', polyfills: false, spoofPlugin: false, autoplay: 'on', globalSettings: () => chrome.runtime.openOptionsPage(), allowFullScreen: 'true', allowFullScreenInteractive: 'true', ...s.opts, allowScriptAccess: 'never' } };
   await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'player/reflashed.js'; e.onload = ok; e.onerror = no; document.body.append(e); });
 })();
 // fetch() for a movie from `from` (an address, or null for a file of this computer)

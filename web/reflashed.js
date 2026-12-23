@@ -14,7 +14,7 @@
     // what the movie may do: its site's SharedObjects ('ask' as Flash Player over 100 KB, 'allow', 'deny' or a number of bytes; kept in store: 'local', 'session' or 'none'), camera and
     // microphone ('ask', 'allow', 'deny'), links ('allow', 'confirm', 'deny' or a function), TCP and RTMP (a WebSocket proxy: tools/socketproxy.js), Workers
     storage: 'ask', store: 'local', camera: 'ask', openUrl: 'allow', socketProxy: null, workers: true,
-    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, volume: 1, showLoading: true, baseUrl: null, scriptStuck: 'ask',
+    urlRewrites: null, upgradeToHttps: true, fonts: null, contextMenu: true, globalSettings: null, volume: 1, showLoading: true, baseUrl: null, scriptStuck: 'ask',
     // the HTML parameters, for movies whose markup does not give them: flashVars, scale, salign, bgcolor, menu, wmode, quality, base, play, loop, allowScriptAccess, ...
   };
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
@@ -22,6 +22,9 @@
   RF.config = Object.assign({}, DEFAULTS, RF.config || {});
   RF.__loaded = true; RF.version = '0.1.0'; RF.players = []; RF.TAG = TAG;
   const cfg = () => RF.config;
+  // what the visitor chose: in the extension's settings, or on this site in the player's Global Settings window (airsettings.js)
+  let mine = {}; if (!host) try { mine = JSON.parse(localStorage.getItem('reflashed.settings:' + location.origin) || '{}').opts || {}; } catch (e) { /* no storage */ }
+  const user = () => (host ? host.user : mine);
   const scriptUrl = (document.currentScript && document.currentScript.src) || (() => { const s = [...document.scripts].reverse().find((x) => /reflashed[^/]*\.js(\?|$)/.test(x.src)); return s ? s.src : location.href; })();
   const root = () => new URL(cfg().publicPath ? String(cfg().publicPath).replace(/\/?$/, '/') : '.', cfg().publicPath ? location.href : scriptUrl).href;
   const JS = (n) => root() + 'js/' + n, AS = (n) => root() + 'assets/' + n;
@@ -113,7 +116,7 @@
       _trace(t) { this.dispatchEvent(new CustomEvent('reflashed-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF (config trace: true, or ?astrace=1)
       _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[NSLog\] ([\s\S]*)/.exec(s); if (m && !/^ *function-scope = /.test(m[1])) this._trace(m[1]); if (cfg().verbose) console.debug('[reflashed]', s.trimEnd()); if (this.onLog) this.onLog(s); }
       // an option: this player's config, its attribute, the page's config
-      option(k) { if (host && host.user[k] !== undefined) return host.user[k]; const own = this.config && this.config[k], a = kebab(k); return own !== undefined ? own : this.hasAttribute(a) && !PNAMES.includes(a) ? value(this.getAttribute(a)) : cfg()[k]; }
+      option(k) { const u = user()[k]; if (u !== undefined) return u; const own = this.config && this.config[k], a = kebab(k); return own !== undefined ? own : this.hasAttribute(a) && !PNAMES.includes(a) ? value(this.getAttribute(a)) : cfg()[k]; }
       // ---- the plug-in's own methods, on its <object>/<embed>: undefined before the movie runs. Frames count from 0; targets are "/" or "/clip/clip"
       _call(op, args) { const i = this.instance; if (!i || !i.player || i.player.stopped) return args && args.text ? null : undefined; return i.player.call(op, args); }
       GetVariable(name) { return this._call(1, { a: String(name), text: true }); }
@@ -193,6 +196,7 @@
         if (cam === 'allow' || cam === 'deny') o.privacy = () => (cam === 'allow' && FS() && FS().privacy(this.swfUrl) === 'deny' ? 'deny' : cam);
         if (typeof cam === 'function') { let said = null; const no = () => FS() && FS().privacy(this.swfUrl) === 'deny'; o.privacy = () => (no() ? 'deny' : said || 'ask'); o.privacyRequest = (answer) => Promise.resolve().then(() => cam({ url: this.swfUrl })).then((ok) => { said = ok ? 'allow' : 'deny'; answer(!!ok); }, () => { said = 'deny'; answer(false); }); }
         if (typeof open === 'function') o.openURL = open; else if (open === 'deny') o.openURL = () => {}; else if (open === 'confirm') o.confirmURL = true;
+        const gs = host ? host.settings : this.option('globalSettings'); if (typeof gs === 'function') o.globalSettings = gs;
         for (const k of ['socketProxy', 'fonts', 'pageUrl']) if (this.option(k)) o[k] = this.option(k);
         if (this.option('workers') === false) o.workers = false; if (this.option('contextMenu') === false) o.menu = false;
         o.rewriteUrl = (u) => this._rewrite(u); if (host) { o.fetch = host.fetch; o.compile = host.compile; o.assetSync = host.assetSync; o.asset = host.asset; } if (typeof this.option('fetch') === 'function') o.fetch = this.option('fetch'); return o;

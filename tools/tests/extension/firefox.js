@@ -34,6 +34,13 @@ const marionette = async (dir) => {
       if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/ff-${p}.png`, Buffer.from((await cmd('browsingContext.captureScreenshot', { context: c })).data, 'base64'));
       await cmd('browsingContext.close', { context: c });
     }
+    if (!process.env.ONLY || /global/.test(process.env.ONLY)) { const g = await open(site.base + '/plain'); await runs(g); await cmd('browsingContext.activate', { context: g }); await sleep(500);
+      const at = await js(g, `() => { const r = document.getElementById('m').getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + 60)]; }`);
+      const click = (x, y, button) => cmd('input.performActions', { context: g, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x, y }, { type: 'pointerDown', button }, { type: 'pause', duration: 80 }, { type: 'pointerUp', button }] }] });
+      await click(at[0], at[1], 2); await sleep(800);
+      const it = await js(g, `() => { const e = [...document.querySelectorAll('.win7 [role=menuitem]')].find((i) => /^Global Settings/.test(i.textContent)); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left + 40), Math.round(r.top + 10)]; }`);
+      if (it) await click(it[0], it[1], 0); await sleep(1500);
+      const urls = (await cmd('browsingContext.getTree', {})).contexts.map((x) => x.url); check("Global Settings opens the extension's page", urls.some((u) => /^(moz-extension:.*options\.html|about:addons)/.test(u)), it ? urls : 'no menu'); await cmd('browsingContext.close', { context: g }); }
     const c = await open(site.base + '/pageapi.swf'); await sleep(1500); const t = await cmd('browsingContext.getTree', { root: c }); check('a .swf address opens in the player', /^moz-extension:.*player\.html#/.test(t.contexts[0].url), t.contexts[0].url);
   } catch (e) { bad++; console.log('FAIL ' + e.message); }
   ff.removeAllListeners('exit'); ff.kill(); site.close(); ws.close(); await sleep(1000); fs.rmSync(dir, { recursive: true, force: true }); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

@@ -571,3 +571,12 @@ cd tools/tests/kids && haxe -main Kids -swf /tmp/kids.swf -swf-version 11.8   # 
 ```bash
 NODE_PATH=$(npm root -g) node tools/icons.js      # extension/icons/*.png from reflashed.svg
 ```
+
+## Session 92: Global Settings
+
+```bash
+NODE_PATH=$(npm root -g) node tools/tests/globalset.js [screenshots dir]     # the window of a site that brings the player itself
+ONLY=global node tools/tests/extension/run.js <extension>/chrome             # the menu opens the extension's page (also in firefox.js)
+```
+
+After this session run `tools/air/fp35settings.py` again (build_all.sh does): the Settings panel's "?" needs the new settings.swf.

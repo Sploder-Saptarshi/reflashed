@@ -314,8 +314,9 @@
         host.cmd('edit', 2); refocus();
       } else if (id.startsWith('edit:')) { host.cmd('edit', +id.slice(5)); refocus(); }
       else if (id === 'print') { wantPrint = 3; player.resize(); }   // the resize redraws a still movie
-      else if (id === 'settings' || id === 'global') { if (window.FlashSettings) window.FlashSettings.show(player, id === 'global' ? 4 : -1); }
-      else if (id === 'about') { if (window.FlashSettings) window.FlashSettings.about(player); }
+      else if (id === 'settings' || (id === 'global' && o.globalSettings)) { if (window.FlashSettings) window.FlashSettings.show(player, id === 'global' ? 4 : -1); }
+      // Windows lets the chosen item fade away before the window opens: 10 pictures of the recording (NOTES, Session 92)
+      else if (id === 'global' || id === 'about') setTimeout(() => { if (window.FlashSettings && !player.stopped) id === 'about' ? window.FlashSettings.about(player) : window.FlashSettings.show(player, 4); }, 320);
       else host.cmd(id);
     };
     player.menuAt = (cx, cy, m) => showMenu(m, cx, cy);

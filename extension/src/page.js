@@ -30,7 +30,7 @@
   };
   const host = {
     user: {}, ready: null,
-    scripts: () => ask('player'), asset: (name) => ask('asset', { name }), assetSync: (name) => askNow('asset', { name }), module, frame,
+    scripts: () => ask('player'), asset: (name) => ask('asset', { name }), assetSync: (name) => askNow('asset', { name }), module, frame, settings: () => ask('options'),
     compile: (bytes) => { if (!blocked) try { return new Mod(bytes); } catch (e) { if (!denied(e)) throw e; blocked = true; } return askNow('compile', { bytes }); },
     // as the page first (its cookies, its CORS rights), then without cookies, then the extension, by Flash's own rules (policy.js)
     fetch: async (url, init = {}) => {

@@ -6,6 +6,7 @@
 //   domains[host] its "<domain>/settings" one, for the host of the movie's URL: klimit (local storage in KB, 100 unless
 //                 the user chose: -2 no limit, -1 denied), allow / allowSecure (camera and microphone; Secure for https
 //                 movies), always / alwaysSecure ("Remember": without it Flash Player asks each time)
+//   opts          what Global Settings chose on this site (openGlobal below), before the page's own options
 // A flush() that needs more than klimit asks the user (requestStorage: the settings movie's storage request).
 // window.FlashSettings = { open(player, panel), show(player, panel), about(player), get(), limitBytes(url), privacy(url),
 //   playerSetting(name), requestStorage(player, req), requestPrivacy(player, answer) }
@@ -125,6 +126,11 @@
     };
     cover(); w.place(); look(); animate(win, OPEN); return w;
   }
+  function tabbed(body, first) {
+    const tabs = [...body.querySelectorAll('[role=tab]')];
+    const pick = (t) => { for (const b of tabs) { const on = b === t; b.setAttribute('aria-selected', on); body.querySelector('#' + b.getAttribute('aria-controls')).hidden = !on; } };
+    tabs.forEach((b) => b.addEventListener('click', () => pick(b))); pick(tabs[first]);
+  }
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
 
   // Flash Player's own Settings panel: the settings movie built into Flash Player 35 (tools/air/fp35settings.py ->
@@ -186,7 +192,8 @@
     const val = (k, v) => (v === '' || v === 'undefined' ? undefined : NUM.includes(k) ? Number(v) : BOOL.includes(k) ? v === 'true' : v);
     const respond = (u) => {
       const m = /^http:\/\/reflashed-settings\.invalid\/([^?]*)\??(.*)$/.exec(u);
-      if (!m) { if (!req && /^https?:/.test(u)) (so.openURL || ((x) => window.open(x, '_blank')))(u, '_blank'); return; }   // the panel's help button
+      if (!m) return;
+      if (m[1] === 'help') { if (!req && open_ === w) { close(); global_(player); } return; }   // the help button showed a page of Adobe's site, gone now; not while a movie waits for an answer
       if (open_ !== w) return;
       const p = {}, d = {}; for (const [k, v] of new URLSearchParams(m[2])) { const o = k.startsWith('ps_') ? p : k.startsWith('ds_') ? d : null, n = k.slice(3), x = val(n, v); if (o && x !== undefined) o[n] = x; }
       if (!req) setPlayer(p);
@@ -229,14 +236,70 @@
     if (await openSwf(player)) return;   // true, or 'small': the player's area is smaller than the panel, nothing opens
     openHtml(player, panel === 1 ? 'storage' : undefined);
   }
-  // SettingsManager::ShowSettings: the menu's Settings... (panel -1: the tab last shown) and Global Settings... (4: Adobe's
-  // Settings Manager page), and the movie's Security.showSettings() / System.showSettings()
-  function show(player, panel) {
-    if (panel === 4) {
-      const l = (navigator.language || 'en').toLowerCase(), lang = /^zh/.test(l) ? (/tw|hk|hant/.test(l) ? 'zh-TW' : 'zh-CN') : l === 'en-gb' ? 'en_gb' : l === 'pt-pt' ? 'pt_pt' : l.split('-')[0];
-      const so = (player && player.startOpts) || {}, u = 'https://www.macromedia.com/go/player_settings_' + lang;
-      (so.openURL || ((x) => window.open(x, '_blank')))(u, '_blank'); return;
+  // Global Settings: Adobe's was a page of its site (gone now) that set Flash Player up for every site. The browser extension has a settings page
+  // for that (options.globalSettings opens it). A site that brings the player itself gets this window instead, for all movies of the site: a page
+  // can keep nothing for other sites. The choices are "opts" in the record: web/reflashed.js puts them before what the page asks for, as it does
+  // with the extension's; the third tab is Adobe's Website Storage and Website Privacy panels.
+  const OPTS = {
+    playing: [['autoplay', 'Start movies', [['', 'as the site asks'], ['on', 'at once'], ['auto', 'at once when sound may play'], ['off', 'when I click']]],
+      ['volume', 'Sound volume', [['', 'as the site asks'], [1, '100%'], [.75, '75%'], [.5, '50%'], [.25, '25%'], [0, 'silent']]],
+      ['quality', 'Quality', [['', 'as the site asks'], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['best', 'best']]],
+      ['hwVideo', 'Hardware video decoding', [['', 'on'], [false, 'off']]]],
+    privacy: [['storage', 'Storing data on this computer', [['', 'as the site asks'], ['ask', 'ask above 100 KB'], ['allow', 'always allow'], ['deny', 'never']]],
+      ['camera', 'Camera and microphone', [['', 'as the site asks'], ['ask', 'ask'], ['deny', 'never']]],
+      ['openUrl', 'Links that movies open', [['', 'as the site asks'], ['confirm', 'ask first'], ['deny', 'never open']]]],
+  };
+  // the sites movies came from that keep data or have an answer here
+  function sites() {
+    const s = ls(), out = new Set(Object.keys(get().domains)); if (s) for (let i = 0; i < s.length; i++) { const m = /^reflashed:so:\/Documents\/#SharedObjects\/[^/]+\/#?([^/]+)\/.*\.sol$/.exec(s.key(i) || ''); if (m) out.add(m[1]); }
+    return [...out].filter((h) => { const d = domain(h); return used(h)[1] || d.klimit !== DOM.klimit || d.always || d.alwaysSecure; }).sort();
+  }
+  function global_(player) {
+    const own = player && player.startOpts && player.startOpts.globalSettings;
+    if (own) { Promise.resolve().then(own).catch((e) => console.info('Global Settings: ' + ((e && e.message) || e))); return; }
+    if (open_) return;
+    if (document.fullscreenElement) { document.exitFullscreen().then(() => openGlobal(player), () => {}); return; }
+    openGlobal(player);
+  }
+  function openGlobal(player) {
+    const row = ([k, label], i) => `<div class="field-row" style="display:flex;align-items:center;margin:0 0 9px"><label for="fs-g-${k}" style="flex:1">${label}</label><select id="fs-g-${k}" data-opt="${k}" style="width:190px"></select></div>`;
+    const body = el(`<menu role="tablist" aria-label="Global Settings"><button role="tab" aria-controls="fs-g1">Playing</button><button role="tab" aria-controls="fs-g2">Privacy</button><button role="tab" aria-controls="fs-g3">Stored Data</button></menu>
+<article role="tabpanel" style="height:150px;box-sizing:border-box" id="fs-g1">${OPTS.playing.map(row).join('')}</article><article role="tabpanel" style="height:150px;box-sizing:border-box" id="fs-g2" hidden>${OPTS.privacy.map(row).join('')}</article>
+<article role="tabpanel" style="height:150px;box-sizing:border-box" id="fs-g3" hidden><div class="fs-sites" style="height:86px;overflow:auto;background:#fff;border:1px solid #8e8f8f"></div><div style="display:flex;align-items:center;margin-top:8px"><span class="fs-all" style="flex:1"></span><button type="button" class="fs-delall">Delete all</button></div></article>
+<section style="display:flex;align-items:center;gap:10px;margin-top:10px"><span class="fs-note" style="flex:1"></span><button type="button" class="fs-ok">Close</button></section>`);
+    const $ = (q) => body.querySelector(q), here = location.hostname || 'this page';
+    $('.fs-note').textContent = `For all Flash movies on ${here}, from the next time its page loads.`;
+    try { ls().setItem(KEY + ':try', '1'); ls().removeItem(KEY + ':try'); } catch (e) { $('.fs-note').textContent = 'The browser does not let this page keep settings.'; }
+    const saved = get().opts || {};
+    for (const [k, , list] of [...OPTS.playing, ...OPTS.privacy]) {
+      const sel = $(`[data-opt=${k}]`); list.forEach(([v, t], i) => { const o = document.createElement('option'); o.value = i; o.textContent = t; o.selected = saved[k] === undefined ? !i : saved[k] === v; sel.append(o); });
+      sel.addEventListener('change', () => { const c = get(), v = list[+sel.value][0]; c.opts = c.opts || {}; if (v === '') delete c.opts[k]; else c.opts[k] = v; set(c); });
     }
+    // deleting takes a second click on the same button: these are saved games
+    const twice = (b, f) => { const t = b.textContent; b.addEventListener('click', () => { if (b.dataset.sure) f(); else { b.dataset.sure = 1; b.textContent = 'Sure?'; } }); b.addEventListener('blur', () => { delete b.dataset.sure; b.textContent = t; }); };
+    const forget = (h) => { clear(h); const c = get(); delete c.domains[h]; set(c); delete session[h]; delete session[h + 'Secure']; };
+    const changed = () => { if (player) tellPrivacy(player); list(); $('.fs-ok').focus(); };
+    const list = () => {
+      const hs = sites(), box = $('.fs-sites'); box.textContent = ''; let n = 0;
+      for (const h of hs) {
+        const d = domain(h), u = used(h)[0], r = document.createElement('div'); n += u; r.className = 'fs-site'; r.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 6px;border-bottom:1px solid #e3e3e3';
+        r.innerHTML = '<b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400"></b><span style="width:62px;text-align:right"></span><select title="Camera and microphone" aria-label="Camera and microphone" style="width:104px"><option value="ask">camera: ask</option><option value="allow">camera: allow</option><option value="deny">camera: deny</option></select><button type="button" style="min-width:62px">Delete</button>';
+        r.firstChild.textContent = r.firstChild.title = h; r.children[1].textContent = kb(u);
+        const sec = d.alwaysSecure ? 'Secure' : '', cam = r.children[2]; cam.value = d['always' + sec] ? (d['allow' + sec] ? 'allow' : 'deny') : 'ask';
+        cam.addEventListener('change', () => { const on = cam.value !== 'ask', ok = cam.value === 'allow'; setDomain(h, { always: on, alwaysSecure: on, allow: ok, allowSecure: ok }); delete session[h]; delete session[h + 'Secure']; if (player) tellPrivacy(player); });
+        twice(r.children[3], () => { forget(h); changed(); }); box.append(r);
+      }
+      if (!hs.length) { const p = document.createElement('p'); p.style.cssText = 'margin:8px;color:#666'; p.textContent = 'No movie has stored anything here.'; box.append(p); }
+      $('.fs-all').textContent = `${kb(n)} in all`; $('.fs-delall').disabled = !hs.length;
+    };
+    twice($('.fs-delall'), () => { sites().forEach(forget); changed(); }); list();
+    $('.fs-ok').addEventListener('click', close); tabbed(body, 0);
+    dialog('Reflashed Global Settings', body, Math.min(430, innerWidth - 8), player);
+  }
+  // SettingsManager::ShowSettings: the menu's Settings... (panel -1: the tab last shown) and Global Settings... (4: the Settings Manager), and
+  // the movie's Security.showSettings() / System.showSettings()
+  function show(player, panel) {
+    if (panel === 4) return global_(player);
     if (panel >= 0) setPlayer({ panel });
     if (open_) return;   // one at a time
     return open(player, panel);
@@ -297,10 +360,7 @@
     showUsed();
     body.querySelector('.fs-del').addEventListener('click', () => { clear(host); showUsed(); });
     body.querySelector('.fs-ok').addEventListener('click', close);
-    const tabs = [...body.querySelectorAll('[role=tab]')];
-    const pick = (t) => { for (const b of tabs) { const on = b === t; b.setAttribute('aria-selected', on); body.querySelector('#' + b.getAttribute('aria-controls')).hidden = !on; } };
-    tabs.forEach((b) => b.addEventListener('click', () => pick(b)));
-    pick(tabs[tab === 'storage' ? 1 : 0]);
+    tabbed(body, tab === 'storage' ? 1 : 0);
     dialog('Reflashed Settings', body, 340, player);
   }
   // Flash Player's About box: the dialog of its Windows projector (333 x 72 dialog units of MS Sans Serif 8, so 1.5 x 1.625 pixels each), whose
