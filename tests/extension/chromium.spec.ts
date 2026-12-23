@@ -1,0 +1,328 @@
+// The extension in Chromium: what need not be tested in every browser (browsers.spec.ts).
+
+import { expect, type Page, test } from '@playwright/test';
+import type { Settings } from '../../extension/src/settings';
+import type { ReflashedPlayer } from '../../src/element/player-element';
+import { colorOnScreen } from '../lib/pixels';
+import { Chromium, type MovieElement, movieState } from './browser';
+import { movieFile, type Sites, startSites } from './pages';
+
+test.describe.configure({ mode: 'default' });
+
+let browser: Chromium;
+let sites: Sites;
+test.beforeAll(async () => {
+  sites = await startSites();
+  browser = await Chromium.start();
+});
+test.afterAll(async () => {
+  await browser?.close();
+  await sites?.close();
+});
+
+/** Opens a page and waits for its movie. */
+async function openMovie(address: string): Promise<Page> {
+  const tab = await browser.open(sites.server.url(address));
+  expect(await movieState(tab)).toBe('running');
+  return tab.page;
+}
+
+// ---- when movies start
+
+test('where sound needs a click, a hidden movie for scripts starts and the visible one waits', async () => {
+  const page = await browser.context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userActivation', { value: null });
+    Object.defineProperty(navigator, 'getAutoplayPolicy', { value: () => 'disallowed' });
+  });
+  await page.goto(sites.server.url('/helper'));
+  await page.waitForFunction(() => (document.getElementById('movie') as MovieElement).state === 'running');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (document.getElementById('visible') as MovieElement).state)).toBe('ready');
+  await page.close();
+});
+
+test('which elements it takes', async () => {
+  const page = await openMovie('/forms');
+  const names = await page.evaluate(() =>
+    ['movie', 'in-video', 'youtube'].map((id) => document.getElementById(id)!.localName),
+  );
+  expect(names, 'Flash inside <video> and YouTube stay').toEqual(['ruffle-embed', 'embed', 'embed']);
+  await page.close();
+});
+
+// ---- Ruffle's API
+
+type RufflePlayer = MovieElement & {
+  ruffle(): {
+    callExternalInterface(name: string): string[];
+    load(options: { url: string }): Promise<void>;
+    loadedConfig: Record<string, unknown>;
+    metadata: Record<string, unknown>;
+    readyState: number;
+    suspended: boolean;
+  };
+};
+
+/** What ruffleopt.swf says of itself (tests/movies/src/RuffleOpt.hx). */
+async function lookAt(page: Page, id: string) {
+  const answer = await page.evaluate(
+    (id) => (document.getElementById(id) as RufflePlayer).ruffle().callExternalInterface('look'),
+    id,
+  );
+  const [scaleMode, , version, keys, frames, milliseconds, , , a, textWidth] = answer;
+  return {
+    scaleMode,
+    version,
+    keys,
+    a,
+    textWidth: Number(textWidth),
+    frames: Number(frames),
+    milliseconds: Number(milliseconds),
+  };
+}
+
+const barsOf = (page: Page, id: string) =>
+  page.evaluate(
+    (id) =>
+      [...document.getElementById(id)!.shadowRoot!.querySelectorAll<HTMLElement>('.bar')].map(
+        (bar) => `${bar.offsetWidth}x${bar.offsetHeight}`,
+      ),
+    id,
+  );
+
+test.describe("Ruffle's options", () => {
+  let page: Page;
+  test.beforeAll(async () => {
+    page = await browser.context.newPage();
+    await page.addInitScript(() => {
+      Object.assign(window, { isPadPressed: false });
+      const buttons = () =>
+        Array.from({ length: 16 }, (_, i) => ({
+          pressed: i === 0 && (window as unknown as { isPadPressed: boolean }).isPadPressed,
+        }));
+      navigator.getGamepads = () => [null, { buttons: buttons() } as unknown as Gamepad];
+    });
+    await page.goto(sites.server.url('/ruffle-options'));
+    await page.waitForFunction(
+      () =>
+        ['a', 'b', 'c'].every((id) => {
+          const player = document.getElementById(id) as (RufflePlayer & { look?: unknown }) | null;
+          return player?.state === 'running' && typeof player.look === 'function';
+        }),
+      null,
+      { timeout: 60_000 },
+    );
+    await page.waitForTimeout(1500);
+  });
+  test.afterAll(() => page?.close());
+
+  const colorIn = (id: string, x: number) => colorOnScreen(page.locator(`#${id}`), x, 50);
+
+  test('forceScale keeps the scale that the page gives; letterbox', async () => {
+    expect(await colorIn('a', 80)).toEqual([0, 255, 0]);
+    expect(await colorIn('a', 30)).toEqual([0, 0, 0]);
+    expect(await barsOf(page, 'a')).toEqual(['50x100', '50x100']);
+    expect((await lookAt(page, 'a')).a).toBe('1 & 2');
+  });
+
+  test("without them the movie's own noScale stays, and what is outside its stage shows", async () => {
+    expect((await lookAt(page, 'b')).scaleMode).toBe('noScale');
+    expect(await colorIn('b', 80)).toEqual([255, 0, 0]);
+    expect(await colorIn('b', 95)).toEqual([0, 0, 255]);
+    expect(await barsOf(page, 'b')).toEqual([]);
+  });
+
+  test('fontSources, defaultFonts', async () => {
+    expect((await lookAt(page, 'b')).textWidth, 'in Arial').toBeLessThan(28);
+    expect((await lookAt(page, 'c')).textWidth, 'in a typewriter font').toBe(72);
+  });
+
+  test('urlRewriteRules, playerVersion, parameters as text', async () => {
+    const { scaleMode, version } = await lookAt(page, 'c');
+    expect(version).toMatch(/9,0,0,0$/);
+    expect(scaleMode, 'it has show=1').toBe('showAll');
+  });
+
+  test('frameRate', async () => {
+    const before = await lookAt(page, 'c');
+    await page.waitForTimeout(2000);
+    const after = await lookAt(page, 'c');
+    const rate = ((after.frames - before.frames) / (after.milliseconds - before.milliseconds)) * 1000;
+    // it asks for 50 in place of 20
+    expect(rate).toBeGreaterThan(26);
+    const other = await lookAt(page, 'b');
+    expect((other.frames / other.milliseconds) * 1000).toBeLessThan(24);
+  });
+
+  test("letterbox from the player's own config", async () => {
+    expect(await barsOf(page, 'c')).toEqual(['50x100', '50x100']);
+  });
+
+  test('gamepadButtonMapping', async () => {
+    await page.bringToFront();
+    for (const isPadPressed of [true, false]) {
+      await page.evaluate((isPadPressed) => Object.assign(window, { isPadPressed }), isPadPressed);
+      await page.waitForTimeout(500);
+    }
+
+    expect((await lookAt(page, 'c')).keys).toBe('+32-32');
+  });
+
+  test("keys from the page's own controls", async () => {
+    await page.locator('#b').click();
+    await page.evaluate(() => {
+      const send = (target: EventTarget, type: string, key: KeyboardEventInit) =>
+        target.dispatchEvent(new KeyboardEvent(type, { bubbles: true, ...key }));
+      send(window, 'keydown', { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 });
+      send(document, 'keyup', { key: 'ArrowLeft', code: 'ArrowLeft' });
+
+      const player = document.getElementById('a')!;
+      send(player, 'keydown', { code: 'KeyA', key: 'a' });
+      send(player, 'keyup', { code: 'KeyA', key: 'a' });
+    });
+    await page.waitForTimeout(500);
+    expect((await lookAt(page, 'b')).keys, 'to the page: the movie with the focus').toBe('+37-37');
+    expect((await lookAt(page, 'a')).keys, 'to a player').toBe('+65-65');
+  });
+
+  test('loadedConfig, metadata, readyState', async () => {
+    const found = await page.evaluate(() => {
+      const { loadedConfig, metadata, readyState, suspended } = (
+        document.getElementById('a') as RufflePlayer
+      ).ruffle();
+      const { forceScale, maxExecutionDuration, wmode } = loadedConfig;
+      const { width, height, isActionScript3, swfVersion } = metadata;
+      return {
+        config: { forceScale, maxExecutionDuration, wmode },
+        movie: { width, height, isActionScript3, swfVersion },
+        readyState,
+        suspended,
+      };
+    });
+    expect(found).toEqual({
+      config: { forceScale: true, maxExecutionDuration: 15, wmode: 'window' },
+      movie: { width: 100, height: 50, isActionScript3: true, swfVersion: 13 },
+      readyState: 2,
+      suspended: false,
+    });
+  });
+});
+
+test("a page's own fetch(), other movies, and an element taken out and put back", async () => {
+  const page = await openMovie('/own-fetch');
+  const found = await page.evaluate(() => {
+    const { loaded, movieData, RufflePlayer } = window as unknown as {
+      loaded: boolean;
+      movieData: { width: number; height: number; numFrames: number };
+      RufflePlayer: { sources: { extension?: unknown } };
+    };
+    return {
+      loaded,
+      hasData: movieData.width > 0 && movieData.height > 0 && movieData.numFrames > 0,
+      hasSource: !!RufflePlayer.sources.extension,
+    };
+  });
+  expect(found).toEqual({ loaded: true, hasData: true, hasSource: true });
+
+  const waitFor = (test: (page: { player: RufflePlayer; first: ReflashedPlayer['instance'] }) => boolean) =>
+    page.waitForFunction(`(${test})(window)`, null, { timeout: 20_000 });
+
+  await page.evaluate(() => {
+    const player = document.getElementById('movie') as RufflePlayer;
+    Object.assign(window, { player, first: player.instance });
+    void player.ruffle().load({ url: '/movies/st3dtri60.swf' });
+  });
+  await waitFor(({ player, first }) => {
+    return !!player.instance && player.instance !== first && player.state === 'running';
+  });
+
+  await page.evaluate(() => (window as unknown as { player: Element }).player.remove());
+  await waitFor(({ player }) => !player.instance);
+
+  await page.evaluate(() => document.body.append((window as unknown as { player: Element }).player));
+  await waitFor(({ player }) => !!player.instance && player.state === 'running');
+  await page.close();
+});
+
+// ---- the loading screen
+
+test('the loading screen: by the page, or as the visitor wants it', async () => {
+  const seenAt = async (address: string) => {
+    const page = await openMovie(address);
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen.join());
+    await page.close();
+    return seen;
+  };
+
+  const choose = async (value: 'true' | 'false' | '') => {
+    const { page } = await browser.open(browser.page('options.html'));
+    await page.selectOption('[data-opt=showLoading]', value);
+    await page.waitForTimeout(300);
+    await page.close();
+  };
+
+  const SCREEN = /^(page,)?screen$/;
+  expect(await seenAt('/splash')).toMatch(SCREEN);
+  await choose('false');
+  expect(await seenAt('/splash'), 'hidden by the visitor').toBe('page');
+  await choose('true');
+  expect(await seenAt('/no-splash'), 'shown by the visitor').toMatch(SCREEN);
+  await choose('');
+  expect(await seenAt('/no-splash')).toBe('page');
+});
+
+// ---- its own pages
+
+test('a file from the computer is trusted', async () => {
+  const { page } = await browser.open(browser.page('player.html'));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#pick')]);
+  await chooser.setFiles(movieFile('ruffleopt.swf'));
+  // the movie paints this only as a trusted local file
+  await expect
+    .poll(() => colorOnScreen(page.locator('reflashed-player')), { timeout: 45_000 })
+    .toEqual([0, 255, 255]);
+  await page.close();
+});
+
+test('Global Settings opens only by a click', async () => {
+  const page = await openMovie('/plain');
+  await page.waitForTimeout(5200);
+  await page.evaluate(() => {
+    const { instance } = document.getElementById('movie') as MovieElement;
+    void window.FlashSettings!.show(instance!.player, 4);
+  });
+  await page.waitForTimeout(700);
+  expect((await browser.tabs()).filter((url) => url.endsWith('/options.html'))).toEqual([]);
+  await page.close();
+});
+
+test('the popup', async () => {
+  const movie = await openMovie('/plain');
+  const { page: popup } = await browser.open(browser.page('popup.html'));
+  await expect(popup.locator('#status')).toHaveText('This page can’t have Flash movies.');
+  await expect(popup.locator('#on')).toBeChecked();
+  await expect(popup.locator('#grant')).toBeHidden();
+
+  // as over the page with the movie: the popup is a tab here, so that page has to be the active one
+  await movie.bringToFront();
+  await popup.reload();
+  await expect(popup.locator('#status')).toHaveText('One Flash movie on this page.');
+  await expect(popup.locator('#host')).toHaveText('localhost');
+  // the switch itself is drawn over the checkbox
+  await popup.locator('#site').evaluate((box: HTMLInputElement) => box.click());
+  await expect(popup.locator('#reload')).toBeVisible();
+  const settings = () => popup.evaluate(() => chrome.storage.sync.get('off') as Promise<Partial<Settings>>);
+  expect(await settings()).toEqual({ off: { localhost: true } });
+  await popup.locator('#site').evaluate((box: HTMLInputElement) => box.click());
+  await expect.poll(settings).toEqual({ off: {} });
+  await popup.close();
+  await movie.close();
+});
+
+test('the options page', async () => {
+  const { page } = await browser.open(browser.page('options.html'));
+  await expect(page.locator('#enabled')).toBeChecked();
+  await expect(page.locator('#grant')).toBeHidden();
+  await page.close();
+});
