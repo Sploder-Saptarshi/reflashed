@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), { chro
 const T = __dirname, movies = process.argv.length > 2 ? process.argv.slice(2) : ['as3.swf', 'click.swf', 'cursor.swf', 'capture.swf'].map((f) => path.join(T, f));
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x').pathname;
-  if (u === '/') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<script>window.FlashWasm={config:{autoplay:"on"}}</script><script src=/flashwasm.js></script><flash-wasm-player id=p style="display:block;width:400px;height:300px"></flash-wasm-player>'); }
+  if (u === '/') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<script>window.Reflashed={config:{autoplay:"on"}}</script><script src=/reflashed.js></script><reflashed-player id=p style="display:block;width:400px;height:300px"></reflashed-player>'); }
   const f = u.startsWith('/m/') ? movies[+u.slice(3, -4)] : map(u);
   fs.readFile(f || '/x', (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': types[path.extname(f || '')] || 'application/octet-stream' }); r.end(e ? '' : d); });
 });
@@ -13,7 +13,7 @@ srv.listen(0, async () => {
   for (let i = 0; i < movies.length; i++) {
     const pg = await br.newPage(); await pg.goto(`http://localhost:${srv.address().port}/`);
     const left = await pg.evaluate(async (i) => {
-      const wait = (ms) => new Promise((k) => setTimeout(k, ms)), refs = []; await customElements.whenDefined('flash-wasm-player'); const p = document.getElementById('p');
+      const wait = (ms) => new Promise((k) => setTimeout(k, ms)), refs = []; await customElements.whenDefined('reflashed-player'); const p = document.getElementById('p');
       for (let k = 0; k < 3; k++) { await p.load(`/m/${i}.swf`); while (p.state !== 'running') await wait(50); await wait(1200); p.instance.player.host && refs.push(new WeakRef(p.instance.player.host)); p.destroy(); }
       for (let k = 0; k < 20 && refs.some((r) => r.deref()); k++) { await wait(100); window.gc(); }
       return refs.filter((r) => r.deref()).length;

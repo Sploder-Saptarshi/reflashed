@@ -1,10 +1,10 @@
 // node tools/tests/monkey.js <first seed> <count> <swf...>: random mouse, wheel, keyboard, text, resize, focus and volume input on each movie in turn,
-// through <flash-wasm-player>; prints the movies that stop, trap or hang, with the last inputs. A seed gives the same inputs, not the same timing.
+// through <reflashed-player>; prints the movies that stop, trap or hang, with the last inputs. A seed gives the same inputs, not the same timing.
 // Env: WASM, CHROME, N (inputs a movie, 120), SHOW=1 (every movie).
 const http=require('http'),fs=require('fs'),path=require('path'),{chromium}=require('playwright'),{map,types}=require('../../airwasm/web/sitesrv.js');
 const [s0,cnt,...files]=process.argv.slice(2),N=+process.env.N||120;
 const rng=s=>()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
-const html=`<body style="margin:0"><script>addEventListener('click',e=>{if(e.target.closest&&e.target.closest('a'))e.preventDefault()},true);window.open=()=>null;window.FlashWasm={config:{autoplay:'on',scriptStuck:()=>true}}</script><script src=/flashwasm.js></script><flash-wasm-player id=p style="display:block;width:550px;height:400px"></flash-wasm-player><textarea id=t></textarea>`;
+const html=`<body style="margin:0"><script>addEventListener('click',e=>{if(e.target.closest&&e.target.closest('a'))e.preventDefault()},true);window.open=()=>null;window.Reflashed={config:{autoplay:'on',scriptStuck:()=>true}}</script><script src=/reflashed.js></script><reflashed-player id=p style="display:block;width:550px;height:400px"></reflashed-player><textarea id=t></textarea>`;
 const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x').pathname;if(u==='/'){r.writeHead(200,{'Content-Type':'text/html'});return r.end(html);}
  const m=/^\/m(\d+)\/(.*)/.exec(u),d0=m&&path.dirname(files[m[1]]),f=m?(m[2]==='movie.swf'?files[m[1]]:path.join(d0,path.normalize('/'+decodeURIComponent(m[2])))):map(u);
  fs.readFile(f||'/x',(e,d)=>{r.writeHead(e?404:200,{'Content-Type':types[path.extname(f||'')]||'application/octet-stream'});r.end(e?'':d);});});
@@ -15,7 +15,7 @@ srv.listen(0,async()=>{const url=`http://localhost:${srv.address().port}/`;let b
   try{await Promise.race([(async()=>{
    p=await b.newPage();p.on('crash',()=>bad.push('page crashed'));p.on('pageerror',e=>bad.push(e.stack||e.message));p.on('dialog',d=>d.dismiss().catch(()=>{}));p.on('popup',w=>w.close().catch(()=>{}));
    p.on('console',m=>{if(/RuntimeError|unreachable|out of bounds|signature mismatch|table index|stopped:/.test(m.text()))bad.push(m.text());});
-   await p.goto(url);await p.evaluate(async k=>{await customElements.whenDefined('flash-wasm-player');const e=document.getElementById('p');window.ended=[];e.addEventListener('flashwasm-state',x=>{if(x.detail.state==='error')ended.push(x.detail.message||'error');});await Promise.race([e.load(`/m${k}/movie.swf`),new Promise(f=>setTimeout(f,5000))]);},k);await sleep(300);
+   await p.goto(url);await p.evaluate(async k=>{await customElements.whenDefined('reflashed-player');const e=document.getElementById('p');window.ended=[];e.addEventListener('reflashed-state',x=>{if(x.detail.state==='error')ended.push(x.detail.message||'error');});await Promise.race([e.load(`/m${k}/movie.swf`),new Promise(f=>setTimeout(f,5000))]);},k);await sleep(300);
    for(let n=0;n<N&&!bad.length;n++){const a=r();let what;
     if(a<.25){what=['move',x(),y()];await p.mouse.move(what[1],what[2],{steps:1+Math.floor(r()*4)});}
     else if(a<.45){what=['click',x(),y(),r()<.12?'right':'left',1+Math.floor(r()*3)];await p.mouse.click(what[1],what[2],{button:what[3],clickCount:what[4]});}

@@ -3,7 +3,7 @@
 One tag replaces every Flash `<object>` and `<embed>` on the page, also those added later by scripts such as SWFObject:
 
 ```html
-<script src="https://example.com/flash/flashwasm.js"></script>
+<script src="https://example.com/flash/reflashed.js"></script>
 ```
 
 It does nothing where a real Flash Player is installed. The files next to the script (`js/`, `assets/`) come from the site
@@ -16,14 +16,14 @@ Three places, the later ones winning:
 
 ```html
 <script>
-  window.FlashWasm = { config: { storage: 'allow', socketProxy: 'wss://example.com/proxy' } };   // 1. the whole page, before the script
+  window.Reflashed = { config: { storage: 'allow', socketProxy: 'wss://example.com/proxy' } };   // 1. the whole page, before the script
 </script>
-<script src="flash/flashwasm.js"></script>
+<script src="flash/reflashed.js"></script>
 
-<flash-wasm-player socket-proxy="wss://example.com/proxy" autoplay="on"></flash-wasm-player>      <!-- 2. an attribute -->
+<reflashed-player socket-proxy="wss://example.com/proxy" autoplay="on"></reflashed-player>      <!-- 2. an attribute -->
 
 <script>
-  const p = FlashWasm.createPlayer({ autoplay: 'on', flashVars: { level: 3 } });                   // 3. one player
+  const p = Reflashed.createPlayer({ autoplay: 'on', flashVars: { level: 3 } });                   // 3. one player
   document.body.append(p);
   p.load('game.swf', { config: { volume: 0.5 } });
 </script>
@@ -31,7 +31,7 @@ Three places, the later ones winning:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `polyfills` | `true` | replace `<object>`/`<embed>`; `false` leaves only `<flash-wasm-player>` |
+| `polyfills` | `true` | replace `<object>`/`<embed>`; `false` leaves only `<reflashed-player>` |
 | `spoofPlugin` | `true` | tell detection scripts that Flash 32 is installed |
 | `favorFlash` | `true` | leave the page alone where the browser really has Flash Player |
 | `publicPath` | the script's folder | where `js/` and `assets/` are |
@@ -54,7 +54,7 @@ Three places, the later ones winning:
 | `fonts` | built in | `{ 'Font name': 'address of a TrueType file' }`, for device text |
 | `hwVideo` | `true` | the browser's H.264 decoder where it has one |
 | `jit` | `true` | compile ActionScript 3; `false`: interpret it |
-| `trace` | `false` | send `trace()` output to `flashwasm-trace` events |
+| `trace` | `false` | send `trace()` output to `reflashed-trace` events |
 | `verbose` | `false` | log to the browser's console |
 
 The HTML parameters of the plug-in are options too, for pages that do not give them in the markup: `flashVars` (text or an
@@ -71,16 +71,16 @@ An option never widens what the visitor has narrowed: storage set to "None" and 
 
 ## The player element
 
-`<flash-wasm-player>` takes `load(address, { config, params })` or `load({ bytes, name, url })`.
+`<reflashed-player>` takes `load(address, { config, params })` or `load({ bytes, name, url })`.
 
 | | |
 |---|---|
 | `load()`, `play()`, `pause()`, `resume()`, `destroy()` | `load` and `play` return promises |
 | `volume`, `readyState`, `isPlaying`, `metadata`, `callbacks` | `readyState`: 0 idle, 1 loading, 2 waiting for a click, 3 starting, 4 running, -1 error |
 | `callExternal(name, ...args)` | what the movie registered with `ExternalInterface.addCallback`; `player.name(...args)` works as well |
-| events | `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `flashwasm-state`, `flashwasm-callback`, `flashwasm-trace`, `flashwasm-resize` |
+| events | `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `reflashed-state`, `reflashed-callback`, `reflashed-trace`, `reflashed-resize` |
 
-`FlashWasm.players` lists the page's players, `FlashWasm.newest()` is the latest one.
+`Reflashed.players` lists the page's players, `Reflashed.newest()` is the latest one.
 
 ## The plug-in's own methods
 

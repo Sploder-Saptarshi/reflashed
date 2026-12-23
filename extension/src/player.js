@@ -4,8 +4,8 @@
 const $ = (id) => document.getElementById(id);
 let player = null, original = false;
 const ready = (async () => {
-  const s = await Settings.get(); window.FlashWasm = { config: { publicPath: 'player/', polyfills: false, spoofPlugin: false, autoplay: 'on', allowFullScreen: 'true', allowFullScreenInteractive: 'true', ...s.opts, allowScriptAccess: 'never' } };
-  await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'player/flashwasm.js'; e.onload = ok; e.onerror = no; document.body.append(e); });
+  const s = await Settings.get(); window.Reflashed = { config: { publicPath: 'player/', polyfills: false, spoofPlugin: false, autoplay: 'on', allowFullScreen: 'true', allowFullScreenInteractive: 'true', ...s.opts, allowScriptAccess: 'never' } };
+  await new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'player/reflashed.js'; e.onload = ok; e.onerror = no; document.body.append(e); });
 })();
 // fetch() for a movie from `from` (an address, or null for a file of this computer)
 const movieFetch = (from) => {
@@ -21,7 +21,7 @@ const fit = () => { const m = player && player.metadata; if (!m) return; player.
 async function show(src, name, address, set = {}, params = {}) {
   await ready; if (player) { player.destroy(); player.remove(); }
   $('drop').hidden = true; $('err').textContent = ''; $('name').textContent = document.title = name;
-  const me = player = FlashWasm.createPlayer({ ...(address ? { pageUrl: address, baseUrl: address } : {}), ...set, fetch: movieFetch(address) }); $('stage').append(me);
+  const me = player = Reflashed.createPlayer({ ...(address ? { pageUrl: address, baseUrl: address } : {}), ...set, fetch: movieFetch(address) }); $('stage').append(me);
   me.addEventListener('loadedmetadata', fit);
   try { await me.load(src, { params: { ...params, allowscriptaccess: 'never' } }); for (const b of ['size', 'full']) $(b).hidden = false; me.canvas.focus(); } catch (e) { /* the player shows it */ }
 }

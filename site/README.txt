@@ -1,9 +1,9 @@
-Flash on WebAssembly (AIR 32 engine) - local SWF viewer
-=======================================================
+Reflashed (AIR 32 engine) - local SWF viewer
+============================================
 
 Run
 ---
-  cd flash-wasm-site            (the unzipped folder)
+  cd reflashed-site            (the unzipped folder)
   python3 serve.py 8080
   open http://localhost:8080/          (viewer: pick or drop a .swf)
        http://localhost:8080/demo.html (embedding demo: <object>/<embed> markup)
@@ -32,9 +32,9 @@ proxy (option socketProxy). ActionScript Workers need Chrome/Edge 137+ or Firefo
 
 Known gaps: DRM video; a published camera is sent as Sorenson video, not H.264; AS2 onMouseWheel gets no scroll target.
 
-Embedding (flashwasm.js)
+Embedding (reflashed.js)
 ------------------------
-Add  <script src="flashwasm.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element,
-also ones added later by script (swfobject), becomes a <flash-wasm-player>. Optional config before the tag:
-window.FlashWasm = { config: { autoplay: 'auto'|'on'|'off', publicPath: 'dir/', storage: 'ask'|'allow'|'deny', ... } }.
+Add  <script src="reflashed.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element,
+also ones added later by script (swfobject), becomes a <reflashed-player>. Optional config before the tag:
+window.Reflashed = { config: { autoplay: 'auto'|'on'|'off', publicPath: 'dir/', storage: 'ask'|'allow'|'deny', ... } }.
 All options and methods: docs/API.md in the project's repository.

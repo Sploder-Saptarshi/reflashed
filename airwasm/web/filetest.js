@@ -6,7 +6,7 @@ const { map, types } = require('./sitesrv.js');
 let up = null;
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
-  if (u.pathname === '/page') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!DOCTYPE html><script>delete window.showSaveFilePicker;window.FlashWasm={config:{autoplay:"on",trace:true,verbose:!!+(new URLSearchParams(location.search).get("v")||0)}};document.addEventListener("flashwasm-trace",(e)=>console.log("TRACE "+e.detail),true)</script><script src="/flashwasm.js"></script><embed type="application/x-shockwave-flash" id=p width=300 height=100 src="/tests/files.swf">'); }
+  if (u.pathname === '/page') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!DOCTYPE html><script>delete window.showSaveFilePicker;window.Reflashed={config:{autoplay:"on",trace:true,verbose:!!+(new URLSearchParams(location.search).get("v")||0)}};document.addEventListener("reflashed-trace",(e)=>console.log("TRACE "+e.detail),true)</script><script src="/reflashed.js"></script><embed type="application/x-shockwave-flash" id=p width=300 height=100 src="/tests/files.swf">'); }
   if (u.pathname === '/down') { r.writeHead(200, { 'Content-Type': 'text/plain' }); return r.end('from the server'); }
   if (u.pathname === '/up') { const b = []; q.on('data', (d) => b.push(d)); q.on('end', () => { up = [q.headers['content-type'], Buffer.concat(b).toString('latin1')]; r.writeHead(200); r.end('thanks'); }); return; }
   const f = map(u.pathname); fs.readFile(f || '/nonexistent', (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': types[path.extname(f || '')] || 'application/octet-stream' }); r.end(e ? '' : d); });
@@ -23,7 +23,7 @@ const ok = (what, good, got) => { n++; if (!good) bad++; console.log(good ? 'ok 
   await pg.goto(`http://localhost:${srv.address().port}/page?v=${process.env.V || 0}`);
   for (let i = 0; i < 100 && !out.includes('end'); i++) await pg.waitForTimeout(200);
   ok('no dialog without a click (#2176)', out.join('|') === 'without a click: 2176|end', out.join('|'));
-  const at = await pg.locator('#p, flash-wasm-player').first().boundingBox();
+  const at = await pg.locator('#p, reflashed-player').first().boundingBox();
   const step = async (what, col, answer, last, want) => {
     out = []; const c = pg.waitForEvent(answer ? 'filechooser' : 'download', { timeout: 8000 }).catch((e) => null);
     await pg.mouse.click(at.x + 50 * col + 25, at.y + 50); const d = await c;

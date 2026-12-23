@@ -92,7 +92,7 @@ const server = (events, log) => (host, port) => {
 const syncBytes = (rel, t) => { const x = new XMLHttpRequest(); x.open('GET', new URL(rel.replace(/^file:\/+/, ''), new URL(t.url, location.href)).href, false); x.overrideMimeType('text/plain; charset=x-user-defined'); x.send(); return x.status === 200 ? Uint8Array.from(x.responseText, (c) => c.charCodeAt(0) & 255) : null; };
 async function run(t) {
   if (t.load) { const store = mem(); await play({ ...t, store, expect: null }); await sleep(100); return play({ ...t, store }); }
-  if (t.sols && t.sols.length) { const store = mem(); for (const [k, b] of t.sols) store.setItem('fwair:so:/Documents/#SharedObjects/AAAAAAAA/#' + k.replace('//', '/') + '.sol', b); return play({ ...t, store }); }
+  if (t.sols && t.sols.length) { const store = mem(); for (const [k, b] of t.sols) store.setItem('reflashed:so:/Documents/#SharedObjects/AAAAAAAA/#' + k.replace('//', '/') + '.sol', b); return play({ ...t, store }); }
   return play(t);
 }
 async function play(t) {   // t: { url, ticks, ms, expect, input, jit, exact(lines) }

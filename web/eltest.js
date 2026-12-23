@@ -1,10 +1,10 @@
-// <flash-wasm-player> element API test (Session 50): node web/eltest.js  (env AIRW=<AIR work dir>, WASM=<player>, BROWSER=firefox, PAGE=eltest|lcpage)
-// Serves web/ as the site layout (/flashwasm.js, /js/*, /assets/*) and the test pages from tools/tests/pages/.
+// <reflashed-player> element API test (Session 50): node web/eltest.js  (env AIRW=<AIR work dir>, WASM=<player>, BROWSER=firefox, PAGE=eltest|lcpage)
+// Serves web/ as the site layout (/reflashed.js, /js/*, /assets/*) and the test pages from tools/tests/pages/.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium, firefox } = require('playwright');
 const R = path.join(__dirname, '..'), W = process.env.AIRW || '/home/user/dl/air/w';
-// the site layout from the source tree: /flashwasm.js, /js/* (web/, js/air/* = airwasm/web/), /assets/* (the AIR player and its tables, fonts)
-const map = (u) => { if (u === '/flashwasm.js') return path.join(__dirname, 'flashwasm.js');
+// the site layout from the source tree: /reflashed.js, /js/* (web/, js/air/* = airwasm/web/), /assets/* (the AIR player and its tables, fonts)
+const map = (u) => { if (u === '/reflashed.js') return path.join(__dirname, 'reflashed.js');
   if (u.startsWith('/js/air/')) return path.join(R, 'airwasm/web', u.slice(8)); if (u.startsWith('/js/')) return path.join(__dirname, u.slice(4));
   if (u.startsWith('/assets/')) { const n = u.slice(8); if (n === 'air_player.wasm') return process.env.WASM || path.join(W, 'pl/air_player.wasm');
     if (n === 'air_player_nt.wasm') return process.env.WASM_NT || path.join(W, 'v_nt/pl/air_player.wasm');

@@ -3,8 +3,8 @@
 // Needs the server on localhost:19350 (npx node-media-server does) and: node tools/socketproxy.js --allow localhost:19350
 const http = require('http'), fs = require('fs'), path = require('path'), cp = require('child_process'), { chromium } = require('playwright');
 const { map, types } = require('../../../airwasm/web/sitesrv.js'), codec = process.argv[2] || 'nelly', OUT = process.env.OUT || '.';
-const page = `<body style="margin:0"><script>${process.env.NOENC ? 'delete window.VideoEncoder;' : ''}window.FlashWasm={config:{autoplay:'on',camera:'allow',socketProxy:'ws://127.0.0.1:8181/{host}/{port}?tls={tls}'}}</script><script src=/flashwasm.js></script>
-<flash-wasm-player id=p flashvars="codec=${codec}" style="display:block;width:550px;height:400px" allowscriptaccess=always></flash-wasm-player><script>customElements.whenDefined('flash-wasm-player').then(()=>p.load('/t.swf'))</script>`;
+const page = `<body style="margin:0"><script>${process.env.NOENC ? 'delete window.VideoEncoder;' : ''}window.Reflashed={config:{autoplay:'on',camera:'allow',socketProxy:'ws://127.0.0.1:8181/{host}/{port}?tls={tls}'}}</script><script src=/reflashed.js></script>
+<reflashed-player id=p flashvars="codec=${codec}" style="display:block;width:550px;height:400px" allowscriptaccess=always></reflashed-player><script>customElements.whenDefined('reflashed-player').then(()=>p.load('/t.swf'))</script>`;
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x').pathname; if (u === '/') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end(page); }
   const f = u === '/t.swf' ? path.join(__dirname, 'publish.swf') : map(u); fs.readFile(f || '/x', (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': types[path.extname(f || '')] || 'application/octet-stream' }); r.end(e ? '' : d); });

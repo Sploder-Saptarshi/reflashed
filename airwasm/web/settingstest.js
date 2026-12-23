@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const { map, types } = require('./sitesrv.js');
-const page = (w, h) => `<!DOCTYPE html><body style="margin:0"><script>window.FlashWasm={config:{autoplay:"on"}}</script><script src="/flashwasm.js"></script><flash-wasm-player id=p src="/t.swf" width=${w} height=${h} style="display:block;width:${w}px;height:${h}px" allowscriptaccess=always></flash-wasm-player><script>customElements.whenDefined('flash-wasm-player').then(()=>p.load&&p.load('/t.swf'))</script>`;
+const page = (w, h) => `<!DOCTYPE html><body style="margin:0"><script>window.Reflashed={config:{autoplay:"on"}}</script><script src="/reflashed.js"></script><reflashed-player id=p src="/t.swf" width=${w} height=${h} style="display:block;width:${w}px;height:${h}px" allowscriptaccess=always></reflashed-player><script>customElements.whenDefined('reflashed-player').then(()=>p.load&&p.load('/t.swf'))</script>`;
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'), m = u.pathname === '/' && page(+u.searchParams.get('w') || 550, +u.searchParams.get('h') || 400);
   if (m) { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end(m); }

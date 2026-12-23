@@ -1,8 +1,8 @@
-// The site's layout (/flashwasm.js, /js, /assets) served from the source tree, for settingstest.js and pagetest.js.
+// The site's layout (/reflashed.js, /js, /assets) served from the source tree, for settingstest.js and pagetest.js.
 const path = require('path');
 const R = path.join(__dirname, '../..'), W = process.env.AIRW || '/home/user/dl/air/w';
 const map = (u) => {
-  if (u === '/flashwasm.js') return path.join(R, 'web/flashwasm.js');
+  if (u === '/reflashed.js') return path.join(R, 'web/reflashed.js');
   if (u.startsWith('/js/air/')) return path.join(__dirname, u.slice(8));
   if (u.startsWith('/js/')) return path.join(R, 'web', u.slice(4));
   if (/^\/tests\/\w+\.swf$/.test(u)) return path.join(R, 'tools', u.slice(1));

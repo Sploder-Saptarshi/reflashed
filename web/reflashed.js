@@ -1,15 +1,15 @@
-// flashwasm.js - drop-in polyfill: Flash content on WebAssembly (Adobe AIR 32's runtime retargeted to wasm), like Ruffle's web polyfill. One tag:  <script src="https://host/flashwasm.js"></script>
-// It finds <object>/<embed> Flash content (also added later), replaces each with a <flash-wasm-player> element and plays the SWF. It does nothing when real Flash is installed.
-// Configuration: window.FlashWasm = { config: { ... } } before the script tag, for the whole page; element.config = { ... } or load(url, { config }) for one
-// player; or attributes on <flash-wasm-player> (socketProxy is socket-proxy). All options with their defaults are in DEFAULTS below, described in docs/API.md.
+// reflashed.js - drop-in polyfill: Flash content on WebAssembly (Adobe AIR 32's runtime retargeted to wasm), like Ruffle's web polyfill. One tag:  <script src="https://host/reflashed.js"></script>
+// It finds <object>/<embed> Flash content (also added later), replaces each with a <reflashed-player> element and plays the SWF. It does nothing when real Flash is installed.
+// Configuration: window.Reflashed = { config: { ... } } before the script tag, for the whole page; element.config = { ... } or load(url, { config }) for one
+// player; or attributes on <reflashed-player> (socketProxy is socket-proxy). All options with their defaults are in DEFAULTS below, described in docs/API.md.
 // The engine is the AIR 32 runtime build (assets/air_player.wasm, gles2_sigs.json, gl_extra.json, fonts/; js/air/*.js). It needs WebGL2 and wasm SIMD/exceptions (air_player_nt.wasm where wasm tail calls are missing), not JSPI or threads. ?jit=0 or config.jit=false: AS3 in the interpreter only.
 // Assets are located relative to this script (document.currentScript) or config.publicPath:  <publicPath>js/*.js  <publicPath>assets/*[.br]. See docs/HOWTO.md. (The Flash Player 32 engine was removed in Session 70: commit 008201f.)
 (function () {
   'use strict';
-  if (window.FlashWasm && window.FlashWasm.__loaded) return;
-  const FW = window.FlashWasm = window.FlashWasm || {};
-  const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'flash-wasm-player', VW = 320, VH = 240;   // VW x VH: placeholder box until the SWF header is read (then: SWF size, or the embed's width/height)
-  const host = FW.host || null; delete FW.host;   // the browser extension's glue (extension/src/page.js): it fetches the player's files and compiles for pages that would not let us
+  if (window.Reflashed && window.Reflashed.__loaded) return;
+  const RF = window.Reflashed = window.Reflashed || {};
+  const MIME = 'application/x-shockwave-flash', CLSID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000', TAG = 'reflashed-player', VW = 320, VH = 240;   // VW x VH: placeholder box until the SWF header is read (then: SWF size, or the embed's width/height)
+  const host = RF.host || null; delete RF.host;   // the browser extension's glue (extension/src/page.js): it fetches the player's files and compiles for pages that would not let us
   const DEFAULTS = { polyfills: true, favorFlash: true, autoplay: 'auto', publicPath: null, spoofPlugin: true, jit: null, hwVideo: true, verbose: false, trace: false, preloadRuntime: true,
     // what the movie may do: its site's SharedObjects ('ask' as Flash Player over 100 KB, 'allow', 'deny' or a number of bytes; kept in store: 'local', 'session' or 'none'), camera and
     // microphone ('ask', 'allow', 'deny'), links ('allow', 'confirm', 'deny' or a function), TCP and RTMP (a WebSocket proxy: tools/socketproxy.js), Workers
@@ -19,21 +19,21 @@
   };
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
   const value = (s) => (s === '' || s === 'true' ? true : s === 'false' ? false : /^\d+(\.\d+)?$/.test(s) ? +s : /^\s*[[{]/.test(s) ? JSON.parse(s) : s);
-  FW.config = Object.assign({}, DEFAULTS, FW.config || {});
-  FW.__loaded = true; FW.version = '0.1.0'; FW.players = []; FW.TAG = TAG;
-  const cfg = () => FW.config;
-  const scriptUrl = (document.currentScript && document.currentScript.src) || (() => { const s = [...document.scripts].reverse().find((x) => /flashwasm[^/]*\.js(\?|$)/.test(x.src)); return s ? s.src : location.href; })();
+  RF.config = Object.assign({}, DEFAULTS, RF.config || {});
+  RF.__loaded = true; RF.version = '0.1.0'; RF.players = []; RF.TAG = TAG;
+  const cfg = () => RF.config;
+  const scriptUrl = (document.currentScript && document.currentScript.src) || (() => { const s = [...document.scripts].reverse().find((x) => /reflashed[^/]*\.js(\?|$)/.test(x.src)); return s ? s.src : location.href; })();
   const root = () => new URL(cfg().publicPath ? String(cfg().publicPath).replace(/\/?$/, '/') : '.', cfg().publicPath ? location.href : scriptUrl).href;
   const JS = (n) => root() + 'js/' + n, AS = (n) => root() + 'assets/' + n;
 
   // ---- real Flash detection (as Ruffle): navigator.plugins['Shockwave Flash'] / mimeTypes[...].enabledPlugin that is not our own spoof
   const realFlash = () => { try { const p = navigator.plugins && navigator.plugins['Shockwave Flash'], m = navigator.mimeTypes && navigator.mimeTypes[MIME];
-    return !!((p && !p.__flashwasm && p.filename !== 'ruffle.js') || (m && m.enabledPlugin && !m.enabledPlugin.__flashwasm && m.enabledPlugin.filename !== 'ruffle.js')); } catch (_) { return false; } };
+    return !!((p && !p.__reflashed && p.filename !== 'ruffle.js') || (m && m.enabledPlugin && !m.enabledPlugin.__reflashed && m.enabledPlugin.filename !== 'ruffle.js')); } catch (_) { return false; } };
   const hadFlash = realFlash();
-  FW.deactivated = hadFlash && cfg().favorFlash !== false ? 'Flash Player is installed' : (cfg().polyfills === false ? 'config.polyfills=false' : null);
+  RF.deactivated = hadFlash && cfg().favorFlash !== false ? 'Flash Player is installed' : (cfg().polyfills === false ? 'config.polyfills=false' : null);
   // Make plugin sniffing scripts (swfobject) believe Flash 32 exists, so they embed instead of showing "get Flash" text.
   function spoofPlugin() { try {
-    const mt = { type: MIME, suffixes: 'swf', description: 'Shockwave Flash' }, pl = { name: 'Shockwave Flash', description: 'Shockwave Flash 32.0 r0', filename: 'flashwasm.js', length: 1, 0: mt, __flashwasm: true, item: (i) => (i === 0 ? mt : null), namedItem: (n) => (n === MIME ? mt : null) }; mt.enabledPlugin = pl;
+    const mt = { type: MIME, suffixes: 'swf', description: 'Shockwave Flash' }, pl = { name: 'Shockwave Flash', description: 'Shockwave Flash 32.0 r0', filename: 'reflashed.js', length: 1, 0: mt, __reflashed: true, item: (i) => (i === 0 ? mt : null), namedItem: (n) => (n === MIME ? mt : null) }; mt.enabledPlugin = pl;
     const wrap = (real, key, ours, name) => new Proxy(real, { get(t, k) { if (k === name || k === String(t.length)) return ours; if (k === 'length') return t.length + 1; if (k === 'namedItem') return (n) => (n === name ? ours : t.namedItem(n)); if (k === 'item') return (i) => (i === t.length ? ours : t.item(i)); const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v; } });
     Object.defineProperty(navigator, 'plugins', { configurable: true, get: () => wrap(Object.getPrototypeOf(navigator).__lookupGetter__('plugins').call(navigator), 'plugins', pl, 'Shockwave Flash') });
     Object.defineProperty(navigator, 'mimeTypes', { configurable: true, get: () => wrap(Object.getPrototypeOf(navigator).__lookupGetter__('mimeTypes').call(navigator), 'mimeTypes', mt, MIME) }); } catch (_) {} }
@@ -71,7 +71,7 @@
     '.bar{width:60%;max-width:240px;height:6px;background:#444;margin-top:10px;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#4aa3ff}.err{color:#ffb4b4;max-width:90%;word-break:break-word}';
   function define() {
     if (customElements.get(TAG)) return;
-    class FlashWasmPlayer extends HTMLElement {
+    class ReflashedPlayer extends HTMLElement {
       constructor() {
         super(); this.state = 'idle'; this._lastView = null; this.instance = null; this.swfUrl = null; this.params = {}; this.config = {}; this.onLog = null;
         // Hooks for the ExternalInterface / LocalConnection / JS-API work (not implemented yet): callbacks registered by the guest or the page hang off this object; `instance` is the running backend object.
@@ -80,7 +80,7 @@
         try { const sh = new CSSStyleSheet(); sh.replaceSync(CSS); sr.adoptedStyleSheets = [sh]; } catch (_) { const st = document.createElement('style'); st.textContent = CSS; sr.prepend(st); }   // a style sheet object: a Content-Security-Policy may forbid <style>
         this.canvas = sr.querySelector('canvas'); this.ov = sr.querySelector('.ov'); this._ro = new ResizeObserver(() => this._fit()); this._ro.observe(this);
       }
-      connectedCallback() { if (!this._init) { this._init = true; FW.players.push(this);
+      connectedCallback() { if (!this._init) { this._init = true; RF.players.push(this);
           // no explicit size (attribute / inline style / CSS) -> the element takes the SWF's size once the header is read (like the standalone projector); until then a 320x240 placeholder
           this._autoW = !this.style.width && !this.hasAttribute('width') && !this.clientWidth; this._autoH = !this.style.height && !this.hasAttribute('height') && !this.clientHeight;
           if (this._autoW) this.style.width = VW + 'px'; if (this._autoH) this.style.height = VH + 'px'; }
@@ -95,8 +95,8 @@
         // Session 54: no letterbox workaround. Flash itself starts with stage.align "" (centred, like native); the "TL" seen in Haxe test SWFs came from flash.Boot (it sets align = "TOP_LEFT" when empty).
         if (this.canvas) { this.canvas.style.width = ''; this.canvas.style.height = ''; }
         return { w, h, dpr: window.devicePixelRatio || 1 }; }
-      _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.player) i.player.resize(); this.dispatchEvent(new CustomEvent('flashwasm-resize', { detail: v })); }
-      // ---- JavaScript API (Session 49). Events: flashwasm-state (detail.state), 'loadedmetadata' (SWF header read: .metadata), 'ready' (player running), 'flashwasm-callback' (AS3 addCallback seen, detail.name), 'flashwasm-resize'.
+      _fit() { const v = this._view(); if (!v) return; const i = this.instance, o = this._lastView; if (o && o.w === v.w && o.h === v.h && o.dpr === v.dpr) return; this._lastView = v; if (i && i.player) i.player.resize(); this.dispatchEvent(new CustomEvent('reflashed-resize', { detail: v })); }
+      // ---- JavaScript API (Session 49). Events: reflashed-state (detail.state), 'loadedmetadata' (SWF header read: .metadata), 'ready' (player running), 'reflashed-callback' (AS3 addCallback seen, detail.name), 'reflashed-resize'.
       // ExternalInterface callbacks registered by the SWF appear as methods of this element (el.myCallback(args) -> return value); callExternal(name, ...args) calls any of them by name.
       get readyState() { return { idle: 0, loading: 1, ready: 2, starting: 3, running: 4, error: -1 }[this.state] ?? 0; }   // 0 idle, 1 loading, 2 loaded (waiting for click), 3 starting, 4 running, -1 error
       get metadata() { return this.swfSize || null; }
@@ -106,12 +106,12 @@
       resume() { this._paused = false; const i = this.instance; if (i && i.player) i.player.resume(); this.dispatchEvent(new CustomEvent('playing')); }
       callExternal(name, ...args) { if (!this.instance) throw new Error('player not running'); if (typeof this[name] !== 'function') throw new Error('no ExternalInterface callback ' + name); return this[name](...args); }
       get callbacks() { return this.__eiCbs ? [...this.__eiCbs] : []; }   // ExternalInterface callbacks the SWF registered (addCallback)
-      _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('flashwasm-state', { detail: Object.assign({ state, message }, extra) })); if (state === 'running') { this.dispatchEvent(new CustomEvent('ready')); this.dispatchEvent(new CustomEvent('playing')); if (this._paused) this.pause(); } }
+      _set(state, message, extra) { this.state = state; this.dataset.state = state; this.dispatchEvent(new CustomEvent('reflashed-state', { detail: Object.assign({ state, message }, extra) })); if (state === 'running') { this.dispatchEvent(new CustomEvent('ready')); this.dispatchEvent(new CustomEvent('playing')); if (this._paused) this.pause(); } }
       _overlay(html, cls) { this.ov.hidden = !html; this.ov.className = 'ov'; if (html) { this.ov.innerHTML = ''; if (typeof html === 'string') { const d = document.createElement('div'); d.className = cls || ''; d.textContent = html; this.ov.appendChild(d); } else this.ov.appendChild(html); } }
       _progress(msg, frac) { if (this.option('showLoading') === false) return this._overlay(null); const d = document.createElement('div'), b = document.createElement('div'), i = document.createElement('i'); d.textContent = msg; b.className = 'bar'; b.appendChild(i); i.style.width = Math.round((frac || 0) * 100) + '%'; const f = document.createDocumentFragment(); f.append(d, b); this._overlay(f); }
-      _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[flashwasm]', e); }
-      _trace(t) { this.dispatchEvent(new CustomEvent('flashwasm-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF (config trace: true, or ?astrace=1)
-      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[NSLog\] ([\s\S]*)/.exec(s); if (m && !/^ *function-scope = /.test(m[1])) this._trace(m[1]); if (cfg().verbose) console.debug('[flashwasm]', s.trimEnd()); if (this.onLog) this.onLog(s); }
+      _error(e) { const m = (e && e.message) || String(e); this._set('error', m); this._overlay('Flash content failed to load: ' + m, 'err'); if (cfg().verbose) console.error('[reflashed]', e); }
+      _trace(t) { this.dispatchEvent(new CustomEvent('reflashed-trace', { detail: String(t).replace(/\n$/, '') })); }   // trace() output of the SWF (config trace: true, or ?astrace=1)
+      _log(s) { if (/mmap addr|PPB_GetInterface/.test(s)) return; const m = /^\[NSLog\] ([\s\S]*)/.exec(s); if (m && !/^ *function-scope = /.test(m[1])) this._trace(m[1]); if (cfg().verbose) console.debug('[reflashed]', s.trimEnd()); if (this.onLog) this.onLog(s); }
       // an option: this player's config, its attribute, the page's config
       option(k) { if (host && host.user[k] !== undefined) return host.user[k]; const own = this.config && this.config[k], a = kebab(k); return own !== undefined ? own : this.hasAttribute(a) && !PNAMES.includes(a) ? value(this.getAttribute(a)) : cfg()[k]; }
       // ---- the plug-in's own methods, on its <object>/<embed>: undefined before the movie runs. Frames count from 0; targets are "/" or "/clip/clip"
@@ -144,7 +144,7 @@
       // load(src, { config, params }): src = URL string (resolved against the page) or { bytes: Uint8Array, name, url? } (url: where the bytes came from: loaderInfo.url, SharedObject folder). Honours autoplay config: may wait for a click.
       async load(src, opts = {}) {
         if (this.state === 'running' || this.state === 'starting') throw new Error('player already running (destroy() first)');
-        for (const k of PNAMES) if (!(k in this.params) && k !== 'align' && this.hasAttribute(k)) this.params[k] = this.getAttribute(k);   // <flash-wasm-player allowscriptaccess=... flashvars=...>, as on <embed>
+        for (const k of PNAMES) if (!(k in this.params) && k !== 'align' && this.hasAttribute(k)) this.params[k] = this.getAttribute(k);   // <reflashed-player allowscriptaccess=... flashvars=...>, as on <embed>
         if (host) await host.ready;   // the visitor's settings
         if (opts.config) this.config = Object.assign({}, this.config, opts.config);
         for (const k of PNAMES) for (const c of [this.config, cfg()]) for (const n of Object.keys(c)) if (n.toLowerCase() === k && k !== 'align' && c[n] !== null && c[n] !== undefined && (c === this.config || !(k in this.params))) this.params[k] = c[n];
@@ -221,10 +221,10 @@
         const g = i.player.gl, cv = i.player.canvas, a = new Uint8Array(4); if (x === undefined) x = cv.width >> 1; if (y === undefined) y = cv.height >> 1; g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(x, cv.height - 1 - y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, a); return Array.from(a); }
       destroy() { const i = this.instance; this.instance = null; const st = this.shadowRoot && this.shadowRoot.getElementById('flash-settings'); if (st) st.remove(); if (i) { try { i.player.stop(); } catch (_) {} } this._set('idle'); this._overlay(null); }
     }
-    customElements.define(TAG, FlashWasmPlayer);
+    customElements.define(TAG, ReflashedPlayer);
   }
-  define();   // <flash-wasm-player> in markup works without any object/embed on the page
-  FW.createPlayer = (config) => { define(); const p = document.createElement(TAG); if (config) p.config = config; return p; };
+  define();   // <reflashed-player> in markup works without any object/embed on the page
+  RF.createPlayer = (config) => { define(); const p = document.createElement(TAG); if (config) p.config = config; return p; };
 
   // ---- finding Flash content
   const low = (s) => (s || '').trim().toLowerCase(), swfUrl = (u) => !!u && /\.swf(?:$|[?#])/i.test(u.trim());
@@ -248,19 +248,19 @@
     const bg = P.bgcolor && /^#?[0-9a-f]{3,8}$/i.test(P.bgcolor.trim()) ? (P.bgcolor.trim()[0] === '#' ? '' : '#') + P.bgcolor.trim() : null; if (low(P.wmode) === 'transparent') pl.style.background = 'transparent'; else if (bg) pl.style.background = bg;
     const params = {}; for (const k of PNAMES) if (P[k] != null) params[k] = P[k]; params.scale = low(P.scale) || undefined; if (!params.scale) delete params.scale;
     pl.original = el; pl.params = params; el.replaceWith(pl);
-    const base = params.base; pl.load(new URL(d.url, document.baseURI).href, { swfBase: base ? new URL(base, document.baseURI).href : undefined }).catch((e) => { if (cfg().verbose) console.error('[flashwasm]', e); });
+    const base = params.base; pl.load(new URL(d.url, document.baseURI).href, { swfBase: base ? new URL(base, document.baseURI).href : undefined }).catch((e) => { if (cfg().verbose) console.error('[reflashed]', e); });
     return pl;
   }
-  function scan(rootNode) { if (FW.deactivated || cfg().polyfills === false) return; for (const el of (rootNode || document).querySelectorAll('object,embed')) { if (!el.isConnected || !isFlash(el)) continue; const out = el.parentElement && el.parentElement.closest('object'); if (out && out.isConnected && isFlash(out)) continue; replace(el); } }
-  FW.scan = scan; FW.newest = () => FW.players[FW.players.length - 1] || null;
+  function scan(rootNode) { if (RF.deactivated || cfg().polyfills === false) return; for (const el of (rootNode || document).querySelectorAll('object,embed')) { if (!el.isConnected || !isFlash(el)) continue; const out = el.parentElement && el.parentElement.closest('object'); if (out && out.isConnected && isFlash(out)) continue; replace(el); } }
+  RF.scan = scan; RF.newest = () => RF.players[RF.players.length - 1] || null;
 
   // ---- activation
-  if (!FW.deactivated) {
+  if (!RF.deactivated) {
     if (cfg().spoofPlugin !== false) spoofPlugin();
     if (cfg().preloadRuntime !== false && !host) css(JS('vendor/7css/7.scoped.css'));
     let t = 0; const later = () => { clearTimeout(t); t = setTimeout(() => scan(), 10); };
     const go = () => { scan(); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (/^(object|embed)$/.test(n.localName) || n.querySelector('object,embed'))) { later(); return; } }).observe(document.documentElement, { childList: true, subtree: true }); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true }); else go();
   }
-  FW.polyfill = () => { FW.deactivated = null; scan(); };
+  RF.polyfill = () => { RF.deactivated = null; scan(); };
 })();

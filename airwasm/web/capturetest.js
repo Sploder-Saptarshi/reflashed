@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const { map, types } = require('./sitesrv.js');
-const page = (q) => `<!DOCTYPE html><body style="margin:0"><script>window.FlashWasm={config:{autoplay:"on"${q.get('camera') ? `,camera:"${q.get('camera')}"` : ''}}}</script><script src="/flashwasm.js"></script><flash-wasm-player id=p src="/t.swf" width=${q.get('w') || 550} height=400 style="display:block;width:${q.get('w') || 550}px;height:400px" allowscriptaccess=always></flash-wasm-player><script>customElements.whenDefined('flash-wasm-player').then(()=>p.load('/t.swf'))</script>`;
+const page = (q) => `<!DOCTYPE html><body style="margin:0"><script>window.Reflashed={config:{autoplay:"on"${q.get('camera') ? `,camera:"${q.get('camera')}"` : ''}}}</script><script src="/reflashed.js"></script><reflashed-player id=p src="/t.swf" width=${q.get('w') || 550} height=400 style="display:block;width:${q.get('w') || 550}px;height:400px" allowscriptaccess=always></reflashed-player><script>customElements.whenDefined('reflashed-player').then(()=>p.load('/t.swf'))</script>`;
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
   if (u.pathname === '/') { r.writeHead(200, { 'Content-Type': 'text/html', ...(u.searchParams.get('csp') ? { 'Content-Security-Policy': "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'" } : {}) }); return r.end(page(u.searchParams)); }

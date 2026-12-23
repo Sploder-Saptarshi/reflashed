@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const { map, types } = require('./sitesrv.js');
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
-  if (u.pathname === '/page') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!DOCTYPE html><script>window.FlashWasm={config:{autoplay:"on",trace:true}};document.addEventListener("flashwasm-trace",(e)=>console.log("TRACE "+e.detail),true)</script><script src="/flashwasm.js"></script><input id=other><br><embed type="application/x-shockwave-flash" id=p width=200 height=100 src="/tests/' + (u.searchParams.get("swf") || "keys") + '.swf">'); }
+  if (u.pathname === '/page') { r.writeHead(200, { 'Content-Type': 'text/html' }); return r.end('<!DOCTYPE html><script>window.Reflashed={config:{autoplay:"on",trace:true}};document.addEventListener("reflashed-trace",(e)=>console.log("TRACE "+e.detail),true)</script><script src="/reflashed.js"></script><input id=other><br><embed type="application/x-shockwave-flash" id=p width=200 height=100 src="/tests/' + (u.searchParams.get("swf") || "keys") + '.swf">'); }
   const f = map(u.pathname); fs.readFile(f || '/nonexistent', (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': types[path.extname(f || '')] || 'application/octet-stream' }); r.end(e ? '' : d); });
 });
 let bad = 0, n = 0;
@@ -19,7 +19,7 @@ let bad = 0, n = 0;
   for (let i = 0; i < 100 && !out.includes('end'); i++) await pg.waitForTimeout(200);
   console.log('start:', out.join(', ')); if (!out.length) { console.log('FAIL the movie did not start'); process.exit(1); }
   const step = async (what, f, want) => { out = []; await f(); await pg.waitForTimeout(250); n++; const got = out.join(', '); if (got !== want) bad++; console.log(got === want ? 'ok  ' : 'FAIL', what, got === want ? '' : `\n  got  ${got}\n  want ${want}`); };
-  const k = pg.keyboard, at = await pg.locator('#p, flash-wasm-player').first().boundingBox(), press = (key) => async () => { await k.down(key); await k.up(key); };
+  const k = pg.keyboard, at = await pg.locator('#p, reflashed-player').first().boundingBox(), press = (key) => async () => { await k.down(key); await k.up(key); };
   const click = () => pg.mouse.click(at.x + 50, at.y + 50), key = (what, c, want) => step(what, press(c), `down ${want}, up ${want}`);
   await step('it starts with the focus', click, '');
   await key('a', 'KeyA', '65 97 0'); await key('Enter', 'Enter', '13 13 0'); await key('Numpad Enter', 'NumpadEnter', '13 13 3');

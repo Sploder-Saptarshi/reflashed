@@ -1,10 +1,10 @@
 <!doctype html><meta charset=utf-8><title>lcpage</title>
-<script>window.FlashWasm = { config: { autoplay: 'on', verbose: true } };
+<script>window.Reflashed = { config: { autoplay: 'on', verbose: true } };
 const logs = window.LOGS = []; window.eiReport = (m) => { logs.push(m); console.log('EIREPORT t=' + Math.round(performance.now()) + ' ' + m); };
 window.eiTest = (x) => x; window.eiReady = () => {};</script>
-<script src="/flashwasm.js"></script>
-<flash-wasm-player id="recv" name="recv" style="width:320px;height:240px"></flash-wasm-player>
-<flash-wasm-player id="send" name="send" style="width:320px;height:240px"></flash-wasm-player>
+<script src="/reflashed.js"></script>
+<reflashed-player id="recv" name="recv" style="width:320px;height:240px"></reflashed-player>
+<reflashed-player id="send" name="send" style="width:320px;height:240px"></reflashed-player>
 <script>
 const R = window.RESULTS = {}; const chk = (n, ok, d) => { R[n] = ok ? 'ok' : 'FAIL ' + JSON.stringify(d); console.log('CHK ' + n + ' ' + R[n]); };
 const sl = (ms) => new Promise((r) => setTimeout(r, ms));

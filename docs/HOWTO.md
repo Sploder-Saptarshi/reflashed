@@ -17,7 +17,7 @@ bash tools/build_all.sh --fp35 "/path/to/Flash Player Debugger.app"
 `--fp35` is your own copy of Flash Player 35's macOS standalone Debugger (the .app, a zip of it, or the binary inside);
 it holds the AS1/AS2 code. Without it the player is built with ActionScript 3 only, and you can add it later by running
 the command again with `--fp35`. Everything goes to `~/air-build` (`--work <dir>` for another place), the result is
-`~/air-build/flash-wasm-site.zip`. After a failure, fix the cause and run it again: finished steps are skipped (delete
+`~/air-build/reflashed-site.zip`. After a failure, fix the cause and run it again: finished steps are skipped (delete
 `~/air-build/done/<step>` to redo one, e.g. `retarget` after changing irpatch.txt or a pass). Logs are in
 `~/air-build/log`. The other commands in this file use `W`; the script prints its value for this build (`~/air-build/w`),
 and `AVMPLUS=~/air-build/avmplus` is needed to rebuild the JIT.
@@ -242,7 +242,7 @@ REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W
 #   page query: &jit=0, &glerrors, &nostore, &stack=N
 TESTDIR=/home/user/work/swf_user KEYAT=20:Enter,40:Enter WARM=10000 PERF=15000 node airwasm/web/airtest.js sm64.swf x.png
 TESTDIR=/home/user/work/swf_user MEMLOG=10000,6 node airwasm/web/airtest.js sm64.swf x.png
-# the element with the AIR engine: window.FlashWasm = { config: { engine: 'air' } } or ?engine=air;
+# the element with the AIR engine: window.Reflashed = { config: { engine: 'air' } } or ?engine=air;
 # AIR_WASM=$W/pl/air_player.opt.wasm tools/make_site.sh adds it to the site
 ```
 
@@ -288,8 +288,8 @@ NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium node airwa
 
 ```bash
 # the site (AIR engine only): needs the release player from airwasm/player/release.sh
-bash tools/make_site.sh /tmp/flash-wasm-site.zip      # unzip, then: python3 serve.py 8080 in flash-wasm-site/
-# <flash-wasm-player> API tests (web/eltest.js serves the site layout from the source tree; AIRW / WASM pick the player)
+bash tools/make_site.sh /tmp/reflashed-site.zip      # unzip, then: python3 serve.py 8080 in reflashed-site/
+# <reflashed-player> API tests (web/eltest.js serves the site layout from the source tree; AIRW / WASM pick the player)
 QS='?test=1' node web/eltest.js                       # every check ok (test=1: preserveDrawingBuffer for the probes)
 PAGE=lcpage QS='?test=1' node web/eltest.js
 ```
@@ -310,7 +310,7 @@ python3 -I tools/air/fp35settings.py /home/user/work/fp35lift/fp35dbg_arm64 $W/f
 ```bash
 REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W   # air_player.wasm: tail calls
 bash airwasm/player/variant.sh $W nt          # $W/v_nt/pl/air_player.opt.wasm: no tail calls (Firefox 115-120, Safari 16.4-18.1)
-bash tools/make_site.sh out.zip               # ships both (AIR_WASM, AIR_WASM_NT); flashwasm.js picks by WebAssembly.validate
+bash tools/make_site.sh out.zip               # ships both (AIR_WASM, AIR_WASM_NT); reflashed.js picks by WebAssembly.validate
 WASM=$W/v_nt/pl/air_player.wasm node airwasm/web/aircorpus.js                # corpus on the nt player
 NOTAIL=1 WASM=/nonexistent QS='?test=1' node web/eltest.js                   # the polyfill must pick air_player_nt.wasm
 wasm-dis $W/v_nt/pl/air_player.opt.wasm | grep -c return_call               # 0
@@ -366,7 +366,7 @@ TESTDIR=<dir> WARM=8000 PERF=8000 [DPR=2] [PROF=/tmp/x.cpuprofile] node airwasm/
 python3 -I tools/cpuprof.py /tmp/x.cpuprofile
 # a C function of an AIR module replaced from airwasm/plat: rename it in irpatch.txt (define -> air_orig_X, plus a
 # declare of the original name), write the original name in a plat/*.c file, retarget the module, build
-# Settings panel: right-click > Settings... on <flash-wasm-player> at several sizes (the panel sits in the shadow root)
+# Settings panel: right-click > Settings... on <reflashed-player> at several sizes (the panel sits in the shadow root)
 # Loading another SWF: site/index.html, pick files one after another with page.setInputFiles('#pick', f)
 ```
 
@@ -445,7 +445,7 @@ java -jar ffdec-cli.jar -importScript netstream_play_flv/test.swf out.swf in    
 
 ## Session 81: H.264 in hardware
 
-On by default where the browser has it. `?hwvideo=0` (or `FlashWasm.config.hwVideo = false`) turns it off, `any` also takes
+On by default where the browser has it. `?hwvideo=0` (or `Reflashed.config.hwVideo = false`) turns it off, `any` also takes
 the browser's software decoder, for testing without a GPU. `player.host.videoStats` counts its streams and frames; the page log says
 "[video] back to FFmpeg: <reason>" when it gave up. A clone of FFmpeg patched before this session must be reset first
 (`git -C ffmpeg checkout .`), then `build_ff.sh` as above.
@@ -481,7 +481,7 @@ python3 -I tools/air/bodydiff.py $W/pl/lc/avmglue_abc.c <FP35 binary> avmglue
 ```
 
 `tools/tests/airdiff.swf` and `clip.swf` print API behaviour; the `.txt` beside each is Adobe's projector's output (`drm` alone
-differs on purpose). The movie's `trace()` reaches the page as `flashwasm-trace` events with `FlashWasm.config.trace = true` or
+differs on purpose). The movie's `trace()` reaches the page as `reflashed-trace` events with `Reflashed.config.trace = true` or
 `?astrace` (off otherwise: release players do not trace).
 `<embed>`'s `allowScriptAccess` and `allowNetworking` work as in Flash: a SWF from another site than the page needs
 `allowScriptAccess="always"` for ExternalInterface, `javascript:` and `_self` links.
@@ -565,3 +565,9 @@ cd tools/tests/kids && haxe -main Kids -swf /tmp/kids.swf -swf-version 11.8   # 
 
 `rasterfuzz.swf` traces `scene:checksum`; run it in two builds of the player and compare the sorted lines.
 `kids.swf` traces times and one checksum per round of random adds, moves and removals; the checksums must not differ between builds.
+
+## Session 91: the icon
+
+```bash
+NODE_PATH=$(npm root -g) node tools/icons.js      # extension/icons/*.png from reflashed.svg
+```

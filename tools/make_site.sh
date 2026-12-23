@@ -3,7 +3,7 @@
 # Needs the release player (airwasm/player/release.sh -> $AIR_WASM, default /home/user/dl/air/w/pl/air_player.opt.wasm).
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${1:-/tmp/flash-wasm-site.zip}"
+OUT="${1:-/tmp/reflashed-site.zip}"
 AIR_WASM="${AIR_WASM:-/home/user/dl/air/w/pl/air_player.opt.wasm}"
 [ -f "$AIR_WASM" ] || { echo "no $AIR_WASM (build it with airwasm/player/build.sh + release.sh)"; exit 1; }
 rm -rf "$R/site/assets" "$R/site/js"; mkdir -p "$R/site/assets/fonts" "$R/site/js/air" "$R/site/js/vendor/7css" "$R/site/js/vendor/fonts"
@@ -20,13 +20,13 @@ cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.j
 # context menu's Settings opens the HTML stand-in panel
 SETTINGS_SWF="${SETTINGS_SWF:-/home/user/dl/air/w/fp35/settings.swf}"
 if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$R/site/assets/settings.swf"; else echo "note: no $SETTINGS_SWF, Settings uses the HTML panel"; fi
-cp "$R/web/flashwasm.js" "$R/site/flashwasm.js"; cp "$R/tools/tests/st3dtri60.swf" "$R/tools/tests/hover.swf" "$R/site/assets/"   # demo.html test SWFs (our own)
-T="$(mktemp -d)"; mkdir "$T/flash-wasm-site"; cp -r "$R/site/." "$T/flash-wasm-site/"
+cp "$R/web/reflashed.js" "$R/site/reflashed.js"; cp "$R/extension/icons/reflashed.svg" "$R/site/reflashed.svg"; cp "$R/tools/tests/st3dtri60.swf" "$R/tools/tests/hover.swf" "$R/site/assets/"   # demo.html test SWFs (our own)
+T="$(mktemp -d)"; mkdir "$T/reflashed-site"; cp -r "$R/site/." "$T/reflashed-site/"
 mkdir -p "$(dirname "$OUT")"; rm -f "$OUT"
 (cd "$T" && python3 -c "
 import zipfile,os,sys
 z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED)
-for d,_,fs in os.walk('flash-wasm-site'):
+for d,_,fs in os.walk('reflashed-site'):
     for f in sorted(fs):
         p=os.path.join(d,f); z.write(p, p, zipfile.ZIP_STORED if p.endswith('.br') else zipfile.ZIP_DEFLATED)
 " "$OUT")

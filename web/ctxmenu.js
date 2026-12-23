@@ -57,11 +57,11 @@
   async function showDefault(st, x, y, canvas) {
     const q = st.quality || 'high';
     const items = [{ id: 'q', label: 'Quality', children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: q === k, label: k[0].toUpperCase() + k.slice(1) })) },
-      { id: 'settings', label: 'Settings...', divider: true }, { id: 'about', label: 'About Flash WASM' }];
+      { id: 'settings', label: 'Settings...', divider: true }, { id: 'about', label: 'About Reflashed' }];
     if (st.flashMenu) items.splice(0, items.length, ...st.flashMenu);
     const it = await show(x, y, items); if (canvas && canvas.dataset) canvas.dataset.menu = it ? it.id : 'cancel';
     if (!it) return; if (/^q:/.test(it.id)) st.quality = it.id.slice(2);
-    if (it.id === 'about') alert('Flash WASM: Adobe Flash Player 32 (PPAPI) lifted to WebAssembly.');
+    if (it.id === 'about') alert('Reflashed: Adobe Flash Player 32 (PPAPI) lifted to WebAssembly.');
     if (st.onMenu) st.onMenu(it);
   }
   // Flash's own menu (PPB_Flash_Menu tree {type:0 normal,1 checkbox,2 separator,3 submenu; id, name, enabled, checked, sub}) -> items for show(); separator = divider on the previous item; checkbox state = 7.css radio-style check

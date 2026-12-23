@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Flash on WebAssembly",
-  "short_name": "Flash Wasm",
+  "name": "Reflashed",
+  "short_name": "Reflashed",
   "version": "0.1.0",
   "description": "Plays Flash movies and games on web pages, in place of Flash Player and Ruffle.",
   "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },

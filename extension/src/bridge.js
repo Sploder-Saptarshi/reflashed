@@ -2,7 +2,7 @@
 // script of the page runs. Compiling happens here because a page's Content-Security-Policy may forbid WebAssembly; the event is
 // synchronous, so the ActionScript JIT gets its module at once.
 (() => {
-  const D = document, chan = 'fw' + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const D = document, chan = 'rf' + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const share = (x) => (typeof cloneInto === 'function' ? cloneInto(x, window) : x);   // Firefox: the page may not read our objects
   const tell = (d) => D.dispatchEvent(new CustomEvent(chan + 'a', { detail: share(d) }));
   const url = (n) => chrome.runtime.getURL('player/assets/' + n);
@@ -37,6 +37,6 @@
     if (d.sync) { try { tell({ id: d.id, value: sync[d.op](d) }); } catch (x) { tell({ id: d.id, error: String(x.message || x) }); } return; }
     Promise.resolve().then(() => later[d.op](d)).then((value) => tell({ id: d.id, value }), (x) => tell({ id: d.id, error: String((x && x.message) || x) }));
   });
-  const hello = () => D.dispatchEvent(new CustomEvent('flashwasm-hi', { detail: chan }));
-  D.addEventListener('flashwasm-hello', hello, { once: true }); hello();
+  const hello = () => D.dispatchEvent(new CustomEvent('reflashed-hi', { detail: chan }));
+  D.addEventListener('reflashed-hello', hello, { once: true }); hello();
 })();

@@ -1,4 +1,6 @@
-# flash-wasm-recomp
+<img src="extension/icons/reflashed.svg" alt="" width="96">
+
+# Reflashed
 
 Flash content on WebAssembly, built from Adobe AIR 32's own runtime bitcode.
 
@@ -9,7 +11,7 @@ from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles metho
 
 - `airwasm/`: the player (host, platform layer, Objective-C runtime and frameworks, JIT, web pages)
 - `tools/air/`: the retarget passes (FreezeLayout, AsmFix, ObjcLower, GcSpill) and the analysis/lift tools
-- `web/`: `<flash-wasm-player>` polyfill (`flashwasm.js`), GL ES -> WebGL (`gles2.js`), context menu
+- `web/`: `<reflashed-player>` polyfill (`reflashed.js`), GL ES -> WebGL (`gles2.js`), context menu
 - `site/`: the deployable site (`tools/make_site.sh` fills `assets/` and `js/`)
 - `extension/README.md`: the Chrome and Firefox extension
 - `docs/API.md`: putting the player on a page: configuration and JavaScript methods

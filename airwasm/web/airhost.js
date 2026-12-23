@@ -247,8 +247,8 @@
     const eiAdded = new Map();   // callback name -> the function put on o.eiTarget
     const eiAddCallback = (name) => {
       const t = o.eiTarget; if (!t) return;
-      (t.__eiCbs || (t.__eiCbs = new Set())).add(name);   // <flash-wasm-player>.callbacks
-      if (t.dispatchEvent && typeof CustomEvent !== 'undefined') t.dispatchEvent(new CustomEvent('flashwasm-callback', { detail: { name } }));
+      (t.__eiCbs || (t.__eiCbs = new Set())).add(name);   // <reflashed-player>.callbacks
+      if (t.dispatchEvent && typeof CustomEvent !== 'undefined') t.dispatchEvent(new CustomEvent('reflashed-callback', { detail: { name } }));
       t[name] = (...args) => {
         const req = '<invoke name="' + xmlEsc(name) + '" returntype="xml"><arguments>' + args.map((a) => toXML(a)).join('') + '</arguments></invoke>';
         const p = alloc(enc.encode(req + '\0')); let r;
@@ -337,7 +337,7 @@
     };
     const audio = new Map(); let audioIds = 0, actx, closed = false;
     // at the player's own rate, so the buffers join without being resampled one by one
-    // everything goes through one volume control: setVolume, 0 to 1 (<flash-wasm-player>.volume)
+    // everything goes through one volume control: setVolume, 0 to 1 (<reflashed-player>.volume)
     let master = null, volume = 1;
     const output = (ac) => { if (!master) { master = ac.createGain(); master.gain.value = volume; master.connect(ac.destination); } return master; };
     const setVolume = (v) => { volume = v; if (master) master.gain.value = v; };
@@ -742,13 +742,13 @@
 
     const BUNDLE = '/var/mobile/Containers/Bundle/Application/AIR/AIRApp.app';
     // The app's home directory (SharedObjects, files the movie writes under Documents and Library) lasts between visits:
-    // o.store (a Storage, normally localStorage) keeps each file as base64 under "fwair:<o.storeKey>:<path in home>",
+    // o.store (a Storage, normally localStorage) keeps each file as base64 under "reflashed:<o.storeKey>:<path in home>",
     // written once per frame for the files that changed. o.storeKey scopes it, as Flash Player scopes SharedObjects to the
     // SWF's domain and path. The Settings panel (airsettings.js) shows and clears it.
     // SharedObjects (Documents/#SharedObjects/<random>/<site>/<path>/<name>.sol, Flash Player's layout) are kept for
-    // every movie on the page's origin under "fwair:so:<path in home>", so movies of one site share them through
-    // localPath as in Flash Player; the app's other files stay per movie under "fwair:<o.storeKey>:<path in home>".
-    const HOME = '/var/mobile/Containers/Data/Application/AIR', store = o.store || null, prefix = 'fwair:' + (o.storeKey || '') + ':', soPrefix = 'fwair:so:';
+    // every movie on the page's origin under "reflashed:so:<path in home>", so movies of one site share them through
+    // localPath as in Flash Player; the app's other files stay per movie under "reflashed:<o.storeKey>:<path in home>".
+    const HOME = '/var/mobile/Containers/Data/Application/AIR', store = o.store || null, prefix = 'reflashed:' + (o.storeKey || '') + ':', soPrefix = 'reflashed:so:';
     const keyOf = (rel) => (rel.startsWith('/Documents/#SharedObjects/') ? soPrefix : prefix) + rel;
     const dirty = new Map(); let restoring = false;
     const b64 = (u) => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(t); };

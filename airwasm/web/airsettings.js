@@ -10,7 +10,7 @@
 // window.FlashSettings = { open(player, panel), show(player, panel), about(player), get(), limitBytes(url), privacy(url),
 //   playerSetting(name), requestStorage(player, req), requestPrivacy(player, answer) }
 (function () {
-  const KEY = 'fwair.settings:' + location.origin;
+  const KEY = 'reflashed.settings:' + location.origin;
   const LIMITS = [['None', -1], ['10 KB', 10], ['100 KB', 100], ['1 MB', 1000], ['10 MB', 10000], ['Unlimited', -2]];   // the HTML dialog's list: klimit values
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
   const DOM = { klimit: 100 }, PLAYER = { gain: 50 };   // Flash Player's defaults: 100 KB, microphone gain 50
@@ -35,9 +35,9 @@
     const u = url || location.href, h = hostOf(u), d = domain(h), s = isSecure(u) ? 'Secure' : '';
     return d['always' + s] ? (d['allow' + s] ? 'allow' : 'deny') : session[h + s] || 'ask';
   }
-  // what a site's SharedObjects take: airhost.js keeps them as "fwair:so:/Documents/#SharedObjects/<random>/<site>/..."
+  // what a site's SharedObjects take: airhost.js keeps them as "reflashed:so:/Documents/#SharedObjects/<random>/<site>/..."
   // (base64, counted as stored: / 4 * 3); Flash Player names a site's folder after its host (#localhost for localhost)
-  const isSite = (k, host) => k.startsWith('fwair:so:') && (k.includes('/' + host + '/') || k.includes('/#' + host + '/'));
+  const isSite = (k, host) => k.startsWith('reflashed:so:') && (k.includes('/' + host + '/') || k.includes('/#' + host + '/'));
   function used(host) {
     const s = ls(); let n = 0, files = 0; if (!s) return [0, 0];
     for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k && isSite(k, host) && k.endsWith('.sol')) { n += (s.getItem(k) || '').length * 3 / 4; files++; } }
@@ -132,7 +132,7 @@
   // over the movie, as SettingsManager::ShowSettings shows it (a modal layer: the movie gets no input meanwhile). The
   // panel's body is 213 x 136; Flash Player draws its shadow, and the movie behind it, darkened by 30%.
   // The page is SettingsManager's part (HandleSettingsDialog): it gives the movie the settings it keeps, and gets them
-  // back as flashwasm-settings.invalid URLs (fp35settings.py) whenever one changes, with the movie's answer:
+  // back as reflashed-settings.invalid URLs (fp35settings.py) whenever one changes, with the movie's answer:
   // 'ok' (Close), 'allow', 'klimit', ...
   const W = 215, H = 138, BODY_W = 213, BODY_H = 136, SHADE = 'rgba(0,0,0,.298)';
   const NUM = ['panel', 'gain', 'klimit'], BOOL = ['echosuppression', 'safefullscreen', 'allow', 'allowSecure', 'always', 'alwaysSecure'];
@@ -185,7 +185,7 @@
     if (req) pending = req.answer;
     const val = (k, v) => (v === '' || v === 'undefined' ? undefined : NUM.includes(k) ? Number(v) : BOOL.includes(k) ? v === 'true' : v);
     const respond = (u) => {
-      const m = /^http:\/\/flashwasm-settings\.invalid\/([^?]*)\??(.*)$/.exec(u);
+      const m = /^http:\/\/reflashed-settings\.invalid\/([^?]*)\??(.*)$/.exec(u);
       if (!m) { if (!req && /^https?:/.test(u)) (so.openURL || ((x) => window.open(x, '_blank')))(u, '_blank'); return; }   // the panel's help button
       if (open_ !== w) return;
       const p = {}, d = {}; for (const [k, v] of new URLSearchParams(m[2])) { const o = k.startsWith('ps_') ? p : k.startsWith('ds_') ? d : null, n = k.slice(3), x = val(n, v); if (o && x !== undefined) o[n] = x; }
@@ -304,19 +304,20 @@
     dialog('Adobe Flash Player Settings', body, 340, player);
   }
   // Flash Player's About box: the dialog of its Windows projector (333 x 72 dialog units of MS Sans Serif 8, so 1.5 x 1.625 pixels each), whose
-  // controls keep the classic look. The icon is drawn here; what this player adds is on the first line and in its tooltip.
+  // controls keep the classic look. The icon is Reflashed's (extension/icons/reflashed.svg); what this player adds is on the first line and in its tooltip.
   function about(player) {
     const js = player && player.host && player.host.jitStats, at = (x, y, w, h) => `position:absolute;margin:0;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
     const F = "font:11px/13px 'Microsoft Sans Serif','MS Sans Serif',Tahoma,Arial,'Liberation Sans',sans-serif;color:#000;white-space:normal;";
-    const body = el(`<svg style="${at(12, 13, 30, 29)}" viewBox="0 0 30 29"><defs><linearGradient id="fs-ab" x2="0" y2="1"><stop stop-color="#e2231a"/><stop offset="1" stop-color="#9b0a0d"/></linearGradient></defs>
-<path fill="url(#fs-ab)" stroke="#7a0a0a" d="M.5.5h29v28H.5z"/><path fill="none" stroke="#fff" stroke-width="3.4" d="M22 6.7c-4.6 0-5.900 3-7 7.300-1.200 4.700-2.300 8-6.500 8.300M12.700 14.300h6.600"/></svg>
-<p class="fs-name" style="${F}${at(48, 11, 207, 13)}">Adobe Flash Player 32 (Flash WASM)</p>
+    const body = el(`<svg style="${at(12, 13, 30, 29)}" viewBox="0 0 256 256"><defs><linearGradient id="fs-ab" gradientUnits="userSpaceOnUse" x1="83.6" y1="8.2" x2="172.4" y2="248"><stop stop-color="#01752b"/><stop offset=".48" stop-color="#065b25"/><stop offset="1" stop-color="#053a18"/></linearGradient>
+<radialGradient id="fs-ac" gradientUnits="userSpaceOnUse" cx="34" cy="40" r="197.2"><stop offset=".06" stop-color="#009e3a" stop-opacity=".85"/><stop offset=".32" stop-color="#009e3a" stop-opacity=".65"/><stop offset=".69" stop-color="#009e3a" stop-opacity=".35"/><stop offset="1" stop-color="#137738" stop-opacity="0"/></radialGradient></defs>
+<path fill="url(#fs-ab)" d="M0 0h256v256H0z"/><path fill="url(#fs-ac)" d="M0 0h256v256H0z"/><path fill="#fff" d="M216.4 146.25 222.6 102.45 207.35 108.45 204.2 104.05Q164.7 44 50.55 90.45L29.4 98.65 130.3 193.7 150.75 172.05 87.3 112.2Q104.55 106.55 119 104.35 160.2 98.05 178.5 119.75L165.5 124.85Z"/></svg>
+<p class="fs-name" style="${F}${at(48, 11, 207, 13)}">Adobe Flash Player 32 (Reflashed)</p>
 <p style="${F}${at(48, 31, 207, 13)}">http://www.adobe.com</p>
 <p style="${F}${at(48, 50, 444, 13)}">Copyright 1996-2020 Adobe.&nbsp; All Rights Reserved.</p>
 <p style="${F}${at(48, 70, 444, 26)}">Adobe and Flash are either trademarks or registered trademarks in the United States and/or other countries.</p>
 <button type="button" class="fs-ok" style="all:initial;${F}${at(418, 11, 71, 23)};box-sizing:border-box;text-align:center;line-height:19px;background:#f0f0f0;border:1px solid #646464;box-shadow:inset 1px 1px #fff,inset -1px -1px #696969,inset -2px -2px #a0a0a0">OK</button>`);
     body.style.cssText = 'position:relative;width:500px;height:117px';
-    body.querySelector('.fs-name').title = `Flash WASM: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;
+    body.querySelector('.fs-name').title = `Reflashed: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;
     const ok = body.querySelector('.fs-ok'); ok.addEventListener('click', close);
     const w = dialog('Adobe Flash Player 32', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.querySelector('.window').style.width = 'auto'; w.place(); ok.focus({ preventScroll: true });
   }

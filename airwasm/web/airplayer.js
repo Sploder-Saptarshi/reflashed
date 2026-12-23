@@ -1,6 +1,6 @@
 // One AIR-engine Flash player on a canvas: air_player.wasm with the SWF packaged as an AIR app bundle (airhost.js),
 // WebGL2 through airgl.js / gles2.js, input, the context menu (ctxmenu.js) and the Settings panel (airsettings.js).
-// Used by the test page (air.js) and the <flash-wasm-player> element (web/flashwasm.js, engine "air").
+// Used by the test page (air.js) and the <reflashed-player> element (web/reflashed.js, engine "air").
 //
 // AIRPlayer.start(canvas, o) -> player object, running:
 //   o.swf           SWF bytes (ArrayBuffer or Uint8Array)       o.swfUrl   its absolute URL (relative loads, storage)
@@ -189,7 +189,7 @@
     // the character can change while it is held (Shift let go first); auto-repeat sends more downs, as on the desktop player
     const held = new Map(), phys = (e) => e.code || e.key;
     // the Settings panel is modal: while it is up, only its own player gets keys (it sits beside the canvas, in the
-    // element's shadow root under <flash-wasm-player>)
+    // element's shadow root under <reflashed-player>)
     const modal = () => { const rt = canvas.getRootNode(), m = (rt.getElementById ? rt : document).getElementById('flash-settings'); return !!m && !(keys !== window && m.contains(keys)); };
     // while the context menu is open the movie keeps running but gets no keys or mouse events, as on the desktop player
     // (only the releases of what was already down)

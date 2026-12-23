@@ -17,7 +17,7 @@ quality, stored data, camera, links and the socket proxy (`tools/socketproxy.js`
 
 | File | Runs in | Does |
 | --- | --- | --- |
-| `page.js`, `player/flashwasm.js` | the page's world, before its scripts | the same player as on a site; `window.RufflePlayer` answers with Ruffle's API and keeps other copies quiet |
+| `page.js`, `player/reflashed.js` | the page's world, before its scripts | the same player as on a site; `window.RufflePlayer` answers with Ruffle's API and keeps other copies quiet |
 | `bridge.js` | the content script world | gives `page.js` the player's files, compiles WebAssembly where the page's policy forbids it |
 | `background.js` | background | registers the scripts, sends `.swf` addresses to `player.html`, loads across sites |
 | `policy.js` | background, `player.html` | what a movie may load across sites |

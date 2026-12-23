@@ -7,7 +7,7 @@
 #    always, klimit, ...), the two SharedObjects SettingsAccess and the movie share in Flash Player: here objects filled
 #    from FlashVars ps_* and ds_*. The page keeps them (airsettings.js);
 #  - every 20 ms, a set AlertResponse (the movie's answer: 'klimit', 'allow', 'ok', ...) or a changed setting goes to the
-#    page with getURL("http://flashwasm-settings.invalid/<answer>?<all settings>"), which the page intercepts;
+#    page with getURL("http://reflashed-settings.invalid/<answer>?<all settings>"), which the page intercepts;
 #  - the one question the movie asks the player directly, { query: "defaultMicrophone" }, answered at once by a watch;
 #  - the browser gives the devices' names only with its permission: when the list changes while a tab shows it, the tab's
 #    menu gets the new one (the page puts the device in use first);
@@ -80,7 +80,7 @@ for obj, pre, keys in (('fwPlayer', 'ps_', PS), ('fwDomain', 'ds_', DS)):
 code += setv('SharedObject', callf('Object'))
 code += setm(v('SharedObject'), 'getLocal', func(['name', 'path'], ifnot(v('name') + P('settings') + EQ2, v('fwDomain') + RET) + v('fwPlayer') + RET))
 # function fwReport() { s = <state>; if (AlertResponse != undefined || s != fwState) { fwState = s; getURL(...); AlertResponse = undefined; } }
-send = setv('fwState', v('fwNow')) + geturl2(add('http://flashwasm-settings.invalid/', v('AlertResponse'), '?', v('fwNow')), '_self') + setv('AlertResponse', None)
+send = setv('fwState', v('fwNow')) + geturl2(add('http://reflashed-settings.invalid/', v('AlertResponse'), '?', v('fwNow')), '_self') + setv('AlertResponse', None)
 body = setv('fwNow', add(*state)) + ifnot(v('AlertResponse') + P(None) + EQ2 + v('fwNow') + v('fwState') + EQ2 + b'\x10', send)
 code += setv('fwReport', func([], body))
 # watch("AlertResponse", function (name, was, is) { if (is.query != undefined) is.response = is_mic; return is; })

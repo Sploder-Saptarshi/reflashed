@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Flash content on WebAssembly from Adobe AIR 32's runtime: the iOS runtime's armv7 LLVM bitcode
+Reflashed: Flash content on WebAssembly from Adobe AIR 32's runtime: the iOS runtime's armv7 LLVM bitcode
 (AIR SDK 32.0.0.116, `libRuntimeInterpreter.arm-air.a`) retargeted to wasm32, with AVM1 lifted from Flash
 Player 35 (arm64 Debugger build) and an AS3 JIT (avmplus CodegenLIR + a LIR -> wasm back end).
 The Flash Player 32 x86 recompilation was removed in Session 70 (last at commit 008201f).
@@ -39,7 +39,7 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
   `air.html`, harnesses `airtest.js`, `aircorpus.js`, `airfps.js`.
 - `airwasm/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `airwasm/player/build_ff.sh`, Session 80);
   H.264 goes to the browser's hardware decoder first (WebCodecs, Session 81).
-- `web/`: `flashwasm.js` (`<flash-wasm-player>`), `gles2.js` + `gles2_sigs.json`, `ctxmenu.js/.css`, `swfsize.js`,
+- `web/`: `reflashed.js` (`<reflashed-player>`), `gles2.js` + `gles2_sigs.json`, `ctxmenu.js/.css`, `swfsize.js`,
   `eltest.js` (element API tests with tools/tests/pages).
 - `extension/`: the Chrome and Firefox extension (`tools/make_extension.sh`, tests in `tools/tests/extension`, Session 85).
 

@@ -1,14 +1,14 @@
 <!doctype html><meta charset=utf-8><title>api</title>
 <style>body{background:#0000ff;margin:0}</style>
-<script>window.FlashWasm = { config: { autoplay: 'on', socketProxy: 'ws://nowhere/{host}/{port}' } };</script>
-<script src="/flashwasm.js"></script><body>
+<script>window.Reflashed = { config: { autoplay: 'on', socketProxy: 'ws://nowhere/{host}/{port}' } };</script>
+<script src="/reflashed.js"></script><body>
 <script>
 // the plug-in's JavaScript methods and the HTML parameters on tools/tests/pageapi.swf: PAGE=api node web/eltest.js
 const R = window.RESULTS = {}, sl = (ms) => new Promise((r) => setTimeout(r, ms));
 const chk = (n, ok, d) => { R[n] = ok ? 'ok' : 'FAIL ' + JSON.stringify(d); console.log('CHK ' + n + ' ' + R[n]); };
 const eq = (n, a, b) => chk(n, JSON.stringify(a) === JSON.stringify(b), a);
 async function movie(attrs, w = 200, h = 100, config) {
-  const p = document.createElement('flash-wasm-player'); for (const k in attrs) p.setAttribute(k, attrs[k]);
+  const p = document.createElement('reflashed-player'); for (const k in attrs) p.setAttribute(k, attrs[k]);
   p.style.cssText = `width:${w}px;height:${h}px;display:block`; document.body.append(p); await p.load('/tests/pageapi.swf', { config }); await sl(700); return p;
 }
 const px = async (p, x, y) => (await p.probe(x, y));
@@ -44,7 +44,7 @@ const px = async (p, x, y) => (await p.probe(x, y));
     p = await movie({}, 200, 100, { flashVars: { a: 'x y', score: 9 }, urlRewrites: [[/vars\.txt$/, 'vars.txt?1']], volume: 0.5 }); eq('config flashVars', p.GetVariable('a'), 'x y'); eq('config volume', p.volume, 0.5);
     p.LoadMovie(1, '/tests/pageapi.swf'); await sl(1000); eq('LoadMovie', p.GetVariable('_level1.score'), '5'); eq('T methods on levels', p.TCurrentFrame('_level1'), 0); p.destroy(); p.remove();
     p = await movie({ play: 'false', quality: 'low' }); eq('quality', p.GetVariable('_quality'), 'LOW'); p.destroy(); p.remove();
-    p = document.createElement('flash-wasm-player'); document.body.append(p); await p.load('/tests/eitest.swf'); await sl(1500); p.SetVariable('a', 1); eq('AS3 movie', [p.GetVariable('a'), p.TotalFrames(), p.TGetProperty('/', 0)], ['1', 1, '0']); await sl(300); eq('still running', p.isPlaying, true);
+    p = document.createElement('reflashed-player'); document.body.append(p); await p.load('/tests/eitest.swf'); await sl(1500); p.SetVariable('a', 1); eq('AS3 movie', [p.GetVariable('a'), p.TotalFrames(), p.TGetProperty('/', 0)], ['1', 1, '0']); await sl(300); eq('still running', p.isPlaying, true);
   } catch (e) { chk('exception', false, String(e && e.stack || e)); }
   window.TESTDONE = true;
 })();

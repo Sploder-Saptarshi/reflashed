@@ -9,7 +9,7 @@ SETTINGS_SWF="${SETTINGS_SWF:-/home/user/dl/air/w/fp35/settings.swf}"
 for B in chrome firefox; do
   D="$OUT/$B"; rm -rf "$D"; mkdir -p "$D/icons" "$D/player/assets/fonts" "$D/player/js/air" "$D/player/js/vendor/7css"
   cp "$R"/extension/src/*.{js,html,css} "$D/"; cp "$R"/extension/icons/*.png "$D/icons/"
-  cp "$R/web/flashwasm.js" "$D/player/"; cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$D/player/js/"; cp "$R"/web/vendor/7css/* "$D/player/js/vendor/7css/"
+  cp "$R/web/reflashed.js" "$D/player/"; cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$D/player/js/"; cp "$R"/web/vendor/7css/* "$D/player/js/vendor/7css/"
   cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
   cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$D/player/assets/"; cp "$R"/airwasm/web/fonts/* "$D/player/assets/fonts/"
   cp "$AIR_WASM" "$D/player/assets/air_player.wasm"; if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$D/player/assets/settings.swf"; fi
@@ -20,15 +20,15 @@ import json, os, sys
 m = json.load(open(sys.argv[1]))
 if sys.argv[3] == 'firefox':
     del m['minimum_chrome_version']; m['background'] = {'scripts': ['settings.js', 'policy.js', 'background.js']}
-    m['web_accessible_resources'][0]['resources'] += ['page.js', 'player/flashwasm.js', 'player/js/*']   # legacy.js, bridge.js
-    m['browser_specific_settings'] = {'gecko': {'id': 'flash-wasm@flash-wasm-recomp', 'strict_min_version': '115.0' if os.path.exists(os.path.join(os.path.dirname(sys.argv[2]), 'player/assets/air_player_nt.wasm')) else '121.0', 'data_collection_permissions': {'required': ['none']}}}
+    m['web_accessible_resources'][0]['resources'] += ['page.js', 'player/reflashed.js', 'player/js/*']   # legacy.js, bridge.js
+    m['browser_specific_settings'] = {'gecko': {'id': 'reflashed@reflashed', 'strict_min_version': '115.0' if os.path.exists(os.path.join(os.path.dirname(sys.argv[2]), 'player/assets/air_player_nt.wasm')) else '121.0', 'data_collection_permissions': {'required': ['none']}}}
 json.dump(m, open(sys.argv[2], 'w'), indent=2)
 P
-  rm -f "$OUT/flash-wasm-$B.zip"; (cd "$D" && python3 -I -c "
+  rm -f "$OUT/reflashed-$B.zip"; (cd "$D" && python3 -I -c "
 import os, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=9)
 for d, _, fs in os.walk('.'):
     for f in sorted(fs): z.write(os.path.join(d, f))
-" "$OUT/flash-wasm-$B.zip")
+" "$OUT/reflashed-$B.zip")
 done
 ls -l "$OUT"/*.zip

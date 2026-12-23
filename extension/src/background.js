@@ -20,7 +20,7 @@ async function applyNow() {
   if (s.enabled) {
     const excludeMatches = LEAVE_ALONE.concat(Object.keys(s.off).map((h) => `*://${h}/*`));
     const base = { matches: ['<all_urls>'], excludeMatches, allFrames: true, runAt: 'document_start', persistAcrossSessions: true };
-    const scripts = [{ ...base, id: 'bridge', js: ['bridge.js'] }, MAIN ? { ...base, id: 'page', js: ['page.js', 'player/flashwasm.js'], world: 'MAIN' } : { ...base, id: 'page', js: ['legacy.js'] }];
+    const scripts = [{ ...base, id: 'bridge', js: ['bridge.js'] }, MAIN ? { ...base, id: 'page', js: ['page.js', 'player/reflashed.js'], world: 'MAIN' } : { ...base, id: 'page', js: ['legacy.js'] }];
     try { await chrome.scripting.registerContentScripts(scripts.map((c) => ({ ...c, matchOriginAsFallback: true }))); }   // srcdoc and blob: frames too
     catch (e) { await chrome.scripting.registerContentScripts(scripts); }   // Firefox, Chrome before 119
   }
@@ -46,7 +46,7 @@ async function takeover(on) {
 }
 // a browser that knows the condition refuses an empty list of headers; one that doesn't refuses or ignores the whole key
 async function headerRules() {
-  const dnr = chrome.declarativeNetRequest, rule = (h) => ({ removeRuleIds: [9], addRules: [{ id: 9, action: { type: 'allow' }, condition: { urlFilter: '|http://flashwasm.invalid/', responseHeaders: h } }] });
+  const dnr = chrome.declarativeNetRequest, rule = (h) => ({ removeRuleIds: [9], addRules: [{ id: 9, action: { type: 'allow' }, condition: { urlFilter: '|http://reflashed.invalid/', responseHeaders: h } }] });
   try { await dnr.updateDynamicRules(rule([{ header: 'x-any' }])); } catch (e) { return false; }
   try { await dnr.updateDynamicRules(rule([])); return false; } catch (e) { return true; } finally { await dnr.updateDynamicRules({ removeRuleIds: [9] }); }
 }

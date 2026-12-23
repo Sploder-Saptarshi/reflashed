@@ -1,16 +1,16 @@
 <!doctype html><meta charset=utf-8><title>swfpage</title>
-<!-- one <flash-wasm-player> with ?swf=name.swf (from tools/tests); web/eltest.js STEPS=... drives it (resize / right-click / menu pick / screenshots), REPORT lines from report?m= are logged by the harness -->
-<script>window.FlashWasm = { config: { autoplay: 'on', verbose: /verbose=1/.test(location.search) } };
+<!-- one <reflashed-player> with ?swf=name.swf (from tools/tests); web/eltest.js STEPS=... drives it (resize / right-click / menu pick / screenshots), REPORT lines from report?m= are logged by the harness -->
+<script>window.Reflashed = { config: { autoplay: 'on', verbose: /verbose=1/.test(location.search) } };
 window.eiReport = (m) => console.log('EIREPORT ' + m); window.eiTest = (x) => x; window.eiReady = () => {};</script>
 <script>if (/lshook=1/.test(location.search)) { const si = Storage.prototype.setItem, ri = Storage.prototype.removeItem; const hs = (v) => { let h = 0; for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) | 0; return h; };
   Storage.prototype.setItem = function (k, v) { if (/^ppvfs:/.test(k)) console.log('LSSET ' + k.slice(-34) + ' len=' + v.length + ' hash=' + hs(v) + ' t=' + Math.round(performance.now())); return si.call(this, k, v); };
   Storage.prototype.removeItem = function (k) { if (/^ppvfs:/.test(k)) console.log('LSDEL ' + k.slice(-34) + ' t=' + Math.round(performance.now())); return ri.call(this, k); }; }</script>
-<script src="/flashwasm.js"></script>
-<flash-wasm-player id="p" name="p" style="display:block;width:480px;height:300px"></flash-wasm-player>
+<script src="/reflashed.js"></script>
+<reflashed-player id="p" name="p" style="display:block;width:480px;height:300px"></reflashed-player>
 <script>
 const q = new URLSearchParams(location.search), w = q.get('w'), h = q.get('h'), p = document.getElementById('p');
 const prm = {}; for (const k of ['salign', 'scale']) if (q.has(k)) prm[k] = q.get(k);   // ?salign=&scale= forwarded to Flash as <embed> params
 if (w) p.style.width = w + 'px'; if (h) p.style.height = h + 'px';
-p.addEventListener('flashwasm-trace', (e) => console.log('TRACE ' + e.detail));
+p.addEventListener('reflashed-trace', (e) => console.log('TRACE ' + e.detail));
 p.load('/tests/' + (q.get('swf') || 'resize.swf'), { params: prm }).then(() => setTimeout(() => { window.READY = true; }, +(q.get('settle') || 3000)));
 </script>
