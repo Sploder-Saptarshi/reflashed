@@ -1,13 +1,10 @@
 # HOWTO
 
-**Session 70: the Flash Player 32 engine was removed.** Only the AIR engine is left (Sessions 59 and later; Session
-69 rebuilds it from scratch; Session 70 below). The Flash 32 sections (up to Session 58) are kept as a record: their
-scripts (build.sh, runtime/, tools/gen.py and the patchers, web/pp*.js, tools/corpus.js, tools/native ...) are at
-commit 008201f, the last commit with them (`git checkout 008201f -- <path>`).
+How to build, test and put the player on a page. After the first sections it goes by session (59 and later), the numbers of
+docs/NOTES.md. Sessions 1 to 58 were about the Flash Player 32 engine, removed in Session 70: their commands and scripts are
+at commit 008201f.
 
-Paths: repo `/home/user/flash-wasm-recomp`, lifted C + wasm in `/home/user/work/gen32p` (G), rebased ELF
-`/home/user/work/fp32/fp32.elf` (E, base 0x8000000) with `fp32.json`, original plugin
-`/home/user/work/fp32/npapi/libflashplayer.so`.
+`W` is the work directory (`~/air-build/w` after `tools/build_all.sh`; the examples say `/home/user/dl/air/w`).
 
 ## Build everything from scratch (start here)
 
@@ -28,248 +25,49 @@ and `AVMPLUS=~/air-build/avmplus` is needed to rebuild the JIT.
 Browser for the tests: any Playwright whose `chromium.launch()` works, or `CHROME=/path/to/chromium` (the
 `/home/user/work/nodetools` and `/tmp/chromium` paths further down are one machine's scratch install).
 
-## Build (incremental only, never a full recompile; never edit runtime/rt.h)
-    ELF=/home/user/work/fp32/fp32.elf JOBS=4 ./build.sh /home/user/work/gen32p
-Only changed chunks/shims are recompiled. A fresh lift: `python3 tools/gen.py $E $G` (~2.5 min lift, long compile);
-it reads `tools/extra_entries.txt` so on-demand lifted functions survive.
+## After a change
 
-## Run
-    cd /home/user/work/gen32p
-    WMODE=opaque RUN_SECS=5 node /home/user/flash-wasm-recomp/host/run.js flash.wasm /home/user/work/fp32/fp32.elf X.swf
-Frame goes to `/tmp/frame.ppm` (host_present, 0xAARRGGBB pixels), log to stdout (use `> /tmp/run.log`).
-`rt_dbg()` prints debug lines. Always wrap in `timeout` and tail.
+| Changed | Do |
+|---|---|
+| `web/`, `airwasm/web/` (JavaScript) | nothing: the tests serve the source files; `tools/make_site.sh` for the site |
+| `airwasm/objc`, `airwasm/plat`, `airwasm/rt`, `tools/air/airstubs.py` | `REARCHIVE=1 bash airwasm/player/build.sh $W` |
+| `airwasm/jit`, avmplus | delete the object in `$W/wj`, `bash airwasm/jit/build_jit.sh $W`, then `build.sh` as above |
+| `tools/air/irpatch.txt`, `weaken.txt` | `GCSPILL_SAFE=$W/nogc_full.txt bash tools/air/retarget.sh $W/bc7/<module>.bc $W/wa` for each module named, look for `$W/wa/<module>.fail`, then `build.sh` |
+| for release | `bash airwasm/player/release.sh $W`, `bash airwasm/player/variant.sh $W nt`, `bash tools/make_site.sh`, `bash tools/make_extension.sh` |
 
-## Iterate (lift missed indirect-call targets)
-    SWF=/abs/x.swf tools/iter.sh 30     # run, find "TRAP: call_ind_miss @0x..", gen.py --add, rebuild, repeat
-`gen.py --add` appends the address to tools/extra_entries.txt (commit it). ~30-60 s per iteration.
-Run python from the repo dir (`/tmp/dis.py` shadows stdlib `dis`).
+## Tests
 
-## Native reference (original plugin, i386, Xvfb, gdb)
-Setup (once): i386 libs (`dpkg --add-architecture i386; apt-get install libgtk2.0-0:i386 libx11-6:i386 gdb gcc-multilib`),
-Xvfb: `Xvfb :9 -screen 0 800x600x24 &`, export `DISPLAY=:9`.
-Host: `tools/native/host.c` (gcc -m32 NPAPI host; dlopen's the plugin and gtk, NPP_New/SetWindow/NewStream/Write,
-pumps the glib loop, then dumps the window with XGetImage to a PPM):
-    gcc -m32 -g -O0 -o /tmp/nat/host2 tools/native/host.c -ldl /usr/lib/i386-linux-gnu/libX11.so.6
-    DISPLAY=:9 WM=opaque NITER=500 /tmp/nat/host2 x.swf out.ppm
-gdb: `DISPLAY=:9 WM=opaque gdb -batch -x cmds.gdb --args /tmp/nat/host2 x.swf` with
-`set breakpoint pending on; b main; run; ` then break on the plugin address. Plugin is loaded at a random base:
-get it from `info proc mappings` / `info sharedlibrary`. **rebased address = native addr - load base + 0x8000000**.
-Example gdb scripts: `b gdk_draw_image` and print the GdkImage (see NOTES.md).
+`WASM=<player.wasm>` picks the player in all of them, `CHROME=<path>` the browser.
 
-## Regression tests
-    python3 tools/mktests.py     # writes tools/tests/{shapes,anim,as2,bitmap,text}.swf
-    tools/mkhx.sh                # AS3 tests from tools/tests/hx/*.hx (apt-get install haxe)
-    tools/native_ref.sh [names]  # regenerate native references tools/tests/*.ref.ppm
-    tools/difftest.sh [names]    # wasm vs native, PASS/FAIL per test (tools/cmp.py, tolerance 2/255)
-
-## Browser host
-Files: web/index.html (`?swf=URL`, file input, URL box), web/player.js (FlashPlayer class: fetches flash.wasm, fp32.elf, fp32.json, got.json
-from `assets/`, in-memory WASI incl. a virtual /etc/adobe/mms.cfg with AS3JIT=0, same NPAPI sequence as host/run.js, canvas via putImageData,
-setTimeout tick loop). Input in windowless mode (default wmode=opaque) is sent as XEvent structs (ButtonPress/Release, MotionNotify,
-KeyPress/Release) through NPP_HandleEvent; in wmode=window it goes through rt_gtk_input (GDK events).
-
-Headless test (builds nothing, needs a built flash.wasm in GEN):
-
-    cd web && GEN=/home/user/work/gen32p ELF_DIR=/home/user/work/fp32 node test.js
-
-It serves assets, opens shapes.swf, as3.swf and click.swf in Chromium (Playwright), screenshots the canvas to docs/web-*.png and clicks
-(100,100) in click.swf (red stage turns green in the click area; the test checks the pixel). Takes about 90 s.
-Rebuild test SWFs: `python3 tools/mktests.py` (hand-built SWFs) and `tools/mkhx.sh` (AS3 via haxe).
-
-## PPAPI player (FP 32.0.0.403, for Stage3D/WebGL)
-Target dirs: ELF /home/user/work/pp403/pp.elf (+pp.json), gendir /home/user/work/gen_pp (lift ~4 min, needs ~9 GB RAM, run alone; full build ~8 min, incremental ~1.5 min).
-- Regenerate PPB tables (needs the Pepper headers, see NOTES): `python3 -I tools/gen_ppb.py <ppapi/c dir> runtime/ppb_names.h host/gles2_sigs.json`.
-- Build + run: `tools/pp.sh [swf]` (env WMODE=direct, RUN_SECS, NOBUILD=1; PPB_TRACE=1 logs handled PPB calls; GL_TRACE=1 logs GLES2 calls; RT_DBG=1 logs file opens).
-- Missed indirect targets: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt G=/home/user/work/gen_pp ELF=/home/user/work/pp403/pp.elf WMODE=direct tools/iter.sh N`.
-  Bulk lift of switch-table cases: `objdump -d --no-show-raw-insn -M intel -j .text pp.elf > /tmp/pp.dis; python3 -I tools/jt_scan.py /tmp/pp.dis pp.elf > /tmp/jt.txt` then `python3 tools/gen.py pp.elf gen_pp --add $(cat /tmp/jt.txt)` (filter to instruction boundaries first).
-- Full switch-table scan (capstone, ~80 s): `python3 -I tools/jt_scan2.py /home/user/work/pp403/pp.elf > /tmp/jt3.txt`, then `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py /home/user/work/pp403/pp.elf /home/user/work/gen_pp --add @/tmp/jt3.txt` (@file accepted) and rebuild incrementally.
-- Browser: `node web/pptest.js st3d.swf docs/pp-st3d.png` (GEN=/home/user/work/gen_pp ELF_DIR=/home/user/work/pp403); serves web/pp.html (PepperPlayer, WebGL canvas).
-
-## PPAPI JSPI runs (session 6)
-Use node 24: `NODE="/home/user/work/node24/node_modules/node/bin/node --wasm-stack-switching-stack-size=131072 --liftoff-only --stack-size=60000"` (default in tools/pp.sh). Options: NODOC=1, PPURL=, PPPAGE=, DUMPAT=addr,addr, TRACE_RING=1 (/tmp/ring.txt), JDBG=1 (block/wake log), RUN_SECS, NOBUILD=1.
-
-- `gen.py --add @file`: the file must be ONE comma-separated line. Incremental lift of a miss: `GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <elf> <gen> --add <hex>` (<1 s) then `tools/pp.sh`. PPAPI GOT base is 0x8f12ff4.
-- Debug-print from a lifted chunk: add `extern void rt_dbg(unsigned,unsigned,unsigned);` and `rt_dbg(tag,a,b);` (log line `dbg <hex>`) to gen_pp/chunk_XXXXX.c, rerun tools/pp.sh (rebuilds it); restore the chunk afterwards.
-
-## PPAPI browser run with Stage3D (session 9)
-`node web/pptest.js st3d.swf docs/pp-st3d.png` (also st3dd.swf diagnostic, st3dtri.swf AGAL triangle; GEN/ELF_DIR default to gen_pp/pp403). Needs Chromium with JSPI (Playwright's 158 works).
-Env: WAIT=ms, PPB_TRACE=1, GLLOG=1, GLSRC=1, QS='&glerr=1'. Output lines `px:` (center pixel via readPixels) and `canvas:`; `[page] [L] ...` is the plugin log. Rebuild test SWFs:
-`haxe -swf out.swf -main Main -swf-version 11.8 -D swf-header=320:240:12:ffffff` on tools/tests/hx/*.hx (mkhx.sh uses version 11; use 11.8 for Stage3D). Misses: lift with
-`GEN_EXTRA=$PWD/tools/extra_entries_pp.txt python3 tools/gen.py <pp.elf> <gen_pp> --add <addr>` then `ELF=... ./build.sh <gen_pp>` (about 3 min wasm link).
-
-## PPAPI release build + input (session 10)
-`tools/pp_release.sh` (env SRC=gen_pp DST=gen_ppr OPT=1 for wasm-opt -Oz): copies the dev gendir (objects included), links with minimal exports + strip, prints gzip -9 and brotli sizes (needs `pip install brotli`).
-Test the release: `GEN=/home/user/work/gen_ppr node web/pptest.js st3d.swf out.png` (also st3dtri, st3dtex, st3ddepth, click, key). pptest env: `CLICK=100,100 KEYS=b CLICKWAIT=8000 PX="x,y;x,y"` (top-left coords).
-New test SWFs: st3dtex.swf, st3ddepth.swf from tools/tests/hx (`haxe -swf out.swf -main Main -swf-version 11.8 -D swf-header=320:240:12:ffffff`). Serve the release with `Content-Encoding: br` (12.9 MB).
-Note: tool-runner shells in this environment background any command after about 1 s; redirect output to a file and poll.
-
-## PPAPI audio, perf, size (session 11)
-- Audio: `AUDIO_WAV=/tmp/a.wav AUDIO_DBG=1 RUN_SECS=15 tools/pp.sh $PWD/tools/tests/tone.swf; python3 -I tools/wavchk.py /tmp/a.wav` (RMS, peak, zero-crossing Hz). Browser: `AUDIO=1 node web/pptest.js tone.swf out.png` prints an `audio:` line (rms/peak/hz of the WebAudio buffers).
-- Perf: `GEN=/home/user/work/gen_ppr WAIT=15000 PERF=20000 node web/pptest.js perf.swf o.png` prints `perf: {fps, meanMs, p50, p95, max}` (SwapBuffers cadence); add `PROF=/tmp/x.cpuprofile` (use GEN=gen_pp for names) and `python3 -I tools/cpuprof.py /tmp/x.cpuprofile`.
-- Settings panel perf (Session 47): `WAIT=5000 RCLICK=200,150 MENUCLICK='Settings...' MENUWAIT=3000 PERFLATE=1 PERF=5000 node web/pptest.js perf.swf o.png` measures fps with the panel open (PERFLATE = after RCLICK/MENUCLICK); `SEQ='r:200,150;m:Settings...;s:a.png;c:237,180'` scripts right-click/menu/click/screenshot steps. Hot-function names in profiles can be checked by wasm func index = imports(60) + code body index.
-- Release: `WOPT=1 PACK=1 tools/pp_release.sh` (link + wasm-opt -O1 + strip, ~7 min incremental; PACK writes flash.opt.wasm.br q11 and .gz). Serve with `GEN=/home/user/work/gen_ppr node web/serve_pp.js 8080` (Content-Encoding: br) and open `/?swf=/tests/tone.swf`.
-  Test the opt build: `GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 node web/pptest.js st3d.swf o.png`. (Do not pass OPT=1 to the script env: build.sh reads OPT as a clang flag; the wasm-opt switch is WOPT.)
-- Which functions run (pruning data): `node24 <flags> --trace-wasm-compilation-times host/run.js flash.wasm pp.elf x.swf 2>&1 | grep "Compiled function"`.
-
-## PPAPI media, fonts, input, pacing (session 12)
-- New test SWFs (tools/tests/hx, assets in tools/tests/hx/assets; `tools/mkhx.sh` copies them; Stage3D/media ones need `-swf-version 11.8`): snd, sndlcd, video (FLV Sorenson+MP3), video264 (H.264+AAC), textin (input TextField, device fonts, wheel).
-- Check video/audio: `AUDIO=1 DIFF=80,20,160,120 node web/pptest.js video264.swf o.png` (diff: = changed canvas pixels between snapshots; audio: = WebAudio rms/peak/hz). Input: `CLICK=100,25 KEYS=h,i WHEEL=100,100,-240 node web/pptest.js textin.swf o.png` (screenshot shows the text).
-- Lift misses in a PPAPI run: `SWF=video264.swf tools/iterpp.sh N` (pptest based; lifts the first call_ind_miss, rebuilds gen_pp incrementally, repeat). For function pointers stored through a GOT-base register or in vtables (.data.rel.ro absolute pointers) bulk-lift with
-  the scan described in NOTES Session 12 instead of one by one (each round trip is about 4 min). `gen.py --add @file` takes one comma-separated line.
-- Debug a trap in a lifted function: dump the object with `rt_dbg` from gen_pp/chunk_XXXXX.c (see Session 6 notes), restore the chunk, rebuild (incremental `ELF=/home/user/work/pp403/pp.elf ./build.sh /home/user/work/gen_pp`, ~1.5 min).
-- Release: `WOPT=1 PACK=1 tools/pp_release.sh` takes ~12 min now (the brotli q11 pack alone is ~5 min); pptest BR=1 serves the .br, so wait for `wrote .br` before testing with BR=1 (a stale .br from a previous run is served silently).
-
-## Corpus tests
-- `tools/mkcorpus.sh [names]` builds tools/tests/corpus/*.swf from tools/tests/corpus_src (haxe). `python3 -I tools/as2gen.py` writes the AS2 SWFs.
-- `PAR=3 TMO=40000 node tools/corpus.js` runs them in Chromium (env GEN, ELF_DIR, WASM, BR, OUT, MD, CDIR). Don't rebuild gen_pp during a run.
-- `tools/native_corpus.sh [names]` gives native verdicts (needs Xvfb :9 and /tmp/nat/host2).
-- Verdict: centre pixel green = pass, red (G=step, B=errorID) = fail.
-- Corpus debugging: `T.d(v)` in a test paints debug swatches, `tools/native_corpus.sh n; python3 -I tools/natvals.py n` prints fail codes and values from the native run; `T.verbose=true` T.logs every check (wasm, shown in MD msgs). `tools/native_corpus.sh` fails bd_encode/loader_img/snd_*/urlloader_bin for host reasons.
-
-## Ruffle corpus (session 15)
-`python3 -I tools/trace_patch.py /home/user/work/gen_pp` then incremental `ELF=... ./build.sh /home/user/work/gen_pp`; run `STRIDE=5 PAR=3 node tools/ruffle_run.js avm2` (results in /home/user/work/ruffle_runs/<kind>.jsonl; summarise with ruffle_runs/agg.py). Corpus data is untrusted: never copy into the repo.
-
-## Startup timing (session 16)
-`REPEAT=2 CACHE=1 GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 node web/pptest.js st3d.swf o.png` prints `loadN: wall .. marks {...}` (several loads in one context); a normal run prints `marks:`. `JSFLAGS=""` drops `--liftoff-only`. Page flags `?nostream` (arrayBuffer loader).
-
-## Runtime NanoJIT bridge (jit=1)
-- Needs flash.wasm built with `--growable-table` (build.sh does it; relink-only is enough).
-- `QS='&jit=1' TESTDIR=tools/tests/corpus node web/pptest.js longloop.swf /tmp/x.png`; `UNTIL=1` prints ms until the centre pixel is green; `EVAL='JSON.stringify(window.player.jit.stats)'` shows translated/failed counts.
-- Whole corpus: `QS='&jit=1' PAR=3 TMO=40000 node tools/corpus.js` (QS is appended to the page URL; per-test jit stats in the json).
-- Offline translator test: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` (`V=1` for failures). Logs: `JITX unsupported ...`.
-
-## JIT differential fuzzer (Session 22)
-Needs a venv with unicorn+capstone+numpy (`/home/user/work/venv`).
-- Native dumps: `python3 tools/jitsurvey/njit_diff.py corpus /home/user/work/jitdump/nat/d --seeds 100 [--fn SUBSTR] [--bisect]`
-- Synthetic edge cases: `python3 tools/jitsurvey/njit_diff.py synth --seeds 50 [--only alu|shift|sse|...]`
-- Functions JIT-compiled in the browser: run with `QS='&jit=1&jitdump=2' node web/pptest.js X.swf o.png > log` (console `JITD` chunks, works even if the page crashes), or `jitdump=1` with `EVAL='window.player.jit.dumps'`; then `njit_diff.py corpus log --bisect`.
-- JIT speed benchmark (Session 25): `tools/mkcorpus.sh jitbench; mv tools/tests/corpus/jitbench.swf tools/tests/`, then `QS='&jit=1' UNTIL=1 WAIT=60000 TESTDIR=tools/tests node web/pptest.js jitbench.swf o.png`; profile with `GEN=... WAIT=300 PERF=3500 PROF=x.json` + `tools/cpuprof.py`. Needs dispatch.c patched by `tools/tailcall.py` (`cache_install`) for the ci_install fast path.
-- Regression gate: `node tools/jitsurvey/njit_test.js /home/user/work/jitdump/nat/d` must stay 88/88.
-- JIT + try/catch (Session 23): NanoJIT code calls `_setjmp`; jit.js wraps such functions in `sj_run` and resumes at the setjmp return point. Check `stats.sj` via `EVAL='JSON.stringify(window.player.jit.stats)'`. If JIT pages abort with no RuntimeError, suspect an uncaught longjmp exception.
-
-### Release build with JIT
-`WOPT=1 PACK=1 nohup tools/pp_release.sh > log &` (~15 min with wasm-opt + brotli q11).
-Test: `QS="&jit=1" UNTIL=1 GEN=/home/user/work/gen_ppr WASM=flash.opt.wasm BR=1 TESTDIR=tools/tests/corpus node web/pptest.js longloop.swf o.png`.
-If the page hangs, check that the link has `--export=__wasm_call_ctors` (see NOTES Session 24b).
-
-## Standalone site (site/)
-`tools/make_site.sh [gen_dir] [out.zip]` copies the release `flash.opt.wasm.br`, pp.elf/pp.json, got.json, gles2_sigs.json and web/*.js into the gitignored `site/assets/` + `site/js/` and zips `site/` (default out: scratchpad `flash-wasm-site.zip`, ~16 MB). Unzip, `python3 serve.py [port]` (serves flash.wasm from the .br with `Content-Encoding: br`), open the URL, pick/drop a .swf (`?jit=1` for the JIT, `?swf=URL` also works). See site/README.txt. Works in Chrome/Edge 137+ and Firefox 153+ (Firefox <=152: pref `javascript.options.wasm_js_promise_integration`). Firefox testing: `BROWSER=firefox [QS='&jit=1'] node web/pptest.js st3d.swf o.png` (Playwright Firefox, installed with `npx playwright install firefox`; needs a GL display, wrap in `xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX"`; plain headless has no WebGL2). Re-run the script after changing web/*.js (it overwrites site/js).
-
-After a fresh lift of gen_pp, run `python3 tools/spinpatch.py <gen_dir>` before `build.sh` (adds the yield in the isolate-lock spin loop; idempotent, NOTES Session 27).
-
-### Key-press tests (pptest.js)
-`KEYS='Space@8000,Space@9000'` sends real key events (ms after CLICK), `KEYHOLD` hold ms, `SHOTS=ms,count` screenshots `<out>-N.png`, `EVALEND=js`. PERF measures after keys. Use `WAIT=8000` before `CLICK`. JIT: `NJIT_ROBUST=1|force` for tools/jitsurvey; `&jitforce`, `&norobust` in the page URL.
-
-
-## Threads (no-JSPI) variant (Session 29)
-Build: `cp` the gen_pp objects to `/home/user/work/gen_ppt` (everything except flash*.wasm), then `tools/link_threads.sh` (~1 min, relink only; never touches gen_pp/gen_ppr).
-Run: `GEN=/home/user/work/gen_ppt QUIET=1 WAIT=8000 QS='&threads=8' node web/pptest_t.js st3d.swf docs/ppt-st3d.png` (expected `px: [26,153,51,255]`; `FULL=1` keeps polling for 25 s, `LOGN=n` log length, `QS='&threads=0'` = single-worker cooperative mode (black), `QS='&verbose'` keeps CallOnMainThread log lines, `XARGS='--renderer-cmd-prefix=...'` extra chromium args, `JSF='--flag'` extra V8 flags). Prints `info:` (JSPI hidden/offered, shared memory, cross-origin isolation), marks, frames, px, baton hold stats. Page: `web/pp_t.html?swf=/tests/x.swf&threads=8` served with `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp`.
-
-Threads build additions (Session 33): `CLICK=x,y KEYS=Space@2500 CLICKWAIT=ms PX=x,y` (input), `VFSDUMP=1` (localStorage keys), `QS='&threads=8&prof'` + `PROFOUT=f.json` (host_block/wake ring + pump + swap times; prints `fps (last 5 s)`), `QS='&wasm=flash_t.opt.wasm'` (optimised threads wasm), `BROWSER=firefox` under `xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX"` (JSPI pref off). Release wasm for the site: `EXPORTS=min WOPT=1 OUT=flash_min.wasm tools/link_threads.sh` -> `flash_t.opt.wasm`, brotli q11 -> `flash_t.opt.wasm.br`; `tools/make_site.sh` packs it (GEN_T) and site/index.html falls back to it when JSPI is missing and the page is cross-origin isolated (serve.py / serve_pp.js send COOP/COEP).
-
-Threads + JIT (Session 35): refresh the objects first (`cp /home/user/work/gen_ppr/ppb_shim.o /home/user/work/gen_ppt/` whenever ppb_shim.c changed: a stale one leaks the heap and kills Chromium), release link `MAXMEM=2147483648 EXPORTS=min WOPT=1 OUT=flash_min.wasm tools/link_threads.sh` (same 2 GB heap as the JSPI build!), brotli q11 `flash_t.opt.wasm.br`, then `tools/make_site.sh`. Test: `TURBO=1 QS='&threads=8&wasm=flash_t.opt.wasm&jit=1' TESTDIR=/home/user/work/user_swf_run3 WAIT=6000 PERF=30000 CLICK=160,150 CLICKWAIT=6000 KEYS=Space@8000 node web/pptest_t.js run3.swf o.png` (prints `perf:` fps, `jitlog:` (all zero expected), `jit:` stats; `TURBO=1` drops `--liftoff-only`; Firefox needs WAIT=12000, it loads slower). Site: JSPI stays default, `?threads=1` forces the threads build, `?jspi=1` forces JSPI, `?jit=0` turns the JIT off in threads.
-
-## Register promotion (Session 34/36)
-After any re-lift of gen_pp: `python3 tools/regpromo.py /home/user/work/gen_pp @tools/regpromo_list.txt` (rewrites only chunks holding the listed functions; idempotent; `--report` dry run), then `ELF=/home/user/work/pp403/pp.elf JOBS=1 nohup ./build.sh /home/user/work/gen_pp &` (chunk_xtra_080c9109 needs ~7 GB: never build in parallel with other big builds). Profile with PROF=x.json + `tools/cpuprof.py` and append new hot function names to the list. Design for xmm/mm locals: shadow `xmm[0..7]`/`mm[0..7]` as `u64x2 x_0..x_7` locals the same way (flush before calls/return, reload after calls; only for functions whose xmm uses are all inline `xmm[N]` with constant N), so CPUID SSE2 paths avoid the array loads/stores.
-- GL profile: `QS='&gllog=1' GLLOG=1 node web/pptest.js ...` prints call names; count with `tr ' ' '\n' | sort | uniq -c`. `&glerr=1` checks gl.getError after each call.
-
-## SIMD fast paths (Session 37/40)
-CPUID defaults to MMX/SSE/SSE2 (libc_shim `rt_cpuid`); `-DRT_CPUID_SCALAR` gives the scalar paths (for A/B: relink the same objects with a libc_shim.o compiled with that flag, as flash_scalar.wasm, then `WASM=flash_scalar.wasm`). After a re-lift of gen_pp: `python3 tools/simdrelift.py <pp.elf> /home/user/work/gen_pp @tools/simdhot_list.txt`, `python3 tools/simdpromo.py /home/user/work/gen_pp @tools/simdhot_list.txt` (then regpromo as above), then `JOBS=1 nohup ./build.sh /home/user/work/gen_pp &` (incremental; chunk_xtra_080c9109 ~7 GB / 10+ min). Validate new op forms with `tools/simd_difftest.py`. Gates: st3d px [26,153,51,255], corpus 40/41.
-
-- Mouse UI (Session 41): `HOVER=60,90 node web/pptest.js hover.swf o.png` prints canvas.style.cursor; `DRAG=100,170,700,500` drags out of the canvas and prints the events Flash received; `RCLICK=100,100 DSF=2 SHOT=menu.png` opens the 7.css context menu and screenshots the page (MENUCLICK=About, MENUKEY=Escape, MENUOUT=x,y). Pages that embed the player need `vendor/7css/7.scoped.css` + `ctxmenu.js` (see web/pp.html).
-
-## Embedding with one script tag (Session 42, web/flashwasm.js)
-Build the site (`GEN_T=... bash tools/make_site.sh`), unzip, serve with site/serve.py (or any server that sends `flash.wasm`/`flash_t.wasm`/`pp.elf` from the `.br` files with `Content-Encoding: br`; threads mode also needs COOP same-origin + COEP require-corp on the page and same-origin assets). Then in any page:
-```html
-<script>window.FlashWasm = { config: { autoplay: 'auto' } };</script>   <!-- optional, before the script -->
-<script src="https://your.host/flash-wasm-site/flashwasm.js"></script> <!-- ideally in <head>, before swfobject -->
+```bash
+node airwasm/web/aircorpus.js                         # 45/45; again with QS='&jit=0'
+(cd airwasm/web && node airtest.js st3dtri60.swf o.png)   # px [64,65,127,255]
+(cd airwasm/web && INIT=../../tools/tests/eitest_init.js WAIT=7000 SETTLE=6500 node airtest.js eitest.swf)   # 14/14
+QS='?test=1' node web/eltest.js                       # the element; PAGE=api: options, plug-in methods; PAGE=lcpage: LocalConnection
+node airwasm/web/settingstest.js                      # also capturetest, filetest, keytest, pagetest
+node tools/tests/leak.js                              # nothing left after destroy()
+node tools/tests/adobe/run.js                         # traces against those recorded from Adobe's player
+RUFFLE=<ruffle clone> OUT=res.json node airwasm/web/ruffle.js [regex]   # Ruffle's movies with Adobe's traces (about 4700)
 ```
-Every `<object>`/`<embed>` Flash element (also inserted later, SWFObject nesting) becomes a `<flash-wasm-player>`; nothing happens when real Flash is installed. Config: `polyfills:false` (opt out), `autoplay:'auto'|'on'|'off'` (auto = click-to-play overlay unless audio may start), `publicPath` (directory holding js/ and assets/, default = the script's directory), `spoofPlugin:false` (do not fake navigator.plugins), `backend:'auto'|'jspi'|'threads'`, `jit:false`, `verbose:true`. Page query: `?threads=1`, `?jspi=1`, `?jit=0|1`. Manual use: `const p = FlashWasm.createPlayer(); parent.append(p); await p.load('movie.swf')` or `p.load({bytes, name})`; events `flashwasm-state`; `p.destroy()`; `FlashWasm.players`. Cross-origin SWFs need CORS (the SWF is fetched with fetch()). Demo: site/demo.html. Test scripts used: scratchpad fw.js (demo: counts players/pixels) and idx.js (index: hover cursors, drag-out, menu); real-Flash simulation = addInitScript defining navigator.plugins['Shockwave Flash'] + mimeTypes.
 
-## Flash's own context menu (Session 43)
-`RCLICK=100,100 DSF=2 SHOT=out.png node web/pptest.js anim.swf o.png` shows Flash's menu (PPB_Flash_Menu via the 7.css UI); `MENUCLICK='Quality>High'` picks (currently crashes, see NOTES Session 43). Needs a build with runtime/ppb_shim.c from Session 43 (incremental `./build.sh /home/user/work/gen_pp`).
+`PAGE=swfpage QS='?swf=align.swf&w=600&h=400&salign=tl' STEPS='w:2000;s:out.png' node web/eltest.js | grep REPORT` plays one movie
+in a page and walks through steps (wait, resize, right-click, screenshot).
 
-## Networking from Flash (URLRequest) - notes for site owners
+Test movies: `tools/mkcorpus.sh [names]` builds `tools/tests/corpus/*.swf` from `tools/tests/corpus_src` (a green centre pixel is a
+pass; red has the step in G and the error in B), `tools/mkhx.sh` those of `tools/tests/hx`, `python3 -I tools/as2gen.py` the AS2 ones.
+Haxe sets `stage.align` to TOP_LEFT by itself: build alignment tests with `-D dontWaitStage` (first line `// defs=dontWaitStage`).
 
-Flash content loaded through the player uses the browser's `fetch` for URLLoader/URLStream/Loader/sendToURL (no sockets: Socket, XMLSocket and RTMP do not work).
-- Same-origin requests (the page's own host, or `http://localhost/x` which maps to the SWF's folder) just work, cookies included.
-- Cross-origin requests need CORS on the server: `Access-Control-Allow-Origin: <page origin>` (not `*` when cookies are sent) and, for POST with custom headers or non-simple content types, an answer to the `OPTIONS` preflight with `Access-Control-Allow-Headers`/`-Methods`. A CORS failure surfaces in Flash as an IOErrorEvent (network failure), not a SecurityErrorEvent. crossdomain.xml is not consulted.
-- Cookies/credentials: fetch is sent with `credentials: 'include'` only when the request's ALLOWCREDENTIALS property is set (Flash never sets it) or the page opted in (`&creds=1` in the page URL / `player.netCredentials = true`), otherwise `same-origin` (cookies only for the page's own origin). Cross-origin credentialed requests need `Access-Control-Allow-Credentials: true` and an explicit (non-`*`) allowed origin; the cookie must also be allowed by the browser (SameSite / third-party cookie rules).
-- `HTTPStatusEvent.responseHeaders` / `URLRequest` response headers only contain the headers the browser exposes: for cross-origin responses add `Access-Control-Expose-Headers: X-Foo, ...`.
-- Browser-controlled headers (Cookie, Host, Origin, Referer, User-Agent, Content-Length, ...) set by the SWF through URLRequestHeader are dropped.
-- navigateToURL opens a new window (GET) or submits a form (POST, urlencoded data); browsers may block it unless it follows a user gesture.
-- Threads build: requests are synchronous XHR and fully buffered (no incremental ProgressEvent).
+## On a page
 
+docs/API.md has the options and methods. For site owners:
 
-## Player size and menu zoom (Session 46)
+- The movie and what it loads come through the browser's `fetch`: another site's files need CORS headers there.
+- Cookies are sent as in Flash; if the server's CORS answer does not allow that, a GET is repeated without them.
+- For response headers of another site, the server has to list them in `Access-Control-Expose-Headers`.
+- Headers that belong to the browser (Cookie, Host, Origin, Referer, User-Agent, ...) cannot be set by a movie.
+- Sockets and RTMP need a WebSocket proxy (`tools/socketproxy.js`, Session 83).
+- The player takes its size from the width and height attributes, else the style, else the replaced element, else the SWF.
 
-- The player box follows the SWF like real Flash: size = width/height attribute (px or %) > inline style > original element rect (ignoring the 300x150 default) > SWF header size. A lone `%` width keeps the SWF aspect. Resizing the element later (ResizeObserver / window zoom) updates Flash's view: NO_SCALE content gets `Event.RESIZE` and new `stageWidth/Height`; SHOW_ALL scales. `scale` and `salign` params are forwarded. Listen to `flashwasm-resize` on the element. Standalone `pp.html` sizes to the header; custom hosts can set `pp.view={w,h,dpr}` and call `pp.setView(w,h,dpr)`.
-- The right-click menu is Win7 sized (22px items, Segoe UI 12px) and counter-scales browser zoom. Needs `ctxmenu.css` beside `ctxmenu.js` (auto-linked; make_site.sh copies it). Override zoom detection with `?menuzoom=N` or `FlashContextMenu.zoom` / `.baseDpr`. Limits: see NOTES Session 46.
-
-## Fonts and text layout (session 48)
-- Test: `node web/pptest.js fonts.swf out.png` (640x480; rebuild with `tools/mkhx.sh`). Native reference at 640x480: copy tools/native/host.c, replace 320/240 by 640/480 (window, NPWindow, XGetImage, PPM header), `gcc -m32 ... -ldl libX11.so.6`, then `DISPLAY=:9 WM=opaque NITER=500 host640 fonts.swf native.ppm`.
-- Device text uses PPB_BrowserFont_Trusted only (PPB_Flash_FontFile is never called). Fonts: web/vendor/fonts/Liberation{Sans,Serif,Mono}-{Regular,Bold,Italic,BoldItalic}.woff2 (SIL OFL, license in LICENSE-Liberation.txt) are loaded by `FlashPlayer.loadFonts()` and used for Arial/Times/Courier/_sans/_serif/_typewriter; letter/word spacing come from the BrowserFont description. Regenerate woff2 with fontTools (`pip install fonttools brotli`; `TTFont(f).flavor='woff2'`). Host option `fontBase` overrides the font URL base.
-
-## ExternalInterface and the element JS API (Session 49)
-- Build the tests: `sh` the Haxe recipe in tools/mkhx.sh for `eitest.hx`/`lctest.hx` (both need `static function main()`; mkhx.sh builds all of tools/tests/hx). Run: `INIT=tools/tests/eitest_init.js WAIT=8000 EVALEND="JSON.stringify([player.echo({a:[1]}), player.add(2,3), window.eiLog])" node web/pptest.js eitest.swf x.png` (pptest `INIT=file.js` = page script run before the page; `&fv=role%3Dsend` in `QS` passes FlashVars in pp.html). Centre pixel green = all 14 in-SWF checks passed.
-- Page side: `ExternalInterface.call("fn", ...)` evals `fn(...)` in the page (dotted names ok, arrays/objects/strings/numbers/bool/null via the `__flash__toXML` protocol). `ExternalInterface.addCallback("name", f)` makes `player.name(...)` (PepperPlayer) and `element.name(...)` (<flash-wasm-player>) callable synchronously; `element.callExternal('name', ...args)` and `element.callbacks` (list). Event `flashwasm-callback` {name} on registration.
-- Element API: `load(url|{bytes,name})`, `play()`, `pause()`, `resume()`, `volume` (0..1), `readyState` (0 idle,1 loading,2 loaded/click-to-play,3 starting,4 running,-1 error), `isPlaying`, `metadata` (SWF header size/fps), events `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `flashwasm-state`, `flashwasm-resize`, `flashwasm-trace`. JSPI build only; the threads backend has no ExternalInterface/pause/volume.
-- Callback discovery: Flash stores callbacks in its scriptable object, so names are found by probing PPP_Class HasMethod with identifier strings taken from the SWF (compressed SWFs ok, ZWS not). Names built at run time only work via `callExternal`.
-- LocalConnection: works inside one player and (Session 51) across players of the same origin (two elements on a page, other tabs); see Session 51 below.
-
-## Session 50: element API test, LocalConnection bridge (experimental)
-- Element API test: `PAGE=eltest node web/eltest.js` (Playwright, serves web/ + gen_pp; `BROWSER=firefox xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" ...` for Firefox; prints `RESULT {...}`, screenshot in scratch dir). Page: `tools/tests/pages/eltest.html`.
-- LocalConnection bridge: after a fresh lift run `python3 -I tools/lcpatch.py <gen_dir>` (idempotent; hooks Write/Poll/Done of pep_localconnection.cpp) with the other patchers, then `build.sh`. (Session 51: now on by default, `?lcbridge=0` disables.)
-- `rt_lc_in(kind,p,n)` is exported (pp_release.sh); `rt_lc_ack` no longer exists.
-
-## Session 51: LocalConnection across players
-- After a fresh lift: `python3 -I tools/lcpatch.py <gen_dir>` (now also overrides the registry lookup f_0842e780), then `build.sh`. Bridge is on by default (BroadcastChannel `flashwasm-localconnection`); `?lcbridge=0` turns it off. JSPI build only (not the threads build).
-- Tests (all use `lctest.swf`): two elements on one page `PAGE=lcpage node web/eltest.js` (4 checks); one player alone must report `status=error`: `PAGE=lcrole QS='?role=send' node web/eltest.js`; two tabs: `PAGE=lcrole QS='?role=recv' PAGES='lcrole.html?role=send' node web/eltest.js` (prints `TABRESULT`); single instance `PAGE=lcboth`. Firefox: `BROWSER=firefox xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX" ...`.
-- Debug: set `lc_dbg = 1` in ppb_shim.c (logs `LC write/read/done` with channel, segment, timestamp, length).
-
-## Session 52: threads build parity
-Refresh + link: copy every non-wasm file of gen_pp into gen_ppt (`for f in $(ls /home/user/work/gen_pp | grep -v -E '\.(wasm|br|old)$'); do cp -p /home/user/work/gen_pp/$f /home/user/work/gen_ppt/; done`), then `MAXMEM=2147483648 sh tools/link_threads.sh /home/user/work/gen_ppt`.
-Element tests on the threads build: `THREADS=1 node web/eltest.js` (24/24), `THREADS=1 PAGE=lcpage node web/eltest.js`, two tabs `THREADS=1 PAGE=lcrole QS='?role=recv&threads=1' PAGES='lcrole.html?role=send&threads=1' node web/eltest.js`; `BROWSER=firefox` needs `xvfb-run -a -s "-screen 0 1280x1024x24 +extension GLX"`. Scripted page steps (resize, right-click, menu pick, screenshot): `THREADS=1 PAGE=swfpage QS='?threads=1&swf=resize.swf' STEPS='w:1000;z:640,400;w:2500;s:/tmp/x.png;p:630,390' node web/eltest.js` (`REPORT` lines = report?m= requests). nettest: `node tools/tests/nettest_server.js &` then `GEN=/home/user/work/gen_ppt QUIET=1 WAIT=25000 LOGN=6000 QS='&threads=8&creds=1' node web/pptest_t.js nettest.swf x.png`. In the threads build `el.callExternal()` and the callback methods return Promises.
-
-## Session 53: letterbox, threads volume
-- Centred SHOW_ALL: Flash itself does it (stage.align starts ""; Session 54 removed the polyfill letterbox, see below). Test: `PAGE=swfpage QS='?swf=resizeall.swf' STEPS="w:1500;z:600,400;w:1500;s:out.png" node web/eltest.js`; `&scale=noscale`, `&salign=tl` or `&__letterbox=0` switch it off (Flash then aligns top-left).
-- Threads volume: `THREADS=1 node web/eltest.js` (check `threads volume stored`).
-- bd_draw_copy probe: `GEN=/home/user/work/gen_pp node tools/corpus.js bd_ct_probe`, values in `/tmp/corpus.json` (grep -o 'probe [0-9A-F ]*'); chunk edits with rt_dbg: big chunk `chunk_xtra_080c9109.c` takes ~9 min to recompile (run build.sh with nohup, never `timeout`).
-
-## Session 54: stage.align default
-- Flash starts with stage.align "" (centred). Haxe SWFs show "TL" only because `flash.Boot` sets `stage.align = "TOP_LEFT"` when empty: build alignment tests with `-D dontWaitStage` (mkhx.sh: first line `// fps=12 size=480:300 defs=dontWaitStage`; used by align.hx, alignns.hx, resizeall.hx).
-- Tests: `PAGE=swfpage QS='?swf=align.swf&w=600&h=400[&salign=tl]' STEPS='w:2000' node web/eltest.js | grep REPORT` (align/scale/stage size via report?m=); `?swf=alignns.swf` must report size=600x400; `?swf=resizeall.swf` is centred letterboxed in the full element (screenshot: `STEPS='w:2500;s:out.png'`). Also `THREADS=1` and `BROWSER=firefox` under xvfb-run.
-- How it was found: `rt_dbg` in f_08338c90 (Stage.align setter, chunk_0419c.c, restored afterwards) printed flags 0 before the call and the string "TOP_LEFT" from the caller (AS3 native thunk f_0827aa8a).
-
-## Session 56: memory, direct branches, harness
-- No system Chromium/Playwright browsers here: `npm i playwright @sparticuz/chromium` in a scratch dir, `node -e "require('@sparticuz/chromium').default.executablePath().then(console.log)"` unpacks /tmp/chromium; then `NODE_PATH=<dir>/node_modules CHROME=/tmp/chromium node web/pptest.js ...` (CHROME also in pptest_t.js and tools/corpus.js).
-- Memory: `MEMLOG=3000 node web/pptest.js memchurn.swf o.png` prints `mem:` lines (renderer/GPU RSS, wasm memory, mmap counters, audio frames, swaps); `MEMLOG=1000` with host/run.js prints `[mem]` lines. A/B the old mmap code: compile libc_shim.c with `-DRT_MMAP_OLD` and relink.
-- Post-lift: gen.py now emits direct branches itself; for an older gen dir run `python3 tools/directgoto.py <gen> all` (or `@tools/directgoto_list.txt`) before build.sh. `--undo chunk_x.c,...` reverses it (bisecting).
-- build.sh compiles chunks with `-fno-strict-aliasing`: a gen dir built before Session 56 needs one full recompile (`rm <gen>/chunk_*.o <gen>/dispatch.o`, then build.sh; ~9 min with JOBS=3, needs swap on a 16 GB machine only for gen.py).
-- pptest SEQ: `h:x,y` move, `p:x,y` move + 300 ms + press of PRESSMS (200) ms, `w:ms` wait, besides `c:`/`r:`/`m:`/`s:`; MEMLOG samples the whole run.
-- Test SWFs: memchurn.swf (allocation churn), render.swf (640x480 software-renderer benchmark: `JSFLAGS="" QS="&jit=1" WAIT=8000 PERF=10000 node web/pptest.js render.swf o.png`).
-
-## Session 57: native baseline host
-- Build: `tools/native/pp/build.sh` (needs gcc-multilib; output /home/user/work/native/pphost). Plugin: `PPSO=` (default /home/user/work/pp403/libpepflashplayer.so).
-- Run: `pphost <swf> [seconds] [w] [h]` prints `native: {fps, meanMs, sdMs, p50, p95, max, cpuPct, untilGreenMs, rssMB, peakMB, ...}`. Env: `WARM=s` (stats skip), `LOG=1`, `TRACE=1`
-  (every PPB call), `CBLOG=n` (shim->plugin calls), `SHOT=f.ppm`, `MEMLOG=ms`, `WMODE=`, `FAKE_DATE=0`, `MMS_CFG=`/`MM_CFG=` (files served as System/mms.cfg, mm.cfg),
-  `SEQ='h:x,y;p:x,y;w:ms;s:f.ppm'` (stage coords; stats start WARM s after the last step), `SEQDELAY=ms` (default 3000), `PRESSMS`.
-- Same path in the browser: `QS='&jit=1&g2d=1'` (Graphics3D refused, Graphics2D presents). Use `JSFLAGS=""` for TurboFan timings (pptest defaults to --liftoff-only).
-- Sonic movie (user SWF, not committed): native `SEQ='h:275,50;w:500;p:275,50;w:4000;h:280,260;w:500;p:280,260;w:14000;h:35,210;w:500;p:35,210;w:4000;h:275,285;w:500;p:275,285' WARM=1 pphost sonic.swf 50 550 400`;
-  WASM the same steps +8 px (page coords) with `TESTDIR=/home/user/work/user_swf PERFSEQ=1 PERF=20000`.
-- Native profile: `PROF=/tmp/np.txt WARM=3 pphost render.swf 13 640 480`, then map samples to lifted functions: `grep -ho "f_[0-9a-f]\{8\}(void)" $GEN/chunk_*.c | grep -o "f_[0-9a-f]*" | sort -u > funcs.txt`
-  and `python3 -I tools/native/pp/natprof.py /tmp/np.txt funcs.txt 30` (nearest entry at or below each address; ITIMER_PROF ticks at the kernel HZ here, ~4 ms per sample). Compare with `PROF=x.cpuprofile` + tools/cpuprof.py on gen_pp.
-- Displacement folding (Session 57): after a re-lift and ALL other post-lift patchers, `python3 -I tools/memofs.py <gen> all` (idempotent; `--undo all|chunk_x.c,...`
-  restores the LD32((u32)(x+Nu)) form, needed before re-running regpromo/simdpromo/etc. on a chunk). Then build.sh (copies runtime/memofs.h).
-- Pixel checks: `QS='&jit=1&g2d=1' DUMP=w.ppm node web/pptest.js renderstill.swf o.png` vs `SHOT=n.ppm pphost tools/tests/renderstill.swf 5 640 480`; compare the two
-  PPMs pixel by pixel (rasterpaths*.swf: masks, blend modes, stage quality low/med/best; renderstill.swf: render.hx scene frozen).
-- JIT call-site caches (Session 57): on by default with `?jit=1` in the JSPI build; `&nosite` turns them off (A/B). Sites live in runtime.c jit_sites[].
-
-## Session 58: script speed
-- Browser here: `npm i playwright @sparticuz/chromium` in /home/user/work/nodetools (done), unpack with `node -e "require('@sparticuz/chromium').default.executablePath().then(console.log)"` after a machine rebuild (/tmp/chromium), then `NODE_PATH=/home/user/work/nodetools/node_modules CHROME=/tmp/chromium`. `npx playwright install` is blocked here.
-- Profile with names under JSPI: `JSFLAGS="--prof --logfile=/tmp/v8.log --no-logfile-per-isolate --perf-basic-prof" QS='&jit=1' UNTIL=1 node web/pptest.js X.swf o.png`, then `python3 -I tools/v8prof.py /tmp/v8.log /tmp/perf-*.map [from_s] [top]` (one map per run: delete old ones first). `-liftoff` entries are baseline code.
-- JIT loop re-entry (tier-up for long loops) is on with `?jit=1`; `&nores` turns it off (A/B). GC stress: `QS='&jit=1' UNTIL=1 TESTDIR=tools/tests node web/pptest.js jitgc.swf o.png` must go green (built with `tools/mkcorpus.sh jitgc`, moved out of corpus/).
-- Offline translator check of one dumped function: dump with `QS='&jit=1&jitdump=2'`, split the JITD lines into `<entry>_<lo>.bin`, translate with web/jit.js's exported `translate()` and `WebAssembly.validate`.
 ## Session 59: AIR 32 bitcode retarget (study)
 
 ```bash

@@ -1,5 +1,8 @@
 # Lab notebook
 
+Sessions 1 to 58, up to the heading "Session 59", are about the Flash Player 32 engine, which was removed (Session 70). They are kept
+for what they found out about Flash itself; the files they name are at commit 008201f. The player of today begins at Session 59.
+
 Convention: rebased address = native address - load base + 0x8000000 (the ELF is rebased to 0x8000000).
 Native reference = `tools/native/host.c` running the original plugin under Xvfb/gdb (see HOWTO.md).
 

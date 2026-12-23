@@ -12,8 +12,8 @@ It must be served over http (not file://). serve.py (Python 3 standard library o
 with Content-Type application/wasm and the brotli file (assets/air_player.wasm.br) with
 Content-Encoding: br. Another server works if it does the same for assets/air_player.wasm.
 
-One SWF per page load: reload (F5) to play another. ?swf=URL loads a SWF from a URL (same-origin or
-CORS-enabled). First load downloads about 2.6 MB (12 MB wasm).
+Pick or drop another SWF at any time. ?swf=URL loads a SWF from a URL (same-origin or
+CORS-enabled). First load downloads about 3 MB (14 MB wasm).
 
 Engine
 ------
@@ -27,10 +27,14 @@ air_player_nt.wasm, a build without wasm tail calls, about 6-10% slower), Safari
 Video (FLV, MP4, StageVideo) plays; H.264, AAC and MP3 are decoded by FFmpeg n7.1.1 (LGPL 2.1, https://ffmpeg.org,
 changed by airwasm/ff/ffmpeg.patch in the project's repository).
 
-Known gaps: camera and microphone have no devices; sockets and RTMP do not connect; AS2 onMouseWheel gets no scroll target.
+Camera and microphone work on https pages and localhost, after Flash's question and the browser's. Sockets and RTMP need a WebSocket
+proxy (option socketProxy). ActionScript Workers need Chrome/Edge 137+ or Firefox 153+.
+
+Known gaps: DRM video; a published camera is sent as Sorenson video, not H.264; AS2 onMouseWheel gets no scroll target.
 
 Embedding (flashwasm.js)
 ------------------------
 Add  <script src="flashwasm.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element,
 also ones added later by script (swfobject), becomes a <flash-wasm-player>. Optional config before the tag:
-window.FlashWasm = { config: { autoplay: 'auto'|'on'|'off', publicPath: 'dir/', jit: true|false, spoofPlugin: true } }.
+window.FlashWasm = { config: { autoplay: 'auto'|'on'|'off', publicPath: 'dir/', storage: 'ask'|'allow'|'deny', ... } }.
+All options and methods: docs/API.md in the project's repository.
