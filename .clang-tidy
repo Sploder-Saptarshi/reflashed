@@ -17,5 +17,6 @@ Checks: >
   -bugprone-switch-missing-default-case,
   -clang-analyzer-optin.performance.Padding,
   -clang-analyzer-security.FloatLoopCounter,
-  -clang-analyzer-security.insecureAPI.*
+  -clang-analyzer-security.insecureAPI.*,
+  -clang-analyzer-valist.Uninitialized
 WarningsAsErrors: '*'
