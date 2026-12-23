@@ -1,5 +1,5 @@
 // NSBundle: the app bundle lives in the virtual file system at fw_bundle_path()
-#include "frameworks.h"
+#include "PropertyList.h"
 
 int fw_vfs_stat(const char *path, int *isdir, long *size);
 const char *fw_bundle_path(void);
@@ -17,7 +17,6 @@ const char *fw_bundle_path(void);
   if (!b) {
     b = [[self alloc] init];
     b->_path = [[NSString alloc] initWithUTF8String:fw_bundle_path()];
-    extern id fw_plist_read_file(id);
     b->_info = [fw_plist_read_file([b->_path stringByAppendingPathComponent:@"Info.plist"]) retain];
     if (!b->_info) {
       b->_info = [[NSMutableDictionary alloc] init];

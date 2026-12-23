@@ -1,5 +1,5 @@
-// Calls that compiled code cannot make itself: of interface methods (AIR has no interface method tables), of methods that
-// return a Number, and into the interpreter.
+// Calls that compiled code cannot make itself: of interface methods (AIR has no interface method tables), of
+// methods that return a Number, and into the interpreter.
 #include "jit.h"
 
 using namespace avmplus;
@@ -74,6 +74,7 @@ MethodEnv *reflashed_jit_iface(VTable *vtable, void *site) {
   AvmAssert(false);
   return NULL;
 }
+
 void forgetInterfaceCalls() {
   for (IfaceSite *s = sites; s; s = s->next) {
     s->vt = NULL;

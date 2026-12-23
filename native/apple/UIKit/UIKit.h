@@ -44,6 +44,7 @@
 - (id)superview;
 - (void)addSubview:(UIView *)view;
 - (void)removeFromSuperview;
+- (void)setHidden:(BOOL)hidden;
 - (void)layoutSubviews;
 - (void)resizeSubviewsFrom:(CGSize)old;
 @end

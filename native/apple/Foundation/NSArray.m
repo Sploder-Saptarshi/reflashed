@@ -1,5 +1,5 @@
 // NSArray and NSMutableArray: one class of our own (FWArray) is behind both.
-#include "frameworks.h"
+#include "PropertyList.h"
 
 @interface FWArrayEnumerator : NSEnumerator {
 @public
@@ -277,7 +277,6 @@ static Class arrayClass(void) {
 }
 
 - (BOOL)writeToFile:(id)p atomically:(BOOL)a {
-  extern id fw_plist_xml(id);
   return [[fw_plist_xml(self) dataUsingEncoding:4] writeToFile:p atomically:a];
 }
 

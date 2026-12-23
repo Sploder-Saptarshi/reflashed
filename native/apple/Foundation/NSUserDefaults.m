@@ -1,5 +1,5 @@
 // NSUserDefaults (kept in a plist in the documents directory)
-#include "frameworks.h"
+#include "PropertyList.h"
 
 const char *fw_documents_path(void);
 
@@ -15,7 +15,6 @@ const char *fw_documents_path(void);
   static NSUserDefaults *u;
   if (!u) {
     u = [[self alloc] init];
-    extern id fw_plist_read_file(id);
     id d = fw_plist_read_file([[NSString stringWithUTF8String:fw_documents_path()]
         stringByAppendingPathComponent:@".defaults.plist"]);
     u->_d = d ? [d mutableCopy] : [[NSMutableDictionary alloc] init];

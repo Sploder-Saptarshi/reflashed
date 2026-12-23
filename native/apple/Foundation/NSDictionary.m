@@ -1,6 +1,6 @@
 // NSDictionary and NSMutableDictionary: a hash table with open addressing, enumerated in the order of
 // insertion.
-#include "frameworks.h"
+#include "PropertyList.h"
 
 @interface FWDict : NSMutableDictionary {
 @public
@@ -93,7 +93,6 @@ static Class dictClass(void) {
 }
 
 + (id)dictionaryWithContentsOfFile:(id)path {
-  extern id fw_plist_read_file(id);
   id r = fw_plist_read_file(path);
   return [r isKindOfClass:objc_lookUpClass("NSDictionary")] ? r : nil;
 }
@@ -154,7 +153,6 @@ static Class dictClass(void) {
 }
 
 - (BOOL)writeToFile:(id)p atomically:(BOOL)a {
-  extern id fw_plist_xml(id);
   return [[fw_plist_xml(self) dataUsingEncoding:4] writeToFile:p atomically:a];
 }
 
