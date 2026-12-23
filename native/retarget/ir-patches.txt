@@ -139,6 +139,9 @@ NetStream s/^define (.*)@_ZN21VideoClassFactoryImpl18CreateAsyncDecoderEN10Flash
 NetStream $a declare ptr @_ZN21VideoClassFactoryImpl18CreateAsyncDecoderEN10FlashVideo11VideoCodecsENS0_11AudioCodecsE(ptr, i32, i32)
 AsyncAVDecoder s/^define (.*)@_ZN10FlashVideo14AsyncAVDecoder15GetCapabilitiesEPNS_17VideoClassFactoryERNS_13IVideoDecoder12CapabilitiesE\(/define \1@air_orig_AVGetCapabilities(/
 AsyncAVDecoder $a declare zeroext i1 @_ZN10FlashVideo14AsyncAVDecoder15GetCapabilitiesEPNS_17VideoClassFactoryERNS_13IVideoDecoder12CapabilitiesE(ptr, ptr, ptr)
+# a decoded picture that is taken wakes the decode thread (native/codecs/decode_thread.c)
+AsyncAVDecoder s/^define (.*)@_ZN10FlashVideo14AsyncAVDecoder13GetVideoFrameEiRNS_10VideoFrameEb\(/define \1@air_orig_AVGetVideoFrame(/
+AsyncAVDecoder $a declare zeroext i1 @_ZN10FlashVideo14AsyncAVDecoder13GetVideoFrameEiRNS_10VideoFrameEb(ptr, i32, ptr, i1 zeroext)
 sndcodec s/^define (.*)@_Z27CreateCoreSoundDecompressori\(/define \1@air_orig_CreateCoreSoundDecompressor(/
 sndcodec s/^define (.*)@_ZN16DecompressorList6SelectEib\(/define \1@air_orig_DecompressorSelect(/
 # the resampling filter AIR for iOS leaves out (native/platform/media/sound_resampling.c)

@@ -31,6 +31,8 @@
 
 // FlashVideo::AsyncAVDecoder::GetCapabilities(FlashVideo::VideoClassFactory*, FlashVideo::IVideoDecoder::Capabilities&)
 #define AsyncAVDecoder_GetCapabilities _ZN10FlashVideo14AsyncAVDecoder15GetCapabilitiesEPNS_17VideoClassFactoryERNS_13IVideoDecoder12CapabilitiesE
+// FlashVideo::AsyncAVDecoder::GetVideoFrame(int, FlashVideo::VideoFrame&, bool)
+#define AsyncAVDecoder_GetVideoFrame _ZN10FlashVideo14AsyncAVDecoder13GetVideoFrameEiRNS_10VideoFrameEb
 // FlashVideo::AsyncAVDecoder::StaticAudioThreadStartProc(void*)
 #define AsyncAVDecoder_StaticAudioThreadStartProc _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv
 // FlashVideo::AsyncAVDecoder::StaticVideoThreadStartProc(void*)
@@ -972,6 +974,8 @@
 // TSafeThread::Stop(int)
 #define TSafeThread_Stop _ZN11TSafeThread4StopEi
 
+// TThreadWait::Kick()
+#define TThreadWait_Kick _ZN11TThreadWait4KickEv
 // TThreadWait::DoSleep(int)
 #define TThreadWait_DoSleep _ZN11TThreadWait7DoSleepEi
 // TThreadWait::DoYield()

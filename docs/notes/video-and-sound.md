@@ -27,6 +27,11 @@ takes the C routines from the arm64 slice (module 1134).
 VP6Codec) are compiled with their thread functions as coroutines (ThreadCoro), which
 platform/threads/background_threads.c resumes.
 
+AsyncAVDecoder decodes one picture ahead and then sleeps, for up to a second, until a picture that was shown is
+released. The first picture stays on the screen until the second is there, so nothing was released, and an H.264 stream
+without B-frames stood still for its first second and then skipped to where the sound was. Our `decode_thread.c` wakes
+the thread when a picture is taken as well.
+
 **Picture, identical to the projector's for the clips compared:**
 
 - Quality: the desktop starts at "high" (4x4 samples), AIR iOS at medium; patched.
