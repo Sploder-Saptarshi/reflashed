@@ -2548,10 +2548,17 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
 
 - **One screen** (`SCREEN` and `_overlay` in web/reflashed.js) for the play button, loading and errors: a round button whose ring fills. It used to be
   a 72-pixel circle that a small movie's box squeezed to an oval, and a bar with fixed values. All sizes are now container units (`cqmin`), so the
-  button is whole from 16 x 16 on; the text is beside it in banners, below it in larger movies, and only a tooltip where there is no room.
+  button is whole from 16 x 16 on; the text is beside it in banners, below it in larger movies (the button stays in the middle), and only a tooltip where there is no room.
 - **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a browser does not say
   how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start one after another. The turning light is a CSS
   transform, which goes on while the start blocks the page. The player's bytes are counted on `response.clone()`: Chrome still fills its cache of
   compiled code then (6.9 MB, as without). A compressed answer does not tell its real length; make_site.sh writes it into `WASM_BYTES`.
+- The screen goes without a fade, once the movie has drawn its first frame. A fade begun when the movie starts is cut by that first frame, which can
+  block the page for a second (sploder.net/make/plat.php): the screen could show again after it.
 - A movie that starts by itself now loads the player beside the movie, not after it. Event `reflashed-progress` for pages with their own screen.
+- **The About box and the page's styles**: `body p { text-align: justify }` (sploder.net) reached its text. Its elements start from `all: initial` now, the
+  other windows' text from the rules in web/ctxmenu.css. The last line breaks after "and/or" and ends left of the button's edge, as in the recording.
+- **Firefox 115**: 115.15 refuses an extension whose manifest has `data_collection_permissions` (115.47 only warns); `AMO=1 tools/make_extension.sh` adds it
+  for addons.mozilla.org. Turn updates off for a test copy (`distribution/policies.json`, `DisableAppUpdate`): ours had become 153. Its automation sends no
+  pointer events, so the menu's test there uses xdotool.
 - Test: `tools/tests/startscreen.js` (12 sizes from a slow server).

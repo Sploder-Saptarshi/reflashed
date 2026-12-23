@@ -367,19 +367,23 @@
   // controls keep the classic look. The icon is Reflashed's (extension/icons/reflashed.svg); what this player adds is on the first line and in its tooltip.
   function about(player) {
     const js = player && player.host && player.host.jitStats, at = (x, y, w, h) => `position:absolute;margin:0;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-    const F = "font:11px/13px 'Microsoft Sans Serif','MS Sans Serif',Tahoma,Arial,'Liberation Sans',sans-serif;color:#000;white-space:normal;";
+    const F = "all:initial;cursor:inherit;font:11px/13px 'Microsoft Sans Serif','MS Sans Serif',Tahoma,Arial,'Liberation Sans',sans-serif;color:#000;white-space:normal;";
     const body = el(`<svg style="${at(12, 13, 30, 29)}" viewBox="0 0 256 256"><defs><linearGradient id="fs-ab" gradientUnits="userSpaceOnUse" x1="83.6" y1="8.2" x2="172.4" y2="248"><stop stop-color="#01752b"/><stop offset=".48" stop-color="#065b25"/><stop offset="1" stop-color="#053a18"/></linearGradient>
 <radialGradient id="fs-ac" gradientUnits="userSpaceOnUse" cx="34" cy="40" r="197.2"><stop offset=".06" stop-color="#009e3a" stop-opacity=".85"/><stop offset=".32" stop-color="#009e3a" stop-opacity=".65"/><stop offset=".69" stop-color="#009e3a" stop-opacity=".35"/><stop offset="1" stop-color="#137738" stop-opacity="0"/></radialGradient></defs>
 <path fill="url(#fs-ab)" d="M0 0h256v256H0z"/><path fill="url(#fs-ac)" d="M0 0h256v256H0z"/><path fill="#fff" d="M216.4 146.25 222.6 102.45 207.35 108.45 204.2 104.05Q164.7 44 50.55 90.45L29.4 98.65 130.3 193.7 150.75 172.05 87.3 112.2Q104.55 106.55 119 104.35 160.2 98.05 178.5 119.75L165.5 124.85Z"/></svg>
 <p class="fs-name" style="${F}${at(48, 11, 207, 13)}">Reflashed</p>
 <p style="${F}${at(48, 31, 207, 13)}">Compatible with Flash Player 32.0.0.465</p>
 <p style="${F}${at(48, 50, 444, 13)}">Copyright 1996-2020 Adobe.&nbsp; All Rights Reserved.</p>
-<p style="${F}${at(48, 70, 444, 26)}">Adobe and Flash are either trademarks or registered trademarks in the United States <span style="white-space:nowrap">and/or</span> other countries.</p>
-<button type="button" class="fs-ok" style="all:initial;${F}${at(418, 11, 71, 23)};box-sizing:border-box;text-align:center;line-height:19px;background:#f0f0f0;border:1px solid #646464;box-shadow:inset 1px 1px #fff,inset -1px -1px #696969,inset -2px -2px #a0a0a0">OK</button>`);
+<p class="fs-tm" style="${F}white-space:nowrap;${at(48, 70, 444, 26)}"><span>Adobe and Flash are either trademarks or registered trademarks in the United States and/or</span><br>other countries.</p>
+<button type="button" class="fs-ok" style="${F}${at(418, 11, 71, 23)};box-sizing:border-box;text-align:center;line-height:19px;background:#f0f0f0;border:1px solid #646464;box-shadow:inset 1px 1px #fff,inset -1px -1px #696969,inset -2px -2px #a0a0a0">OK</button>`);
     body.style.cssText = 'position:relative;width:500px;height:117px';
     body.querySelector('.fs-name').title = `Reflashed: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;
     const ok = body.querySelector('.fs-ok'); ok.addEventListener('click', close);
-    const w = dialog('Reflashed', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.querySelector('.window').style.width = 'auto'; w.place(); ok.focus({ preventScroll: true });
+    const w = dialog('Reflashed', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.querySelector('.window').style.width = 'auto';
+    // MS Sans Serif is narrower than what stands in for it: the long line ends where it does in Flash Player's box, left of the button's edge
+    const line = body.querySelector('.fs-tm span'), over = line.offsetWidth - 428;
+    if (over > 0) for (const p of body.querySelectorAll('p')) p.style.letterSpacing = -over / line.textContent.length + 'px';
+    w.place(); ok.focus({ preventScroll: true });
   }
   // the player went away: so does its panel
   const closeFor = (player) => { if (open_ && open_.player === player) close(); };

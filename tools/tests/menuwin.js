@@ -46,6 +46,9 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
   await p.evaluate(() => FlashSettings.openHtml(null)); await p.keyboard.press('Escape'); ok('Escape closes', !await box());
   await p.evaluate(() => { window.got = null; FlashContextMenu.show(50, 50, [{ id: 1, label: 'One' }, { id: 2, label: 'Two', check: true, checked: true }, { id: 3, label: 'Three' }]).then((i) => { got = i && i.id; }); });
   await p.waitForTimeout(300); await dragTo(100, 62, 0, 40, false); ok('the menu has no selection', await sel() === '', await sel()); await m.up(); await p.keyboard.press('Escape');
+  await p.addStyleTag({ content: 'body p, body span { text-align: justify; line-height: 30px; margin-bottom: 25px; letter-spacing: 2px; text-transform: uppercase }' }); await p.evaluate(() => FlashSettings.about(null)); await p.waitForTimeout(350);
+  const tm = await p.evaluate(() => { const l = document.querySelector('#flash-settings .fs-tm'), s = l.firstChild.getBoundingClientRect(), k = document.querySelector('#flash-settings .fs-ok').getBoundingClientRect(), c = getComputedStyle(l); return [Math.round(s.width), s.right < k.right, l.firstChild.getClientRects().length, c.textAlign, c.lineHeight, c.textTransform]; });
+  ok("About: the page's rules stay out, the text ends before the button's edge", tm[0] <= 430 && tm[1] && tm[2] === 1 && tm[3] === 'start' && tm[4] === '13px' && tm[5] === 'none', tm); await p.evaluate(() => FlashSettings.close());
   await p.evaluate(() => { FlashSettings.about(null); }); await p.waitForTimeout(350);
   await p.evaluate(() => { FlashSettings.close(); }); ok('a closed window fades, out of the way', await p.evaluate(() => { const w = document.getElementById('flash-settings-closing'); return !!w && w.style.pointerEvents === 'none' && !document.getElementById('flash-settings'); }));
   await p.waitForTimeout(400); ok('and is gone', await p.evaluate(() => !document.getElementById('flash-settings-closing')));

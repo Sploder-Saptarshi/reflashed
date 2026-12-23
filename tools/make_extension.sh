@@ -21,7 +21,9 @@ m = json.load(open(sys.argv[1]))
 if sys.argv[3] == 'firefox':
     del m['minimum_chrome_version']; m['background'] = {'scripts': ['settings.js', 'policy.js', 'background.js']}
     m['web_accessible_resources'][0]['resources'] += ['page.js', 'player/reflashed.js', 'player/js/*']   # legacy.js, bridge.js
-    m['browser_specific_settings'] = {'gecko': {'id': 'reflashed@reflashed', 'strict_min_version': '115.0' if os.path.exists(os.path.join(os.path.dirname(sys.argv[2]), 'player/assets/air_player_nt.wasm')) else '121.0', 'data_collection_permissions': {'required': ['none']}}}
+    m['browser_specific_settings'] = {'gecko': {'id': 'reflashed@reflashed', 'strict_min_version': '115.0' if os.path.exists(os.path.join(os.path.dirname(sys.argv[2]), 'player/assets/air_player_nt.wasm')) else '121.0'}}
+    # addons.mozilla.org asks for this; the first Firefox 115 releases (115.15, not 115.47) refuse an extension that has it
+    if os.environ.get('AMO'): m['browser_specific_settings']['gecko']['data_collection_permissions'] = {'required': ['none']}
 json.dump(m, open(sys.argv[2], 'w'), indent=2)
 P
   rm -f "$OUT/reflashed-$B.zip"; (cd "$D" && python3 -I -c "

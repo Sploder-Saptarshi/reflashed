@@ -2,6 +2,9 @@
    Loaded by ctxmenu.js after 7.css; every rule is scoped to #flash-ctxmenu (the menu root, class win7), so it beats 7.css on specificity.
    Measured native values: Segoe UI 9pt = 12px, item 22px high, 2px border+padding (1px #979797 border, 1px light inner edge, 2px padding), icon gutter 28px with a 2px
    (grey + white) vertical line, text starts 5px after the line, separator 8px (line centred), shadow 2px 2px 3px. Browser-zoom counter scaling: ctxmenu.js (transform). */
+/* the same for the text of the Settings and About windows (a page's "body p { text-align: justify }") */
+#flash-settings.win7 p { all: revert; }
+#flash-settings.win7 :is(b, span, label) { text-align: inherit; text-indent: 0; letter-spacing: inherit; word-spacing: normal; text-transform: none; text-shadow: none; float: none; }
 /* Nothing of the page's own styles: neither what it hands down (centred text, spacing, colours) nor its rules for div, ul, li and label. */
 :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7 { all: initial; direction: ltr; --w7-mn-left: 27px; font: 12px/20px "Segoe UI", SegoeUI, "Noto Sans", "DejaVu Sans", sans-serif; }
 :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7 ul, :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7 li { float: none; width: auto; height: auto; max-width: none; max-height: none; min-height: 0; text-align: left; text-indent: 0; letter-spacing: normal; word-spacing: normal;

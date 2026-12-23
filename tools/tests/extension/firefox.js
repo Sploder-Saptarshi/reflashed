@@ -34,9 +34,11 @@ const marionette = async (dir) => {
       if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/ff-${p}.png`, Buffer.from((await cmd('browsingContext.captureScreenshot', { context: c })).data, 'base64'));
       await cmd('browsingContext.close', { context: c });
     }
-    if (!process.env.ONLY || /global/.test(process.env.ONLY)) { const g = await open(site.base + '/plain'); await runs(g); await cmd('browsingContext.activate', { context: g }); await sleep(500);
+    if (!process.env.ONLY || /global/.test(process.env.ONLY)) { const g = await open(site.base + '/plain'); await runs(g); if (process.env.MARIONETTE) require('child_process').execFileSync('xdotool', ['key', 'alt+9']); else await cmd('browsingContext.activate', { context: g }); await sleep(500);
       const at = await js(g, `() => { const r = document.getElementById('m').getBoundingClientRect(); return [Math.round(r.left + 60), Math.round(r.top + 60)]; }`);
-      const click = (x, y, button) => cmd('input.performActions', { context: g, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x, y }, { type: 'pointerDown', button }, { type: 'pause', duration: 80 }, { type: 'pointerUp', button }] }] });
+      // Firefox 115's automation sends no pointer events: a real mouse there (xdotool, on the display)
+      const real = async (x, y, button) => { const o = await js(g, '() => [mozInnerScreenX, mozInnerScreenY, devicePixelRatio]'), X = (...a) => require('child_process').execFileSync('xdotool', a.map(String)); X('mousemove', Math.round((o[0] + x) * o[2]), Math.round((o[1] + y) * o[2])); await sleep(100); X('mousedown', button + 1); await sleep(80); X('mouseup', button + 1); };
+      const click = process.env.MARIONETTE ? real : (x, y, button) => cmd('input.performActions', { context: g, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x, y }, { type: 'pointerDown', button }, { type: 'pause', duration: 80 }, { type: 'pointerUp', button }] }] });
       await click(at[0], at[1], 2); await sleep(800);
       const it = await js(g, `() => { const e = [...document.querySelectorAll('.win7 [role=menuitem]')].find((i) => /^Global Settings/.test(i.textContent)); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left + 40), Math.round(r.top + 10)]; }`);
       if (it) await click(it[0], it[1], 0); await sleep(1500);
