@@ -104,17 +104,21 @@
     // centred in the player's area at 1:1 whatever the movie's scale mode (SettingsManager::DoLayout), on whole device
     // pixels; follows the area's size
     const snap = (v) => Math.round(v * dpr) / dpr;
+    const note = document.createElement('div');   // over the tab's empty corner
+    note.style.cssText = 'all:initial;direction:ltr;position:absolute;pointer-events:none;overflow:hidden;height:46px;color:#555;font:9px/11px Arial,"Liberation Sans",sans-serif';
     const place = () => { const b = cv.getBoundingClientRect(), x = snap(Math.floor((b.width - W) / 2)), y = snap(Math.floor((b.height - H) / 2));
       Object.assign(w.style, { left: cv.offsetLeft + 'px', top: cv.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
       Object.assign(c.style, { left: x + 'px', top: y + 'px' }); Object.assign(shadow.style, { left: x + 3 + 'px', top: y + 3 + 'px' }); };
+    const at = (x, y, width) => { note.style.left = `calc(${c.style.left} + ${x}px)`; note.style.top = `calc(${c.style.top} + ${y}px)`; note.style.width = width + 'px'; };
     place(); const ro = window.ResizeObserver ? new ResizeObserver(place) : null; if (ro) ro.observe(cv);
-    w.append(shadow, c); w.addEventListener('contextmenu', (e) => e.preventDefault());
+    w.append(shadow, c, note); w.addEventListener('contextmenu', (e) => e.preventDefault());
     // the movie behind gets no input until the panel closes: clicks and keys stay with the panel
     for (const t of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'wheel', 'touchstart', 'touchend'])
       w.addEventListener(t, (e) => { e.stopPropagation(); if (e.target !== c && (t === 'pointerdown' || t === 'mousedown')) { e.preventDefault(); c.focus(); } }, { passive: false });
     for (const t of ['keydown', 'keyup', 'keypress']) w.addEventListener(t, (e) => e.stopPropagation());
     box.appendChild(w); open_ = w; w.player = player;
-    w.remove = ((rm) => () => { if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
+    let timer = 0;
+    w.remove = ((rm) => () => { clearInterval(timer); if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
     const swfUrl = so.swfUrl || location.href, host = hostOf(swfUrl), sec = isSecure(swfUrl);
     const usage = (check) => { try { return player.host.cmd('storage', check ? 1 : 0); } catch (e) { return used(host)[0]; } };
     const vars = { is_Mode: req ? (req.privacy ? 2 : 1) : 0, is_domain: host, is_url: swfUrl, is_secure: sec, is_kcurrent: Math.ceil(usage() / 1024) };
@@ -131,6 +135,8 @@
       const p = {}, d = {}; for (const [k, v] of new URLSearchParams(m[2])) { const o = k.startsWith('ps_') ? p : k.startsWith('ds_') ? d : null, n = k.slice(3), x = val(n, v); if (o && x !== undefined) o[n] = x; }
       if (!req) setPlayer(p);
       const what = decodeURIComponent(m[1]);
+      if (p.panel !== undefined) tab = p.panel;
+      if (!req && /^(defaultCamera|defaultMicrophone|gain|echosuppression)$/.test(what)) for (const h of [player.host, swfPlayer && swfPlayer.host]) if (h && h.capture) h.capture.settingChanged(what);   // the movie's devices, and the tab's own
       if (!req || !req.privacy) setDomain(host, d);
       w.style.opacity = 1;
       if (req && req.privacy) { if (/^[01]$|^-1$/.test(what) && pending) { const a = pending; pending = null; a(what === '1'); close(); } return; }
@@ -138,6 +144,22 @@
       else if (what === 'allow' || what === 'always') { if (what === 'allow') session[host + (sec ? 'Secure' : '')] = d[sec ? 'allowSecure' : 'allow'] ? 'allow' : 'deny'; tellPrivacy(player); }
       else if (what === 'klimit') usage(true);   // less than what is stored: it is all deleted
     };
+    // What a browser adds to the two device tabs: it asks before it gives a device (Adobe's camera picture starts with a
+    // click; the microphone's meter does here too, instead of asking because the tab was opened), and it may refuse
+    let tab = req ? -1 : ps.panel; const MICTAB = 2, CAMTAB = 3;
+    const deviceOf = () => (tab === MICTAB ? 2 : tab === CAMTAB ? 1 : 0), panelCap = () => swfPlayer && swfPlayer.host && swfPlayer.host.capture;
+    const tell = () => {
+      const k = deviceOf(), pc = panelCap(), s = k && pc ? pc.state(k) : '', n = k === 1 ? 'camera' : 'microphone';
+      const t = { prompt: k === 2 ? 'Click here to test the microphone.' : '', asking: 'Waiting for your answer to the browser.', denied: `The browser blocks the ${n} on this site.`, busy: `The ${n} is in use or does not work.`,
+        none: 'The browser gives devices only to https pages.', missing: k === 2 ? 'No microphone found.' : '' }[s] || '';
+      if (note.textContent !== t) note.textContent = t;
+      const ask = t && /^(prompt|busy)$/.test(s); note.style.pointerEvents = ask ? 'auto' : 'none'; note.style.cursor = ask ? 'pointer' : 'default';
+      if (t) at(k === 1 ? 78 : 143, 57, k === 1 ? 126 : 62);
+    };
+    if (!req) timer = setInterval(tell, 150);
+    const request = () => { const k = deviceOf(), pc = panelCap(); if (k && pc && (k === 2 || pc.state(k) === 'busy')) pc.request(k); };
+    note.addEventListener('click', request);
+    c.addEventListener('click', (e) => { const y = e.clientY - c.getBoundingClientRect().top; if (y > 34 && y < 104) request(); });
     const px = (n) => Math.round(n * dpr) / dpr;
     try {
       swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfAgain: null, swfUrl: url, appSandbox: true, name: 'settings.swf', store: null,

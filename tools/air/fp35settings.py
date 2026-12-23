@@ -9,6 +9,8 @@
 #  - every 20 ms, a set AlertResponse (the movie's answer: 'klimit', 'allow', 'ok', ...) or a changed setting goes to the
 #    page with getURL("http://flashwasm-settings.invalid/<answer>?<all settings>"), which the page intercepts;
 #  - the one question the movie asks the player directly, { query: "defaultMicrophone" }, answered at once by a watch;
+#  - the browser gives the devices' names only with its permission: when the list changes while a tab shows it, the tab's
+#    menu gets the new one (the page puts the device in use first);
 #  - _root.CheckVisibility, which the player installs (SettingsManager::VisibleProc), and System.security.escapeDomain.
 # The SWF is Adobe's data: it goes to the work directory, never into the repo.
 #   python3 -I tools/air/fp35settings.py <fp35 binary> <workdir>/fp35/settings.swf
@@ -90,7 +92,16 @@ code += setm(v('_root'), 'CheckVisibility', func(['w', 'h'], P(True) + RET))
 # System.security.escapeDomain(d): Flash Player's own helper for showing a domain in the panel's HTML text (not in
 # AIR). The page passes location.hostname, which holds no HTML characters, so it comes back as it is.
 code += setm(mem(v('System'), 'security'), 'escapeDomain', func(['d'], v('d') + RET))
-code += callf('setInterval', v('fwReport'), 20) + POP
+def names(cls, menu, cont):   # if (cont == <cont>) { l = <cls>.names; j = l.join("\n"); if (j != fwNames) {...} }
+    title = mem(mem(v(menu), 'sel'), 'title')
+    lines = lambda x: add('\n', x, '\n')
+    find = E(lines(mem(title, 'text'))) + P(1) + E(lines(v('fwJ'))) + P('indexOf') + CALLM
+    pick = setm(title, 'text', E(v('fwL')) + P(0) + GETM) + setm(v(menu), 'selected', E(v('fwL')) + P(0) + GETM)
+    new = callf('killClips', v(menu)) + POP + setv('fwNames', v('fwJ')) + setm(v(menu), 'myList', v('fwL')) + ifnot(find + P(0) + b'\x48' + NOT, pick)
+    look = setv('fwL', mem(v(cls), 'names')) + setv('fwJ', P('\n', 1) + v('fwL') + P('join') + CALLM) + ifnot(v('fwJ') + v('fwNames') + EQ2, new)
+    return ifnot(v('cont') + P(cont) + EQ2 + NOT, look)
+code += setv('fwDevices', func([], names('Microphone', 'micmenu', 'microphone') + names('Camera', 'cammenu', 'camera')))
+code += callf('setInterval', v('fwReport'), 20) + POP + callf('setInterval', v('fwDevices'), 100) + POP
 code += b'\x00'
 
 b = swf[8:]; nb = b[0] >> 3; rl = (5 + 4 * nb + 7) // 8

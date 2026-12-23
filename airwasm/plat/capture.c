@@ -33,13 +33,15 @@ typedef unsigned int u32;
 #define PM_GLOBALS 68      // PlatformCameraManager {mutex, CoreGlobals*, first camera, number of cameras}
 #define PM_FIRST 72
 #define PM_COUNT 76
-enum { CAMERA = 1, MIC = 2 };
+enum { CAMERA = 1, MIC = 2, DEFAULT_CAMERA = 4, DEFAULT_MIC = 8, SETTING = 16 };
 
 int host_cap_count(int kind);
 int host_cap_name(int kind, int i, char *out, int cap);   // UTF-8
 int host_cap_default(int kind, char *out, int cap);       // the device chosen in the Settings panel, by name; 0: none
 int host_av_muted(int kind, int ask);                     // ask: put the question to the user when it has not been
-int host_av_changed(void);                                // the kinds whose permission changed since the last call
+int host_av_changed(void);                                // the kinds whose permission changed since the last call, and what was chosen in the panel
+int host_mic_gain(void);                                  // the panel's record volume (0-100) and Reduce Echo
+int host_mic_echo(void);
 void host_cam_start(int i, int w, int h, double fps);
 void host_cam_stop(int i);
 int host_cam_fresh(int i);                                // whether a picture came since the last pull
@@ -61,6 +63,13 @@ void *_ZN21CameraInstanceManager9GetCameraER10ScriptAtom(void *m, int *atom);
 void *_ZN25MicrophoneInstanceManager13GetMicrophoneER10ScriptAtom(void *m, int *atom);
 void _ZN21CameraInstanceManager14PrivacyChangedEv(void *m);
 void _ZN25MicrophoneInstanceManager14PrivacyChangedEv(void *m);
+void _ZN21CameraInstanceManager14DefaultChangedEv(void *m);
+void _ZN25MicrophoneInstanceManager14DefaultChangedEv(void *m);
+void _ZN25MicrophoneInstanceManager14SettingChangedEv(void *m);
+void _ZN14SettingsAccess20EnsurePlayerSettingsEv(void *sa);
+void _ZN14SettingsAccess10GetSettingEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc(int *atom, void *sa, int ctx, const char *key);
+int _ZN10CorePlayer5ToIntERK10ScriptAtom(void *cp, const int *atom);
+_Bool _ZN10CorePlayer9ToBooleanERK10ScriptAtom(void *cp, const int *atom);
 void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
 void *_ZN7avmplus7AvmCore23newConstantStringLatin1EPKc(void *core, const char *s);
 void *_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(const void *core, int which);
@@ -125,15 +134,22 @@ static void changed(void *cp, void *arg) {
   int kinds = *(int *)arg;
   if ((kinds & CAMERA) && AT(void *, cp, CP_CAMERAS)) _ZN21CameraInstanceManager14PrivacyChangedEv(AT(void *, cp, CP_CAMERAS));
   if ((kinds & MIC) && AT(void *, cp, CP_MICS)) _ZN25MicrophoneInstanceManager14PrivacyChangedEv(AT(void *, cp, CP_MICS));
+  // what Flash Player does with these answers of the settings movie: cameras and microphones got without a name change over
+  if ((kinds & DEFAULT_CAMERA) && AT(void *, cp, CP_CAMERAS)) _ZN21CameraInstanceManager14DefaultChangedEv(AT(void *, cp, CP_CAMERAS));
+  if ((kinds & DEFAULT_MIC) && AT(void *, cp, CP_MICS)) _ZN25MicrophoneInstanceManager14DefaultChangedEv(AT(void *, cp, CP_MICS));
+  if ((kinds & SETTING) && AT(void *, cp, CP_MICS)) _ZN25MicrophoneInstanceManager14SettingChangedEv(AT(void *, cp, CP_MICS));
 }
 
-// the devices chosen in the Settings panel ("defaultCamera", "defaultMicrophone": the only settings with text)
+// the devices chosen in the Settings panel ("defaultcamera", "defaultmicrophone": the only settings with text)
 static _Bool ends(const char *s, const char *t) { const char *a = s, *b = t; while (*a) a++; while (*b) b++; while (b > t) if (a == s || *--a != *--b) return 0; return 1; }
 void _ZN15SettingsManager22GetPlayerStringSettingEPKcR13FlashString16(void *sm, const char *key, int *out) {
-  char s[256]; int t; if (!host_cap_default(ends(key, "Camera") ? CAMERA : MIC, s, sizeof s)) return;
+  char s[256]; int t; if (!host_cap_default(ends(key, "camera") ? CAMERA : MIC, s, sizeof s)) return;
   _ZN13FlashString16C1EP10CorePlayerPKci(&t, AT(void *, sm, 0), s, 6); *out = t;
 }
 void _ZN15SettingsManager22SetPlayerStringSettingEPKcP10ScriptAtom(void *sm, const char *key, const void *v) { }
+static int *setting(void *sm, const char *key, int *atom) { _ZN14SettingsAccess20EnsurePlayerSettingsEv((char *)sm + 4); *atom = 2; _ZN14SettingsAccess10GetSettingEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc(atom, (char *)sm + 4, 0, key); return atom; }
+int _ZN15SettingsManager19GetPlayerIntSettingEPKc(void *sm, const char *key) { int a; return ends(key, "gain") ? host_mic_gain() : _ZN10CorePlayer5ToIntERK10ScriptAtom(AT(void *, sm, 0), setting(sm, key, &a)); }
+_Bool _ZN15SettingsManager20GetPlayerBoolSettingEPKc(void *sm, const char *key) { int a; return ends(key, "echosuppression") ? host_mic_echo() : _ZN10CorePlayer9ToBooleanERK10ScriptAtom(AT(void *, sm, 0), setting(sm, key, &a)); }
 
 // ---- microphones. iOS always has one ("iOSMicrophone"); these are the page's. None: Microphone.getMicrophone() is null
 int _ZN19CTMicrophoneManager12GetCountImplEv(void *self) { return host_cap_count(MIC); }

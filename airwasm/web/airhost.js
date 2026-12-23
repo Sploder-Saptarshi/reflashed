@@ -735,7 +735,7 @@
     env.m_atan2 = Math.atan2; env.m_pow = Math.pow; env.m_fmod = (a, b) => a % b;
     // cameras and microphones (aircapture.js); without it (Node tests) there are none
     const capture = o.makeAIRCapture ? o.makeAIRCapture({ u8, log: verbose ? log : () => {}, privacy: o.privacy || (() => 'ask'), ask: o.askPrivacy, prompt: o.capturePrompt, setting: o.setting }) : null;
-    if (capture) Object.assign(env, capture.env); else env.host_cap_count = env.host_cap_default = env.host_av_changed = () => 0;
+    if (capture) Object.assign(env, capture.env); else { env.host_cap_count = env.host_cap_default = env.host_av_changed = env.host_mic_echo = () => 0; env.host_mic_gain = () => 50; }
     // the page is not kept waiting long for the list of devices
     const captureReady = () => (capture ? Promise.race([capture.ready, new Promise((ok) => setTimeout(ok, 300))]) : null);
     const imports = { env: new Proxy(env, { get: (t, k) => t[k] || (t[k] = (...a) => { const n = String(k); missing.set(n, (missing.get(n) || 0) + 1); log(`[missing] ${n}(${a.join(', ')})`); if (o.soft) return 0; throw new Error('missing ' + n); }) }) };

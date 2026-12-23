@@ -5,11 +5,15 @@
 // answered the Camera or Microphone is muted; then the movie gets its status event. The browser shows no names before
 // that, and only one device of each kind.
 // makeAIRCapture({ u8, log, privacy() -> 'allow' | 'deny' | 'ask', ask(answer), prompt, setting(name) })
-// prompt(kind) false: the browser's question is not raised for that kind (the Settings panel: its camera tab waits for a
-// click before it shows the picture, but the microphone tab would ask by being opened)
-// -> { env, ready, ... }
+// prompt(kind) false: the browser's question is not raised for that kind until request(kind) (the Settings panel: its camera
+// tab waits for a click before it shows the picture, but the microphone tab would ask by being opened)
+// -> { env, ready, privacyChanged(), settingChanged(name), request(kind), state(kind), micName(), close(), active }
+// The players of a page (the panel is one) know of each other: a permission given to one is given to all, and a device in
+// use is shared (Safari on iOS stops the first use of a camera when it is opened again, Firefox would ask again).
 (function (root) {
   const CAMERA = 1, MIC = 2, KINDS = { [CAMERA]: ['videoinput', 'camera', 'Camera', 'video'], [MIC]: ['audioinput', 'microphone', 'Microphone', 'audio'] };
+  const DEFAULT_CAMERA = 4, DEFAULT_MIC = 8, SETTING = 16;   // host_av_changed's other bits: a choice in the Settings panel
+  const page = new Set(), ALIAS = /^(default|communications)$/;
   const WORKLET = `registerProcessor('flash-mic', class extends AudioWorkletProcessor {
     constructor() { super(); this.b = new Float32Array(1024); this.n = 0; }
     process(i) { const c = i[0]; if (c && c[0]) { const m = c[0].length; for (let k = 0; k < m; k++) { let v = 0; for (const a of c) v += a[k]; this.b[this.n++] = v / c.length;
@@ -18,6 +22,7 @@
     const md = typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices : null;
     const enc = new TextEncoder(), log = o.log || (() => {});
     const list = { [CAMERA]: [], [MIC]: [] }, perm = { [CAMERA]: 'prompt', [MIC]: 'prompt' }, told = { [CAMERA]: false, [MIC]: false };
+    const alias = {}, given = {}, busy = { [CAMERA]: false, [MIC]: false };   // alias: the device behind Chrome's "default"; given: the one the browser's question gave
     const cams = new Map(), mics = new Map(), held = { [CAMERA]: null, [MIC]: null };   // held: a track the browser's question gave, until it is used
     let micIds = 0, changed = 0, asked = 0, asking = false, refused = false, prompting = 0, closed = false;
 
@@ -25,9 +30,13 @@
       let d = []; try { d = await md.enumerateDevices(); } catch (e) { log('[capture] ' + e.message); }
       for (const k of [CAMERA, MIC]) {
         // the ones already handed out keep their places; Chrome's "default" and "communications" microphones are aliases of others
-        let now = d.filter((x) => x.kind === KINDS[k][0]); const real = now.filter((x) => !/^(default|communications)$/.test(x.deviceId)); if (real.length) now = real;
+        let now = d.filter((x) => x.kind === KINDS[k][0]); const real = now.filter((x) => !ALIAS.test(x.deviceId)), def = now.find((x) => x.deviceId === 'default'); if (real.length) now = real;
+        const std = def && (now.find((x) => x.label && def.label.endsWith(x.label)) || now.find((x) => x.groupId === def.groupId)); alias[k] = std ? std.deviceId : '';
         const old = list[k];
-        if (old.every((x) => !x.deviceId)) list[k] = now;                 // only placeholders so far
+        if (old.every((x) => !x.deviceId)) {                              // only placeholders so far: the first will be the one a movie has already asked for
+          const want = old.length ? chosen(k) : '', at = Math.max(0, [(x) => want && plain(x.label) === want, (x) => x.deviceId && x.deviceId === (ALIAS.test(given[k]) ? alias[k] : given[k]), (x) => x === std].map((f) => now.findIndex(f)).find((i) => i >= 0) || 0);
+          list[k] = at ? [now[at], ...now.filter((x, i) => i !== at)] : now;
+        }
         else list[k] = old.map((x) => now.find((y) => y.deviceId === x.deviceId) || x).concat(now.filter((y) => !old.some((x) => x.deviceId === y.deviceId)));
       }
     }
@@ -41,19 +50,21 @@
     if (md && md.addEventListener) md.addEventListener('devicechange', refresh);
 
     // the browser's question, for one or both kinds at once
+    const NO = /^(NotAllowed|Security)Error$/;
     async function prompt(kinds) {
       kinds &= ~prompting; for (const k of [CAMERA, MIC]) if (kinds & k && perm[k] !== 'prompt') { kinds &= ~k; changed |= k; }
       if (!kinds) { sync(); return; }
       prompting |= kinds;
       const want = {}; if (kinds & CAMERA) want.video = videoWish(); if (kinds & MIC) want.audio = audioWish();
       try {
-        const st = await md.getUserMedia(want);
-        for (const t of st.getTracks()) { const k = t.kind === 'video' ? CAMERA : MIC; perm[k] = 'granted'; if (closed || held[k]) t.stop(); else { held[k] = t; setTimeout(() => { if (held[k] === t) { held[k] = null; t.stop(); } }, 5000); } }
+        const st = await gum(want);
+        for (const t of st.getTracks()) { const k = t.kind === 'video' ? CAMERA : MIC; perm[k] = 'granted'; busy[k] = false; given[k] = (t.getSettings ? t.getSettings().deviceId : '') || ''; if (closed || held[k]) t.stop(); else { held[k] = t; setTimeout(() => { if (held[k] === t) { held[k] = null; t.stop(); } }, 5000); } }
         await refresh();
+        for (const c of page) if (c !== self_) for (const k of [CAMERA, MIC]) if (kinds & k) c.granted(k, given[k]);
       } catch (e) {
         log('[capture] ' + e.name + ': ' + e.message);
-        if (kinds === (CAMERA | MIC) && !/^(NotAllowed|Security)Error$/.test(e.name)) { prompting &= ~kinds; await Promise.all([prompt(CAMERA), prompt(MIC)]); return; }   // one of them is missing or busy
-        for (const k of [CAMERA, MIC]) if (kinds & k) { perm[k] = 'denied'; told[k] = true; }
+        if (kinds === (CAMERA | MIC) && !NO.test(e.name)) { prompting &= ~kinds; await Promise.all([prompt(CAMERA), prompt(MIC)]); return; }   // one of them is missing or busy
+        for (const k of [CAMERA, MIC]) if (kinds & k) { busy[k] = !NO.test(e.name); perm[k] = 'denied'; told[k] = true; }
       }
       prompting &= ~kinds; changed |= kinds; if (!closed) sync();
     }
@@ -72,23 +83,38 @@
         if (!(kinds & k) || (p === 'allow' && perm[k] === 'granted')) continue;
         m = 1; if (!ask || p === 'deny' || (p === 'ask' && refused)) continue;
         if (perm[k] === 'denied') { if (!told[k]) { told[k] = true; changed |= k; } }      // the browser has said no: nothing to ask
-        else if (p === 'allow') { if (!(prompting & k) && !(o.prompt && !o.prompt(k))) prompt(k); } else question(k);
+        else if (p === 'allow') { if (!(prompting & k) && !(o.prompt && !o.prompt(k) && !(wanted & k))) prompt(k); } else question(k);
       }
       return m;
+    }
+    // a click in the Settings panel asks for the device; one that was busy is tried again
+    let wanted = 0;
+    const request = (k) => { if (!md || o.privacy() !== 'allow' || prompting & k) return; wanted |= k; if (perm[k] === 'denied' && busy[k]) { perm[k] = 'prompt'; busy[k] = false; } if (perm[k] === 'prompt') prompt(k); };
+    const state = (k) => !md ? 'none' : !list[k].length ? 'missing' : prompting & k ? 'asking' : perm[k] === 'denied' ? (busy[k] ? 'busy' : 'denied') : perm[k];
+    // another player of the page got it
+    const granted = (k, id) => { if (closed || perm[k] === 'granted') return; perm[k] = 'granted'; busy[k] = false; given[k] = id; refresh().then(() => { if (closed) return; changed |= k; sync(); }); };
+    // something chosen in the Settings panel: the player asks for what it is now (SettingsManager's DefaultChanged and SettingChanged)
+    function settingChanged(what) {
+      changed |= what === 'defaultCamera' ? DEFAULT_CAMERA : what === 'defaultMicrophone' ? DEFAULT_MIC : what === 'gain' || what === 'echosuppression' ? SETTING : 0;
+      if (what === 'echosuppression') for (const m of mics.values()) { m.echo = o.setting('echosuppression') ? 1 : 0; if (m.track) { stopMic(m); startMic(m); } }   // no browser changes it in a running track
     }
     // the Settings panel's Allow or Deny
     const privacyChanged = () => { refused = false; changed |= CAMERA | MIC; if (o.privacy() === 'deny') { release(CAMERA); release(MIC); } else sync(); };
 
     const videoWish = () => { const c = [...cams.values()].pop(); return c ? camWish(c) : { width: { ideal: 640 }, height: { ideal: 480 } }; };
     const audioWish = () => { const m = [...mics.values()].pop(); return m ? micWish(m) : micWish({ index: 0, echo: 1 }); };
-    const device = (k, i) => { const d = list[k][i]; return d && d.deviceId ? { deviceId: { ideal: d.deviceId } } : {}; };
+    const device = (k, i) => { const d = list[k][i]; return d && d.deviceId ? { deviceId: { exact: d.deviceId } } : {}; };   // Chrome takes an ideal one for no wish at all
     const camWish = (c) => Object.assign({ width: { ideal: c.w }, height: { ideal: c.h }, frameRate: { ideal: Math.max(1, c.fps) } }, device(CAMERA, c.index));
     const micWish = (m) => Object.assign({ echoCancellation: !!m.echo, noiseSuppression: !!m.echo, autoGainControl: false }, device(MIC, m.index));
-    const sameDevice = (t, k, i) => { const d = list[k][i], s = t.getSettings ? t.getSettings() : {}; return !d || !d.deviceId || !s.deviceId || s.deviceId === d.deviceId || (!i && /^(default|communications)$/.test(s.deviceId)); };
+    const sameDevice = (t, k, i) => { const d = list[k][i], s = t.getSettings ? t.getSettings() : {}; return !d || !d.deviceId || !s.deviceId || s.deviceId === d.deviceId || (ALIAS.test(s.deviceId) && (alias[k] ? d.deviceId === alias[k] : !i && !chosen(k))); };
+    // an exact device that went away: any other
+    const gum = (want) => md.getUserMedia(want).catch((e) => { if (!/^(Overconstrained|NotFound)Error$/.test(e.name) || !Object.values(want).some((x) => x.deviceId)) throw e; const w = {}; for (const k in want) { w[k] = Object.assign({}, want[k]); delete w[k].deviceId; } return md.getUserMedia(w); });
     async function track(k, i, wish) {   // the held one when it is this device's, else a new one
       const t = held[k];
       if (t && t.readyState === 'live' && sameDevice(t, k, i)) { held[k] = null; if (t.applyConstraints) await t.applyConstraints(wish).catch(() => {}); return t; }
-      const st = await md.getUserMedia({ [KINDS[k][3]]: wish }); return st.getTracks()[0];
+      for (const c of page) if (c !== self_) for (const u of c.tracks(k)) if (u.readyState === 'live' && list[k][i] && list[k][i].deviceId && u.getSettings && u.getSettings().deviceId && sameDevice(u, k, i)) {
+        const n = u.clone(); if (k === CAMERA && n.applyConstraints) await n.applyConstraints(wish).catch(() => {}); return n; }
+      const st = await gum({ [KINDS[k][3]]: wish }); return st.getTracks()[0];
     }
     // starts what the movie runs and may use
     function sync() {
@@ -109,7 +135,7 @@
         const tick = () => { if (c.video !== v) return; c.fresh = true; v.requestVideoFrameCallback(tick); };
         if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick);
         await v.play();
-      } catch (e) { log('[capture] camera: ' + e.name + ': ' + e.message); if (/^(NotAllowed|Security)Error$/.test(e.name)) { perm[CAMERA] = 'denied'; changed |= CAMERA; } }
+      } catch (e) { log('[capture] camera: ' + e.name + ': ' + e.message); if (NO.test(e.name)) { perm[CAMERA] = 'denied'; changed |= CAMERA; } else busy[CAMERA] = true; }
       finally { c.starting = false; }
     }
     // a movie that changes the size stops and starts the camera: the track waits a moment for that
@@ -134,7 +160,7 @@
         if (!node) { node = ac.createScriptProcessor(1024, 1, 1); node.onaudioprocess = (e) => take(m, e.inputBuffer.getChannelData(0)); }
         m.node = node; src.connect(node); node.connect(quiet);
         if (ac.state === 'suspended') ac.resume().catch(() => {});
-      } catch (e) { log('[capture] microphone: ' + e.name + ': ' + e.message); if (/^(NotAllowed|Security)Error$/.test(e.name)) { perm[MIC] = 'denied'; changed |= MIC; } }
+      } catch (e) { log('[capture] microphone: ' + e.name + ': ' + e.message); if (NO.test(e.name)) { perm[MIC] = 'denied'; changed |= MIC; } else busy[MIC] = true; }
       finally { m.starting = false; }
     }
     function put(m, v) { m.ring[m.w % m.ring.length] = v; m.w++; if (m.w - m.r > m.ring.length) m.r = m.w - m.ring.length; }
@@ -149,12 +175,17 @@
       if (ac) ac.close().catch(() => {}); if (t) { if (again) keep(MIC, t); else t.stop(); }
     }
 
-    const name = (k, i) => { const d = list[k][i]; return d && d.label ? d.label : KINDS[k][2] + (i ? ' ' + (i + 1) : ''); };
+    // Chrome adds "(vendor:product)", which is not the device's name; two of one name get a number, since the panel chooses by name
+    const plain = (s) => s.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '');
+    const name = (k, i) => { const d = list[k][i], s = d && plain(d.label || ''); if (!s) return KINDS[k][2] + (i ? ' ' + (i + 1) : ''); const n = list[k].slice(0, i).filter((x) => plain(x.label || '') === s).length; return n ? `${s} (${n + 1})` : s; };
+    const chosen = (k) => (o.setting && o.setting('default' + KINDS[k][2])) || '';
     const text = (s, p, cap) => { let b = enc.encode(s); if (b.length >= cap) { let n = cap - 1; while ((b[n] & 0xc0) === 0x80) n--; b = b.subarray(0, n); } const m = o.u8(); m.set(b, p); m[p + b.length] = 0; };
     const env = {
       host_cap_count: (k) => list[k].length,
       host_cap_name: (k, i, p, cap) => { text(name(k, i), p, cap); return 1; },
-      host_cap_default: (k, p, cap) => { const s = o.setting && o.setting('default' + KINDS[k][2]); if (!s) return 0; text(String(s), p, cap); return 1; },
+      host_cap_default: (k, p, cap) => { const s = chosen(k); if (!s) return 0; text(String(s), p, cap); return 1; },
+      host_mic_gain: () => { const g = o.setting ? +o.setting('gain') : 50; return g >= 0 ? Math.round(g) : 50; },
+      host_mic_echo: () => (o.setting && o.setting('echosuppression') ? 1 : 0),
       host_av_muted: (k, ask) => muted(k, !!ask),
       host_av_changed: () => { const c = changed; changed = 0; return c; },
       host_cam_start: (i, w, h, fps) => { const c = { index: i, w, h, fps, track: null, video: null, fresh: false, t: -1 }; cams.set(i, c); if (!muted(CAMERA, true)) startCam(c); },
@@ -168,7 +199,7 @@
         g.setTransform(1, 0, 0, -1, 0, h); g.drawImage(v, (w - W) / 2, (h - H) / 2, W, H);
         o.u8().set(g.getImageData(0, 0, w, h).data, p); return 1;
       },
-      host_mic_open: (i, rate, ch, echo) => { const id = ++micIds; mics.set(id, { id, index: Math.max(0, i), rate, ch, echo: echo || (o.setting && o.setting('echosuppression')) ? 1 : 0, on: false, ring: new Float32Array(Math.ceil(rate * 2)), w: 0, r: 0, track: null }); return id; },
+      host_mic_open: (i, rate, ch, echo) => { const id = ++micIds; mics.set(id, { id, index: Math.max(0, i), rate, ch, echo: echo || env.host_mic_echo() ? 1 : 0, on: false, ring: new Float32Array(Math.ceil(rate * 2)), w: 0, r: 0, track: null }); return id; },
       host_mic_run: (id, on) => { const m = mics.get(id); if (!m) return; m.on = !!on; if (!on) stopMic(m, true); else if (!muted(MIC, true)) startMic(m); },
       host_mic_avail: (id) => { const m = mics.get(id); return m ? m.w - m.r : 0; },
       host_mic_read: (id, p, frames, bits) => {
@@ -177,8 +208,11 @@
       },
       host_mic_close: (id) => { const m = mics.get(id); if (m) { mics.delete(id); stopMic(m, true); } },
     };
-    const close = () => { closed = true; for (const s of watched) s.onchange = null; release(CAMERA); release(MIC); cams.clear(); mics.clear(); if (md && md.removeEventListener) md.removeEventListener('devicechange', refresh); };
-    return { env, ready, privacyChanged, close, micName: () => (list[MIC].length ? name(MIC, 0) : ''), get active() { return { cameras: [...cams.values()].filter((c) => c.track).length, microphones: [...mics.values()].filter((m) => m.track).length }; } };
+    const close = () => { closed = true; page.delete(self_); for (const s of watched) s.onchange = null; release(CAMERA); release(MIC); cams.clear(); mics.clear(); if (md && md.removeEventListener) md.removeEventListener('devicechange', refresh); };
+    const tracks = (k) => (k === CAMERA ? [...cams.values()] : [...mics.values()]).map((c) => c.track).concat(held[k]).filter(Boolean);
+    const self_ = { granted, tracks, has: (k) => perm[k] === 'granted' };
+    if (md) { for (const c of page) for (const k of [CAMERA, MIC]) if (c.has(k)) perm[k] = 'granted'; page.add(self_); }
+    return { env, ready, privacyChanged, settingChanged, request, state, close, micName: () => (list[MIC].length ? name(MIC, 0) : ''), get active() { return { cameras: [...cams.values()].filter((c) => c.track).length, microphones: [...mics.values()].filter((m) => m.track).length }; } };
   }
   const api = { makeAIRCapture };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

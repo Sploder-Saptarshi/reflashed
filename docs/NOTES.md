@@ -2344,7 +2344,7 @@ and publishing; what was missing is the privacy part, which AIR leaves empty, an
 - A C declaration with another return type links with a warning and *traps when called*. There were three (SetVariable, SetStage3DPlane,
   SBitmapCore::PICreate); player/build.sh fails on them now.
 
-Test: `node airwasm/web/capturetest.js` (35 checks with Chromium's fake devices).
+Test: `node airwasm/web/capturetest.js` (50 checks with Chromium's fake devices).
 
 ## Session 87: memory and CPU
 
@@ -2439,3 +2439,15 @@ before 127 leaves "access your data for all websites" of a new extension to the 
 
 **The context menu and the page's styles**: the checked items and "Quality" inherited the page's centred text. The menu starts from `all: initial` now, and
 has its own values for what a page may say about `ul` and `li` and so do the dialogs of `airsettings.js` (`tools/tests/menustyle.js` compares pictures).
+
+**The microphone and camera tabs of the Settings panel** follow what a browser allows:
+- A browser names its devices only after a permission. Until then the lists hold a placeholder; `fwDevices` (`fp35settings.py`) rebuilds the open tab's menu
+  once the names are known. Chrome's "(vvvv:pppp)" is cut off, equal names are numbered.
+- Opening the microphone tab asks nothing: a note in its empty corner says "Click here to test the microphone.", and a click asks. The camera tab has Adobe's
+  own click on the preview. The note also says when the browser waits for an answer, blocks the device, finds none, or the device is in use.
+- Chrome ignores `deviceId: { ideal }` (it opened the default device every time), so a chosen device is asked for with `exact`, and any other if it is gone.
+- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and capture.c compared with `Camera`. A choice now reaches a running
+  movie too (`CameraInstanceManager::DefaultChanged`, `MicrophoneInstanceManager::DefaultChanged` and `SettingChanged` for volume and echo).
+- Panel and movies share one permission and one open device (`clone()` of the track): cameras in Firefox and on Windows often open only once.
+- Everything the panel opened stops when its tab or the panel closes.
+- Tests: `capturetest.js` (Chromium), `captureff.js` (Firefox).

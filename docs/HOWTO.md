@@ -529,6 +529,7 @@ node tools/tests/menustyle.js                                             # the 
 
 ```bash
 node airwasm/web/capturetest.js          # WASM=<player> SETTINGS_SWF=<settings.swf> SHOTS=<dir> ONLY=<part> V=1; Chromium's fake devices
+DISPLAY=:77 FIREFOX=<firefox> node airwasm/web/captureff.js   # the device tabs in Firefox (its fake devices)
 ```
 
 Its movie: `haxe -main Main -swf capture.swf -swf-version 11.8` from `tools/tests/hx/capture.hx` (copied to `Main.hx`).
