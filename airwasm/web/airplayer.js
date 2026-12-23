@@ -173,10 +173,24 @@
     };
     const loop = () => {
       if (!player.running) return;
-      const next = () => { player.frames++; if (wantPrint && --wantPrint <= 0) printPicture(); if (player.quit) player.stop(); else requestAnimationFrame(loop); };
+      const next = () => { drawn = performance.now(); player.frames++; if (wantPrint && --wantPrint <= 0) printPicture(); if (player.quit) player.stop(); else requestAnimationFrame(loop); };
       try { const t = performance.now(), r = host.frame(); player.busyMs += performance.now() - t; if (r && r.then) r.then(next, died); else next(); }   // a promise when there are workers
       catch (e) { died(e); }
     };
+    // A hidden page (another tab, a minimised or covered window, a frame scrolled away) gets no animation frames, but a movie
+    // plays on there in Flash Player: browsers drove a hidden plugin about every 100 ms, so that its sound would not break up.
+    // Here the sound drives it, each buffer that has been heard, whose events come on time; without sound a timer does.
+    let drawn = performance.now(), beating = false;
+    const beat = () => {
+      const t = performance.now(), idle = t - drawn;
+      if (!player.running || beating || idle < 60) return;
+      const full = idle >= 100, done = () => { beating = false; if (full) { drawn = performance.now(); player.frames++; } if (player.quit) player.stop(); };
+      beating = true;
+      try { const r = host.frame(!full); player.busyMs += performance.now() - t; if (r && r.then) r.then(done, (e) => { beating = false; died(e); }); else done(); }
+      catch (e) { beating = false; died(e); }
+    };
+    host.setOnSound(beat);
+    const beats = setInterval(beat, 500); (player._off || (player._off = [])).push(() => clearInterval(beats));
     const died = (e) => {
       if (!player.running) return;
       { player.error = e.message; log('stopped: ' + e.message); if (o.stack && e.stack) log(e.stack.split('\n').slice(0, o.stack > 1 ? o.stack : 24).join('\n')); host.lastMessages(); if (o.onError) o.onError(e); }

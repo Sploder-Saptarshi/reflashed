@@ -586,3 +586,13 @@ After this session run `tools/air/fp35settings.py` again (build_all.sh does): th
 ```bash
 NODE_PATH=$(npm root -g) node tools/tests/startscreen.js [screenshots dir]
 ```
+
+## Session 95: sound, VP6 and the ding
+
+```bash
+export NODE_PATH=$(npm root -g)
+node tools/tests/soundtest.js                                         # hidden tab, blocked sound, a stopped clock (Chromium)
+FIREFOX=/path/to/firefox DISPLAY=:0 node tools/tests/soundtest.js     # a real Firefox; WASM=<air_player_nt> for 115; needs a sound device
+node tools/tests/vp6cmp.js movie.swf                                  # the VP6 decoder against FFmpeg, frame by frame
+bash tools/win7ding.sh $W/win7/ding.wav                               # Windows 7's ding for About (build_all.sh does this)
+```

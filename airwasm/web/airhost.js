@@ -341,12 +341,26 @@
     let master = null, volume = 1;
     const output = (ac) => { if (!master) { master = ac.createGain(); master.gain.value = volume; master.connect(ac.destination); } return master; };
     const setVolume = (v) => { volume = v; if (master) master.gain.value = v; };
-    const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext({ sampleRate: 44100 }); } catch (e) { actx = null; } } return actx; };
+    const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext({ sampleRate: 44100 }); } catch (e) { actx = null; } if (actx && typeof document !== 'undefined') for (const t of WAKE) document.addEventListener(t, wake, true); } return actx; };
+    // a context the browser would not start (autoplay blocked, a phone call on iOS): the sound goes on unheard, on the page's
+    // clock, and is heard from where it is then as soon as the browser allows it, at a click or key anywhere in the page
+    // (WAKE; when it was in the page around our frame there is no event, only userActivation: audioNow)
+    const WAKE = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'visibilitychange'], wake = () => { if (actx && actx.state !== 'running' && actx.state !== 'closed' && [...audio.values()].some((s) => s.on)) actx.resume().catch(() => {}); };
+    let onSound = null;   // called whenever a buffer has been heard: hidden pages get no animation frames, but these events on time (airplayer.js)
+    const heard = () => { if (onSound && !closed) onSound(); };
     // the sound clock: the AudioContext's while it runs, the page's while it is suspended (no user gesture yet). When it
     // switches, every stream's end time moves to the new clock's now: otherwise sound queued on the page clock (seconds
     // since the page opened) would count as still ahead on the AudioContext's clock (seconds since it started)
-    let clockRunning = null;
-    const audioNow = () => { const ac = audioCtx(), run = !!ac && ac.state === 'running', now = run ? ac.currentTime : performance.now() / 1000;
+    // A context that says it runs while its time stands still (no sound device, or one that was unplugged) does not count:
+    // the movie would wait for its sound for ever.
+    let clockRunning = null, acTime = -1, acSince = 0, tried = 0;
+    const audioRuns = () => {
+      const ac = audioCtx(), t = performance.now(); if (!ac) return false;
+      if (ac.state !== 'running') { acTime = -1; if (t - tried > 250 && navigator.userActivation && navigator.userActivation.hasBeenActive) { tried = t; wake(); } return false; }
+      if (ac.currentTime !== acTime) { acTime = ac.currentTime; acSince = t; }
+      return t - acSince < 500;
+    };
+    const audioNow = () => { const ac = audioCtx(), run = audioRuns(), now = run ? ac.currentTime : performance.now() / 1000;
       if (run !== clockRunning) { if (clockRunning !== null) for (const s of audio.values()) s.end = now; clockRunning = run; }
       return now; };
     const env = {
@@ -647,14 +661,14 @@
         const s = audio.get(id); if (!s) return;
         const now = audioNow(); if (s.end < now) s.end = now;
         const ac = audioCtx();
-        if (ac && ac.state === 'running') {
+        if (clockRunning) {
           const b = ac.createBuffer(s.ch, frames, s.rate), n = frames * s.ch;
           const src = fmt === 1 ? new Float32Array(mem.buffer, p, n) : fmt === 2 ? new Int32Array(mem.buffer, p, n) : fmt === 3 ? new Uint8Array(mem.buffer, p, n) : new Int16Array(mem.buffer, p, n);
           const k = fmt === 1 ? 1 : fmt === 2 ? 1 / 2147483648 : fmt === 3 ? 1 / 128 : 1 / 32768, off = fmt === 3 ? 128 : 0;
           for (let c = 0; c < s.ch; c++) { const d = b.getChannelData(c); for (let i = 0; i < frames; i++) d[i] = (src[i * s.ch + c] - off) * k; }
           if (!s.gain) { s.gain = ac.createGain(); s.gain.connect(output(ac)); }
           s.gain.gain.value = s.vol;
-          const n2 = ac.createBufferSource(); n2.buffer = b; n2.connect(s.gain); n2.start(s.end);
+          const n2 = ac.createBufferSource(); n2.buffer = b; n2.connect(s.gain); n2.onended = heard; n2.start(s.end);
         }
         s.end += frames / s.rate; if (airgl) airgl.stats.audioFrames = (airgl.stats.audioFrames || 0) + frames;
       },
@@ -945,8 +959,9 @@
     // one turn of the page's thread. With workers it is a promise, and does nothing while the last turn still waits for one
     const frame = (timersOnly) => {
       if (threaded || waitable) return framing ? undefined : slowFrame(timersOnly);
-      while (keyQueue.length) { const e = keyQueue.shift(), t = PLAIN[e[0]]; if (t) t(e); else { const [n, ...a] = event(e); if (n && x[n]) x[n](...a); if (e[0] === 'm' && e[5]) e[5](readMenu()); if (e[0] === 'r' && x.air_invalidate) x.air_invalidate(); } }
-      x.fw_tick(); const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
+      while (!timersOnly && keyQueue.length) { const e = keyQueue.shift(), t = PLAIN[e[0]]; if (t) t(e); else { const [n, ...a] = event(e); if (n && x[n]) x[n](...a); if (e[0] === 'm' && e[5]) e[5](readMenu()); if (e[0] === 'r' && x.air_invalidate) x.air_invalidate(); } }
+      x.fw_tick(); if (timersOnly) return 0;
+      const r = x.fw_display_tick((performance.now() - t0) / 1000); flushStore(); return r;
     };
     const PLAIN = { s: (e) => setState(e[1], e[2]), l: (e) => setLock(e[1], e[2]) };
     const event = (e) => {
@@ -970,8 +985,8 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     // nothing the browser keeps alive (a port or timer with a handler) may point here afterwards: it would hold the wasm memory
-    const close = () => { closed = true; for (const [n, f] of eiAdded) if (o.eiTarget[n] === f) delete o.eiTarget[n]; if (eiAdded.size) o.eiTarget.__eiCbs = null; eiAdded.clear(); clearInterval(cursorTimer); if (chan) { chan.port1.onmessage = null; chan.port1.close(); chan.port2.close(); } if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); for (const id of [...vencs.keys()]) imports.env.host_venc_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { fullscreen: () => isFull, captureReady, capture, privacyChanged: () => { if (capture) capture.privacyChanged(); }, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
+    const close = () => { closed = true; onSound = null; if (typeof document !== 'undefined') for (const t of WAKE) document.removeEventListener(t, wake, true); for (const [n, f] of eiAdded) if (o.eiTarget[n] === f) delete o.eiTarget[n]; if (eiAdded.size) o.eiTarget.__eiCbs = null; eiAdded.clear(); clearInterval(cursorTimer); if (chan) { chan.port1.onmessage = null; chan.port1.close(); chan.port2.close(); } if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); for (const id of [...vencs.keys()]) imports.env.host_venc_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    return { fullscreen: () => isFull, captureReady, capture, privacyChanged: () => { if (capture) capture.privacyChanged(); }, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, setOnSound: (f) => { onSound = f; }, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

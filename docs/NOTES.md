@@ -2578,3 +2578,21 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
   and is 71 pixels wide (ours had become 75); pressed, its edges are flat and its text is a pixel right and down.
 - Tests: `menustyle.js` compares the menu and the windows on a bare page with pages that have hostile rules, inherited styles, a transformed and blurred
   body and a strict policy; `menuwin.js` presses the button.
+
+## Session 95: garbled VP6, sound that stops, Windows' ding
+
+- **Garbled VP6 video** (Newgrounds 500616). `Copy12x12_C` came from the arm64 slice, whose rows are 16 bytes apart; the armv7 predictor and loop filter
+  around it use 12, so blocks with fractional motion across an old block edge were sheared. It is now in `airwasm/plat/codec.c`.
+  `tools/tests/vp6cmp.js` compares the decoder alone with FFmpeg: that movie's 119 frames, and 73 with their masks, are identical.
+- **Sound in a hidden tab.** The movie, and so its sound, was driven by animation frames, which a hidden tab does not get: 3.3 of 8 s were lost.
+  After 60 ms without one, the sound's own `onended` events run the timers and the sound, and after 100 ms a whole frame (about 10 a second); a 500 ms
+  interval does it for silent movies.
+- **Sound that the browser blocks.** The context stayed suspended when it was made after the page loaded and the click came later (Sploder's own "Click to play").
+  Now any press, key or return to the page resumes it, and it is tried again every 250 ms once the page has had a gesture (also in another frame).
+  Until then the page's clock stands in for the context's, so the sound goes on unheard and the movie does not wait. The same if a "running" context's clock stands still for 500 ms.
+- `tools/tests/soundtest.js` tests this in Chromium and in a real Firefox (which needs a sound device; a PulseAudio null sink will do).
+- **About's sound.** Adobe's projector imports no `MessageBeep` or `PlaySound` and About is a plain `DialogBoxParamW`, so opening and closing are silent. The one
+  sound is Windows' Default Beep for a click on the window that the dialog blocks: `Windows Ding.wav` of Windows 7's default scheme, from its start for each click.
+  The user's recording has a silent sound track, so this is from the imports and Windows' rules, not heard. The file is Microsoft's: `tools/win7ding.sh` fetches it
+  (hash checked), it is not committed, and without it there is no sound.
+- capturetest's 8 kHz check measured from 500 ms after the request; with a real sound device the microphone starts later, so it waits for the first samples.

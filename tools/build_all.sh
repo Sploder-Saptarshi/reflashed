@@ -152,6 +152,7 @@ fi
 step jit "building the ActionScript 3 JIT"
 rm -f $B/done/player; step player "linking and optimising the player"
 [ -z "$NT" ] || { rm -f $B/done/playernt; step playernt "building the player without tail calls"; }
+bash $T/../win7ding.sh $W/win7/ding.wav > $B/log/ding.txt 2>&1 || say "note: Windows 7's ding could not be fetched, About makes no sound"
 AIR_WASM=$W/pl/air_player.opt.wasm AIR_WASM_NT=$W/v_nt/pl/air_player.opt.wasm SETTINGS_SWF=$W/fp35/settings.swf bash $R/tools/make_site.sh $B/reflashed-site.zip > $B/log/site.txt 2>&1 || { tail $B/log/site.txt; exit 1; }
 grep note: $B/log/site.txt || true
 say "done: $B/reflashed-site.zip (unzip it and serve the folder over HTTP; demo.html is the test page)"

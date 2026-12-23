@@ -45,6 +45,16 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
   await p.evaluate(() => { f.focus(); }); ok('focus by script: inactive', !await active()); await p.evaluate(() => { c.focus(); }); ok('the player gives the focus to its window', await active() && await p.evaluate(() => document.activeElement !== c));
   await p.evaluate(() => { f.focus(); FlashSettings.close(); }); ok('closed while inactive: the focus stays on the page', await p.evaluate(() => document.activeElement === f));
   await p.evaluate(() => { FlashSettings.about(pl); FlashSettings.close(); }); ok('closed while active: to the player', await p.evaluate(() => document.activeElement === c));
+  // Windows' beep: once for each click on the movie behind the window (starting again), none for anything else
+  await p.evaluate(() => {
+    const n = 22050, w = new DataView(new ArrayBuffer(44 + 2 * n)), t = (o, v) => [...v].forEach((c, i) => w.setUint8(o + i, c.charCodeAt(0))); t(0, 'RIFF'); w.setUint32(4, 36 + 2 * n, true); t(8, 'WAVEfmt '); w.setUint32(16, 16, true); w.setUint16(20, 1, true); w.setUint16(22, 1, true);
+    w.setUint32(24, 44100, true); w.setUint32(28, 88200, true); w.setUint16(32, 2, true); w.setUint16(34, 16, true); t(36, 'data'); w.setUint32(40, 2 * n, true); for (let i = 0; i < n; i++) w.setInt16(44 + 2 * i, 3000 * Math.sin(i / 10), true);
+    window.beeps = []; const o = AudioBufferSourceNode.prototype.start, e = AudioBufferSourceNode.prototype.stop; AudioBufferSourceNode.prototype.start = function () { beeps.push('start ' + this.buffer.duration); return o.apply(this, arguments); }; AudioBufferSourceNode.prototype.stop = function () { beeps.push('stop'); return e.apply(this, arguments); };
+    pl.startOpts = { asset: async (name) => { beeps.push(name); return w.buffer; } }; FlashSettings.about(pl);
+  }); await p.waitForTimeout(400); const beeps = () => p.evaluate(() => beeps.splice(0));
+  q = await box(); await m.click(q[0] + 100, q[1] + 60); await m.click(690, 490); await m.click(q[0] + 100, q[1] + 60); let bp = await beeps(); ok('opening About, a click in it or on the page: silent', eq(bp, ['ding.wav']), bp);
+  await m.click(110, 440); await p.waitForTimeout(100); await m.click(110, 440); await p.waitForTimeout(100); bp = await beeps(); ok('each click on the movie: the beep, from its start', eq(bp, ['start 0.5', 'stop', 'start 0.5']), bp);
+  await p.keyboard.press('Enter'); await p.waitForTimeout(100); bp = await beeps(); ok('OK is silent', !await box() && eq(bp, []), bp);
   await p.evaluate(() => FlashSettings.about(null)); await p.keyboard.press('Tab'); ok('Tab stays inside', await p.evaluate(() => focused().textContent === 'OK'));
   await p.keyboard.press('Enter'); ok('Enter is OK', !await box());
   await p.evaluate(() => FlashSettings.about(null)); await p.click('#flash-settings .is-close'); ok('the X closes', !await box()); await p.evaluate(() => FlashSettings.about(null)); await p.waitForTimeout(350); await p.click('#flash-settings .fs-ok'); ok('OK closes', !await box());

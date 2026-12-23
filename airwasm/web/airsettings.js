@@ -58,6 +58,20 @@
     const T = frames[frames.length - 1][0];
     return win.animate(frames.map(([t, a, k, q, y]) => ({ offset: t / T, opacity: a, transform: `translateY(${y}px) matrix3d(${k},0,0,0,0,${k},0,${q * 1e-5},0,0,1,0,0,0,0,1)` })), { duration: T });
   }
+  // Windows' Default Beep (Windows 7: Windows Ding.wav), the one sound About makes: Adobe's projector plays none itself, Windows
+  // does for each click on a window that a dialog blocks, starting it again. Fetched by tools/win7ding.sh, silent without it.
+  let ding_ = null, beepCtx = null, beepSrc = null;
+  const loadDing = (player) => {
+    const so = player && player.startOpts; if (ding_ || !so || !window.OfflineAudioContext) return;
+    ding_ = Promise.resolve(so.asset ? so.asset('ding.wav') : fetch(new URL('ding.wav', so.assets || location.href).href).then((r) => { if (!r.ok) throw r.status; return r.arrayBuffer(); }))
+      .then((b) => new OfflineAudioContext(2, 1, 44100).decodeAudioData(b instanceof ArrayBuffer ? b : new Uint8Array(b).buffer)).catch(() => null);
+  };
+  const ding = () => ding_ && ding_.then((b) => {
+    if (!b) return;
+    beepCtx = beepCtx || new AudioContext(); if (beepSrc) { beepSrc.onended = null; beepSrc.stop(); }
+    const s = beepSrc = beepCtx.createBufferSource(); s.buffer = b; s.connect(beepCtx.destination); s.onended = () => { beepSrc = null; beepCtx.suspend(); };
+    beepCtx.resume(); s.start();
+  }).catch(() => {});
   // centred on the player, as Flash Player draws its panel over the movie (the page's centre when there is none)
   function dialog(title, body, width, player) {
     close();
@@ -86,13 +100,13 @@
     bar.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id && (drag.moved = drag.moved || e.clientX !== drag.x || e.clientY !== drag.y)) move(drag.left + e.clientX - drag.x, drag.top + e.clientY - drag.y); });
     bar.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drop(); });
     for (const t of ['pointercancel', 'lostpointercapture']) bar.addEventListener(t, () => drop());
-    const cv = player && player.canvas, shield = document.createElement('div'); shield.style.cssText = 'position:absolute;pointer-events:auto;touch-action:none'; shield.hidden = !cv; w.insertBefore(shield, win);
+    const cv = player && player.canvas, shield = document.createElement('div'); shield.style.cssText = 'position:absolute;pointer-events:auto;touch-action:none'; shield.hidden = !cv; w.insertBefore(shield, win); loadDing(player);
     const cover = () => { if (!cv) return; const r = cv.getBoundingClientRect(); Object.assign(shield.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
     let blink = 0, last = win;   // last: what has the focus in the window, for when it comes back
     const at = () => w.getRootNode().activeElement, inside = () => !!at(), look = () => { if (!blink) win.classList.toggle('active', inside() && document.hasFocus()); };
     const activate = () => { if (!inside()) (last.isConnected ? last : win).focus({ preventScroll: true }); look(); };
     shield.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); activate(); if (blink) return;
+      e.preventDefault(); activate(); ding(); if (blink) return;
       let n = 0; blink = setInterval(() => { win.classList.toggle('active', n % 2 === 1); if (++n === 6) { clearInterval(blink); blink = 0; look(); } }, 70);
     });
     win.addEventListener('pointerdown', () => activate());

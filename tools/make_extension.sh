@@ -4,6 +4,7 @@
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${1:-$R/build/extension}"; OUT="$(mkdir -p "$OUT" && cd "$OUT" && pwd)"
 AIR_WASM="${AIR_WASM:-/home/user/dl/air/w/pl/air_player.opt.wasm}"; AIR_WASM_NT="${AIR_WASM_NT:-$(dirname "$AIR_WASM")/../v_nt/pl/air_player.opt.wasm}"
+DING_WAV="${DING_WAV:-/home/user/dl/air/w/win7/ding.wav}"
 SETTINGS_SWF="${SETTINGS_SWF:-/home/user/dl/air/w/fp35/settings.swf}"
 [ -f "$AIR_WASM" ] || { echo "no $AIR_WASM (build it with airwasm/player/build.sh + release.sh)"; exit 1; }
 for B in chrome firefox; do
@@ -15,6 +16,7 @@ for B in chrome firefox; do
   cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
   cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$D/player/assets/"; cp "$R"/airwasm/web/fonts/* "$D/player/assets/fonts/"
   cp "$AIR_WASM" "$D/player/assets/air_player.wasm"; if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$D/player/assets/settings.swf"; fi
+  if [ -f "$DING_WAV" ]; then cp "$DING_WAV" "$D/player/assets/ding.wav"; fi   # tools/win7ding.sh
   # Chrome has had wasm tail calls since 112, Firefox since 121: for Firefox 115 the build without them goes along
   if [ $B = firefox ]; then if [ -f "$AIR_WASM_NT" ]; then cp "$AIR_WASM_NT" "$D/player/assets/air_player_nt.wasm"; else echo "no $AIR_WASM_NT: the Firefox extension will need Firefox 121 (airwasm/player/variant.sh)"; fi; else rm "$D/legacy.js"; fi
   python3 -I - "$R/extension/manifest.json" "$D/manifest.json" "$B" <<'P'

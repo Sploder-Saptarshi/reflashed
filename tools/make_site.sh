@@ -20,6 +20,9 @@ cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.j
 # context menu's Settings opens the HTML stand-in panel
 SETTINGS_SWF="${SETTINGS_SWF:-/home/user/dl/air/w/fp35/settings.swf}"
 if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$R/site/assets/settings.swf"; else echo "note: no $SETTINGS_SWF, Settings uses the HTML panel"; fi
+# Windows 7's ding for a click on the player behind About (tools/win7ding.sh)
+DING_WAV="${DING_WAV:-$(dirname "$AIR_WASM")/../win7/ding.wav}"
+if [ -f "$DING_WAV" ]; then cp "$DING_WAV" "$R/site/assets/ding.wav"; else echo "note: no $DING_WAV, About makes no sound"; fi
 sz() { [ -f "$1" ] && stat -c %s "$1" || echo 0; }
 sed "s/const WASM_BYTES = {}/const WASM_BYTES = { 'air_player.wasm': $(sz "$AIR_WASM"), 'air_player_nt.wasm': $(sz "$AIR_WASM_NT") }/" "$R/web/reflashed.js" > "$R/site/reflashed.js"; grep -q "WASM_BYTES = { 'air" "$R/site/reflashed.js" || { echo "no WASM_BYTES in reflashed.js"; exit 1; }
  cp "$R/extension/icons/reflashed.svg" "$R/site/reflashed.svg"; cp "$R/tools/tests/st3dtri60.swf" "$R/tools/tests/hover.swf" "$R/site/assets/"   # demo.html test SWFs (our own)

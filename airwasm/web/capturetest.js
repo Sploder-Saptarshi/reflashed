@@ -70,7 +70,7 @@ const FAKE = ['--use-fake-device-for-media-stream'], YES = [...FAKE, '--use-fake
   }, async () => {   // the page's configuration allows it and the browser has already
     const { br, pg, call, until, live } = await start(YES, '?camera=allow&csp=1', true);
     eq('allowed: not muted, no event', [await call('camera', 640, 480, 30), await call('log')], /640x480@30,false,$/);
-    await call('mic', 8); await pg.waitForTimeout(500); await call('heard'); await pg.waitForTimeout(3000);
+    await call('mic', 8); await until('heard', (v) => +v.split(',')[0] > 0); await pg.waitForTimeout(3000);
     const h = String(await call('heard')).split(',').map(Number); if (process.env.V) console.log('  heard', h);
     eq('8 kHz, with a strict content policy', h[0] > 20000 && h[0] < 28500, true);   // given to the movie at the microphone's rate
     await pg.evaluate(() => { const s = window.FlashSettings, c = s.get(); c.domains.localhost = { always: true, allow: false }; s.set(c); document.getElementById('p').instance.player.host.privacyChanged(); });
