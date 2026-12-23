@@ -1,4 +1,4 @@
-// The tests: `npm test`, or `npx playwright test <part of a file's name>` after `npm run build`.
+// The tests: `npm test`, or `npm test -- <part of a file's name>` (docs/HOWTO.md).
 //
 // They need the native player (W or REFLASHED_WASM, see scripts/paths.ts) and Chromium:
 // `npx playwright install chromium`, or CHROME=<a Chromium that is there>.

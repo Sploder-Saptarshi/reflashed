@@ -4,16 +4,18 @@ Reflashed: Flash content on WebAssembly from Adobe AIR 32's iOS runtime (LLVM bi
 and an ActionScript 3 JIT. Plays AS1/2/3, Stage3D, video, sound, camera, sockets (with a proxy) and Workers in Chrome, Edge, Firefox
 and Safari 16.4 and later; as a script for web pages, a site and a browser extension.
 
-Commands: docs/HOWTO.md. How things work and why: docs/NOTES.md. Options for web pages: docs/API.md.
+How it works: docs/ARCHITECTURE.md. Commands: docs/HOWTO.md. Options for web pages: docs/API.md. What was found out on the way: docs/NOTES.md.
 
 Known gaps: DRM video, H.264 publishing in browsers without VideoEncoder (Sorenson is sent), Safari before 16.4.
 
-One line per session. Sessions 1 to 58 (a recompilation of Flash Player 32's x86 plug-in, removed in Session 70) are in this file
-at commit 008201f.
+## History
+
+One line per session. Sessions 1 to 58 were a recompilation of Flash Player 32's x86 plug-in, removed in Session 70
+(docs/history/flash-player-32.md).
 
 - Session 59: AIR SDK 32.0.0.116 iOS runtime bitcode studied (tools/air): 1133 armv7 modules, 1102 retarget to wasm32 after a layout-freeze pass; AIR zlib and ETC1 code run at native speed. No AVM1 dispatch and no JIT in the AIR runtime.
 - Session 60: AIR + JIT merge study. Flash-VM/AIR-runtime split is not a thin cut (37k calls, 53k inlined layout uses, inheritance, one GC); AIR's own builds disagree on AvmCore/VTable/Traits/GC layouts; AIR Android x86 libCore.so has the JIT with symbols. Recommended: AIR bitcode engine + new wasm-emitting AS3 JIT; Flash 32 lift kept for AVM1. Follow-up: open-source avmplus (2016, MPL 2.0) has CodegenLIR/nanojit/AOT source; with JIT=0 AOT=1 HALFMOON_AOT_RUNTIME=1 it matches 95/108 AIR 32 VM struct sizes; plan: avmshell to wasm, LIR->wasm backend, then AIR.
-- Session 61: AIR 32's AVM2 runs on wasm from its interpreter-library bitcode (airwasm/, 2.9 MB): avmplus headers patched to AIR's layouts (339 structs, key vtables), host + libc stand-ins, native i386 reference from the same IR. setjmp lowering made the interpreter 5-8x slower; interpsplit.py fixes it: now 1.1-1.8x native. LLVM 14 useful for reading only.
+- Session 61: AIR 32's AVM2 runs on wasm from its interpreter-library bitcode (reflashed/, 2.9 MB): avmplus headers patched to AIR's layouts (339 structs, key vtables), host + libc stand-ins, native i386 reference from the same IR. setjmp lowering made the interpreter 5-8x slower; interpsplit.py fixes it: now 1.1-1.8x native. LLVM 14 useful for reading only.
 - Session 62: JIT for AIR's engine: avmplus CodegenLIR against AIR's layouts + new LIR->wasm back end; JIT-compiled functions 3-50x faster than AIR's interpreter (30M int loop 70 ms vs 3 s). GC-safety pass (GcSpill) fixes objects freed while held in wasm locals.
 - Session 63: whole AIR runtime retargets (1132/1133). ARM asm: arm64-slice C bodies grafted onto the armv7 IR (A64Graft: 22 functions incl. rasterizer and VP6), NEON paths pinned off; no reachable asm traps left. Player links like `-ObjC` (66 ObjC modules + archive); Objective-C runs on a new wasm runtime (objc-lower pass + airwasm/objc); Apple frameworks to be re-implemented for the browser (in progress).
 - Session 64: AIR's whole iOS player runs in the browser: Apple frameworks re-implemented over browser APIs (Foundation, CF, UIKit, CoreGraphics, CFNetwork/NSURLSession over fetch, dispatch, keychain, EAGL), GL ES -> WebGL2 through web/gles2.js with client arrays and the EAGL drawable. st3dtri60 (AGAL triangle, present per frame) renders correctly in headless Chromium at ~56 fps (docs/air-st3dtri60.png). st3d shows its first (red) frame: in direct mode AIR composites the display list only at Context3D.present.
@@ -52,3 +54,4 @@ at commit 008201f.
 - Session 97: the extension for Chrome 95 to 111 (a package of its own); one player in each package (Firefox 11.2 -> 6.9 MB); a slightly smaller player at the same speed; compressed scripts and fonts and 304 answers on the site; H.264 profile 244 shows nothing, as in Flash.
 - Session 98: blend modes are right in Firefox 128 and older (a compiler bug there, avoided); the extension stands in for all of Ruffle's API and markup, and sites that serve movies through their own fetch() play.
 - Session 99: right-click menus follow Flash's rules (reduced menus, ActionScript 1 and 2 menus, menus over buttons); movies opened from the computer are trusted local files, as in Flash's own player; all of Ruffle's options that mean something here work; a page that sizes the player after load() (Newgrounds) keeps its size; the loading screen can be left out (also in the extension's settings); credits in the About box.
+- Session 100: the code made maintainable: TypeScript, packages in place of our own tools, folders by subject, tests with Playwright, test movies built by one command, new documentation; the same player, byte for byte.

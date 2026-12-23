@@ -14,7 +14,7 @@ npm run build:extension            # build/extension/{chrome,firefox,chrome95,fi
 | Firefox 121 or later | `firefox` |
 | Firefox 115 to 120 | `firefox115` |
 
-Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the one without tail calls (`reflashed/build/no-tail-calls.sh $W nt`).
+Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the one without tail calls (`bash reflashed/build/no-tail-calls.sh $W`).
 
 - **Chrome:** `chrome://extensions`, Developer mode, Load unpacked, `build/extension/chrome` or `chrome95`. `chrome95` has a version 2 manifest, which the Chrome Web Store no longer takes.
 - **Firefox:** `about:debugging`, This Firefox, Load Temporary Add-on, `build/extension/firefox/manifest.json`. A permanent install needs Mozilla's signature.
@@ -24,7 +24,7 @@ quality, stored data, camera, links and the socket proxy (`npm run socket-proxy`
 
 ## How it works
 
-| File | Runs in | Does |
+| Script (its source is in `src/`) | Runs in | Does |
 | --- | --- | --- |
 | `page.js`, `player/reflashed.js` | the page's world, before its scripts | the same player as on a site; `window.RufflePlayer` answers with Ruffle's API and keeps other copies quiet |
 | `bridge.js` | the content script world | gives `page.js` the player's files, compiles WebAssembly where the page's policy forbids it |
@@ -40,4 +40,4 @@ local network. A movie opened in `player.html` gets the rights of its own site, 
 **Strict pages.** Where a Content-Security-Policy forbids WebAssembly, Chrome lets the content script compile for the page. Firefox does not
 let modules pass, so there the movie plays in a frame of `player.html`, without ExternalInterface. Chrome 95 to 111 does the same.
 
-Excluded sites are Ruffle's own list. Tests: `tests/movies/extension`.
+Excluded sites are Ruffle's own list. Tests: `tests/extension`.

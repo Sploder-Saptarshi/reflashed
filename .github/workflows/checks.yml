@@ -1,0 +1,24 @@
+# What needs neither the player nor Adobe's files: types, lint and formatting. The tests need a build (docs/HOWTO.md).
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y clang-format-18 && pip install --user --break-system-packages ruff==0.16.9
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check

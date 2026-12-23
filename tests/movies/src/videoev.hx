@@ -1,6 +1,6 @@
 // movie: swf=32 size=400:400 fps=30
 // The events, times and properties of a NetStream that plays a file next to the movie (a.flv: Sorenson and
-// MP3; b.flv, c.mp4: H.264 and AAC; made by ffmpeg, see HOWTO), through a list of commands. Traces them, and
+// MP3; b.flv, c.mp4: H.264 and AAC; docs/HOWTO.md says how to make them), through a list of commands. Traces them, and
 // stores them in the SharedObject "videoev", which the desktop projector leaves on disk to compare with.
 class Videoev extends flash.display.Sprite {
   var ns:flash.net.NetStream;

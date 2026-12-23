@@ -7,7 +7,7 @@ One tag replaces every Flash `<object>` and `<embed>` on the page, also those ad
 ```
 
 It does nothing where a real Flash Player is installed. The files next to the script (`js/`, `assets/`) come from the site
-zip that `tools/make_site.sh` makes; `publicPath` says where they are if they live elsewhere. Another site's page needs CORS
+zip that `npm run build:site` makes; `publicPath` says where they are if they live elsewhere. Another site's page needs CORS
 headers on them.
 
 ## Configuration
@@ -44,7 +44,7 @@ Three places, the later ones winning:
 | `store` | `'local'` | where SharedObjects are kept: `'local'`, `'session'`, `'none'`, or an object with localStorage's methods |
 | `camera` | `'ask'` | camera and microphone: `'ask'` with Flash Player's question, `'allow'` without it, `'deny'`, or a function `({ url }) => true/false` (or a promise of it) in its place. The browser always asks its own question as well, and has devices only for `https:` pages and localhost; a frame needs `allow="camera; microphone"` |
 | `openUrl` | `'allow'` | links a movie opens: `'allow'`, `'confirm'`, `'deny'`, or a function `(url, target, post)` |
-| `socketProxy` | none | WebSocket proxy for Socket, XMLSocket and RTMP: `tools/socketproxy.js` or websockify |
+| `socketProxy` | none | WebSocket proxy for Socket, XMLSocket and RTMP: `npm run socket-proxy` ([HOWTO](HOWTO.md#video-sockets-rtmp)) or websockify |
 | `workers` | `true` | ActionScript Workers (Chrome and Edge 137, Firefox 153 and later) |
 | `urlRewrites` | none | `[['http://old.example/', '/files/'], [/\?v=\d+/, '']]` (the first that matches) or a function `(url) => url` |
 | `fetch` | none | a function like the browser's `fetch(url, init)` that makes the movie's requests (own headers, a cache, ...) |

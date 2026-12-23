@@ -2,30 +2,59 @@
 
 # Reflashed
 
-Flash content on WebAssembly, built from Adobe AIR 32's own runtime bitcode.
+Plays Flash in today's browsers: ActionScript 1, 2 and 3, Stage3D, video, sound, camera and microphone, sockets and
+Workers. It is not an emulator written anew but Adobe's own runtime, rebuilt for WebAssembly, so that movies behave as they
+did in Flash Player.
 
-AIR SDK 32.0.0.116 ships its iOS runtime as static libraries with embedded LLVM bitcode (armv7). This project
-retargets that bitcode to wasm32 (layouts frozen to armv7 offsets, ARM asm and NEON lowered, Objective-C run on a
-small wasm runtime), re-implements the Apple frameworks it calls over browser APIs, adds AVM1 (AS1/AS2) lifted
-from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles methods to wasm.
+It comes in three forms:
 
-- `reflashed/`: the player (host, platform layer, Objective-C runtime and frameworks, JIT, web pages)
-- `tools/air/`: the retarget passes (FreezeLayout, AsmFix, ObjcLower, GcSpill) and the analysis/lift tools
-- `web/`: `<reflashed-player>` polyfill (`reflashed.js`), GL ES -> WebGL (`gles2.js`), context menu
-- `site/`: the deployable site (`tools/make_site.sh` fills `assets/` and `js/`)
-- `extension/README.md`: the Chrome and Firefox extension
-- `docs/API.md`: putting the player on a page: configuration and JavaScript methods
-- `docs/HOWTO.md`: every command; `docs/NOTES.md`: the lab notebook; `STATUS.md`: one line per session
+- **a script** that replaces the Flash content of a web page: [docs/API.md](docs/API.md)
+- **a site** with a viewer, to put on a server or run locally
+- **a browser extension**: [extension/README.md](extension/README.md)
+
+Chrome and Edge 95, Firefox 100 and Safari 16.4 are the oldest browsers that run it (the extension: Chrome 95, Firefox 115).
+
+## Where the player comes from
+
+The AIR SDK 32 has Adobe's iOS runtime as static libraries with LLVM bitcode in them. The build translates that bitcode to
+WebAssembly, puts its own versions of Apple's frameworks under it, and adds what AIR for iOS lacks: a just-in-time compiler
+for ActionScript 3, and ActionScript 1 and 2, lifted from Flash Player 35. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+explains the parts.
+
+Nothing of Adobe's is in this repository. The build downloads the SDK from Adobe; Flash Player 35 is your own copy.
 
 ## Building
+
+On Ubuntu 24.04, with about 7 GB of free disk space:
 
 ```bash
 bash reflashed/build/all.sh --fp35 "/path/to/Flash Player Debugger.app"
 ```
 
-One command on Ubuntu 24.04: it installs the tools, downloads the AIR SDK from Adobe, and ends with a site zip in
-`~/air-build`. `--fp35` is your own copy of Flash Player 35's macOS Debugger (for AS1/AS2; optional). Details in
-docs/HOWTO.md. Nothing from Adobe's SDK or Flash Player is committed.
+It installs the tools it needs, takes 10 to 30 minutes on four cores, and ends with `build/reflashed-site.zip`. Unzip that,
+run `python3 serve.py` in it and open http://localhost:8080. `--fp35` is Flash Player 35's standalone debugger for macOS (the
+app, a zip of it, or the binary inside); without it, only ActionScript 3 movies run.
 
-The earlier engine, a static x86 -> C -> wasm recompilation of Flash Player 32's PPAPI plugin, was removed in
-Session 70; it is at commit 008201f (the last commit with it).
+[docs/HOWTO.md](docs/HOWTO.md) has everything else: rebuilding after a change, the tests, debugging a movie.
+
+## What is where
+
+| Folder | |
+|---|---|
+| `src/` | what runs in the page, in TypeScript: the player's host, the `<reflashed-player>` element, WebGL, the menu and settings windows |
+| `reflashed/` | the native side, in C, C++ and Objective-C: the bitcode translation, the frameworks, the JIT ([reflashed/README.md](reflashed/README.md)) |
+| `extension/` | the browser extension |
+| `site/` | the viewer's pages |
+| `scripts/` | bundling, packing, the socket proxy |
+| `tests/` | the tests and their movies |
+| `docs/` | the documentation |
+
+`npm run typecheck`, `npm run lint`, `npm run format` and `npm test` are what a change has to pass.
+
+## Documentation
+
+- [docs/API.md](docs/API.md): the player on your page: options, methods, events
+- [docs/HOWTO.md](docs/HOWTO.md): building, testing, debugging
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works
+- [docs/NOTES.md](docs/NOTES.md): the lab notebook: what was found out about Flash and why things are as they are
+- [STATUS.md](STATUS.md): what works, what does not, and the history in short
