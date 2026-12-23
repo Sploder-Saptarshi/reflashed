@@ -8,7 +8,7 @@ import type { PageCall } from '../player/host/page/commands';
 import type { FlashPlayer } from '../player/options';
 import { canAutoplay, isUnclickable } from './autoplay';
 import { FlashPluginElement } from './flash-api';
-import { movieNames, readBody, request, rewriteAddress } from './movie/request';
+import { isBytes, type MovieBytes, MovieFile } from './movie/movie-file';
 import { parse as parseHeader, type SwfHeader } from './movie/swf-header';
 import { collectParams } from './options/collect-params';
 import {
@@ -25,15 +25,7 @@ import {
 import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './options/html-params';
 import { playerOptions } from './options/player-options';
 import css from './player-element.css';
-import {
-  assetUrl,
-  type Download,
-  isStarting,
-  loadGlSignatures,
-  loadPlayerScript,
-  loadWasm,
-  startInTurn,
-} from './runtime';
+import { assetUrl, isStarting, loadGlSignatures, loadPlayerScript, loadWasm, startInTurn } from './runtime';
 import { advance, describeLoading, type Loading, type LoadingStage, newLoading } from './screen/loading';
 import { Overlay } from './screen/overlay';
 import { describeDownload, formatSize } from './screen/start-screen';
@@ -42,22 +34,12 @@ import { Letterbox } from './size/letterbox';
 
 export type PlayerState = 'idle' | 'loading' | 'ready' | 'starting' | 'running' | 'error';
 
-/** The bytes of a movie; `url`: where they came from (loaderInfo.url, the SharedObjects' folder). */
-export interface MovieBytes {
-  bytes: Uint8Array;
-  name?: string;
-  url?: string;
-}
-
 export interface LoadOptions {
   config?: Partial<ReflashedConfig>;
   params?: HtmlParams;
   /** What `base` is relative to. */
   swfBase?: string;
 }
-
-/** A bigger movie is dropped once the player has read it, and loaded again when needed. */
-const KEEP_BYTES = 1 << 20;
 
 const READY_STATES: Record<PlayerState, number> = {
   idle: 0,
@@ -68,14 +50,10 @@ const READY_STATES: Record<PlayerState, number> = {
   error: -1,
 };
 
-const isBytes = (source: string | MovieBytes): source is MovieBytes =>
-  typeof source === 'object' && !!source.bytes;
-
 export class ReflashedPlayer extends FlashPluginElement {
   state: PlayerState = 'idle';
   /** The running player. */
   instance: { backend: 'air'; player: FlashPlayer; canvas: HTMLCanvasElement } | null = null;
-  swfUrl: string | null = null;
   /** The stage's size in the SWF's header. */
   swfSize: SwfHeader | null = null;
   swfBase?: string;
@@ -97,14 +75,10 @@ export class ReflashedPlayer extends FlashPluginElement {
   /** The movie is transparent though its parameters do not say so. */
   _clear = false;
 
-  _bytes: Uint8Array | null = null;
-  _name = '';
-  /** Where the bytes can be had again. */
-  _again: string | null = null;
+  _file: MovieFile | null = null;
   /** The parameters before load() added its own. */
   _given?: HtmlParams;
 
-  private _title = '';
   private _volume: number | null = null;
   private _paused = false;
   private _connected = false;
@@ -245,6 +219,11 @@ export class ReflashedPlayer extends FlashPluginElement {
     return READY_STATES[this.state] ?? 0;
   }
 
+  /** Where the movie is from. */
+  get swfUrl() {
+    return this._file?.url ?? null;
+  }
+
   get metadata() {
     return this.swfSize;
   }
@@ -354,7 +333,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     load.stage = stage || load.stage;
 
     advance(load);
-    const [message, download] = describeLoading(load, this._title || 'the movie');
+    const [message, download] = describeLoading(load, this._file?.title || 'the movie');
 
     this.dispatchEvent(
       new CustomEvent('reflashed-progress', {
@@ -481,8 +460,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
       this._set('loading', 'runtime');
       this._load = newLoading();
-      const { movie } = this._load;
-      this._title = isBytes(source) ? source.name || '' : '';
+      this._file = MovieFile.from(this, source);
 
       // the player comes in beside the movie
       if (this._mayStart()) {
@@ -492,33 +470,21 @@ export class ReflashedPlayer extends FlashPluginElement {
       const script = loadPlayerScript();
       script.catch(() => {});
 
-      let bytes: Uint8Array;
-      if (isBytes(source)) {
-        bytes = source.bytes;
-        this._name = source.name || 'movie.swf';
-        this.swfUrl = source.url ? new URL(source.url, location.href).href : null;
-      } else {
-        bytes = await this._download(new URL(source, location.href), movie);
+      if (!isBytes(source)) {
+        this._addVariables(new URL(source, location.href));
+        this._set('loading', 'swf');
+        this._progress();
       }
 
-      movie.done = true;
-      movie.loaded = bytes.length;
+      const bytes = await this._file.download(this._load.movie, () => this._progress());
       this._progress();
 
-      const canLoadAgain =
-        !isBytes(source) &&
-        !extension &&
-        typeof this.option('fetch') !== 'function' &&
-        /^https?:/.test(this.swfUrl!);
-
-      this._again = canLoadAgain ? rewriteAddress(this, this.swfUrl!) : null;
       this._setSwfSize(await parseHeader(bytes));
       this.swfBase ||= this.params.base
         ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/')
         : this.swfUrl || location.href;
 
       await script;
-      this._bytes = bytes;
       if (!this._mayStart()) {
         await this._waitForClick(bytes.length);
       }
@@ -539,47 +505,21 @@ export class ReflashedPlayer extends FlashPluginElement {
     );
   }
 
-  private async _download(url: URL, progress: Download): Promise<Uint8Array> {
-    this.swfUrl = url.href;
-
-    const { name, title } = movieNames(url);
-    this._name = name;
-    this._title = title;
-
-    // Flash gives a movie the variables of its address too (loaderInfo.parameters)
+  /** Flash gives a movie the variables of its address too (loaderInfo.parameters). */
+  private _addVariables(url: URL) {
     const query = url.search.slice(1);
     if (query && !/(^|&)flashvars=/.test(query)) {
       this.params.flashvars = this.params.flashvars ? this.params.flashvars + '&' + query : query;
     }
-
-    this._set('loading', 'swf');
-    this._progress();
-
-    const address = rewriteAddress(this, url.href);
-    const response = await request(this, address);
-    if (!response.ok) {
-      throw new Error(url.pathname + ': HTTP ' + response.status);
-    }
-
-    // a page that serves its files itself says where they are from
-    const withoutProtocol = (u: string) => u.replace(/^\w+:/, '');
-    if (
-      extension?.hooked() &&
-      /^https?:/.test(response.url) &&
-      withoutProtocol(response.url) !== withoutProtocol(address)
-    ) {
-      this.swfUrl = response.url;
-    }
-
-    return readBody(response, progress, () => this._progress());
   }
 
   private async _waitForClick(size: number) {
     this._set('ready', 'click to play');
 
+    const file = this._file!;
     const swf = this.swfSize;
     const facts = ['Click to play', formatSize(size), swf && `${swf.w} × ${swf.h}`];
-    this._screen.show('play', this._title || this._name, facts.filter(Boolean).join(' · '));
+    this._screen.show('play', file.title || file.name, facts.filter(Boolean).join(' · '));
     await new Promise((resolve) => this.ov.addEventListener('click', resolve, { once: true }));
   }
 
@@ -594,7 +534,7 @@ export class ReflashedPlayer extends FlashPluginElement {
       return this._starting!;
     }
 
-    if (!this._bytes && !this._again) {
+    if (!this._file?.isLoaded) {
       throw new Error('nothing loaded');
     }
 
@@ -612,7 +552,7 @@ export class ReflashedPlayer extends FlashPluginElement {
         await this._start();
         this._load = null;
         this._hideScreen();
-        this._set('running', this._name);
+        this._set('running', this._file!.name);
         if (this._connected && !this.isConnected) {
           this.disconnectedCallback();
         }
@@ -628,21 +568,22 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   private async _start() {
-    const bytes = this._bytes ?? (await this._loadAgain());
+    const file = this._file!;
+    const bytes = await file.read();
     const canvas = this._freshCanvas();
     if (isTransparent(this.params)) {
       this.style.background = 'transparent';
     }
 
     const view = this._size.measureForStart();
-    const [wasm, sigs] = await Promise.all([loadWasm(), loadGlSignatures()]);
+    const [wasm, sigs] = await Promise.all([loadWasm(), loadGlSignatures(), loadPlayerScript()]);
     this._progress('start');
 
     const player = await window.ReflashedEngine!.start(canvas, {
       swf: bytes,
-      swfAgain: this._again,
-      swfUrl: this.swfUrl || this.swfBase || location.href,
-      name: this._name,
+      swfAgain: file.again,
+      swfUrl: file.url || this.swfBase || location.href,
+      name: file.name,
       wasm,
       sigs,
       assets: assetUrl(''),
@@ -657,21 +598,9 @@ export class ReflashedPlayer extends FlashPluginElement {
       onError: (e) => this._error(e),
     });
 
-    if (this._again && bytes.length > KEEP_BYTES) {
-      this._bytes = null;
-    }
-
+    file.release();
     this.instance = { backend: 'air', player, canvas };
     this._size.fit();
-  }
-
-  private async _loadAgain() {
-    const response = await request(this, this._again!);
-    if (!response.ok) {
-      throw new Error(this._again + ': HTTP ' + response.status);
-    }
-
-    return new Uint8Array(await response.arrayBuffer());
   }
 
   /** A stopped player's WebGL context is gone for good: the next one gets a new canvas. */

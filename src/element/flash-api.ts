@@ -36,7 +36,7 @@ export abstract class FlashPluginElement extends HTMLElement {
   /** The size where the page gives none. */
   protected abstract get _defaultSize(): { width: number; height: number };
   /** The movie's address. */
-  abstract swfUrl: string | null;
+  abstract get swfUrl(): string | null;
   /** Plays another movie in place of this one. */
   abstract _reload(address: string): Promise<unknown>;
 

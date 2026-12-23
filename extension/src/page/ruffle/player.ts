@@ -118,10 +118,10 @@ function showMessage(player: RufflePlayer, text: string, buttonText = 'Continue'
 }
 
 async function saveMovie(player: RufflePlayer): Promise<void> {
-  const bytes = player._bytes || (await (await pageFetch(player.swfUrl!)).arrayBuffer());
+  const bytes = player._file?.bytes || (await (await pageFetch(player.swfUrl!)).arrayBuffer());
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/x-shockwave-flash' }));
-  link.download = player._name || 'movie.swf';
+  link.download = player._file?.name || 'movie.swf';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
