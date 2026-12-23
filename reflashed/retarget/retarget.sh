@@ -27,7 +27,8 @@ give_up() { # <step>
 change_ir() { # <step> <command>...
   local step=$1
   shift
-  "$@" >> "$output.log" 2>&1 && mv "$output.next.ll" "$ir" || give_up "$step"
+  "$@" >> "$output.log" 2>&1 || give_up "$step"
+  mv "$output.next.ll" "$ir" || give_up "$step"
 }
 
 # The NEON code AsmFix can lower runs as SIMD128. Functions whose assembly it has no port of come from the arm64 build
@@ -50,8 +51,8 @@ sed -i -E -f "$here/wasm32.sed" "$ir"
 
 # weak-symbols.txt: "<module> <start of the name>"
 grep -E "^$module " "$here/weak-symbols.txt" | while read -r _ name; do
-  sed -i -E "s/^define (dso_local )?([^@]*)@($name[^(]*)\(/define weak \2@\3(/
-    s/^@($name[^ ]*) = (internal |private )?/@\1 = weak /" "$ir"
+  sed -i -E "s/^define (dso_local )?([^@]*)@(${name}[^(]*)\(/define weak \2@\3(/
+    s/^@(${name}[^ ]*) = (internal |private )?/@\1 = weak /" "$ir"
 done
 
 # ir-patches.txt: "<module> <sed expression>"

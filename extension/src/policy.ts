@@ -233,7 +233,7 @@ export async function serveFetch(
     (!response.ok && !start.bytes.length);
 
   if (!allowed) {
-    reader?.cancel();
+    void reader?.cancel();
     if (response.ok) {
       throw new Error('no policy file at ' + end.origin);
     }

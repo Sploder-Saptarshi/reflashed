@@ -21,7 +21,7 @@ let native: NativeModule;
 
 test.beforeAll(() => {
   const module = link({
-    sources: ['blur.c'],
+    sources: ['graphics/blur.c'],
     objects: ['bmpfilters'],
     exports: [AIR, OURS, AIR_CHANNEL, OURS_CHANNEL, BLUR_TEMP, BLUR_BANDS],
   });

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the build scripts, which source it after setting W, the work folder: everything downloaded or built is there.
 
 set -eo pipefail

@@ -58,8 +58,8 @@ const progress = (page: Page) =>
       frames,
       busy: busyMs,
       time: performance.now(),
-      presents: host!.stats().presents,
-      memory: host!.memoryBytes(),
+      presents: host.stats().presents,
+      memory: host.memoryBytes(),
       error,
     };
   });

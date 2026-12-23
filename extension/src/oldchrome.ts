@@ -88,7 +88,7 @@ function refusePagesSwitchedOff(): void {
     ['blocking'],
   );
   chrome.storage.onChanged.addListener(update);
-  update();
+  void update();
 }
 
 promisify(chrome.storage?.sync, 'get', 'set', 'remove');

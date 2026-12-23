@@ -67,7 +67,7 @@ const addPlayers = (page: Page, url: string, autoplay: ReflashedConfig['autoplay
   page.evaluate(
     ({ sizes, url, autoplay }) => {
       window.players = sizes.map(([width, height]) => {
-        const player = window.Reflashed!.createPlayer!({ autoplay }) as ReflashedPlayer;
+        const player = window.Reflashed!.createPlayer({ autoplay });
         player.style.cssText = `width: ${width}px; height: ${height}px; margin: 5px`;
         player.setAttribute('scale', 'showall');
         document.body.append(player);
@@ -155,7 +155,7 @@ test('loading, and waiting for the others', async ({ page }) => {
   await checkLayout(page);
 
   await page.waitForFunction(
-    () => window.players.some((player) => player.ov.textContent!.includes('Waiting for another movie')),
+    () => window.players.some((player) => player.ov.textContent.includes('Waiting for another movie')),
     null,
     { timeout: 60_000 },
   );
@@ -165,7 +165,7 @@ test('loading, and waiting for the others', async ({ page }) => {
 const addPlayer = (page: Page, url: string, config: Partial<ReflashedConfig>, background = '') =>
   page.evaluate(
     ({ url, config, background }) => {
-      const player = window.Reflashed!.createPlayer!(config) as ReflashedPlayer;
+      const player = window.Reflashed!.createPlayer(config);
       window.players = [player];
       window.progress = [];
       player.style.cssText = `width: 300px; height: 250px; background: ${background}`;

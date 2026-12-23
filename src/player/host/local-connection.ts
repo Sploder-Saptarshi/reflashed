@@ -100,7 +100,7 @@ function findChanges(before: Uint8Array, now: Uint8Array): Change[] {
       i++;
     }
 
-    changes.push([start, now.slice(start, i) as Uint8Array<ArrayBuffer>]);
+    changes.push([start, now.slice(start, i)]);
   }
 
   return changes;

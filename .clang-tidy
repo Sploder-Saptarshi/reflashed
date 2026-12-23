@@ -1,0 +1,21 @@
+# clang-tidy (npm run lint): likely mistakes only, clang-format sees to the style
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-inc-dec-in-conditions,
+  -bugprone-macro-parentheses,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-narrowing-conversions,
+  -bugprone-not-null-terminated-result,
+  -bugprone-reserved-identifier,
+  -bugprone-suspicious-realloc-usage,
+  -bugprone-suspicious-string-compare,
+  -bugprone-switch-missing-default-case,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.FloatLoopCounter,
+  -clang-analyzer-security.insecureAPI.*
+WarningsAsErrors: '*'

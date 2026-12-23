@@ -189,7 +189,7 @@ async function download(url: URL): Promise<Uint8Array> {
 const fileInput = byId<HTMLInputElement>('file');
 byId('pick').onclick = () => fileInput.click();
 fileInput.onchange = () => {
-  openFile(fileInput.files?.[0]);
+  void openFile(fileInput.files?.[0]);
   fileInput.value = '';
 };
 
@@ -202,7 +202,7 @@ byId('full').onclick = () => player?.requestFullscreen();
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault();
-  openFile(e.dataTransfer?.files[0]);
+  void openFile(e.dataTransfer?.files[0]);
 });
 addEventListener('hashchange', openAddress);
-openAddress();
+void openAddress();

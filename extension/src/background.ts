@@ -60,14 +60,14 @@ async function registerContentScripts(sitesOff: string[]): Promise<void> {
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await applySettings();
   if (reason === 'install' && !(await isAllowedOnSites())) {
-    chrome.tabs.create({ url: 'options.html#welcome' });
+    void chrome.tabs.create({ url: 'options.html#welcome' });
   }
 });
 chrome.runtime.onStartup.addListener(applySettings);
 chrome.permissions.onAdded.addListener(applySettings);
 chrome.storage.onChanged.addListener((changed, area) => {
   if (area === 'sync' && (changed.enabled || changed.off || changed.takeover)) {
-    applySettings();
+    void applySettings();
   }
 });
 

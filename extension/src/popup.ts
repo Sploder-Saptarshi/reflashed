@@ -1,6 +1,5 @@
 // The toolbar button's window: the switches for everything and for this site, and what the page has.
 
-import type { ReflashedGlobal } from '../../src/element/config';
 import { animateSwitches, byId } from './dom';
 import { CAN_USE_PAGE_WORLD } from './page-world';
 import { askForSites, getSettings, isAllowedOnSites, saveSettings, setSite } from './settings';
@@ -32,7 +31,7 @@ async function countMovies(tabId: number): Promise<MovieCount | null> {
       // runs in the page: it can use nothing from here
       func: () => {
         const page = (window as { wrappedJSObject?: Window }).wrappedJSObject || window;
-        const players = (page.Reflashed as ReflashedGlobal | undefined)?.players;
+        const players = page.Reflashed?.players;
         if (!players) {
           return null;
         }
@@ -108,7 +107,7 @@ async function showPopup(): Promise<void> {
 
   animateSwitches();
 
-  onClick('again', () => chrome.tabs.reload(tab.id!));
+  onClick('again', () => chrome.tabs.reload(tab.id));
   onClick('open', () => chrome.tabs.create({ url: chrome.runtime.getURL('player.html') }));
   onClick('options', () => chrome.runtime.openOptionsPage());
 
@@ -124,4 +123,4 @@ async function showPopup(): Promise<void> {
   }
 }
 
-showPopup();
+void showPopup();

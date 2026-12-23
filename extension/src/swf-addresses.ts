@@ -1,6 +1,5 @@
 // A .swf in the address bar opens in player.html: rules for the browser, which redirects by itself.
 
-type Rule = chrome.declarativeNetRequest.Rule;
 type HeaderInfo = chrome.declarativeNetRequest.HeaderInfo;
 
 const FLASH_TYPES = [
@@ -29,17 +28,14 @@ export async function openSwfAddresses(on: boolean): Promise<void> {
   const setRules = (conditions: Omit<chrome.declarativeNetRequest.RuleCondition, 'resourceTypes'>[]) =>
     requests.updateDynamicRules({
       removeRuleIds: RULE_IDS,
-      addRules: conditions.map(
-        (condition, i) =>
-          ({
-            id: RULE_IDS[i],
-            action: {
-              type: 'redirect',
-              redirect: { regexSubstitution: chrome.runtime.getURL('player.html') + '#\\0' },
-            },
-            condition: { resourceTypes: ['main_frame'], ...condition },
-          }) as Rule,
-      ),
+      addRules: conditions.map((condition, i) => ({
+        id: RULE_IDS[i],
+        action: {
+          type: 'redirect',
+          redirect: { regexSubstitution: chrome.runtime.getURL('player.html') + '#\\0' },
+        },
+        condition: { resourceTypes: ['main_frame'], ...condition },
+      })),
     });
 
   if (!on) {
@@ -78,7 +74,7 @@ async function knowsHeaderConditions(): Promise<boolean> {
           id: PROBE_RULE_ID,
           action: { type: 'allow' },
           condition: { urlFilter: '|http://reflashed.invalid/', responseHeaders },
-        } as Rule,
+        },
       ],
     });
 

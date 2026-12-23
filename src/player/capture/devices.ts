@@ -43,7 +43,7 @@ export class DeviceKind {
     const isCamera = kind === CAMERA;
     this.deviceKind = isCamera ? 'videoinput' : 'audioinput';
     // TypeScript's list of permissions lacks some
-    this.permissionName = (isCamera ? 'camera' : 'microphone') as PermissionName;
+    this.permissionName = isCamera ? 'camera' : 'microphone';
     this.trackKind = isCamera ? 'video' : 'audio';
     this.label = isCamera ? 'Camera' : 'Microphone';
   }

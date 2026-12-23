@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Static server for the Flash-on-WASM site.  Usage: python3 serve.py [port]   (default 8080)
-A file with a ready X.br beside it (or only that) is served from it with Content-Encoding: br (wasm 3 MB instead of 14 MB),
-and a visitor who has it already gets 304 Not Modified."""
+"""Serves this folder on localhost.  Usage: python3 serve.py [port]   (default 8080)
+
+Of a file that has a compressed copy beside it, X.br, or is only there as one, that is what is sent. A visitor who has the
+file already gets 304 Not Modified."""
 
 import http.server
+import io
 import os
 import sys
 
@@ -22,76 +24,87 @@ TYPES = {
 }
 
 
-class H(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *a, **k):
-        super().__init__(*a, directory=ROOT, **k)
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **options):
+        super().__init__(*args, directory=ROOT, **options)
 
     def send_head(self):
-        path = self.translate_path(self.path.split('?', 1)[0])
-        takes_br = 'br' in self.headers.get('Accept-Encoding', '')
-        if os.path.isdir(path) and self.path.split('?', 1)[0].endswith('/'):
+        """Sends the headers, and returns the file that is the body, or None."""
+        address = self.path.split('?', 1)[0]
+        path = self.translate_path(address)
+        if os.path.isdir(path) and address.endswith('/'):
             path = os.path.join(path, 'index.html')
-        if os.path.exists(path + '.br') and (takes_br or not os.path.exists(path)):
-            if not takes_br:
-                # browsers only offer br over https or to localhost: unpack it here when Python has brotli
-                try:
-                    import io
 
-                    import brotli
-                except ImportError:
-                    self.send_error(406, 'browser must accept Content-Encoding: br (or: pip install brotli)')
-                    return None
-                d = brotli.decompress(open(path + '.br', 'rb').read())
-                self.send_response(200)
-                for k, v in (
-                    ('Content-Type', self.guess_type(path)),
-                    ('Content-Length', str(len(d))),
-                    ('Vary', 'Accept-Encoding'),
-                ):
-                    self.send_header(k, v)
-                self.end_headers()
-                return io.BytesIO(d)
-            f = open(path + '.br', 'rb')
-            st = os.fstat(f.fileno())
-            n = st.st_size
-            tag = '"%x-%x"' % (int(st.st_mtime), n)
-            if self.headers.get('If-None-Match') == tag:
-                f.close()
-                self.send_response(304)
-                self.send_header('ETag', tag)
-                self.send_header('Vary', 'Accept-Encoding')
-                self.end_headers()
-                return None
-            self.send_response(200)
-            for k, v in (
-                ('ETag', tag),
-                ('Content-Type', self.guess_type(path)),
-                ('Content-Encoding', 'br'),
-                ('Content-Length', str(n)),
-                ('Vary', 'Accept-Encoding'),
-            ):
-                self.send_header(k, v)
-            self.end_headers()
-            return f
+        compressed = path + '.br'
+        if os.path.exists(compressed):
+            if 'br' in self.headers.get('Accept-Encoding', ''):
+                return self.send_compressed(path, compressed)
+            if not os.path.exists(path):
+                return self.send_unpacked(path, compressed)
         return super().send_head()
+
+    def send_compressed(self, path, compressed):
+        file = open(compressed, 'rb')
+        facts = os.fstat(file.fileno())
+        tag = f'"{int(facts.st_mtime):x}-{facts.st_size:x}"'
+        if self.headers.get('If-None-Match') == tag:
+            file.close()
+            self.send_headers(304, {'ETag': tag})
+            return None
+
+        self.send_headers(
+            200,
+            {
+                'ETag': tag,
+                'Content-Type': self.guess_type(path),
+                'Content-Encoding': 'br',
+                'Content-Length': facts.st_size,
+            },
+        )
+        return file
+
+    def send_unpacked(self, path, compressed):
+        """Browsers offer to take brotli only over https and from localhost."""
+        try:
+            import brotli
+        except ImportError:
+            self.send_error(
+                406, 'the browser does not take brotli (pip install brotli lets the server unpack it)'
+            )
+            return None
+
+        with open(compressed, 'rb') as file:
+            data = brotli.decompress(file.read())
+        self.send_headers(200, {'Content-Type': self.guess_type(path), 'Content-Length': len(data)})
+        return io.BytesIO(data)
+
+    def send_headers(self, status, headers):
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name, str(value))
+        self.send_header('Vary', 'Accept-Encoding')
+        self.end_headers()
 
     def guess_type(self, path):
         return TYPES.get(os.path.splitext(path)[1], 'application/octet-stream')
 
     def end_headers(self):
         self.send_header('Cache-Control', 'no-cache')
-        self.send_header(
-            'Cross-Origin-Opener-Policy', 'same-origin'
-        )  # harmless; enables cross-origin isolation
+        # cross-origin isolation, for precise timers
+        self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
         super().end_headers()
 
 
-if __name__ == '__main__':
+def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-    srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), H)
-    print('Open http://localhost:%d/  (add ?jit=1 to enable the JIT)' % port, flush=True)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    print(f'Open http://localhost:{port}/', flush=True)
     try:
-        srv.serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
         pass
+
+
+if __name__ == '__main__':
+    main()

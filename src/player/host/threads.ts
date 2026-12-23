@@ -174,7 +174,7 @@ export function createThreads(context: HostContext) {
   const callAndWait = async (name: string, args: number[]): Promise<number> => {
     let call = promising.get(name);
     if (!call) {
-      call = WebAssembly.promising(memory.exports[name]) as (...args: number[]) => Promise<number>;
+      call = WebAssembly.promising(memory.exports[name]);
       promising.set(name, call);
     }
 
@@ -252,7 +252,7 @@ export function createThreads(context: HostContext) {
     /** Runs a turn of the main thread that may wait. */
     runMain: async <T>(turn: () => Promise<T>): Promise<T> => {
       if (failure) {
-        throw failure;
+        throw failure as Error;
       }
 
       isMainRunning = true;

@@ -70,7 +70,7 @@ export async function ask<K extends keyof Questions>(
   await connected;
   return new Promise<never>((resolve, reject) => {
     const id = ++lastId;
-    waiting.set(id, { resolve: resolve as Waiting['resolve'], reject });
+    waiting.set(id, { resolve, reject });
     send({ ...question, op, id });
   });
 }

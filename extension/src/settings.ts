@@ -13,7 +13,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = { enabled: true, takeover: true, off: {}, opts: {} };
 
-export const getSettings = () => chrome.storage.sync.get(DEFAULTS) as Promise<Settings>;
+export const getSettings = () => chrome.storage.sync.get<Settings>(DEFAULTS);
 export const saveSettings = (changes: Partial<Settings>) => chrome.storage.sync.set(changes);
 
 export async function setSite(host: string, on: boolean): Promise<void> {

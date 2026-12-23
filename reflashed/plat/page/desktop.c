@@ -91,10 +91,9 @@ void SystemCapabilities_SetCapabilitiesString(const unsigned char *c, void *play
   p = esc(p + snprintf(p, 4, "&M="), e, manufacturer());
   p += snprintf(p, 64, "&R=%dx%d&COL=color&AR=1.0&OS=", scr[0], scr[1]);
   p = esc(p, e, OSNAME);
-  p += snprintf(
-      p, 200, "&ARCH=x86&L=%.8s%s&PR32=t&PR64=t&CAS=64&PT=%s&AVD=%c&LFD=%c&WD=%c&TLS=%c&ML=%s&DP=72",
-      CTPlayer_GetOSLanguage(), strcmp(SYS, "LNX") ? "&IME=t" : "", *(char **)(c + 16), c[20] ? 't' : 'f',
-      c[21] ? 't' : 'f', c[22] ? 't' : 'f', c[23] ? 't' : 'f', *(char **)(c + 28));
+  snprintf(p, 200, "&ARCH=x86&L=%.8s%s&PR32=t&PR64=t&CAS=64&PT=%s&AVD=%c&LFD=%c&WD=%c&TLS=%c&ML=%s&DP=72",
+           CTPlayer_GetOSLanguage(), strcmp(SYS, "LNX") ? "&IME=t" : "", *(char **)(c + 16),
+           c[20] ? 't' : 'f', c[21] ? 't' : 'f', c[22] ? 't' : 'f', c[23] ? 't' : 'f', *(char **)(c + 28));
   FlashString_Set(out, b, -1);
 }
 

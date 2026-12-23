@@ -87,7 +87,7 @@ export function createInputMethod(
   });
 
   cleanup.listen(field, 'input', (event) => {
-    const e = event as InputEvent;
+    const e = event;
     if (e.isComposing || /Composition/.test(e.inputType)) {
       return;
     }

@@ -17,7 +17,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y clang-format-18 && pip install --user --break-system-packages ruff==0.16.9
+      - run: sudo apt-get update && sudo apt-get install -y clang-format-18 clang-tidy-18
+      - run: pip install --user --break-system-packages ruff==0.16.9 shellcheck-py==0.12.0.1
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint

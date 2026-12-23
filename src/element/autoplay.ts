@@ -14,7 +14,7 @@ export function canAutoplay(): boolean {
     const context = new (window.AudioContext || window.webkitAudioContext)();
     const running = context.state === 'running';
 
-    context.close();
+    void context.close();
     return running;
   } catch {
     return true;

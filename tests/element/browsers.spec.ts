@@ -75,7 +75,7 @@ for (const [name, variable, path, start] of BROWSERS) {
     const played = () =>
       evaluate(driver, () => {
         const { error, frames, host } = (window as unknown as PlayerPage).movie.instance!.player;
-        return { error, frames, audio: host!.stats().audioFrames || 0 };
+        return { error, frames, audio: host.stats().audioFrames || 0 };
       });
 
     const centre = () =>
@@ -97,7 +97,7 @@ for (const [name, variable, path, start] of BROWSERS) {
           args,
         );
 
-      expect(await call('GetVariable', 'score')).toBe('5');
+      await expect.poll(() => call('GetVariable', 'score')).toBe('5'); // once the first frame has run
       await call('SetVariable', 'score', 'hé 42');
       expect(await call('GetVariable', 'score')).toBe('hé 42');
       expect(await call('TotalFrames')).toBe(5);

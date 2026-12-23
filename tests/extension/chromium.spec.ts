@@ -312,7 +312,7 @@ test('the popup', async () => {
   // the switch itself is drawn over the checkbox
   await popup.locator('#site').evaluate((box: HTMLInputElement) => box.click());
   await expect(popup.locator('#reload')).toBeVisible();
-  const settings = () => popup.evaluate(() => chrome.storage.sync.get('off') as Promise<Partial<Settings>>);
+  const settings = () => popup.evaluate(() => chrome.storage.sync.get<Partial<Settings>>('off'));
   expect(await settings()).toEqual({ off: { localhost: true } });
   await popup.locator('#site').evaluate((box: HTMLInputElement) => box.click());
   await expect.poll(settings).toEqual({ off: {} });

@@ -13,7 +13,7 @@ test.skip(!!isMissing, String(isMissing));
 
 test('a row of pixels over another', () => {
   const native = new NativeModule(
-    link({ sources: ['blit.c'], objects: ['mcbmpcache'], exports: [AIR, OURS] }),
+    link({ sources: ['graphics/blit.c'], objects: ['mcbmpcache'], exports: [AIR, OURS] }),
   );
   const random = createRandom(1);
   const words = native.words();

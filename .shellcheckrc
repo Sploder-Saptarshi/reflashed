@@ -1,0 +1,6 @@
+# ShellCheck (npm run lint)
+external-sources=true
+source-path=SCRIPTDIR
+
+# Lists of files: the names are our own, without blanks, and are meant to be split
+disable=SC2010,SC2012,SC2046,SC2207

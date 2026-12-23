@@ -40,7 +40,7 @@ async function listSitesOff(): Promise<void> {
       button.textContent = 'Switch on';
       button.onclick = async () => {
         await setSite(host, true);
-        listSitesOff();
+        void listSitesOff();
       };
       row.append(name, button);
       return row;
@@ -72,17 +72,17 @@ async function showOptions(): Promise<void> {
       field.setCustomValidity(problem);
       field.reportValidity();
       if (!problem) {
-        setOption(name, parseOption(text));
+        void setOption(name, parseOption(text));
       }
     };
   }
 
-  listSitesOff();
+  void listSitesOff();
   chrome.storage.onChanged.addListener((changed) => {
     if (changed.off) {
-      listSitesOff();
+      void listSitesOff();
     }
   });
 }
 
-showOptions();
+void showOptions();

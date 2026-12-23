@@ -2,6 +2,7 @@
 
 import type { PlayerOptions, PrivacyAnswer } from '../player/options';
 import { extension, type ReflashedConfig } from './config';
+import { rewriteAddress } from './movie-request';
 import type { ReflashedPlayer } from './player-element';
 
 /** Options that go to the player as they are. */
@@ -22,7 +23,7 @@ export function playerOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
     ...cameraOptions(player),
     ...linkOptions(player),
     onFSCommand: (command, args) => fsCommand(player, command, args),
-    rewriteUrl: (url) => player._rewrite(url),
+    rewriteUrl: (url) => rewriteAddress(player, url),
   };
 
   for (const name of PASSED_ON) {

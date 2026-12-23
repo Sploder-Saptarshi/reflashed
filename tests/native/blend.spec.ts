@@ -26,7 +26,7 @@ let context: number;
 
 test.beforeAll(() => {
   const module = link({
-    sources: ['blendrgb.c', 'rasterrow.c', 'blit.c'],
+    sources: ['graphics/blendrgb.c', 'graphics/rasterrow.c', 'graphics/blit.c'],
     objects: ['raster', 'mcbmpcache'],
     exports: ['gUseNEON', DRAW, ...BLIT, ...BACKGROUND, ...COMPOSITE, ...COMPOSITE_SOLID, ...BLEND],
   });

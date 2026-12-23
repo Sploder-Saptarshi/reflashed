@@ -19,6 +19,7 @@ import {
 } from './config';
 import { FlashPluginElement } from './flash-api';
 import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './html-params';
+import { readBody, request, rewriteAddress } from './movie-request';
 import css from './player-element.css';
 import { playerOptions } from './player-options';
 import {
@@ -29,7 +30,6 @@ import {
   loadPlayerScript,
   loadWasm,
   newDownload,
-  PROGRESS_INTERVAL_MS,
   startInTurn,
   wasmDownload,
 } from './runtime';
@@ -232,7 +232,7 @@ export class ReflashedPlayer extends FlashPluginElement {
         }
       }
     } else if (this.original) {
-      this._reload(value);
+      void this._reload(value);
     }
   }
 
@@ -279,7 +279,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   set movie(value: string) {
-    this._reload(value);
+    void this._reload(value);
   }
 
   get Movie() {
@@ -287,7 +287,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   set Movie(value: string) {
-    this._reload(value);
+    void this._reload(value);
   }
 
   // ---- its size
@@ -490,17 +490,17 @@ export class ReflashedPlayer extends FlashPluginElement {
   option<K extends keyof ReflashedConfig & string>(name: K): ReflashedConfig[K] {
     const visitors = visitorOptions()[name];
     if (visitors !== undefined) {
-      return visitors as ReflashedConfig[K];
+      return visitors;
     }
 
     const own = this.config?.[name];
     if (own !== undefined) {
-      return own as ReflashedConfig[K];
+      return own;
     }
 
     const attribute = attributeName(name);
     if (this.hasAttribute(attribute) && !(HTML_PARAMS as readonly string[]).includes(attribute)) {
-      return attributeValue(this.getAttribute(attribute)!) as ReflashedConfig[K];
+      return attributeValue(this.getAttribute(attribute)!);
     }
 
     return config()[name];
@@ -732,7 +732,7 @@ export class ReflashedPlayer extends FlashPluginElement {
         typeof this.option('fetch') !== 'function' &&
         /^https?:/.test(this.swfUrl!);
 
-      this._again = canLoadAgain ? this._rewrite(this.swfUrl!) : null;
+      this._again = canLoadAgain ? rewriteAddress(this, this.swfUrl!) : null;
       this._setSwfSize(await swfHeader.parse(bytes));
       this.swfBase ||= this.params.base
         ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/')
@@ -824,8 +824,8 @@ export class ReflashedPlayer extends FlashPluginElement {
     this._set('loading', 'swf');
     this._progress();
 
-    const address = this._rewrite(url.href);
-    const response = await this._fetch(address);
+    const address = rewriteAddress(this, url.href);
+    const response = await request(this, address);
     if (!response.ok) {
       throw new Error(url.pathname + ': HTTP ' + response.status);
     }
@@ -840,43 +840,7 @@ export class ReflashedPlayer extends FlashPluginElement {
       this.swfUrl = response.url;
     }
 
-    return this._readBody(response, progress);
-  }
-
-  /** Reads into one array: two copies of a big movie are a lot. */
-  private async _readBody(response: Response, progress: Download): Promise<Uint8Array> {
-    const compressed = response.headers.get('content-encoding');
-    if (!compressed) {
-      progress.total = +(response.headers.get('content-length') ?? 0) || 0;
-    }
-
-    const reader = response.body!.getReader();
-    let bytes = new Uint8Array(progress.total || 65536);
-    let length = 0;
-    let shownAt = 0;
-
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-
-      if (length + value.length > bytes.length) {
-        const larger = new Uint8Array(Math.max(2 * bytes.length, length + value.length));
-        larger.set(bytes.subarray(0, length));
-        bytes = larger;
-      }
-
-      bytes.set(value, length);
-      length += value.length;
-      progress.loaded = length;
-      if (performance.now() - shownAt > PROGRESS_INTERVAL_MS) {
-        shownAt = performance.now();
-        this._progress();
-      }
-    }
-
-    return length === bytes.length ? bytes : bytes.slice(0, length);
+    return readBody(response, progress, () => this._progress());
   }
 
   private async _waitForClick(size: number) {
@@ -886,40 +850,6 @@ export class ReflashedPlayer extends FlashPluginElement {
     const facts = ['Click to play', formatSize(size), swf && `${swf.w} × ${swf.h}`];
     this._overlay('play', this._title || this._name, facts.filter(Boolean).join(' · '));
     await new Promise((resolve) => this.ov.addEventListener('click', resolve, { once: true }));
-  }
-
-  /** Requests of ours go through the option `fetch`, the extension or the browser. */
-  private _fetch(url: string) {
-    const own = this.option('fetch');
-    if (typeof own === 'function') {
-      return own(url);
-    }
-
-    return extension ? extension.fetch(url) : fetch(url);
-  }
-
-  /** Where a request really goes: the options `urlRewrites` and `upgradeToHttps`. */
-  _rewrite(url: string): string {
-    const rewrites = this.option('urlRewrites');
-    if (typeof rewrites === 'function') {
-      url = rewrites(url) || url;
-    } else if (Array.isArray(rewrites)) {
-      const rule = rewrites.find(([from]) =>
-        typeof from === 'string' ? url.includes(from) : from.test(url),
-      );
-
-      if (rule) {
-        url = url.replace(rule[0], rule[1]);
-      }
-    }
-
-    const upgrade =
-      location.protocol === 'https:' &&
-      /^http:/i.test(url) &&
-      this.option('upgradeToHttps') !== false &&
-      !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(url);
-
-    return upgrade ? 'https:' + url.slice(5) : url;
   }
 
   // ---- running
@@ -1035,7 +965,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   private async _loadAgain() {
-    const response = await this._fetch(this._again!);
+    const response = await request(this, this._again!);
     if (!response.ok) {
       throw new Error(this._again + ': HTTP ' + response.status);
     }

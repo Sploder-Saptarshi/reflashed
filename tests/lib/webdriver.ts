@@ -80,7 +80,7 @@ export async function startFirefox(
 
   const service = new firefox.ServiceBuilder();
   if (display) {
-    service.setEnvironment({ ...process.env, DISPLAY: display } as Record<string, string>);
+    service.setEnvironment({ ...process.env, DISPLAY: display });
   }
 
   if (!isOld) {

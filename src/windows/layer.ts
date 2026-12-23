@@ -57,7 +57,7 @@ export function layer(el: HTMLElement, parent?: Element | null): ShadowRoot {
   }
 
   root.append(el);
-  picturesAllowed().then((allowed) => {
+  void picturesAllowed().then((allowed) => {
     if (!allowed) {
       el.classList.add('drawn'); // windows.css draws them then
     }

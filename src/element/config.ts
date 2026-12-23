@@ -150,7 +150,7 @@ const DEFAULTS: ReflashedConfig = {
 };
 
 /** window.Reflashed; the page may have made it, with its config, before this script ran. */
-export const Reflashed = (window.Reflashed ??= {} as ReflashedGlobal) as ReflashedGlobal;
+export const Reflashed = (window.Reflashed ??= {} as ReflashedGlobal);
 
 /** The browser extension's glue, or null on a site that has the player itself. */
 export const extension = Reflashed.host ?? null;

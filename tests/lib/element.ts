@@ -24,7 +24,7 @@ declare global {
 export async function openPage(
   page: Page,
   server: TestServer,
-  { address = '/site/page.html', config = {} as Partial<ReflashedConfig>, background = '#0000ff' } = {},
+  { address = '/site/page.html', config = {}, background = '#0000ff' } = {},
 ): Promise<void> {
   server.page(
     address,

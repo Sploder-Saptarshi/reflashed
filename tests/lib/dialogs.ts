@@ -72,7 +72,7 @@ export async function drag(
   page: Page,
   [x, y]: [x: number, y: number],
   [dx, dy]: [dx: number, dy: number],
-  { release = true, button = 'left' as 'left' | 'right' } = {},
+  { release = true, button = 'left' }: { release?: boolean; button?: 'left' | 'right' } = {},
 ): Promise<void> {
   await page.mouse.move(x, y);
   await page.mouse.down({ button });

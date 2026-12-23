@@ -14,7 +14,7 @@ test('flashVars, urlRewrites and volume', async ({ page, server }) => {
     response.end('from=other');
   });
   await page.evaluate(async (swf) => {
-    window.movie = window.Reflashed!.createPlayer!() as typeof window.movie;
+    window.movie = window.Reflashed!.createPlayer();
     document.body.append(window.movie);
     await window.movie.load(swf, {
       config: {
@@ -37,7 +37,7 @@ test('fetch: gets what the movie loads', async ({ page }) => {
   await page.evaluate(async (swf) => {
     const asked: string[] = [];
     Object.assign(window, { asked });
-    window.movie = window.Reflashed!.createPlayer!() as typeof window.movie;
+    window.movie = window.Reflashed!.createPlayer();
     document.body.append(window.movie);
     await window.movie.load(swf, {
       config: {

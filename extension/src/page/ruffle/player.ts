@@ -75,7 +75,7 @@ export async function load(player: RufflePlayer, source: Source): Promise<void> 
 
   const loading = player._reload(movie, { config });
   if (typeof all.openInNewTab === 'function' && url) {
-    offerNewTab(player, url, all);
+    void offerNewTab(player, url, all);
   }
 
   await Promise.race([untilState(player, (state) => state !== 'idle'), loading.catch(() => {})]);
@@ -139,12 +139,12 @@ const makeMethods = (ownPlay: () => Promise<ReflashedPlayer>) =>
     },
 
     enterFullscreen() {
-      (this.requestFullscreen || this.webkitRequestFullscreen!).call(this);
+      void (this.requestFullscreen || this.webkitRequestFullscreen!).call(this);
     },
 
     exitFullscreen() {
       if (fullscreenElement() === (this as unknown as Element)) {
-        (document.exitFullscreen || document.webkitExitFullscreen!).call(document);
+        void (document.exitFullscreen || document.webkitExitFullscreen!).call(document);
       }
     },
 
@@ -220,13 +220,12 @@ export function addRuffleMethods(Player: typeof ReflashedPlayer): void {
     ruffle: {
       configurable: true,
       writable: true,
-      value(version = 1) {
+      value(this: RufflePlayer, version = 1) {
         if (version !== 1) {
           throw new Error(`Version ${version} not supported.`);
         }
 
-        const player = this as unknown as RufflePlayer;
-        return (player._api ??= makeApi(player));
+        return (this._api ??= makeApi(this));
       },
     },
   };

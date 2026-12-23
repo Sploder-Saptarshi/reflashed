@@ -39,8 +39,8 @@ test('serve.py sends brotli copies, and 304 to who has them', async () => {
   expect(response.headers.get('content-encoding')).toBe('br');
   expect(response.headers.get('content-type')).toBe('application/wasm');
 
-  const since = response.headers.get('last-modified')!;
-  expect((await fetch(wasm, { headers: { 'if-modified-since': since } })).status).toBe(304);
+  const again = { 'accept-encoding': 'br', 'if-none-match': response.headers.get('etag')! };
+  expect((await fetch(wasm, { headers: again })).status).toBe(304);
 });
 
 test('the viewer plays a file, then another, and a movie by its address', async ({ page }) => {

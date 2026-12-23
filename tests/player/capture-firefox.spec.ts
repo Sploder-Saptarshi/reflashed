@@ -143,7 +143,7 @@ test('microphone and camera of the Settings panel', async ({ server }) => {
 
       const cameras = await evaluate(
         driver,
-        () => (window as unknown as CapturePage).movie.instance!.player.host!.capture.active.cameras,
+        () => (window as unknown as CapturePage).movie.instance!.player.host.capture.active.cameras,
       );
       expect(cameras).toBe(1);
     });

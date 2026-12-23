@@ -121,6 +121,7 @@ static node *make(const char *path, int dir);
 
 static node *fetch(const char *p) {
   size_t bl = strlen(BUNDLE);
+  // NOLINTNEXTLINE(clang-analyzer-core.uninitialized.Branch): p is at least as long as what it begins with
   if (strncmp(p, BUNDLE "/", bl + 1) || !p[bl + 1]) {
     return 0;
   }

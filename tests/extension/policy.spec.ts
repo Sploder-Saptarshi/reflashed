@@ -1,7 +1,7 @@
 // What a page may read through the extension (extension/src/policy.ts), in Node, with a made-up web.
 
 import { expect, test } from '@playwright/test';
-import type { FetchHead, FetchRequest } from '../../extension/src/messages';
+import type { FetchRequest } from '../../extension/src/messages';
 import { isPrivate, serveFetch } from '../../extension/src/policy';
 
 const WEB: Record<string, string | { redirect: string }> = {
@@ -61,7 +61,7 @@ async function get(url: string, { page = PAGE, tab = 1, ...request }: Asker = {}
       { origin: page, tab: { id: tab }, documentId: page + tab },
       (part) => {
         if ('status' in part) {
-          ({ status } = part as FetchHead);
+          ({ status } = part);
         } else if ('bytes' in part) {
           text += atob(part.bytes);
         }

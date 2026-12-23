@@ -66,7 +66,17 @@ Before a commit:
 npm run typecheck && npm run lint && npm run format && npm test
 ```
 
-`npm run format` needs clang-format 18 and [ruff](https://docs.astral.sh/ruff/) (`apt-get install clang-format-18`, `pip install ruff`).
+`npm run lint` runs a linter for each language: ESLint with the types (`eslint.config.js`), [Ruff](https://docs.astral.sh/ruff/)
+for Python (`ruff.toml`), ShellCheck (`.shellcheckrc`) and clang-tidy for the C (`.clang-tidy`). `npm run lint:ts` and
+`npm run lint:native` are its two halves. `npm run format` runs Prettier, Ruff and clang-format. The tools that do not come with
+`npm install`:
+
+```bash
+apt-get install clang-format-18 clang-tidy-18
+pip install ruff shellcheck-py
+```
+
+GitHub runs the same checks on each push (`.github/workflows/checks.yml`).
 
 ## Tests
 
