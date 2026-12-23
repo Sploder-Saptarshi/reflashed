@@ -66,11 +66,11 @@ void air_stage3d_multi(void *v, int i) {
 
 // ---- the display context's planes: 532 is plane 0, 528 how many there are, 540 whether plane 0 takes the whole window (then
 // nothing is composited under the display list)
-void air_orig_SetStage3DPlane(void *, void *, int); void air_orig_InvalidatePlanes(void *);
+_Bool air_orig_SetStage3DPlane(void *, void *, int); void air_orig_InvalidatePlanes(void *);
 _Bool air_orig_RenderPlanes(void *); _Bool air_orig_NeedsPlaneRender(void *);
 void *_ZN23OpenGLES2DisplayContext15GetStage3DPlaneEi(void *c, int i) { return i ? plane[i & 3] : AT(c, 532); }
 _Bool _ZN23OpenGLES2DisplayContext15SetStage3DPlaneEP12HWVideoPlanei(void *c, void *p, int i) {
-  if (!i) { air_orig_SetStage3DPlane(c, p, 0); return 1; }
+  if (!i) return air_orig_SetStage3DPlane(c, p, 0);
   if (i >= N) return 0;
   INT(c, 528) += !!p - !!plane[i]; plane[i] = p; return 1;
 }

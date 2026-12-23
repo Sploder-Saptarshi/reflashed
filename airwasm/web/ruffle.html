@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- runs Ruffle's SWF tests one after the other in one page (ruffle.js) -->
 <html><head><meta charset="utf-8"></head><body style="margin:0">
-<script src="ctxmenu.js"></script><script src="gles2.js"></script><script src="swfsize.js"></script><script src="airgl.js"></script><script src="airglyphs.js"></script><script src="airhost.js"></script><script src="airplayer.js"></script>
+<script src="ctxmenu.js"></script><script src="gles2.js"></script><script src="swfsize.js"></script><script src="airgl.js"></script><script src="airglyphs.js"></script><script src="aircapture.js"></script><script src="airhost.js"></script><script src="airplayer.js"></script>
 <script>
 let shared;
 const get = (u, k) => fetch(u).then((r) => { if (!r.ok) throw new Error(u + ': HTTP ' + r.status); return r[k](); });

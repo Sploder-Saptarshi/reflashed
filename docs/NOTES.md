@@ -2320,3 +2320,25 @@ connected: it is a master gain now. docs/API.md describes the configuration. Tes
   load through policy.js with the rights of their own address, and allowScriptAccess is never.
 - `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies alone.
 - Tests with Ruffle 0.8.0 on the page, in Chromium and Firefox 162 (WebDriver BiDi over Node's WebSocket, no geckodriver).
+
+## Session 86: camera and microphone
+
+`airwasm/plat/capture.c` (player side) and `airwasm/web/aircapture.js` (getUserMedia). AIR has Flash Player's own Camera, Microphone, codecs
+and publishing; what was missing is the privacy part, which AIR leaves empty, and the devices.
+- `SettingsManager::IsMuted(object, ask)` asks the host. Two questions: Flash Player's (the settings movie's Mode 2, `requestPrivacy` in
+  airsettings.js, answered 1 or 0), then the browser's, once, for all the kinds asked for meanwhile. Movies ask in every frame, so a
+  question that could not be shown (a player under 215 x 138) counts as refused until the panel is used.
+- `DoPrivacyStatus` sends `Camera.Muted`, `Microphone.Unmuted`, ... to the AS3 object or to `onStatus`. AS3 listeners are found by the
+  *interned* type string: `PlayerAvmCore::constant(109)` is "status"; a new string with the same text finds nobody.
+- PlatformCamera's modes, start, stop and frames are replaced. Any size works: the page covers the wanted size and crops. Frames are BGRA,
+  the bottom row first. A picture is pulled when the browser has a new one (requestVideoFrameCallback).
+- The microphone is an Audio Queue input (objc/fw/Audio.m). `Microphone::ThreadBody` is a coroutine: irpatch.txt puts a DoSleep(0) before
+  each provider read, since the provider itself sleeps too deep for one. An AudioWorklet from a blob records; ScriptProcessor where
+  the page's CSP forbids blob scripts.
+- `getEnhancedMicrophone()` takes the sound from the other Microphone objects, which hear `Microphone.Unavailable`: documented behaviour.
+- Published to an RTMP server through tools/socketproxy.js and read back with ffmpeg: Sorenson H.263, Nellymoser and Speex are right.
+  `H264VideoStreamSettings` is ignored, as in AIR on phones: Sorenson is sent.
+- A C declaration with another return type links with a warning and *traps when called*. There were three (SetVariable, SetStage3DPlane,
+  SBitmapCore::PICreate); player/build.sh fails on them now.
+
+Test: `node airwasm/web/capturetest.js` (35 checks with Chromium's fake devices).

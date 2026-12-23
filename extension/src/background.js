@@ -55,7 +55,7 @@ chrome.storage.onChanged.addListener((c, area) => { if (area === 'sync' && (c.en
 chrome.permissions.onAdded.addListener(apply);
 
 // ---- for the content scripts
-const SCRIPTS = ['ctxmenu.js', 'swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/airhost.js', 'air/airplayer.js'].map((n) => 'player/js/' + n);
+const SCRIPTS = ['ctxmenu.js', 'swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js'].map((n) => 'player/js/' + n);
 chrome.runtime.onMessage.addListener((m, sender, answer) => {
   if (sender.id !== chrome.runtime.id || !m || !sender.tab) return;
   if (m.t === 'player') {

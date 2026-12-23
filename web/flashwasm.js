@@ -44,7 +44,7 @@
   const script = (u) => once('s:' + u, () => new Promise((ok, no) => { const e = document.createElement('script'); e.src = u; e.onload = ok; e.onerror = () => no(new Error('cannot load ' + u)); document.head.appendChild(e); }));
   const css = (u) => once('c:' + u, () => new Promise((ok) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.onload = l.onerror = ok; document.head.appendChild(l); }));
   function runtime() { return once('rt', async () => { if (host) return host.scripts(); css(JS('vendor/7css/7.scoped.css')); await script(JS('ctxmenu.js'));
-    for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); }); }
+    for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); }); }
   const sizeLib = () => (host ? runtime() : script(JS('swfsize.js')));   // SwfSize.parse(bytes): FrameSize from the SWF header
   // the compiled module and the GL signature tables, shared by every player on the page
   // two builds: air_player.wasm uses wasm tail calls (Chrome 112+, Firefox 121+, Safari 18.2+); air_player_nt.wasm has
@@ -181,6 +181,7 @@
         if (typeof st === 'function') o.storageRequest = (r) => Promise.resolve(st(r)).then((ok) => r.answer(!!ok), () => r.answer(false));
         if (store && typeof store === 'object') o.store = store; else if (store === 'none') o.store = null; else if (store === 'session') { try { o.store = window.sessionStorage; } catch (_) { o.store = null; } }
         if (cam === 'allow' || cam === 'deny') o.privacy = () => (cam === 'allow' && FS() && FS().privacy(this.swfUrl) === 'deny' ? 'deny' : cam);
+        if (typeof cam === 'function') { let said = null; const no = () => FS() && FS().privacy(this.swfUrl) === 'deny'; o.privacy = () => (no() ? 'deny' : said || 'ask'); o.privacyRequest = (answer) => Promise.resolve().then(() => cam({ url: this.swfUrl })).then((ok) => { said = ok ? 'allow' : 'deny'; answer(!!ok); }, () => { said = 'deny'; answer(false); }); }
         if (typeof open === 'function') o.openURL = open; else if (open === 'deny') o.openURL = () => {}; else if (open === 'confirm') o.confirmURL = true;
         for (const k of ['socketProxy', 'fonts', 'pageUrl']) if (this.option(k)) o[k] = this.option(k);
         if (this.option('workers') === false) o.workers = false; if (this.option('contextMenu') === false) o.menu = false;

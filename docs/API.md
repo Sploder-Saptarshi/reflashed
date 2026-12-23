@@ -42,7 +42,7 @@ Three places, the later ones winning:
 | `contextMenu` | `true` | Flash's right-click menu |
 | `storage` | `'ask'` | SharedObjects: `'ask'` as Flash Player does above 100 KB, `'allow'` without asking, `'deny'`, a number of bytes, or a function `({ url, need, used }) => true/false` (or a promise of it; sizes in bytes) in place of Flash's question |
 | `store` | `'local'` | where SharedObjects are kept: `'local'`, `'session'`, `'none'`, or an object with localStorage's methods |
-| `camera` | `'ask'` | camera and microphone: `'ask'`, `'allow'`, `'deny'`. The browser still asks its own question |
+| `camera` | `'ask'` | camera and microphone: `'ask'` with Flash Player's question, `'allow'` without it, `'deny'`, or a function `({ url }) => true/false` (or a promise of it) in its place. The browser always asks its own question as well, and has devices only for `https:` pages and localhost; a frame needs `allow="camera; microphone"` |
 | `openUrl` | `'allow'` | links a movie opens: `'allow'`, `'confirm'`, `'deny'`, or a function `(url, target, post)` |
 | `socketProxy` | none | WebSocket proxy for Socket, XMLSocket and RTMP: `tools/socketproxy.js` or websockify |
 | `workers` | `true` | ActionScript Workers (Chrome and Edge 137, Firefox 153 and later) |

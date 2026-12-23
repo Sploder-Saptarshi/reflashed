@@ -1,7 +1,7 @@
 /* Video.smoothing as on the desktop: AVM1 (callbacks, irpatch.txt) and AVM2. AIR for iOS never lets a video be smoothed, only unsmoothed. */
 #include <stdint.h>
 #define AT(p, off, type) (*(type *)((char *)(p) + (off)))
-void _ZN11SBitmapCore8PICreateE11EBitmapTypeiiP11SColorTablebb(void *b, int type, int w, int h, void *colors, _Bool, _Bool);
+_Bool _ZN11SBitmapCore8PICreateE11EBitmapTypeiiP11SColorTablebb(void *b, int type, int w, int h, void *colors, _Bool, _Bool);
 void _ZN11SBitmapCore8LockBitsEb(void *b, _Bool);
 void _ZN11SBitmapCore10UnlockBitsEv(void *b);
 void *_ZN11SBitmapCore13GetBMBaseAddrEv(void *b);

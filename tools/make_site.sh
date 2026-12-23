@@ -15,7 +15,7 @@ else echo "note: no $AIR_WASM_NT, browsers without wasm tail calls (Firefox 115)
 cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$R/site/assets/"; cp "$R"/airwasm/web/fonts/* "$R/site/assets/fonts/"
 cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$R/site/js/"
 cp "$R"/web/vendor/7css/* "$R/site/js/vendor/7css/"; cp "$R"/web/vendor/fonts/* "$R/site/js/vendor/fonts/"
-cp "$R"/airwasm/web/{airgl,airglyphs,airhost,airsettings,airplayer}.js "$R/site/js/air/"
+cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$R/site/js/air/"
 # Flash Player's own Settings movie (tools/air/fp35settings.py; Adobe's data from the user's FP35 copy): without it the
 # context menu's Settings opens the HTML stand-in panel
 SETTINGS_SWF="${SETTINGS_SWF:-/home/user/dl/air/w/fp35/settings.swf}"

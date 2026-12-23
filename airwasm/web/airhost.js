@@ -420,7 +420,6 @@
         let r = u; try { r = !o.swfUrl ? u : rest === o.swfName ? o.swfUrl : new URL(rest, o.swfUrl).href; } catch (e) { r = u; }
         const b = enc.encode(r); if (b.length < cap) { u8().set(b, out); u8()[out + b.length] = 0; } return b.length;
       },
-      host_av_privacy: () => ({ allow: 1, deny: 2 })[o.privacy ? o.privacy() : ''] || 0,
       host_vfs_changed: (p, what) => {
         const path = str(p); if (verbose) log(`[vfs] ${['', 'write', 'remove', 'complete'][what]} ${path}`);
         if (what === 3) { if (saving.has(path)) setTimeout(() => { const b = readFile(path); if (b) saving.get(path)(b); }, 0); return; }   // complete
@@ -667,6 +666,11 @@
     };
     for (const f of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'log']) env['m_' + f] = Math[f];
     env.m_atan2 = Math.atan2; env.m_pow = Math.pow; env.m_fmod = (a, b) => a % b;
+    // cameras and microphones (aircapture.js); without it (Node tests) there are none
+    const capture = o.makeAIRCapture ? o.makeAIRCapture({ u8, log: verbose ? log : () => {}, privacy: o.privacy || (() => 'ask'), ask: o.askPrivacy, prompt: o.capturePrompt, setting: o.setting }) : null;
+    if (capture) Object.assign(env, capture.env); else env.host_cap_count = env.host_cap_default = env.host_av_changed = () => 0;
+    // the page is not kept waiting long for the list of devices
+    const captureReady = () => (capture ? Promise.race([capture.ready, new Promise((ok) => setTimeout(ok, 300))]) : null);
     const imports = { env: new Proxy(env, { get: (t, k) => t[k] || (t[k] = (...a) => { const n = String(k); missing.set(n, (missing.get(n) || 0) + 1); log(`[missing] ${n}(${a.join(', ')})`); if (o.soft) return 0; throw new Error('missing ' + n); }) }) };
 
     const BUNDLE = '/var/mobile/Containers/Bundle/Application/AIR/AIRApp.app';
@@ -898,8 +902,8 @@
     }
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
-    const close = () => { closed = true; for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { fullscreen: () => isFull, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
+    const close = () => { closed = true; if (capture) capture.close(); for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
+    return { fullscreen: () => isFull, captureReady, capture, privacyChanged: () => { if (capture) capture.privacyChanged(); }, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

@@ -279,8 +279,3 @@ int air_player_cmd(int cmd, const char *arg) {
     air_enter(do_cmd, NULL);
     return cmd_res;
 }
-
-// iOS always has one microphone ("iOSMicrophone"); the page gives us no capture device, and Flash Player on a computer
-// without one says so: Microphone.getMicrophone() / Microphone.get() is null and names is empty
-int _ZN19CTMicrophoneManager12GetCountImplEv(void *self) { return 0; }
-int _ZN19CTMicrophoneManager14GetDefaultImplEP10CorePlayer(void *self, void *cp) { return -1; }

@@ -103,13 +103,12 @@ def patch(raw):
     meth(PJ, 'addPage', 'findpropstrict @Error; getproperty @Error; findpropstrict @Error; getproperty @Error; pushshort 2057; callproperty @throwError 2; pop; returnvoid', e2)
 
     # ---- sound devices
-    AD, MIC = a.cls('flash.media.AudioDeviceManager'), a.cls('flash.media.Microphone')
+    AD = a.cls('flash.media.AudioDeviceManager')
     ins = a.private(AD, 'manager'); AD.ctraits.append(abcedit.Trait(ins, 0, 0, AD.name)); n = {'i': ins, 'A': AD.name, 'g': a.trait(AD, 'getInstance', 'method', True).name}
     get(AD, 'isSupported', 'pushtrue; returnvalue', {}, True)
     get(AD, 'audioDeviceManager', '''findpropstrict @i; getproperty @i; iftrue H; findpropstrict @i; findpropstrict @g; callproperty @g 0; coerce @A; setproperty @i
         H: findpropstrict @i; getproperty @i; returnvalue''', n, True, stack=3)
     get(AD, 'deviceNames', 'newarray 0; returnvalue', {}); get(AD, 'selectedDeviceIndex', 'pushbyte 0; returnvalue', {}); put(AD, 'selectedDeviceIndex', 'returnvoid', {})
-    get(MIC, 'names', 'newarray 0; returnvalue', {}, True)
 
     # ---- toString() of the events: AIR prints fields that Flash Player's events don't have (or don't print), and
     # Flash Player asks the two gesture events for a field "args" that is not there

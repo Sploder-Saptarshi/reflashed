@@ -66,5 +66,7 @@ for c in $P/gen/*.c; do [ -f $c ] || continue; clang $CF -c $c -o $P/gen/$(basen
 # 2. the player
 wasm-ld -o $P/air_player.wasm ${LINKMAP:+-Map=$P/air_player.map} --no-entry $EXP --allow-undefined --growable-table -z stack-size=$((4*1024*1024)) \
   --initial-memory=$((128*1024*1024)) --max-memory=$((2048*1024*1024)) $OBJS $(ls $P/gen/*.o) $P/libair.a $FFA 2> $P/link.log || { grep -v ">>>\|mismatch" $P/link.log | head; rm -f $P/air_player.wasm; exit 1; }
+# a call through a wrong declaration links, and traps when it is reached (mktime: a parser in FFmpeg that nothing calls)
+if grep -A2 "signature mismatch" $P/link.log | grep -v "^--" | sed '/: mktime$/,+2d' | grep .; then rm -f $P/air_player.wasm; exit 1; fi
 grep -v "signature mismatch\|>>> defined" $P/link.log | head -5
 ls -la $P/air_player.wasm

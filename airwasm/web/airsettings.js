@@ -8,7 +8,7 @@
 //                 movies), always / alwaysSecure ("Remember": without it Flash Player asks each time)
 // A flush() that needs more than klimit asks the user (requestStorage: the settings movie's storage request).
 // window.FlashSettings = { open(player, panel), show(player, panel), about(player), get(), limitBytes(url), privacy(url),
-//   playerSetting(name), requestStorage(player, req) }
+//   playerSetting(name), requestStorage(player, req), requestPrivacy(player, answer) }
 (function () {
   const KEY = 'fwair.settings:' + location.origin;
   const LIMITS = [['None', -1], ['10 KB', 10], ['100 KB', 100], ['1 MB', 1000], ['10 MB', 10000], ['Unlimited', -2]];   // the HTML dialog's list: klimit values
@@ -87,7 +87,8 @@
   function closeSwf() { if (swfPlayer) { try { swfPlayer.stop(); } catch (e) { /* stopped */ } swfPlayer = null; } if (pending) { const a = pending; pending = null; a(false); } }
   // SettingsManager::CanDisplay: the panel only opens when the player's area holds it whole
   const canDisplay = (player) => { const r = player.canvas.getBoundingClientRect(); return r.width >= W && r.height >= H; };
-  // req (requestStorage): the movie's site asks for room; the settings movie's storage request (inputState.Mode 1)
+  // req: the site asks for something: more room (requestStorage: the settings movie's storage request, inputState.Mode 1)
+  // or, with req.privacy, the camera and microphone (requestPrivacy: Mode 2, whose buttons answer 1 and 0)
   async function openSwf(player, req) {
     const url = settingsUrl(player), bytes = url && await settingsSwf(url, player.startOpts.asset); if (!bytes) return false;
     if (!canDisplay(player)) { if (req) req.answer(false); return 'small'; }
@@ -116,10 +117,11 @@
     w.remove = ((rm) => () => { if (ro) ro.disconnect(); closeSwf(); rm.call(w); try { cv.focus(); } catch (e) { /* gone */ } })(w.remove);
     const swfUrl = so.swfUrl || location.href, host = hostOf(swfUrl), sec = isSecure(swfUrl);
     const usage = (check) => { try { return player.host.cmd('storage', check ? 1 : 0); } catch (e) { return used(host)[0]; } };
-    const vars = { is_Mode: req ? 1 : 0, is_domain: host, is_url: swfUrl, is_secure: sec, is_kcurrent: Math.ceil(usage() / 1024) };
+    const vars = { is_Mode: req ? (req.privacy ? 2 : 1) : 0, is_domain: host, is_url: swfUrl, is_secure: sec, is_kcurrent: Math.ceil(usage() / 1024) };
     const ps = Object.assign({}, PLAYER, get().player), ds = domain(host);
     for (const k in ps) vars['ps_' + k] = ps[k];
     for (const k in ds) vars['ds_' + k] = ds[k];
+    const cap = player.host && player.host.capture; vars.is_mic = cap ? cap.micName() : '';   // the microphone in use when none was chosen
     if (req) pending = req.answer;
     const val = (k, v) => (v === '' || v === 'undefined' ? undefined : NUM.includes(k) ? Number(v) : BOOL.includes(k) ? v === 'true' : v);
     const respond = (u) => {
@@ -128,17 +130,18 @@
       if (open_ !== w) return;
       const p = {}, d = {}; for (const [k, v] of new URLSearchParams(m[2])) { const o = k.startsWith('ps_') ? p : k.startsWith('ds_') ? d : null, n = k.slice(3), x = val(n, v); if (o && x !== undefined) o[n] = x; }
       if (!req) setPlayer(p);
-      setDomain(host, d);
-      w.style.opacity = 1;
       const what = decodeURIComponent(m[1]);
+      if (!req || !req.privacy) setDomain(host, d);
+      w.style.opacity = 1;
+      if (req && req.privacy) { if (/^[01]$|^-1$/.test(what) && pending) { const a = pending; pending = null; a(what === '1'); close(); } return; }
       if (what === 'ok') { if (req && pending) { const a = pending; pending = null; a(d.klimit === -2); } close(); }   // Allow made klimit -2, Deny leaves it
-      else if (what === 'allow') session[host + (sec ? 'Secure' : '')] = d[sec ? 'allowSecure' : 'allow'] ? 'allow' : 'deny';
+      else if (what === 'allow' || what === 'always') { if (what === 'allow') session[host + (sec ? 'Secure' : '')] = d[sec ? 'allowSecure' : 'allow'] ? 'allow' : 'deny'; tellPrivacy(player); }
       else if (what === 'klimit') usage(true);   // less than what is stored: it is all deleted
     };
     const px = (n) => Math.round(n * dpr) / dpr;
     try {
       swfPlayer = await window.AIRPlayer.start(c, Object.assign({}, so, { player: null, swf: new Uint8Array(bytes), swfUrl: url, appSandbox: true, name: 'settings.swf', store: null,
-        size: () => [px(W), px(H)], flashVars: new URLSearchParams(vars).toString(), eiTarget: {}, objectId: '', keys: c, menu: false, openURL: respond, allowScriptAccess: 'always', allowNetworking: 'all', log: () => {}, onError: () => close() }));
+        size: () => [px(W), px(H)], flashVars: new URLSearchParams(vars).toString(), eiTarget: {}, objectId: '', keys: c, menu: false, privacy: () => 'allow', capturePrompt: (kind) => kind === 1, openURL: respond, allowScriptAccess: 'always', allowNetworking: 'all', log: () => {}, onError: () => close() }));
       if (open_ !== w) closeSwf(); else c.focus();
     } catch (e) { close(); return false; }
     return true;
@@ -177,6 +180,23 @@
     const w = dialog('Adobe Flash Player Settings', body, 340, player);
     w.remove = ((rm) => () => { rm.call(w); if (pending) { const a = pending; pending = null; a(false); } })(w.remove);
   }
+  // a movie wants the camera or microphone and the site has no answer yet: Flash Player's question, answered for this
+  // session (the panel's "Remember" keeps it). A player too small for it gets no question, and no device
+  const tellPrivacy = (player) => { try { player.host.privacyChanged(); } catch (e) { /* no player */ } };
+  async function requestPrivacy(player, answer) {
+    const url = (player && player.startOpts && player.startOpts.swfUrl) || location.href, host = hostOf(url), key = host + (isSecure(url) ? 'Secure' : '');
+    if (open_ || pending) { answer(false); return; }
+    let done = false; const said = (ok) => { if (done) return; done = true; session[key] = ok ? 'allow' : 'deny'; answer(ok); };
+    if (!canDisplay(player)) { answer(false); return; }
+    if (await openSwf(player, { privacy: true, answer: said })) { if (player.stopped) answer(false); return; }
+    const body = el(`<p><b class="fs-host"></b> is requesting access to your camera and microphone. If you click Allow, you may be recorded.</p>
+<section style="display:flex;justify-content:flex-end;gap:6px;margin-top:10px"><button type="button" class="fs-allow">Allow</button><button type="button" class="fs-deny">Deny</button></section>`);
+    body.querySelector('.fs-host').textContent = host;
+    body.querySelector('.fs-allow').addEventListener('click', () => { said(true); close(); });
+    body.querySelector('.fs-deny').addEventListener('click', close);
+    const w = dialog('Adobe Flash Player Settings', body, 340, player);
+    w.remove = ((rm) => () => { rm.call(w); said(false); })(w.remove);
+  }
   function openHtml(player, tab) {
     const host = hostOf((player && player.startOpts && player.startOpts.swfUrl) || location.href), d = domain(host), sec = isSecure((player && player.startOpts && player.startOpts.swfUrl) || location.href) ? 'Secure' : '';
     const body = el(`<menu role="tablist" aria-label="Flash Player Settings"><button role="tab" aria-controls="fs-privacy">Privacy</button><button role="tab" aria-controls="fs-storage">Local Storage</button></menu>
@@ -194,7 +214,7 @@
     LIMITS.forEach(([t], i) => { const o = document.createElement('option'); o.value = i; o.textContent = t; if (LIMITS[i][1] === d.klimit) o.selected = true; sel.appendChild(o); });
     sel.addEventListener('change', () => { setDomain(host, { klimit: LIMITS[+sel.value][1] }); try { player.host.cmd('storage', 1); } catch (e) { /* no player */ } showUsed(); });
     body.querySelector('#fs-p-' + (d['always' + sec] ? (d['allow' + sec] ? 'allow' : 'deny') : 'ask')).checked = true;
-    body.querySelectorAll('input[name=fs-p]').forEach((r) => r.addEventListener('change', () => { setDomain(host, { ['always' + sec]: r.value !== 'ask', ['allow' + sec]: r.value === 'allow' }); }));
+    body.querySelectorAll('input[name=fs-p]').forEach((r) => r.addEventListener('change', () => { setDomain(host, { ['always' + sec]: r.value !== 'ask', ['allow' + sec]: r.value === 'allow' }); delete session[host + sec]; tellPrivacy(player); }));
     const showUsed = () => { const [n, f] = used(host); body.querySelector('.fs-used').textContent = kb(n) + (f ? ` in ${f} file${f > 1 ? 's' : ''}` : ''); };
     showUsed();
     body.querySelector('.fs-del').addEventListener('click', () => { clear(host); showUsed(); });
@@ -218,5 +238,5 @@
   }
   // the player went away: so does its panel
   const closeFor = (player) => { if (open_ && open_.player === player) close(); };
-  window.FlashSettings = { open, show, openHtml, about, close, closeFor, canDisplay, get, set, domain, limitBytes, privacy, playerSetting, used, clear, requestStorage };
+  window.FlashSettings = { open, show, openHtml, about, close, closeFor, canDisplay, get, set, domain, limitBytes, privacy, playerSetting, used, clear, requestStorage, requestPrivacy };
 })();

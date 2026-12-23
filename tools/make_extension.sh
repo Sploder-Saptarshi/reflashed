@@ -10,7 +10,7 @@ for B in chrome firefox; do
   D="$OUT/$B"; rm -rf "$D"; mkdir -p "$D/icons" "$D/player/assets/fonts" "$D/player/js/air" "$D/player/js/vendor/7css"
   cp "$R"/extension/src/*.{js,html,css} "$D/"; cp "$R"/extension/icons/*.png "$D/icons/"
   cp "$R/web/flashwasm.js" "$D/player/"; cp "$R"/web/{gles2,ctxmenu,swfsize}.js "$R/web/ctxmenu.css" "$D/player/js/"; cp "$R"/web/vendor/7css/* "$D/player/js/vendor/7css/"
-  cp "$R"/airwasm/web/{airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
+  cp "$R"/airwasm/web/{aircapture,airgl,airglyphs,airhost,airsettings,airplayer}.js "$D/player/js/air/"
   cp "$R/web/gles2_sigs.json" "$R/airwasm/plat/gl_extra.json" "$D/player/assets/"; cp "$R"/airwasm/web/fonts/* "$D/player/assets/fonts/"
   cp "$AIR_WASM" "$D/player/assets/air_player.wasm"; if [ -f "$SETTINGS_SWF" ]; then cp "$SETTINGS_SWF" "$D/player/assets/settings.swf"; fi
   # Chrome has had wasm tail calls since 112, Firefox since 121 (this extension needs 128)

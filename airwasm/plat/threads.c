@@ -1,7 +1,7 @@
 // The player's threads on a page that has one.
 // A socket's connect runs on a TSafeThread (PlatformSocket::ThreadMain: resolve the name, connect, then return): the
 // connection is opened when the thread is started and the thread runs, to completion, once it is open or was refused (sock.c).
-// The file, data-feed, decode (AsyncAVDecoder), VP6 and ShaderJob threads are coroutines (tools/air/ThreadCoro.cpp): each runs until
+// The file, data-feed, decode (AsyncAVDecoder), VP6, microphone and ShaderJob threads are coroutines (tools/air/ThreadCoro.cpp): each runs until
 // it would sleep and is resumed from the run loop (air_threads_run) when it was kicked or its time is up. When the main
 // thread itself waits (TSafeThread::Stop, TThreadWait::Wait), the coroutines run meanwhile, as they would beside it.
 // AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_* (tools/air/irpatch.txt).
@@ -20,6 +20,7 @@ void _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv(void *arg);
 void _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv(void *arg);
 void _ZN20VP6VideoDecompressor10threadFuncEPS_(void *arg);
 void _ZN7avmplus16ShaderJobManager10ThreadFuncEPv(void *arg);
+void _ZN10Microphone13RunThreadBodyEPv(void *arg);
 void _ZN13FileReference22RunLocalLoadThreadBodyEPv(void *arg);
 void _ZN13FileReference22RunLocalSaveThreadBodyEPv(void *arg);
 void _ZN10BrowseInfo23RunShowFilePickerThreadEPv(void *arg);
@@ -103,7 +104,7 @@ void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, vo
   if (f == _ZN10BrowseInfo23RunShowFilePickerThreadEPv) { air_file_dialog_start(t, f, arg); return; }
   Co *c = 0;
   if (CONNECT(f) || f == _ZN15NetConnectionIO18RunWriteThreadBodyEPv || f == _ZN15NetConnectionIO17RunReadThreadBodyEPv || f == _ZN10FileStream14FileThreadFuncEPv || f == _ZN9NetStream23DataFeedThreadEntryFuncEPv || f == _ZN20VP6VideoDecompressor10threadFuncEPS_ ||
-      f == _ZN7avmplus16ShaderJobManager10ThreadFuncEPv ||
+      f == _ZN7avmplus16ShaderJobManager10ThreadFuncEPv || f == _ZN10Microphone13RunThreadBodyEPv ||
       f == _ZN13FileReference22RunLocalLoadThreadBodyEPv || f == _ZN13FileReference22RunLocalSaveThreadBodyEPv ||
       f == _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv || f == _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv)
     for (Co *k = cos; k < cos + MAX && !c; k++) if (!k->thread && !k->busy) c = k;

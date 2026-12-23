@@ -149,13 +149,17 @@
       storageLimit: o.storageLimit || ((u) => (window.FlashSettings ? window.FlashSettings.limitBytes(u) : 100 * 1024)),
       storageRequest: o.storageRequest || ((r) => { if (window.FlashSettings && window.FlashSettings.requestStorage) window.FlashSettings.requestStorage(player, r); else r.answer(false); }),
       privacy: o.privacy || (() => (window.FlashSettings ? window.FlashSettings.privacy(swfUrl) : 'ask')),
+      askPrivacy: o.privacyRequest || ((answer) => { if (window.FlashSettings && window.FlashSettings.requestPrivacy && !player.stopped) window.FlashSettings.requestPrivacy(player, answer); else answer(false); }),
+      capturePrompt: o.capturePrompt, setting: (k) => (window.FlashSettings ? window.FlashSettings.playerSetting(k) : undefined), makeAIRCapture: typeof makeAIRCapture !== 'undefined' ? makeAIRCapture : null,
       showSettings: (panel) => { if (window.FlashSettings && !player.stopped) window.FlashSettings.show(player, panel); },   // Security.showSettings()
       saveFile: download, fileDialog: o.fileDialog || fileDialog,
     });
+    const devices = host.captureReady();   // the page's cameras and microphones, looked up while the player compiles
     const inst = o.wasm instanceof WebAssembly.Module ? await WebAssembly.instantiate(o.wasm, host.imports) : (await WebAssembly.instantiate(o.wasm, host.imports)).instance;
     host.attach(inst);
     if (o.glLog) host.stats().log = [];
     host.bundle(name, swf);
+    await devices;
     log('main -> ' + host.boot());
     player.ready = true;
     if (o.volume !== undefined) host.setVolume(o.volume);

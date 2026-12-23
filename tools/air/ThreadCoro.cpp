@@ -29,7 +29,7 @@ const char *const Threads[] = {"_ZN10FileStream10FileThreadEv", "_ZN9NetStream14
   "_ZN10FlashVideo14AsyncAVDecoder17VideoDecodeThreadEv", "_ZN10FlashVideo14AsyncAVDecoder17AudioDecodeThreadEv",
   "_ZN20VP6VideoDecompressor10threadFuncEPS_",
   "_ZN13FileReference22RunLocalLoadThreadBodyEPv", "_ZN13FileReference22RunLocalSaveThreadBodyEPv",
-  "_ZN7avmplus16ShaderJobManager6ThreadEPNS0_10ThreadInfoE"};
+  "_ZN7avmplus16ShaderJobManager6ThreadEPNS0_10ThreadInfoE", "_ZN10Microphone10ThreadBodyEv"};
 
 const char *const DeepThreads[] = {"_ZN15NetConnectionIO18RunWriteThreadBodyEPv", "_ZN15NetConnectionIO17RunReadThreadBodyEPv"};
 

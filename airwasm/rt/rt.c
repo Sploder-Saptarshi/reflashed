@@ -300,7 +300,7 @@ int munmap(void *p, size_t n) { (void)n; if (p) free(((void**)p)[-1]); return 0;
 int _munmap(void *p, size_t n) __attribute__((alias("munmap")));
 int vm_deallocate(unsigned t, uintptr_t a, size_t n) { (void)t; return munmap((void*)a, n); }
 int vm_map(void) { return 1; }
-int vm_region_64(void) { return 1; }
+int vm_region_64(int a, void *b, void *c, int d, void *e, void *f, void *g) { return 1; }
 
 /* ---------------- Darwin ctype ---------------- */
 #define CT_A 0x100

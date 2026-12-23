@@ -723,3 +723,11 @@ DISPLAY=:77 FIREFOX=<firefox> RUFFLE_JS=... node tools/tests/extension/firefox.j
 ```
 
 `extension/README.md` says how it is built and what it may do.
+
+## Session 86: camera and microphone
+
+```bash
+node airwasm/web/capturetest.js          # WASM=<player> SETTINGS_SWF=<settings.swf> SHOTS=<dir> ONLY=<part> V=1; Chromium's fake devices
+```
+
+Its movie: `haxe -main Main -swf capture.swf -swf-version 11.8` from `tools/tests/hx/capture.hx` (copied to `Main.hx`).

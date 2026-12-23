@@ -35,7 +35,7 @@ platform layer, libc, JIT from `airwasm/jit/build_jit.sh`, FP35 AVM1 lift, stubs
 - `airwasm/plat/`: platform pieces (ExternalInterface, LocalConnection, context menu, AVM1 glue, VFS, libc).
 - `airwasm/jit/`: JIT glue (`airjit.cpp`) and the wasm back end (`wasmback.cpp`); `airwasm/avmplus-air32.patch`
   patches avmplus (commit 858d034) to AIR's layouts and the wasm back end.
-- `airwasm/web/`: host JS (`airhost.js`, `airgl.js`, `airglyphs.js`, `airsettings.js`, `airplayer.js`), test page
+- `airwasm/web/`: host JS (`airhost.js`, `aircapture.js`, `airgl.js`, `airglyphs.js`, `airsettings.js`, `airplayer.js`), test page
   `air.html`, harnesses `airtest.js`, `aircorpus.js`, `airfps.js`.
 - `airwasm/ff/`: H.264, AAC and MP3 over FFmpeg (`ffmpeg.patch`, `airwasm/player/build_ff.sh`, Session 80);
   H.264 goes to the browser's hardware decoder first (WebCodecs, Session 81).
@@ -58,7 +58,7 @@ st3dtri60 pixel, eitest 14/14 (`INIT=../../tools/tests/eitest_init.js WAIT=7000 
 
 ## Known gaps
 
-Camera and microphone devices, DRM video, AS2 onMouseWheel scroll targets,
+H.264 encoding of a published camera (Sorenson is sent), DRM video, AS2 onMouseWheel scroll targets,
 browsers without wasm exceptions or SIMD (Safari before 16.4; Safari 14 work paused). Browsers without wasm tail calls
 (Firefox 115-120) get `air_player_nt.wasm` (`airwasm/player/variant.sh $W nt`, Session 72). ActionScript Workers need JSPI (Chrome 137, Firefox 153), else
 `Worker.isSupported` is false; sockets and RTMP need a WebSocket proxy (`tools/socketproxy.js`).
