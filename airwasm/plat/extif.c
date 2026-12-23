@@ -242,6 +242,7 @@ int air_invalidate(void) { return air_enter(do_invalidate, NULL); }
 /* ---- the context menu's built-in commands (Flash Player's Zoom In/Out, Show All, Quality, Play, Loop, Rewind,
    Forward, Back): PlayerDebugger's handlers do the work (it sits inside CorePlayer at +68, armv7 layout) */
 void _ZN14PlayerDebugger8OnZoomInEv(void *); void _ZN14PlayerDebugger9OnZoomOutEv(void *); void _ZN14PlayerDebugger9OnZoom100Ev(void *);
+void _ZN11DisplayList4HomeEv(void *);
 void _ZN14PlayerDebugger12OnTogglePlayEv(void *); void _ZN14PlayerDebugger12OnToggleLoopEv(void *); void _ZN14PlayerDebugger8OnRewindEv(void *);
 void _ZN10CorePlayer13SetQualityStrEPKc(void *cp, const char *q);
 void _ZN10CorePlayer9GotoFrameEi(void *cp, int f);
@@ -255,12 +256,15 @@ void air_fullscreen(void *view, int arg);   /* fullscreen.c */
 static void do_cmd(void *p) {
     (void)p; void *v = entered_view; if (!v) return;
     char *cp = *(char **)((char *)v + 32), *pd = cp + CP_PD;
-    char *st = *(char **)(cp + CP_SPLAYER);
+    char *st = *(char **)(cp + CP_SPLAYER), *dl = *(char **)((char *)v + 36);
+    static int at100;   /* with salign 100% is a camera rectangle too, as a zoom is */
+    if (cmd_code >= 1 && cmd_code <= 3) at100 = cmd_code == 3; else if (cmd_code == 14) at100 = 0;
     cmd_res = 1;
     switch (cmd_code) {
     case 1: _ZN14PlayerDebugger8OnZoomInEv(pd); break;
     case 2: _ZN14PlayerDebugger9OnZoomOutEv(pd); break;
     case 3: _ZN14PlayerDebugger9OnZoom100Ev(pd); break;
+    case 14: _ZN11DisplayList4HomeEv(dl); break;
     case 4: _ZN14PlayerDebugger12OnTogglePlayEv(pd); break;
     case 5: _ZN14PlayerDebugger12OnToggleLoopEv(pd); break;
     case 6: _ZN14PlayerDebugger8OnRewindEv(pd); break;
@@ -270,13 +274,16 @@ static void do_cmd(void *p) {
     case 12: { void *re = field(focus(*(void **)((char *)v + 36))); if (re) air_edit_do(re, (int)(uintptr_t)cmd_arg); break; }
     case 13: cmd_res = air_storage_usage(cp, (int)(uintptr_t)cmd_arg); break;
     case 15: air_fullscreen(v, (int)(uintptr_t)cmd_arg); break;
-    case 11: cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0; break;
+    case 11: cmd_res = st ? *(unsigned short *)(st + ST_FLAGS) : 0;
+        if (dl) { int cam = *(int *)(dl + 804) != 134217727; cmd_res |= (cam && !at100) << 16 | (cam ? at100 : (*(int *)(dl + 788) & 15) == 3) << 17; }   /* camera, scale mode (3 noScale) */
+        break;
     default: if (cmd_code >= 100 && cmd_code < 140 && st) cmd_res = *(int *)(st + (cmd_code - 100) * 4); break;
     }
 }
-/* cmd 1 zoom in, 2 zoom out, 3 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
+/* cmd 1 zoom in, 2 zoom out, 3 100% (natural size), 14 show all, 4 play/stop, 5 loop, 6 rewind, 7 quality (arg "low"/"medium"/"high"/"best"),
    8 forward, 9 back, 10 run custom item (arg index), 12 Edit menu item (arg 0 Cut 1 Copy 2 Paste 3 Delete 4 Select All), 13 the site's storage in use (arg 1: its limit changed),
-   15 full screen (arg 0 the page left it, 2 its keyboard was allowed), 11 -> state bits (bit 0 loop, bit 1 playing) */
+   15 full screen (arg 0 the page left it, 2 its keyboard was allowed), 11 -> state bits (bit 0 loop, bit 1 playing,
+   bit 16 zoomed in, bit 17 at 100%) */
 int air_player_cmd(int cmd, const char *arg) {
     cmd_code = cmd; cmd_arg = arg; cmd_res = 0;
     air_enter(do_cmd, NULL);

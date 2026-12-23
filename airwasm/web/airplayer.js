@@ -164,9 +164,16 @@
     log('main -> ' + host.boot());
     player.ready = true;
     if (o.volume !== undefined) host.setVolume(o.volume);
+    // Print...: the picture on the stage, on a page of its own (its pixels can only be read in the frame that drew them)
+    let wantPrint = 0;
+    const printPicture = () => {
+      const f = document.createElement('iframe'), url = canvas.toDataURL(); f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+      f.srcdoc = '<!doctype html><style>@page{margin:1cm}body{margin:0}img{max-width:100%;max-height:100vh}</style><img>'; document.body.appendChild(f);
+      f.onload = async () => { const w = f.contentWindow, i = w.document.querySelector('img'); i.src = url; try { await i.decode(); } catch (e) { /* prints what there is */ } w.onafterprint = () => f.remove(); w.focus(); w.print(); };
+    };
     const loop = () => {
       if (!player.running) return;
-      const next = () => { player.frames++; if (player.quit) player.stop(); else requestAnimationFrame(loop); };
+      const next = () => { player.frames++; if (wantPrint && --wantPrint <= 0) printPicture(); if (player.quit) player.stop(); else requestAnimationFrame(loop); };
       try { const t = performance.now(), r = host.frame(); player.busyMs += performance.now() - t; if (r && r.then) r.then(next, died); else next(); }   // a promise when there are workers
       catch (e) { died(e); }
     };
@@ -258,6 +265,7 @@
     on(canvas, 'pointermove', (e) => { if (menuOpen) return; const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
     on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b || !buttons.delete(e.button)) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons | (click.n || 1) << 8); e.preventDefault(); });
     on(canvas, 'contextmenu', (e) => e.preventDefault());
+    canvas.style.webkitUserSelect = canvas.style.userSelect = 'none'; on(canvas, 'mousedown', (e) => e.preventDefault());   // dragging or double-clicking in the movie selects nothing of the page
     // the wheel: Flash's delta is in lines, up positive (3 a notch, as on Windows); the page does not scroll under the movie
     let wheelAcc = 0;
     on(canvas, 'wheel', (e) => {
@@ -270,7 +278,7 @@
     // ContextMenu leaves on (all of them when it has none), then Settings and About. Zoom, Quality, Play, Loop, Rewind,
     // Forward and Back run in the player (plat/extif.c air_player_cmd); a custom item sends the movie its
     // ContextMenuEvent.MENU_ITEM_SELECT.
-    const menuState = player.menuState = { zoom: 0, quality: { autolow: 'low', autohigh: 'high' }[o.quality] || o.quality || 'high' };
+    const menuState = player.menuState = { quality: { autolow: 'low', autohigh: 'high' }[o.quality] || o.quality || 'high' };
     const showMenu = async (m, cx, cy) => {
       const CM = window.FlashContextMenu; if (!CM) return;
       const items = [], bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
@@ -281,7 +289,7 @@
       } else for (const c of m.items) { if (c.separator && items.length) items[items.length - 1].divider = true; items.push({ id: 'item:' + c.index, label: c.caption, enabled: c.enabled }); }
       if (items.length) items[items.length - 1].divider = true;
       const n0 = items.length;
-      if (!edit && bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: menuState.zoom > 0 }, { id: 'zoom100', label: '100%', check: true, checked: menuState.zoom === 0 }, { id: 'showAll', label: 'Show All', divider: true });
+      if (!edit && bi & 2) items.push({ id: 'zoomIn', label: 'Zoom In' }, { id: 'zoomOut', label: 'Zoom Out', enabled: st.zoomed }, { id: 'zoom100', label: '100%', check: true, checked: st.at100 }, { id: 'showAll', label: 'Show All', check: true, checked: !st.zoomed && !st.at100, divider: true });
       if (!edit && bi & 4) items.push({ id: 'q', label: 'Quality', divider: true, children: ['low', 'medium', 'high'].map((k) => ({ id: 'q:' + k, group: 'q', checked: menuState.quality === k, label: k[0].toUpperCase() + k.slice(1) })) });
       if (!edit && frames > 1) {
         if (bi & 8) items.push({ id: 'play', label: 'Play', check: true, checked: st.playing });
@@ -291,7 +299,8 @@
         if (bi & 64) items.push({ id: 'forward', label: 'Forward' }, { id: 'back', label: 'Back' });
         if (bi & 96) items[items.length - 1].divider = true;
       }
-      items.push({ id: 'settings', label: 'Settings...', enabled: !window.FlashSettings || window.FlashSettings.canDisplay(player) }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Flash WASM (AIR)...' });
+      if (!edit && bi & 128) items.push({ id: 'print', label: 'Print...', divider: true });
+      items.push({ id: 'settings', label: 'Settings...', enabled: !window.FlashSettings || window.FlashSettings.canDisplay(player) }, { id: 'global', label: 'Global Settings...' }, { id: 'about', label: 'About Adobe Flash Player 32.0.0.465...' });
       player.menu = items.map((i) => i.id);
       menuOpen = true;
       const it = await CM.show(cx, cy, items).finally(() => { menuOpen = false; });
@@ -304,9 +313,7 @@
         try { if (sys) { const t = await navigator.clipboard.readText(); if (t) host.setClipboard(t); } } catch (e) { /* refused */ }
         host.cmd('edit', 2); refocus();
       } else if (id.startsWith('edit:')) { host.cmd('edit', +id.slice(5)); refocus(); }
-      else if (id === 'zoomIn') { menuState.zoom++; host.cmd('zoomIn'); }
-      else if (id === 'zoomOut') { menuState.zoom--; host.cmd('zoomOut'); }
-      else if (id === 'showAll' || id === 'zoom100') { menuState.zoom = 0; host.cmd('showAll'); }
+      else if (id === 'print') { wantPrint = 3; player.resize(); }   // the resize redraws a still movie
       else if (id === 'settings' || id === 'global') { if (window.FlashSettings) window.FlashSettings.show(player, id === 'global' ? 4 : -1); }
       else if (id === 'about') { if (window.FlashSettings) window.FlashSettings.about(player); }
       else host.cmd(id);

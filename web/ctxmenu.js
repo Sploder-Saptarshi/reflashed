@@ -1,6 +1,6 @@
 // Windows 7 style context menu for the PPAPI player, built from the vendored, unmodified 7.css (web/vendor/7css/7.scoped.css, MIT).
 // Markup follows the 7.css docs: <div class="win7"><ul role="menu" class="can-hover"><li role="menuitem" tabindex="0"><button>..</button></li> ... class "has-divider" on <li> = separator.
-// items: [{ id, label, enabled:false, checked:true (radio, with group), group, divider:true (separator after), children:[...] }]
+// items: [{ id, label, enabled:false, checked:true (a tick; with check or group), divider:true (separator after), children:[...] }]
 (function () {
   let host = null, closer = null;
   // Windows 7 metrics sheet (ctxmenu.css next to this script), added after 7.css so it wins; every host page / the polyfill gets it from here.
@@ -25,12 +25,18 @@
     for (const it of items) {
       const li = document.createElement('li'); li.setAttribute('role', 'menuitem'); li.tabIndex = 0; if (it.enabled === false) li.setAttribute('aria-disabled', 'true'); const pk = it.enabled === false ? () => {} : pick; if (it.divider) li.classList.add('has-divider');
       if (it.children) { li.setAttribute('aria-haspopup', 'true'); li.append(it.label); li.appendChild(build(it.children, pick, false)); }
-      else if (it.group || it.check) { const id = 'w7m' + Math.random().toString(36).slice(2), i = document.createElement('input'), l = document.createElement('label'); i.type = it.check ? 'checkbox' : 'radio'; if (it.group) i.name = it.group; i.id = id; i.checked = !!it.checked; l.htmlFor = id; l.textContent = it.label; li.append(i, l); li.addEventListener('click', () => pk(it)); }
-      else { const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label; li.appendChild(b); li.addEventListener('click', () => pk(it)); }
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!it.children) pk(it); } });
+      else if (it.group || it.check) { const id = 'w7m' + Math.random().toString(36).slice(2), i = document.createElement('input'), l = document.createElement('label'); i.type = 'checkbox'; i.id = id; i.checked = !!it.checked; l.htmlFor = id; l.textContent = it.label; li.append(i, l); li.addEventListener('click', (e) => { e.preventDefault(); pk(it, li); }); }
+      else { const b = document.createElement('button'); b.type = 'button'; b.textContent = it.label; li.appendChild(b); li.addEventListener('click', () => pk(it, li)); }
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!it.children) pk(it, li); } });
       ul.appendChild(li);
     }
     return ul;
+  }
+  // the chosen item stays for a moment and fades away after the menu has gone, as on Windows
+  function fade(li, w) {
+    const r = li.getBoundingClientRect(), g = w.cloneNode(false), ul = document.createElement('ul'), z = r.width / li.offsetWidth || 1, c = li.cloneNode(true);
+    g.className = 'win7 picked'; g.id = 'flash-ctxmenu-picked'; g.dataset.zoom = w.dataset.zoom; ul.setAttribute('role', 'menu'); c.classList.remove('has-divider'); ul.style.width = li.offsetWidth + 'px'; ul.appendChild(c); g.appendChild(ul);
+    g.style.left = r.left + 'px'; g.style.top = r.top + 'px'; g.style.transformOrigin = '0 0'; g.style.transform = z !== 1 ? 'scale(' + z + ')' : ''; document.body.appendChild(g); setTimeout(() => g.remove(), 260);
   }
   // show(x, y, items) -> Promise<item|null>; closes on outside click, Esc, blur, resize
   function show(x, y, items) {
@@ -39,7 +45,7 @@
       const w = document.createElement('div'); w.className = 'win7'; w.id = 'flash-ctxmenu'; w.style.cssText = 'position:fixed;z-index:2147483647;left:0;top:0;visibility:hidden';
       let done = false; const fin = (v) => { if (done) return; done = true; close(); res(v); };
       const z = zoomFactor(); if (z !== 1) { w.style.transformOrigin = '0 0'; w.style.transform = 'scale(' + (1 / z) + ')'; } w.dataset.zoom = z;   // counter-scale: same physical size at any browser zoom
-      w.appendChild(build(items, (it) => fin(it), true)); document.body.appendChild(w); host = w;
+      w.appendChild(build(items, (it, li) => { fade(li, w); fin(it); }, true)); document.body.appendChild(w); host = w;
       const r = w.getBoundingClientRect(); w.style.left = Math.max(0, Math.min(x, innerWidth - r.width - 2)) + 'px'; w.style.top = Math.max(0, Math.min(y, innerHeight - r.height - 2)) + 'px'; w.style.visibility = '';
       const out = (e) => { if (!w.contains(e.target)) { fin(null); } }, key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(null); } };
       const ev = [['pointerdown', out, true], ['contextmenu', (e) => { if (!w.contains(e.target)) fin(null); else e.preventDefault(); }, true], ['keydown', key, true], ['blur', () => fin(null), false], ['resize', () => fin(null), false], ['wheel', () => fin(null), { passive: true }]];

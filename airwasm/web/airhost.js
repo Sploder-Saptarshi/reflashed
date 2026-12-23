@@ -918,10 +918,10 @@
       }
       return menu;
     };
-    // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'showAll' 'play' 'loop' 'rewind'
-    // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; ['fullscreen', 0|2]; 'state' -> { loop, playing }
+    // the menu's built-in commands (plat/extif.c air_player_cmd): 'zoomIn' 'zoomOut' 'zoom100' 'showAll' 'play' 'loop' 'rewind'
+    // 'forward' 'back', ['quality', 'low'|'medium'|'high'|'best'], ['item', index]; ['fullscreen', 0|2]; 'state' -> { loop, playing, zoomed, at100 }
     let isFull = false;
-    const CMDS = { zoomIn: 1, zoomOut: 2, showAll: 3, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13, fullscreen: 15 };
+    const CMDS = { zoomIn: 1, zoomOut: 2, zoom100: 3, showAll: 14, play: 4, loop: 5, rewind: 6, quality: 7, forward: 8, back: 9, item: 10, state: 11, edit: 12, storage: 13, fullscreen: 15 };
     const cmd = (name, arg) => {
       if (!x.air_player_cmd) return 0;
       const c = CMDS[name] || +name; let a = 0;
@@ -929,7 +929,7 @@
       else if (typeof arg === 'number') a = arg;
       const r = x.air_player_cmd(c, a);
       if (typeof arg === 'string') x.free(a);
-      return name === 'state' ? { loop: !!(r & 1), playing: !!(r & 2) } : r;
+      return name === 'state' ? { loop: !!(r & 1), playing: !!(r & 2), zoomed: !!(r & 65536), at100: !!(r & 131072) } : r;
     };
     // the plug-in's methods (plat/pageapi.c, which has the numbers): strings a and b, a number, four more; a string when text is set
     const pageCall = (op, { a, b, n = 0, v = [], text } = {}) => {

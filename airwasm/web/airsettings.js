@@ -52,22 +52,50 @@
   function dialog(title, body, width, player) {
     close();
     const w = document.createElement('div'); w.className = 'win7'; w.id = 'flash-settings';
-    w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.15);color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
+    w.style.cssText = 'all:initial;direction:ltr;position:fixed;inset:0;z-index:2147483646;-webkit-user-select:none;user-select:none;cursor:default;color:#000;font:9pt "Segoe UI",SegoeUI,"Noto Sans",sans-serif';   // nothing of the page's styles
     w.innerHTML = `<div class="window active" style="width:${width || 340}px"><div class="title-bar"><div class="title-bar-text"></div>` +
       `<div class="title-bar-controls"><button aria-label="Close" class="is-close"></button></div></div><div class="window-body has-space"></div></div>`;
     const win = w.firstChild; win.style.position = 'absolute';
     w.querySelector('.title-bar-text').textContent = title;
     w.querySelector('.window-body').appendChild(body);
     w.querySelector('.is-close').addEventListener('click', close);
-    w.addEventListener('pointerdown', (e) => { if (e.target === w) close(); });
-    w.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    // a window as Windows' own: only what can be edited has selectable text, the title bar drags it (Escape puts it back, and
+    // it cannot be lost off the page), and it is modal: a click beside it makes the frame blink
+    const bar = w.querySelector('.title-bar'), edits = (t) => t.closest && t.closest('input,textarea,select');
+    const move = (x, y) => { const b = win.getBoundingClientRect(); win.style.left = Math.round(Math.max(120 - b.width, Math.min(innerWidth - 120, x))) + 'px'; win.style.top = Math.round(Math.max(0, Math.min(innerHeight - 24, y))) + 'px'; };
+    let drag = null;
+    const drop = (back) => { if (!drag) return; const d = drag; drag = null; if (back) move(d.left, d.top); try { bar.releasePointerCapture(d.id); } catch (e) { /* the button is up */ } };
+    bar.style.touchAction = 'none';
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button || drag || e.target.closest('button')) return;
+      const b = win.getBoundingClientRect(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: b.left, top: b.top }; bar.setPointerCapture(e.pointerId);
+    });
+    bar.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) move(drag.left + e.clientX - drag.x, drag.top + e.clientY - drag.y); });
+    bar.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drop(); });
+    for (const t of ['pointercancel', 'lostpointercapture']) bar.addEventListener(t, () => drop());
+    let blink = 0;
+    w.addEventListener('pointerdown', (e) => {
+      if (e.target !== w || blink) return;
+      let n = 0; blink = setInterval(() => { win.classList.toggle('active', n % 2 === 1); if (++n === 6) { clearInterval(blink); blink = 0; } }, 70);
+    });
+    w.addEventListener('mousedown', (e) => { if (!e.target.closest('button,label') && !edits(e.target)) e.preventDefault(); });   // the focus stays in the window
+    w.addEventListener('selectstart', (e) => { if (!edits(e.target)) e.preventDefault(); }); w.addEventListener('dragstart', (e) => e.preventDefault());
+    w.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); if (drag) drop(true); else close(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !edits(e.target)) e.preventDefault();   // would select the page
+      else if (e.key === 'Tab') { const f = [...win.querySelectorAll('button:not(.is-close),input,select')].filter((x) => x.offsetParent && !x.disabled), n = f.length, i = f.indexOf(document.activeElement); if (n && (e.shiftKey ? i <= 0 : i === n - 1)) { e.preventDefault(); f[e.shiftKey ? n - 1 : 0].focus(); } }
+    });
+    const fit = () => { const b = win.getBoundingClientRect(); move(b.left, b.top); }; window.addEventListener('resize', fit);
+    w.remove = ((rm) => () => { window.removeEventListener('resize', fit); clearInterval(blink); rm.call(w); if (player && player.canvas && !player.stopped) player.canvas.focus({ preventScroll: true }); })(w.remove);
     w.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.body.appendChild(w); open_ = w;
-    const r = player && player.canvas ? player.canvas.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
-    const b = win.getBoundingClientRect();
-    win.style.left = Math.max(0, Math.min(innerWidth - b.width, r.left + (r.width - b.width) / 2)) + 'px';
-    win.style.top = Math.max(0, Math.min(innerHeight - b.height, r.top + (r.height - b.height) / 2)) + 'px';
-    return w;
+    document.body.appendChild(w); open_ = w; w.player = player; win.tabIndex = -1; win.style.outline = 'none'; win.focus({ preventScroll: true });
+    w.place = () => {
+      const r = player && player.canvas ? player.canvas.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      const b = win.getBoundingClientRect();
+      win.style.left = Math.max(0, Math.min(innerWidth - b.width, r.left + (r.width - b.width) / 2)) + 'px';
+      win.style.top = Math.max(0, Math.min(innerHeight - b.height, r.top + (r.height - b.height) / 2)) + 'px';
+    };
+    w.place(); return w;
   }
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
 
@@ -105,7 +133,7 @@
     // pixels; follows the area's size
     const snap = (v) => Math.round(v * dpr) / dpr;
     const note = document.createElement('div');   // over the tab's empty corner
-    note.style.cssText = 'all:initial;direction:ltr;position:absolute;pointer-events:none;overflow:hidden;height:46px;color:#555;font:9px/11px Arial,"Liberation Sans",sans-serif';
+    note.style.cssText = 'all:initial;-webkit-user-select:none;user-select:none;direction:ltr;position:absolute;pointer-events:none;overflow:hidden;height:46px;color:#555;font:9px/11px Arial,"Liberation Sans",sans-serif';
     const place = () => { const b = cv.getBoundingClientRect(), x = snap(Math.floor((b.width - W) / 2)), y = snap(Math.floor((b.height - H) / 2));
       Object.assign(w.style, { left: cv.offsetLeft + 'px', top: cv.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
       Object.assign(c.style, { left: x + 'px', top: y + 'px' }); Object.assign(shadow.style, { left: x + 3 + 'px', top: y + 3 + 'px' }); };
@@ -247,16 +275,22 @@
     pick(tabs[tab === 'storage' ? 1 : 0]);
     dialog('Adobe Flash Player Settings', body, 340, player);
   }
+  // Flash Player's About box: the dialog of its Windows projector (333 x 72 dialog units of MS Sans Serif 8, so 1.5 x 1.625 pixels each), whose
+  // controls keep the classic look. The icon is drawn here; what this player adds is on the first line and in its tooltip.
   function about(player) {
-    const js = player && player.host && player.host.jitStats, jit = js && js.n ? `on, ${js.n} methods compiled` : 'off';
-    const body = el(`<p><b>Flash WASM</b> (AIR engine)</p>
-<p>Adobe AIR 32 runtime from its iOS bitcode, with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.</p>
-<p>ActionScript 3 JIT: <span class="fs-jit"></span></p>
-<p style="font-size:8pt;color:#555">Fonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).</p>
-<section style="display:flex;justify-content:flex-end"><button type="button" class="fs-ok">OK</button></section>`);
-    body.querySelector('.fs-jit').textContent = jit;
-    body.querySelector('.fs-ok').addEventListener('click', close);
-    dialog('About Flash WASM', body, 360, player);
+    const js = player && player.host && player.host.jitStats, at = (x, y, w, h) => `position:absolute;margin:0;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    const F = "font:11px/13px 'Microsoft Sans Serif','MS Sans Serif',Tahoma,Arial,'Liberation Sans',sans-serif;color:#000;white-space:normal;";
+    const body = el(`<svg style="${at(12, 13, 30, 29)}" viewBox="0 0 30 29"><defs><linearGradient id="fs-ab" x2="0" y2="1"><stop stop-color="#e2231a"/><stop offset="1" stop-color="#9b0a0d"/></linearGradient></defs>
+<path fill="url(#fs-ab)" stroke="#7a0a0a" d="M.5.5h29v28H.5z"/><path fill="none" stroke="#fff" stroke-width="3.4" d="M22 6.7c-4.6 0-5.900 3-7 7.300-1.200 4.700-2.300 8-6.500 8.300M12.700 14.300h6.600"/></svg>
+<p class="fs-name" style="${F}${at(48, 11, 207, 13)}">Adobe Flash Player 32 (Flash WASM)</p>
+<p style="${F}${at(48, 31, 207, 13)}">http://www.adobe.com</p>
+<p style="${F}${at(48, 50, 444, 13)}">Copyright 1996-2020 Adobe.&nbsp; All Rights Reserved.</p>
+<p style="${F}${at(48, 70, 444, 26)}">Adobe and Flash are either trademarks or registered trademarks in the United States and/or other countries.</p>
+<button type="button" class="fs-ok" style="all:initial;${F}${at(418, 11, 71, 23)};box-sizing:border-box;text-align:center;line-height:19px;background:#f0f0f0;border:1px solid #646464;box-shadow:inset 1px 1px #fff,inset -1px -1px #696969,inset -2px -2px #a0a0a0">OK</button>`);
+    body.style.cssText = 'position:relative;width:500px;height:117px';
+    body.querySelector('.fs-name').title = `Flash WASM: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;
+    const ok = body.querySelector('.fs-ok'); ok.addEventListener('click', close);
+    const w = dialog('Adobe Flash Player 32', body, 0, player); w.querySelector('.window-body').style.padding = 0; w.firstChild.style.width = 'auto'; w.place(); ok.focus({ preventScroll: true });
   }
   // the player went away: so does its panel
   const closeFor = (player) => { if (open_ && open_.player === player) close(); };

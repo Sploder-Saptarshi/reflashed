@@ -2484,3 +2484,20 @@ stacked shapes: 10.75, 14.66, 12.75, 17, 17. Dropped: edges in arrays from one a
 - Memory grows by about 13 MB at each replay of the lighter game: it loads its library SWFs with `loadBytes` again and keeps the old ones. Adobe's
   projector grows too, about 20 MB at each (104 -> 262 MB in 8 replays), so it is the game's doing. Embedded movies that are let go of are freed
   here (12 loads: 1-2 left, as many as with 5). In Wine the game needs its music taken out: without a sound device its replay throws.
+
+## Session 90: the menu and the About window as on Windows
+
+Measured from a recording of the Windows 7 projector (Flash Player 13) and from Adobe's 32 projector under Wine.
+
+- **Zoom commands.** 100% and Show All both ran AIR's `Zoom100`. That one is 100% (scale mode noScale); Show All is `DisplayList::Home`. Command 14
+  is now Show All. `state` also says whether the picture is zoomed (camera rectangle set) or at 100%, and the menu's ticks come from it: at the start Show
+  All is ticked and Zoom Out grey; after 100% that one is ticked; zoomed in, neither, and Zoom Out works. Same as Adobe's at each step.
+- **Drawing** (`web/ctxmenu.css`): Windows' thin dark blue tick as an SVG path instead of the "✔" character, also in Quality (no radio dots); 8 px
+  separators, the arrow centred, room to the right of the text; menus fade in and the chosen item fades out alone.
+- **Print...** prints the picture on the stage. The canvas can only be read in the frame that drew it, so the frame loop takes it after a redraw.
+- **About** has the layout of Adobe's dialog template (500 x 117, MS Sans Serif 8, classic OK button). Its icon is drawn here, not Adobe's; the first line
+  adds "(Flash WASM)", and its tooltip has the JIT state and the licences.
+- **The dialogs are windows** (`airsettings.js` `dialog`): the title bar drags them (left button; Escape puts them back; part of the title bar always stays
+  on the page), they are modal (a click beside one makes its frame blink instead of closing it), Tab stays inside, the focus returns to the movie.
+- **Selecting text**: none in the menu and the dialogs, except in fields; dragging or double-clicking in the movie selects nothing of the page; the text
+  of the player's error message can be selected. Test: `tools/tests/menuwin.js`.
