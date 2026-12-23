@@ -5,7 +5,7 @@
 void fw_loop_entry(void);
 double fw_loop_turn(void);  // runs what is due for this thread; returns when to look again, or -1
 
-void *reflashed_core_player(void *core);  // jit/jit.cpp
+void *reflashed_core_player(void *core);  // jit/interrupts.cpp
 void CorePlayer_ProcessASyncMessages(void *player, int ms);
 void air_orig_notify_loop(void *, void *);
 

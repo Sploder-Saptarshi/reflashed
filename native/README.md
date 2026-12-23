@@ -22,8 +22,8 @@ what to run after a change.
   - `threads/`: ActionScript's Workers, the player's background threads
   - `mmgc/`: code that uses the garbage collector
 - `c-library/`: the C library and what C++ needs: memory, strings, `printf`, time, exceptions.
-- `jit/`: ActionScript 3 to WebAssembly. `jit.cpp` joins avmplus's compiler and AIR's interpreter, `wasm-backend.cpp`
-  writes the module, `method-*.cpp` a method's code in it.
+- `jit/`: ActionScript 3 to WebAssembly. `jit.cpp` joins avmplus's compiler and AIR's interpreter, `calls.cpp` has the
+  calls between them, `wasm-backend.cpp` writes the module, `method-*.cpp` a method's code in it.
 - `avm1/`: lifts ActionScript 1 and 2 out of Flash Player 35's arm64 code.
   - `fp35lift/`: machine code to LLVM IR
   - `tables/`: which function, class and field of Flash Player's is which of AIR's

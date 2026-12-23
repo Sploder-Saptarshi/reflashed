@@ -1,9 +1,20 @@
 // The userscript (userscript/), on some of the pages that the extension is tested with.
 
 import { expect, test } from '@playwright/test';
-import { type ExtensionBrowser, movieState, type MovieElement } from '../extension/browser';
+import { type ExtensionBrowser, movieState, type MovieElement, type Tab } from '../extension/browser';
 import { type Sites, startSites } from '../extension/pages';
 import { MANAGERS, offerScript } from './managers';
+
+/** Whether the site's own Ruffle has put its element in the movie's place. Ours has a state. */
+async function ruffleWasFirst(tab: Tab): Promise<boolean> {
+  const element = () =>
+    tab.evaluate(() => {
+      const movie = document.getElementById('movie') as MovieElement;
+      return movie.localName === 'embed' ? 'none' : movie.state ? 'ours' : "Ruffle's";
+    });
+  await expect.poll(element).not.toBe('none');
+  return (await element()) === "Ruffle's";
+}
 
 for (const { name, variable, start, allowOtherSites } of MANAGERS) {
   test.describe(name, () => {
@@ -33,7 +44,16 @@ for (const { name, variable, start, allowOtherSites } of MANAGERS) {
       ['/ruffle-api', "Ruffle's JavaScript API"],
     ]) {
       test(what, async () => {
-        const tab = await browser.open(sites.server.url(address));
+        const open = () => browser.open(sites.server.url(address));
+        let tab = await open();
+        if (address === '/ruffle') {
+          // where the manager starts the script too late, the site's Ruffle has the movie, and may keep it
+          for (let i = 0; i < 5 && (await ruffleWasFirst(tab)); i++) {
+            await tab.close();
+            tab = await open();
+          }
+        }
+
         if (address === '/cross') {
           await allowOtherSites?.(browser);
         }

@@ -211,7 +211,7 @@ int pthread_mutex_unlock(Mutex *mutex) {
 
 // Conditions
 
-void reflashed_main_deadlock(void);  // jit/jit.cpp: ends the script as after a timeout
+void reflashed_main_deadlock(void);  // jit/interrupts.cpp: ends the script as after a timeout
 
 int pthread_cond_init(void *condition, const void *attributes) {
   (void)condition;

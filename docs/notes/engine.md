@@ -69,7 +69,7 @@ It is a plain switch interpreter, about 60 ns per iteration of an empty loop eve
 
 The front end is avmplus's own (CodegenLIR, its verifier, nanojit's LIR library), compiled against AIR's layouts with
 on-stack replacement, interface method tables and Halfmoon off. Fields that only a JIT build has are gated by
-`AIRWASM_JIT` in the avmplus patch, and became statics, so that every class keeps AIR's layout (`diff_jit_layouts.py`
+`REFLASHED_JIT` in the avmplus patch, and became statics, so that every class keeps AIR's layout (`diff_jit_layouts.py`
 checks it). `prepare_jit.py` gives the JIT's own Verifier, FrameState and so on names of the same length, so that AIR's
 stay untouched, and drops every definition AIR already has.
 
@@ -79,8 +79,8 @@ with `Secrets::byteArrayBufferKey`. The patched headers and CodegenLIR's inline 
 **How it gets in** (`jit.cpp`). `BaseExecMgr::verifyMethod` is virtual, so the virtual table is copied with ours in it
 once the built-in pool is there. A method is compiled unless it is native, a static initialiser or failed before;
 otherwise AIR's verifyMethod runs, plus an entry from compiled code into the interpreter, which AIR leaves null. AIR's
-interpreter library has no interface method tables: `reflashed_jit_iface` finds the method through the receiver's
-traits, cached per call site and flushed before every sweep of the collector.
+interpreter library has no interface method tables: `reflashed_jit_iface` (`calls.cpp`) finds the method through the
+receiver's traits, cached per call site and flushed before every sweep of the collector.
 
 **The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method, in LIR's
 order. Forward jumps leave nested blocks, backward jumps go through a `br_table` in a loop. A setjmp becomes wasm's own
@@ -110,12 +110,12 @@ another block or after a call.
 ## The parts that are assembly in armv7
 
 AIR's library is fat, and its arm64 half has inline assembly in one place only, where armv7 has it in 30 modules.
-`AsmFix.cpp` turns the common pieces into LLVM IR. A function with any other, or one that uses a routine that exists as
-assembly only (`assembly-only.txt`), gets its arm64 body instead (`A64Graft.h`): structures are matched by name, padding
-lined up, 64-bit fields narrowed to armv7's 32, and calls cast to armv7's signatures. A graft that leaves any access on
-a structure without a match is refused. That covers 17 functions of the rasteriser, `MatrixTransformPoint`, the dispatch
-of VP6 and Sorenson and `InitializeBlitLUT`. `ClipPackedShorts` is assembly in both halves and written in C
-(`codec_routines.c`).
+`AsmFix/snippets.cpp` turns the common pieces into LLVM IR. A function with any other, or one that uses a routine that
+exists as assembly only (`assembly-only.txt`), gets its arm64 body instead (`AsmFix/arm64_bodies.cpp`): structures are
+matched by name, padding lined up, 64-bit fields narrowed to armv7's 32, and calls cast to armv7's signatures. A graft
+that leaves any access on a structure without a match is refused. That covers 17 functions of the rasteriser,
+`MatrixTransformPoint`, the dispatch of VP6 and Sorenson and `InitializeBlitLUT`. `ClipPackedShorts` is assembly in both
+halves and written in C (`codec_routines.c`).
 
 ## Linking the player
 

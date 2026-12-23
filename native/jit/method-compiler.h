@@ -18,17 +18,14 @@
 // (immediates are folded into their uses); unused pure values are not computed at all.
 #pragma once
 
-#include "avmplus.h"
-#include "CodegenLIR.h"
+#include "jit.h"
 #include "wasm-bytes.h"
 
 using namespace avmplus;
 using namespace nanojit;
 
-extern "C" int printf(const char *, ...);
 extern "C" void *malloc(size_t);
 extern "C" int reflashed_jit_setjmp_marker(void *, int);
-extern "C" int reflashed_jit_trace;
 // [0] wasm bytes, [1] LIR instructions, [2] blocks, [3] failures
 extern "C" uint32_t reflashed_jit_wstats[4];
 

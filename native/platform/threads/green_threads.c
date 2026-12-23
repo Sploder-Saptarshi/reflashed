@@ -5,8 +5,8 @@
 // A thread has a shadow stack of its own, and a wasm stack of its own through JavaScript Promise Integration:
 // host_suspend parks it until the page's scheduler (src/player/host/engine/threads.ts) resumes it. It gives
 // up the processor when it waits (for a mutex, a condition, the end of a sleep, or something to do) and every
-// few ms, from the safepoint poll at the back edge of a loop (jit/jit.cpp), so that a worker that computes
-// does not stop the movie.
+// few ms, from the safepoint poll at the back edge of a loop (jit/interrupts.cpp), so that a worker that
+// computes does not stop the movie.
 //
 // Once there are workers the page's own thread waits in the same way: the host then calls the player through
 // WebAssembly.promising (reflashed_main_may_wait). Without JSPI Worker.isSupported is false.
@@ -27,7 +27,7 @@ uintptr_t rt_stack_high(void);
 void *fw_pool_swap(void *top);  // apple/Foundation/NSAutoreleasePool.m: this thread's autorelease pools
 void *reflashed_coro_swap(void *coroutine);  // background_threads.c: the coroutine that is running
 void fw_loop_drop(void *thread);  // apple/CoreFoundation/CFRunLoop.m
-void reflashed_core_arm(void *core);  // jit/jit.cpp: its loops poll from now on
+void reflashed_core_arm(void *core);  // jit/interrupts.cpp: its loops poll from now on
 void reflashed_script_timeout(void *core);
 
 enum { STACK_SIZE = 1 << 20 };
@@ -133,7 +133,8 @@ static int adjust_polls(double ms_between_looks) {
   return polls_per_look;
 }
 
-// From the safepoint poll of ActionScript's loops (jit/jit.cpp): whether the thread should let others run
+// From the safepoint poll of ActionScript's loops (jit/interrupts.cpp): whether the thread should let others
+// run
 _Bool reflashed_slice_poll(void) {
   if (--reflashed_poll_left > 0) {
     return 0;

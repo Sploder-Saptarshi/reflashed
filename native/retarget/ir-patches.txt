@@ -354,9 +354,9 @@ WorkerDomainProfile /^define .*@_ZN10coreplayer18WorkerDomainCommon16CreateWorke
 CTPlayer s/^define (.*)@_ZN12NetworkASync27PlatformNotifyPlayerRunLoopEP10CorePlayer\(/define \1@air_orig_notify_loop(/
 # CTIsolate: a worker's frames and timers run off a timer in its run loop, which iOS (where workers were never finished) had at 4 Hz: 60, as the movie's
 CTIsolate s/double 2\.500000e-01, i32 0/double 0x3F91111111111111, i32 0/
-# AvmCore: a stack overflow is one also while `interrupted` stands at SafepointPoll (3), as it does in cores that share the page's thread (jit/jit.cpp)
+# AvmCore: a stack overflow is one also while `interrupted` stands at SafepointPoll (3), as it does in cores that share the page's thread (jit/interrupts.cpp)
 AvmCore /^define .*@_ZN7avmplus7AvmCore27handleStackOverflowToplevelE/,/^}/s/^  (%[0-9]+) = icmp eq i32 (%[0-9]+), 0$/  %air.a = add i32 \2, 1\n  %air.b = and i32 %air.a, 2\n  \1 = icmp eq i32 %air.b, 0/
-# AvmCore: ABCs are looked at for createWorker (jit/jit.cpp reflashed_decode_abc)
+# AvmCore: ABCs are looked at for createWorker (jit/worker-code.cpp)
 AvmCore s/(call .*)@_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE\(/\1@reflashed_decode_abc(/
 AvmCore $a declare ptr @reflashed_decode_abc(ptr, ptr, ptr, ptr, ptr, i32)
 # stage.stage3Ds: four of them (native/platform/graphics/stage3d_list.c)
@@ -458,7 +458,7 @@ microphone $a declare void @_ZN11TThreadWait7DoSleepEi(i32)
 # native/platform/script/prototype_chain.c does it with an end
 splay /^define .*@_ZN12ScriptObject7SetSlotERK10ScriptAtomS2_t\(/,/^\}/{/WriteBarrierRCEPKvS2_\(ptr nonnull %[0-9]+, ptr %/,/icmp eq ptr/s/load ptr, ptr (%[0-9]+), align 4$/call ptr @reflashed_proto_events(ptr \1)/}
 splay $a declare ptr @reflashed_proto_events(ptr)
-# splayer: scripts end after 15 seconds as in Flash Player; AIR's CorePlayer starts with the limit off (jit/jit.cpp reflashed_script_timeout, platform/system/script_timeout.c)
+# splayer: scripts end after 15 seconds as in Flash Player; AIR's CorePlayer starts with the limit off (jit/interrupts.cpp, platform/system/script_timeout.c)
 splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/{/ptr %0, i32 936$/{n;s/store i8 1,/store i8 0,/}}
 # the scopes a script runs in (EnterScriptTimeout) start the clock, which AIR leaves out: platform/system/script_timeout.c reflashed_enter_timeout
 EventDispatcherGlue /^define .*@_ZN7avmplus18EnterScriptTimeoutC2E/,/^}/{/getelementptr inbounds i8, ptr %0, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @reflashed_enter_timeout(ptr \2, ptr \1)/}}

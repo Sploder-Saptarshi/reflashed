@@ -146,8 +146,8 @@ void DisplayList_SetCamera(void *dl, int quality) {
 
 /* More of Ruffle's options, for sites that set them: a frame rate in place of the movie's own
  * (src/player/frame-loop.ts gives it before every turn), a longer or shorter limit for scripts
- * (jit/jit.cpp has ActionScript 3's, src/player/host/host-options.ts ActionScript 1's), another version
- * number */
+ * (jit/interrupts.cpp has ActionScript 3's, src/player/host/host-options.ts ActionScript 1's), another
+ * version number */
 static char *page_cp;
 extern int reflashed_script_extra;
 extern char reflashed_fp_version[15]; /* capabilities.c */

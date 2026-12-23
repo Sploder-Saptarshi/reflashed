@@ -7,8 +7,8 @@ Pixels that equal Adobe's, and what made drawing fast.
 **BlurFilter crash.** 18 rasterizer functions are grafted from the arm64 slice (their armv7 asm has no port). Their
 Hardened<int> checksums read `avmSecrets` as i64 entry 57; armv7 code uses i32 entry 49, so every check in the grafted
 CompositeFastBitmapSlab failed (abort through OutOfMemoryShutdown) as soon as a cached bitmap (a filter) was drawn.
-A64Graft.h maps the arm64 entries to armv7 ones (matched by use counts across both slices: 57->49, 287->236, 338->676,
-475->156) and loads them as i32.
+AsmFix/arm64_bodies.cpp maps the arm64 entries to armv7 ones (matched by use counts across both slices: 57->49,
+287->236, 338->676, 475->156) and loads them as i32.
 
 **Speed.** (1) glGetError is a synchronous GPU round trip (5.6% of a software-rendered frame): answered 0 unless
 `?glerrors`. (2) Apple built the bitcode -Os for armv7: retarget.sh now strips optsize/minsize and runs LLVM's O2 for

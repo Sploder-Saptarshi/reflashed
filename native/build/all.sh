@@ -123,8 +123,10 @@ avmplus() {
 llvm_passes() {
   mkdir -p "$PASSES"
   export RETARGET
-  printf '%s\n' FreezeLayout AsmFix ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse | in_parallel sh -c '
-    clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) "$RETARGET/passes/{}.cpp" -o "$PASSES/{}.so"'
+  # each is a file or a folder of files
+  printf '%s\n' AsmFix FreezeLayout ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse | in_parallel sh -c '
+    clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) $(find "$RETARGET/passes" -path "*/{}*.cpp") \
+      -o "$PASSES/{}.so"'
 }
 
 # The bitcode of AIR's armv7 and arm64 builds
@@ -324,7 +326,7 @@ call() {
 
 step air_sdk "downloading the AIR SDK (Adobe) and checking it"
 step avmplus "getting avmplus" "$NATIVE/avmplus/air32.patch"
-step llvm_passes "building the LLVM passes" "$RETARGET"/passes/*
+step llvm_passes "building the LLVM passes" "$RETARGET"/passes/{,*/}*.*
 step air_bitcode "unpacking AIR's bitcode"
 each call air_steps fp35_steps
 

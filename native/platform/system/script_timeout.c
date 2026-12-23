@@ -9,8 +9,9 @@ bool CTPlayer_AskToKillScriptImpl(void *player, int view) {
   return host_kill_script() != 0;
 }
 
-// AVM2 throws errors #1502 and #1503 (jit/jit.cpp, reflashed_script_timeout). avmplus::EnterScriptTimeout's
-// constructor, whose start of the clock AIR leaves out: `on` says that the destructor has to stop it.
+// AVM2 throws errors #1502 and #1503 (jit/interrupts.cpp, reflashed_script_timeout).
+// avmplus::EnterScriptTimeout's constructor, whose start of the clock AIR leaves out: `on` says that the
+// destructor has to stop it.
 bool PlayerAvmCore_StartTimeout(void *core);
 
 void reflashed_enter_timeout(

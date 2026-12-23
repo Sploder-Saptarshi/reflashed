@@ -343,3 +343,11 @@ id fw_perform(id self, SEL s, id a, id b) {
 }
 
 @end
+
+Class NSClassFromString(id s) {
+  return s ? objc_lookUpClass(fw_utf8(s)) : Nil;
+}
+
+SEL NSSelectorFromString(id s) {
+  return s ? sel_registerName(fw_utf8(s)) : 0;
+}
