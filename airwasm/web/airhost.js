@@ -319,6 +319,10 @@
     };
     const audio = new Map(); let audioIds = 0, actx, closed = false;
     // at the player's own rate, so the buffers join without being resampled one by one
+    // everything goes through one volume control: setVolume, 0 to 1 (<flash-wasm-player>.volume)
+    let master = null, volume = 1;
+    const output = (ac) => { if (!master) { master = ac.createGain(); master.gain.value = volume; master.connect(ac.destination); } return master; };
+    const setVolume = (v) => { volume = v; if (master) master.gain.value = v; };
     const audioCtx = () => { if (closed) return null; if (actx === undefined) { try { actx = o.audio === false || typeof AudioContext === 'undefined' ? null : new AudioContext({ sampleRate: 44100 }); } catch (e) { actx = null; } } return actx; };
     // the sound clock: the AudioContext's while it runs, the page's while it is suspended (no user gesture yet). When it
     // switches, every stream's end time moves to the new clock's now: otherwise sound queued on the page clock (seconds
@@ -486,8 +490,8 @@
         const method = str(m), init = { method, headers, redirect: 'follow', credentials: noCookies ? 'omit' : 'include' };
         if (len && method !== 'GET' && method !== 'HEAD') init.body = u8().slice(body, body + len);
         if (verbose) log(`[http] ${method} ${r.url}`);
-        fetch(r.url, init).then(async (res) => {
-          r.status = res.status; r.url = res.url || r.url; r.headers = [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n');
+        fetch(o.rewriteUrl ? o.rewriteUrl(r.url) : r.url, init).then(async (res) => {
+          r.status = res.status; if (!o.rewriteUrl) r.url = res.url || r.url; r.headers = [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n');
           r.len = +(res.headers.get('content-length') ?? -1); r.state = 1;
           if (res.body) { const rd = res.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; r.chunks.push(value); } }
           r.state = 2;
@@ -584,7 +588,7 @@
           const src = fmt === 1 ? new Float32Array(mem.buffer, p, n) : fmt === 2 ? new Int32Array(mem.buffer, p, n) : fmt === 3 ? new Uint8Array(mem.buffer, p, n) : new Int16Array(mem.buffer, p, n);
           const k = fmt === 1 ? 1 : fmt === 2 ? 1 / 2147483648 : fmt === 3 ? 1 / 128 : 1 / 32768, off = fmt === 3 ? 128 : 0;
           for (let c = 0; c < s.ch; c++) { const d = b.getChannelData(c); for (let i = 0; i < frames; i++) d[i] = (src[i * s.ch + c] - off) * k; }
-          if (!s.gain) { s.gain = ac.createGain(); s.gain.connect(ac.destination); }
+          if (!s.gain) { s.gain = ac.createGain(); s.gain.connect(output(ac)); }
           s.gain.gain.value = s.vol;
           const n2 = ac.createBufferSource(); n2.buffer = b; n2.connect(s.gain); n2.start(s.end);
         }
@@ -854,6 +858,15 @@
       if (typeof arg === 'string') x.free(a);
       return name === 'state' ? { loop: !!(r & 1), playing: !!(r & 2) } : r;
     };
+    // the plug-in's methods (plat/pageapi.c, which has the numbers): strings a and b, a number, four more; a string when text is set
+    const pageCall = (op, { a, b, n = 0, v = [], text } = {}) => {
+      if (!x.air_page_call || closed || fatal) return text ? null : -1;
+      const ptrs = [a, b].map((s) => { if (s === undefined || s === null) return 0; const e = enc.encode(s + '\0'), p = x.malloc(e.length); u8().set(e, p); return p; });
+      const r = x.air_page_call(op, ptrs[0], ptrs[1], n | 0, v[0] | 0, v[1] | 0, v[2] | 0, v[3] | 0);
+      for (const p of ptrs) if (p) x.free(p);
+      if (!text) return r;
+      const t = x.air_page_text(); return t ? str(t) : null;
+    };
     // the player's element changed size: [CSS width, CSS height, devicePixelRatio] (objc/fw/UIKit.m fw_resize)
     const resize = (w, h, scale) => { keyQueue.push(['r', [w, h, scale || 1]]); };
     // one turn of the page's thread. With workers it is a promise, and does nothing while the last turn still waits for one
@@ -884,7 +897,7 @@
     const lastMessages = () => { try { x.objc_debug_last(); } catch (e) { /* ignore */ } };
     // the player stopped for good (another movie replaces it): its sound ends now, not when the queued buffers run out
     const close = () => { closed = true; for (const id of [...socks.keys()]) imports.env.host_sock_close(id); for (const id of [...vdecs.keys()]) imports.env.host_vdec_close(id); if (actx) { try { actx.close().catch(() => {}); } catch (e) { /* closed */ } } actx = null; audio.clear(); };
-    return { fullscreen: () => isFull, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
+    return { fullscreen: () => isFull, env, imports, attach, bundle, addFile, boot, frame, key, text, keyState, lockState, focus, setClipboard: (t) => { clip = t; }, getClipboard: () => clip, mouse, resize, cmd, pageCall, setVolume, close, memBytes: () => (mem ? mem.buffer.byteLength : 0), lastMessages, missing, stats: () => airgl.stats, jitStats, videoStats: vdecStats };
   }
   const api = { makeAIRHost, decodePNG, encodePNG, inflate };
   if (typeof module !== 'undefined') module.exports = api; else Object.assign(root, api);

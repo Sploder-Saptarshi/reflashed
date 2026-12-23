@@ -12,13 +12,20 @@
 //   o.flashVars, o.quality ('low'|'medium'|'high'), o.jit (false: interpreter only), o.store (Storage or null),
 //   o.keys          element whose key events go to the movie (default window), o.log(s), o.verbose, o.trace...
 //   o.eiTarget      object ExternalInterface callbacks are added to (default the player object); o.objectId its id
+//   o.confirmURL    true: ask the visitor before a movie opens a link
 //   o.menu          false: no context menu      o.openURL(u, target, post, headers) where navigateToURL/getURL go
 //   o.allowScriptAccess, o.allowNetworking   the HTML parameters; o.pageUrl the page they are checked against (default: this one)
 //   o.storageLimit(url) bytes a movie's site may keep in SharedObjects (-1 none; default: the Settings panel's, 100 KB)
 //   o.socketProxy   where TCP connections go, as WebSockets (see tools/socketproxy.js): a URL with {host}, {port} and {tls}, a list
 //                   [{ host, port, proxyUrl }], or a function (host, port, tls) giving a URL or null; default: refused
+//   o.params        the HTML parameters { scale, salign, bgcolor, menu, wmode, base, play, loop }, as the page has them
+//   o.baseUrl       the page's base address: relative addresses in the movie are the page's, as in the browser (default: the SWF's)
+//   o.rewriteUrl(url) where a load really goes (the movie sees the address it asked for)
+//   o.fonts         device fonts: { 'Font name': 'url of a TrueType file' }, before the built-in ones
+//   o.workers       false: no ActionScript Workers              o.volume   0 to 1
+//   o.privacy()     'allow', 'deny' or 'ask': camera and microphone (default: the Settings panel's)
 //   o.storageRequest({url, need, used, answer(ok)}) a flush() needs more room (default: the Settings panel asks the user)
-// player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), menuAt(), cmd(name, arg), dpr }
+// player: { canvas, host, gl, frames, busyMs, error, resize(), pause(), resume(), stop(), setVolume(v), call(op, args) (the plug-in's methods, plat/pageapi.c), menuAt(), cmd(name, arg), dpr }
 (function (root) {
   // getURL / navigateToURL as the browser plugin did them: NPN_GetURL(address, target) and NPN_PostURL(address, target, data)
   const navigate = (u, target, post, headers) => {
@@ -42,13 +49,15 @@
   // Arial, Times New Roman and Courier New), loaded on first use with a synchronous request (the player asks in the
   // middle of laying out text). One cache for every player on the page.
   const fontFiles = new Map();
-  const makeFontTables = (base, log, fontLog) => {
+  const makeFontTables = (base, log, fontLog, own) => {
+    const mine = new Map(Object.entries(own || {}).map(([k, v]) => [k.toLowerCase(), v]));
     const cache = new Map();
     return (name) => {
       if (cache.has(name)) return cache.get(name);
       const n = name.toLowerCase(), bold = /bold|black|heavy|semibold|demi/.test(n), italic = /italic|oblique/.test(n);
       const fam = /courier|mono|typewriter|consol|menlo|monaco|lucida console/.test(n) ? 'Mono' : (/times|serif|georgia|garamond|palatino|cambria|book|roman/.test(n) && !/sans/.test(n)) ? 'Serif' : 'Sans';
-      const file = new URL(`fonts/Liberation${fam}-${bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular'}.ttf`, base).href;
+      const custom = mine.get(n) || mine.get(n.replace(/[-,\s]*(bold|italic|oblique|regular)+/g, '').trim());
+      const file = custom ? new URL(custom, document.baseURI).href : new URL(`fonts/Liberation${fam}-${bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular'}.ttf`, base).href;
       let t = fontFiles.get(file);
       if (!t) {
         t = new Map();
@@ -92,7 +101,8 @@
     let textInput = () => {};   // a Flash text field got or lost the focus (below)
     const player = Object.assign(o.player || {}, { canvas, frames: 0, busyMs: 0, ready: false, error: null, running: true });
     player.startOpts = o;   // the Settings panel (airsettings.js) starts its own player with the same module and tables   // o.player: an object to fill (tests watch it before start returns)
-    const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: !!o.test });
+    const P = o.params || {}, clear = /^\s*transparent\s*$/i.test(P.wmode || '');   // wmode=transparent: the page shows through
+    const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: clear, preserveDrawingBuffer: !!o.test });
     if (!gl) throw new Error('WebGL2 is not available');
     player.gl = gl;
     const swf = o.swf instanceof Uint8Array ? o.swf : new Uint8Array(o.swf), swfUrl = o.swfUrl || location.href;
@@ -120,22 +130,24 @@
     const screen0 = place();
     player.dpr = dpr;
     const m2d = document.createElement('canvas').getContext('2d');
+    const base = P.base === '.' || !P.base ? P.base : new URL(String(P.base).replace(/\/?$/, '/'), o.baseUrl || swfUrl).href;
     const host = player.host = makeAIRHost({
       gl, canvas, sigs: o.sigs, makeGLES2, makeAIRGL, log, screen: screen0,
       fetchSync: o.fetchSync || ((rel) => { try { return fetchSyncBytes(new URL(rel, swfUrl).href); } catch (e) { return null; } }),   // a file next to the SWF loaded by a relative URL
-      fontTables: makeFontTables(o.assets || location.href, log, o.fontLog),
+      fontTables: makeFontTables(o.assets || location.href, log, o.fontLog, o.fonts),
       textWidth: (font, size, s) => { m2d.font = `${size}px ${font || 'sans-serif'}`; return m2d.measureText(s).width; },
       eiTarget: o.eiTarget || player, objectId: o.objectId, flashVars: o.flashVars || '', lcTrace: o.lcTrace, trace: o.trace, traceN: o.traceN || 3, jitTrace: o.jitTrace || 0, jit: o.jit !== false, hwVideo: o.hwVideo === undefined && window.FlashSettings && window.FlashSettings.playerSetting('safefullscreen') ? false : o.hwVideo, vfsTrace: o.vfsTrace, asTrace: o.asTrace, verbose: o.verbose,
       textInput: (on) => textInput(on),
-      openURL: o.openURL || navigate, socketProxy: o.socketProxy,
-      pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking, o.projector ? 'true' : o.allowFullScreen, o.projector ? 'true' : o.allowFullScreenInteractive, o.projector ? 'true' : ''][k] || '',
+      openURL: o.openURL || (o.confirmURL ? (u, ...a) => { if (window.confirm('This Flash movie wants to open\n' + u)) navigate(u, ...a); } : navigate), socketProxy: o.socketProxy, workers: o.workers, rewriteUrl: o.rewriteUrl,
+      pageParam: (k) => [o.pageUrl || location.href, topUrl(), o.allowScriptAccess, o.allowNetworking, o.projector ? 'true' : o.allowFullScreen, o.projector ? 'true' : o.allowFullScreenInteractive, o.projector ? 'true' : '',
+        P.scale, P.salign, P.bgcolor, P.menu, P.wmode, base === '.' ? '' : base || o.baseUrl, base === '.' ? '' : base, P.play, P.loop, o.quality].map((v) => (v === undefined || v === null ? '' : String(v)))[k],
       fullscreen: (on) => fullscreen(on), fscommand,
       store: o.store === undefined ? (() => { try { return window.localStorage; } catch (e) { return null; } })() : o.store,
       storeKey: swfUrl.split(/[?#]/)[0],
       swfUrl: o.appSandbox ? undefined : swfUrl, swfName: name,   // the movie's web address (plat/sandbox.c); o.appSandbox: keep AIR's app:/ (the Settings movie)
       storageLimit: o.storageLimit || ((u) => (window.FlashSettings ? window.FlashSettings.limitBytes(u) : 100 * 1024)),
       storageRequest: o.storageRequest || ((r) => { if (window.FlashSettings && window.FlashSettings.requestStorage) window.FlashSettings.requestStorage(player, r); else r.answer(false); }),
-      privacy: () => (window.FlashSettings ? window.FlashSettings.privacy(swfUrl) : 'ask'),
+      privacy: o.privacy || (() => (window.FlashSettings ? window.FlashSettings.privacy(swfUrl) : 'ask')),
       showSettings: (panel) => { if (window.FlashSettings && !player.stopped) window.FlashSettings.show(player, panel); },   // Security.showSettings()
       saveFile: download, fileDialog: o.fileDialog || fileDialog,
     });
@@ -145,7 +157,7 @@
     host.bundle(name, swf);
     log('main -> ' + host.boot());
     player.ready = true;
-    if (o.quality && o.quality !== 'high') host.cmd('quality', o.quality);
+    if (o.volume !== undefined) host.setVolume(o.volume);
     const loop = () => {
       if (!player.running) return;
       const next = () => { player.frames++; if (player.quit) player.stop(); else requestAnimationFrame(loop); };
@@ -252,7 +264,7 @@
     // ContextMenu leaves on (all of them when it has none), then Settings and About. Zoom, Quality, Play, Loop, Rewind,
     // Forward and Back run in the player (plat/extif.c air_player_cmd); a custom item sends the movie its
     // ContextMenuEvent.MENU_ITEM_SELECT.
-    const menuState = player.menuState = { zoom: 0, quality: o.quality || 'high' };
+    const menuState = player.menuState = { zoom: 0, quality: { autolow: 'low', autohigh: 'high' }[o.quality] || o.quality || 'high' };
     const showMenu = async (m, cx, cy) => {
       const CM = window.FlashContextMenu; if (!CM) return;
       const items = [], bi = m.builtins, st = host.cmd('state'), frames = host.cmd(100 + 24) || 1;   // ScriptThread +96: the root timeline's frame count
@@ -294,7 +306,7 @@
       else host.cmd(id);
     };
     player.menuAt = (cx, cy, m) => showMenu(m, cx, cy);
-    player.cmd = (n, a) => host.cmd(n, a);
+    player.cmd = (n, a) => host.cmd(n, a); player.call = (op, a) => host.pageCall(op, a); player.setVolume = (v) => host.setVolume(v);
     canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
     player.resize = () => host.resize(...place());   // after the stage's CSS size (o.size()) changed
     // stop for good: input, sound and the WebGL context go (a page that loads movie after movie keeps under the

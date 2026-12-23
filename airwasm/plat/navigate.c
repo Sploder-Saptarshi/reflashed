@@ -4,7 +4,7 @@
 // movie's domain with the page's; FlashSecurity::URLRequestPermitted; the errors #2051, #2060, #2137, #2146), but AIR has
 // no page: CorePlayer::GetAbsolutePageURL answers "none", nothing sets the two HTML parameters, and links are
 // limited to a list of schemes per sandbox (none at all for the web: every navigateToURL threw #2193).
-int host_page_param(int which, char *buf, int n);   // 0 the page's address, 1 the top window's, 2 allowScriptAccess, 3 allowNetworking, 4 allowFullScreen, 5 allowFullScreenInteractive, 6 "true" as a projector; its length, 0: none
+int host_page_param(int which, char *buf, int n);   // 0 the page's address, 1 the top window's, 2 allowScriptAccess, 3 allowNetworking, 4 allowFullScreen, 5 allowFullScreenInteractive, 6 "true", 7 scale, 8 salign, 9 bgcolor, 10 menu, 11 wmode as a projector; its length, 0: none
 int host_navigate(const char *url, const char *window, const char *post, int postLen, const char *headers);
 void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);
 _Bool _ZN10CorePlayer23SetOutboundScriptAccessEPKc(void *cp, const char *s);
@@ -29,6 +29,7 @@ void _ZN10CorePlayer18GetAbsolutePageURLEPNS_9PageURL_tEPPc(void *cp, int *statu
 void _ZN10CorePlayer19GetTopWindowPageURLEPNS_9PageURL_tEPPc(void *cp, int *status, char **out) { (void)cp; page(1, status, out); }
 
 // the HTML parameters, set before the movie runs (flashvars.c, asked for the root movie's FlashVars)
+void air_page_look(void *cp);   // pageapi.c
 int air_projector;   // Adobe's projector rather than its plug-in (tests)
 void air_page_params(void *cp) {
   char b[32];
@@ -39,6 +40,7 @@ void air_page_params(void *cp) {
   // AIR allows both unless told otherwise
   _ZN10CorePlayer18SetAllowFullScreenEPKc(cp, host_page_param(4, b, sizeof b) > 0 ? b : "false");
   _ZN10CorePlayer29SetAllowFullScreenInteractiveEPKc(cp, host_page_param(5, b, sizeof b) > 0 ? b : "false");
+  air_page_look(cp);
 }
 
 // Flash Player's version of this check allows everything (the other checks still run)

@@ -46,6 +46,11 @@ static int air_enter(void (*fn)(void *), void *arg) {
     return 1;
 }
 
+/* the same for other files: fn(player, arg) */
+struct with { void (*fn)(void *, void *); void *arg; };
+static void do_with(void *p) { struct with *w = p; void *v = entered_view; if (v) w->fn(*(void **)((char *)v + 32), w->arg); }
+int air_enter_with(void (*fn)(void *, void *), void *arg) { struct with w = { fn, arg }; return air_enter(do_with, &w); }
+
 void *_ZN10CorePlayer30GetExternalInterfaceGlobalDataEv(void *core);
 char *_ZN27ExternalInterfaceGlobalDataCallIn(void *gd, char *xml, void *args)
     __asm__("_ZN27ExternalInterfaceGlobalData6CallInEPcN4MMgc5GCAPI5GCRefIN7avmplus11ArrayObjectEEE");

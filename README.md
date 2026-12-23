@@ -11,6 +11,7 @@ from Flash Player 35's arm64 code, and an ActionScript 3 JIT that compiles metho
 - `tools/air/`: the retarget passes (FreezeLayout, AsmFix, ObjcLower, GcSpill) and the analysis/lift tools
 - `web/`: `<flash-wasm-player>` polyfill (`flashwasm.js`), GL ES -> WebGL (`gles2.js`), context menu
 - `site/`: the deployable site (`tools/make_site.sh` fills `assets/` and `js/`)
+- `docs/API.md`: putting the player on a page: configuration and JavaScript methods
 - `docs/HOWTO.md`: every command; `docs/NOTES.md`: the lab notebook; `STATUS.md`: one line per session
 
 ## Building

@@ -425,3 +425,18 @@ raster s/^define (.*)@_ZN7CRaster17CalcGradientPixelEP6RColori\(/define \1@air_o
 raster $a declare void @_ZN7CRaster17CalcGradientPixelEP6RColori(ptr, i32)
 raster s/^define (.*)@_ZN7CRaster28BuildFocalRadialGradientSlabEPK6RColoriiP4RGBI\(/define \1@air_orig_FocalGradient(/
 raster $a declare void @_ZN7CRaster28BuildFocalRadialGradientSlabEPK6RColoriiP4RGBI(ptr, i32, i32, ptr)
+# splayer: relative addresses are the page's, as in the browser's plug-in (airwasm/plat/pageapi.c)
+splayer s/^define (.*)@_ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEE\(/define \1@air_orig_ResolveBrowserURL(/
+splayer $a declare void @_ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEE(ptr noalias sret(%class.UrlResolution), ptr, ptr, [1 x i32])
+splayer s/^define (.*)@_ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb\(/define \1@air_orig_ResolveURL2(/
+splayer $a declare void @_ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb(ptr noalias sret(%class.UrlResolution), ptr, ptr, [1 x i32], i1 zeroext)
+# ... and what AIR resolves against the SWF before that (virtual ResolveURL, slot 98) goes through ResolveURL2 (slot 100) too; NetStream keeps the SWF's address
+splayer /^define .*@_ZN10CorePlayer(13DoURLRequestsE|9LoadLayerE)/,/^\}/s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
+splayer /^define .*@_ZN13FlashSecurity20CheckRequestSecurityE/,/^\}/s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
+URLStreamGlue s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
+urlstream s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
+# opengles2bitmap, raster: a page's wmode=transparent makes the window a transparent one (airwasm/plat/pageapi.c)
+opengles2bitmap s/^(  .*)@_ZNK10coreplayer4View13GetRenderModeEv\(/\1@air_view_mode(/
+opengles2bitmap $a declare i32 @air_view_mode(ptr)
+raster s/^(  .*)@_ZNK10coreplayer4View13GetRenderModeEv\(/\1@air_view_mode(/
+raster $a declare i32 @air_view_mode(ptr)

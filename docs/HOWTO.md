@@ -702,3 +702,13 @@ Test movies (haxe 4; the command for each is in its first lines): `tools/tests/w
 movies against recorded Adobe output.
 
 Ruffle's corpus: `RUFFLE=<clone> V=1 OUT=r.json node airwasm/web/ruffle.js [regex]`.
+
+## Session 84: page parameters and the JavaScript API
+
+Configuration and methods: docs/API.md. Test (wmode, base, scale, SetVariable, storage, ...):
+
+```bash
+PAGE=api QS='?test=1' SHOT=api.png node web/eltest.js
+```
+
+`tools/tests/src/pageapi.py` makes its movie, `tools/tests/pageapi.swf`.

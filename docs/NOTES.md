@@ -2290,3 +2290,22 @@ SharedArrayBuffer and no special headers are needed; two workers do not run at o
 into the window's framebuffer. The first context for another entry switches all of them to textures, put in the window in
 order under the display list; entry 0's back buffer is configured again for that. Test: tools/tests/stage3ds (8 modes, equal to
 Adobe's projector but for one level where a translucent shape is blended by the GPU). StageVideo is offered for every SWF version.
+
+## Session 84: faster effects, page API
+
+**Effects.** Blend modes and filters have SIMD rows (plat/rasterrow.c and the filter code): most bitmap blends and filters take
+as long as in Adobe's Windows projector or less. Vector shapes are still about 1.5 times slower (60 shapes: 16 ms against 10.8 ms),
+colour transform, glow, colour matrix and smooth rotation 1.2 to 1.4 times. Radial gradients and convolution follow Windows' code:
+79 of 80 pictures equal, the other differs in one pixel by one level.
+
+**HTML parameters** (plat/pageapi.c, `air_page_look`): scale, salign, bgcolor, menu, wmode, quality, base, play and loop are set
+before the movie's first frame. A page's bgcolor has a higher priority than the movie's (DisplayList::SetBackgroundColor).
+- wmode=transparent: DisplayList byte 4 makes the rasterizer leave the background out, but the GL framebuffer is still cleared
+  with the movie's colour unless the view's render mode is 5 (a transparent window). `air_view_mode` answers 5 to the rasterizer
+  and to clearFrameBuffer only: Stage3D asks as well and must not see it.
+- Relative addresses are resolved against the page, as the browser plug-in did, not the movie; `base` changes that. NetStream
+  stays relative to the movie. The iOS code resolves through vtable slot 98 (ResolveURL); slot 100 (ResolveURL2) is the page's.
+  This follows the documented behaviour and Ruffle's; no browser with the plug-in was at hand to compare.
+
+**The plug-in's JavaScript methods** (GetVariable, SetVariable, TGotoLabel, ...) go through `air_page_call`. Volume was never
+connected: it is a master gain now. docs/API.md describes the configuration. Test: `PAGE=api` with web/eltest.js.
