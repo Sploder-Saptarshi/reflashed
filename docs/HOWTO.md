@@ -543,6 +543,7 @@ node tools/tests/leak.js [movie.swf ...]  # WASM=<player>: play and destroy() th
 ```bash
 WASM=$W/pl/air_player.opt.wasm node tools/tests/fuzz.js 0 500 *.swf                       # damaged movies; f<seed>.swf is kept when one traps or hangs
 DATA=1 STACK=30 WASM=$W/pl/air_player.wasm node tools/tests/fuzz.js 0 500 *.png *.mp3 *.flv   # damaged files that a movie loads
+WASM=$W/pl/air_player.opt.wasm node tools/tests/monkey.js 0 200 *.swf                     # random mouse, keyboard, wheel and resize input
 # publishing: an RTMP server on port 19350 (node-media-server: { rtmp: { port: 19350 } }), ffmpeg, and
 node tools/socketproxy.js --allow localhost:19350 &
 node tools/tests/publish/run.js h264      # or main, nelly, speex; NOENC=1: a browser without VideoEncoder
