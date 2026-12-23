@@ -49,16 +49,21 @@
     for (const n of ['swfsize.js', 'gles2.js', 'air/airgl.js', 'air/airglyphs.js', 'air/airsettings.js', 'air/aircapture.js', 'air/airhost.js', 'air/airplayer.js']) await script(JS(n)); }); }
   const sizeLib = () => (host ? runtime() : script(JS('swfsize.js')));   // SwfSize.parse(bytes): FrameSize from the SWF header
   // the compiled module and the GL signature tables, shared by every player on the page
-  // two builds: air_player.wasm uses wasm tail calls (Chrome 112+, Firefox 121+, Safari 18.2+); air_player_nt.wasm has
-  // none (Firefox 115-120, Safari 16.4-18.1; about 6-10% slower). A one-function module with return_call tells them apart.
+  // two builds: air_player.wasm uses wasm tail calls (Chrome 112+, Firefox 121+); air_player_nt.wasm has
+  // none (Chrome 95-111, Firefox 100-120, Safari; about 6-10% slower). A one-function module with return_call tells them apart.
   const tailCalls = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 6, 1, 4, 0, 18, 0, 11])); } catch (e) { return false; } };
-  const airWasmName = () => (tailCalls() ? 'air_player.wasm' : 'air_player_nt.wasm');
+  // Safari's engine gets the second one always: its versions 18 to 26.0 crash now and then in tail calls, inside JavaScriptCore (docs/NOTES.md, Session 96)
+  const airWasmName = () => (tailCalls() && !/^Apple/.test(navigator.vendor) ? 'air_player.wasm' : 'air_player_nt.wasm');
+  // what the player cannot do without, said in words rather than by the compiler: [1, 4 ...] a try block, [1, 5 ...] an i8x16.popcnt
+  const NEEDS = 'Reflashed needs a newer browser: Chrome or Edge 95, Firefox 100, Safari 16.4, or later.';
+  const old = () => { const v = (a) => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...a])); } catch (e) { return false; } };
+    return !v([1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 6, 64, 25, 11, 11]) || !v([1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]); };
   // its download, for the loading screens: counted on a copy of the answer (compiling the answer itself keeps the browser's cache of compiled code).
   // A compressed answer does not say how long it gets; tools/make_site.sh writes that here
-  const WASM_BYTES = { 'air_player.wasm': 14326717, 'air_player_nt.wasm': 14323828 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
+  const WASM_BYTES = { 'air_player.wasm': 14329306, 'air_player_nt.wasm': 14326413 }, wasm = { n: 0, total: 0, t: 0, done: false }, tick = () => { for (const p of RF.players) if (p._load) p._progress(); };
   const count = async (r) => { const d = r.body.getReader(); for (let last = 0; ;) { const { done, value } = await d.read(); if (done) break; wasm.n += value.length; const t = performance.now(); if (t - last > 80) { last = t; tick(); } } if (!wasm.total) wasm.total = wasm.n; tick(); };
   const airModule = () => once('airwasm', async () => { const m = await getModule(); wasm.done = true; tick(); return m; });
-  const getModule = async () => { const n = airWasmName(); if (host) return host.module(n); wasm.n = 0; wasm.t = performance.now(); const r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);
+  const getModule = async () => { if (old()) throw new Error(NEEDS); const n = airWasmName(); if (host) return host.module(n); wasm.n = 0; wasm.t = performance.now(); const r = await fetch(AS(n)); if (!r.ok) throw new Error(n + ': HTTP ' + r.status);
     wasm.total = WASM_BYTES[n] || (!r.headers.get('content-encoding') && +r.headers.get('content-length')) || 0; count(r.clone()).catch(() => {});
     return WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r).catch(async () => WebAssembly.compile(await (await fetch(AS(n))).arrayBuffer())) : WebAssembly.compile(await r.arrayBuffer()); };
   const airSigs = () => once('airsigs', async () => { const [a, b] = await Promise.all(host ? ['gles2_sigs.json', 'gl_extra.json'].map((n) => host.asset(n).then((t) => JSON.parse(new TextDecoder().decode(t)))) : [fetch(AS('gles2_sigs.json')).then((r) => r.json()), fetch(AS('gl_extra.json')).then((r) => r.json())]); return { ...a, ...b }; });

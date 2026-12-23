@@ -21,8 +21,9 @@ The player is Adobe AIR 32's runtime (32.0.0.116) retargeted to WebAssembly, wit
 from Flash Player 35 and an ActionScript 3 JIT that compiles methods to wasm. The JIT is on; add
 ?jit=0 to the page address to run AS3 in the interpreter only (for debugging).
 
-Needs WebGL2 and WebAssembly SIMD and exception handling: Chrome/Edge 95+, Firefox 115+ (Firefox before 121 gets
-air_player_nt.wasm, a build without wasm tail calls, about 6-10% slower), Safari 16.4+. Safari 14-16.3: not yet. No JSPI or cross-origin isolation needed.
+Needs WebGL2 and WebAssembly SIMD and exception handling: Chrome/Edge 95+, Firefox 100+, Safari 16.4+; older
+ones get a message that says so. Chrome before 112, Firefox before 121 and Safari get air_player_nt.wasm, a build without wasm
+tail calls, about 6-10% slower. No JSPI or cross-origin isolation needed.
 
 Video (FLV, MP4, StageVideo) plays; H.264, AAC and MP3 are decoded by FFmpeg n7.1.1 (LGPL 2.1, https://ffmpeg.org,
 changed by airwasm/ff/ffmpeg.patch in the project's repository).
@@ -30,7 +31,7 @@ changed by airwasm/ff/ffmpeg.patch in the project's repository).
 Camera and microphone work on https pages and localhost, after Flash's question and the browser's. Sockets and RTMP need a WebSocket
 proxy (option socketProxy). ActionScript Workers need Chrome/Edge 137+ or Firefox 153+.
 
-Known gaps: DRM video; a published camera is sent as Sorenson video, not H.264; AS2 onMouseWheel gets no scroll target.
+Known gaps: DRM video; H.264 publishing in browsers without VideoEncoder (Sorenson is sent).
 
 Embedding (reflashed.js)
 ------------------------

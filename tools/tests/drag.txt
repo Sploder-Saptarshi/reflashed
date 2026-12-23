@@ -1,0 +1,57 @@
+mouseMove button 50,50 up
+mouseOver button 50,50 up
+# 50 50
+mouseMove button 120,120 up
+# 120 120
+mouseDown button 120,120 down
+# down
+mouseMove button 160,130 down
+square 140,110
+# 160 130
+mouseMove button 250,130 down
+square 230,110
+# 250 130
+mouseMove root 300,130 down
+mouseOut button 300,130 down
+mouseOver root 300,130 down
+square 280,110
+# 300 130
+mouseMove stage 400,140 down
+mouseOut root 400,140 down
+mouseLeave
+# 400 140
+mouseMove stage 500,300 down
+# 500 300
+mouseMove button 200,130 down
+mouseOver button 200,130 down
+square 180,110
+# 200 130
+mouseMove stage 400,130 down
+mouseOut button 400,130 down
+mouseLeave
+# 400 130
+mouseUp stage 400,130 up
+releaseOutside button 400,130 up
+square 380,110
+# up outside
+# 450 130
+mouseMove button 200,150 up
+mouseOver button 200,150 up
+square 180,130
+# 200 150
+mouseMove button 100,100 up
+square 80,80
+# 100 100
+mouseDown button 100,100 down
+# down
+mouseMove button 150,150 down
+square 130,130
+# 150 150
+mouseUp button 150,150 up
+click button 150,150 up
+# up inside
+mouseMove button 180,180 up
+# 180 180
+mouseOut button -1,-1 up
+mouseLeave
+# 500 200

@@ -7,6 +7,7 @@
 const R = window.RESULTS = {}, sl = (ms) => new Promise((r) => setTimeout(r, ms));
 const chk = (n, ok, d) => { R[n] = ok ? 'ok' : 'FAIL ' + JSON.stringify(d); console.log('CHK ' + n + ' ' + R[n]); };
 const eq = (n, a, b) => chk(n, JSON.stringify(a) === JSON.stringify(b), a);
+const from = async (p) => { let v; for (let i = 0; i < 50 && !(v = p.GetVariable('from')); i++) await new Promise((r) => setTimeout(r, 100)); return v; };   // the movie's own request may take a moment
 async function movie(attrs, w = 200, h = 100, config) {
   const p = document.createElement('reflashed-player'); for (const k in attrs) p.setAttribute(k, attrs[k]);
   p.style.cssText = `width:${w}px;height:${h}px;display:block`; document.body.append(p); await p.load('/tests/pageapi.swf', { config }); await sl(700); return p;
@@ -30,12 +31,12 @@ const px = async (p, x, y) => (await p.probe(x, y));
     eq('TGetProperty', [p.TGetProperty('/clip', 0), p.TGetPropertyAsNumber('/clip', 1), p.TGetProperty('/clip', 13)], ['100', 10, 'clip']);
     p.TSetProperty('/clip', 0, 20); await sl(300); eq('TSetProperty', p.TGetPropertyAsNumber('/clip', 0), 20); eq('it shows', (await px(p, 45, 20)).slice(0, 3), [255, 0, 0]);
     eq('no such target', p.TCurrentFrame('/nobody'), -1);
-    eq('relative addresses are the page\'s', p.GetVariable('from'), 'page');
+    eq('relative addresses are the page\'s', await from(p), 'page');
     p.Zoom(200); await sl(300); const z = await px(p, 190, 50); p.Zoom(0); await sl(300); eq('Zoom', z.slice(0, 3), [51, 102, 153]); eq('Zoom(0)', (await px(p, 190, 50)).slice(0, 3), [51, 102, 153]);
     p.destroy(); p.remove();
-    p = await movie({ base: '.' }); eq('base="."', p.GetVariable('from'), 'swf'); await p.destroy();
+    p = await movie({ base: '.' }); eq('base="."', await from(p), 'swf'); await p.destroy();
     await p.load('/tests/pageapi.swf'); await sl(500); eq('load after destroy', p.GetVariable('score'), '5'); p.destroy(); p.remove();
-    p = await movie({ base: '/tests/' }); eq('base=URL', p.GetVariable('from'), 'swf'); p.destroy(); p.remove();
+    p = await movie({ base: '/tests/' }); eq('base=URL', await from(p), 'swf'); p.destroy(); p.remove();
     p = await movie({ scale: 'noscale', salign: 'tl', bgcolor: '#ff00ff' }, 400, 300);
     eq('noscale tl bgcolor', [(await px(p, 25, 50)).slice(0, 3), (await px(p, 25, 150)).slice(0, 3), (await px(p, 390, 290)).slice(0, 3)], [[255, 0, 0], [255, 0, 255], [255, 0, 255]]); p.destroy(); p.remove();
     p = await movie({ scale: 'exactfit' }, 200, 300); eq('exactfit', [(await px(p, 25, 290)).slice(0, 3), (await px(p, 25, 5)).slice(0, 3)], [[255, 0, 0], [255, 0, 0]]); p.destroy(); p.remove();

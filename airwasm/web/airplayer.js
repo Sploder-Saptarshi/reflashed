@@ -276,7 +276,11 @@
       const cx = e.clientX, cy = e.clientY;
       host.mouse(b[0], px, py, e.buttons | click.n << 8, e.button === 2 && o.menu !== false ? (m) => { if (m) showMenu(m, cx, cy); } : undefined); imeAt(e); refocus(); e.preventDefault();
     });
-    on(canvas, 'pointermove', (e) => { if (menuOpen) return; const [px, py] = pos(e); host.mouse(0, px, py, e.buttons); });
+    // leaving: the movie hears it once (Event.MOUSE_LEAVE, mouseOut), also in the middle of a drag, whose moves go on out there; a lifted finger does not leave
+    let inside = false;
+    const mouseGone = (e) => { if (inside && e.pointerType !== 'touch') { inside = false; host.mouse(8, 0, 0, 0); } };
+    on(canvas, 'pointermove', (e) => { if (menuOpen) return; const [px, py] = pos(e), [w, h] = o.size(); host.mouse(0, px, py, e.buttons); if (px < 0 || py < 0 || px >= w * dpr || py >= h * dpr) mouseGone(e); else inside = true; });
+    on(canvas, 'pointerleave', (e) => { if (!menuOpen) mouseGone(e); });
     on(canvas, 'pointerup', (e) => { const b = BTN[e.button]; if (!b || !buttons.delete(e.button)) return; const [px, py] = pos(e); host.mouse(b[1], px, py, e.buttons | (click.n || 1) << 8); e.preventDefault(); });
     on(canvas, 'contextmenu', (e) => e.preventDefault());
     canvas.style.webkitUserSelect = canvas.style.userSelect = 'none'; on(canvas, 'mousedown', (e) => e.preventDefault());   // dragging or double-clicking in the movie selects nothing of the page

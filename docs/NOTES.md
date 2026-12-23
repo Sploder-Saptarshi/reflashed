@@ -2596,3 +2596,23 @@ lines. What movies and pages can ask for is unchanged: version strings, the "Sho
   The user's recording has a silent sound track, so this is from the imports and Windows' rules, not heard. The file is Microsoft's: `tools/win7ding.sh` fetches it
   (hash checked), it is not committed, and without it there is no sound.
 - capturetest's 8 kHz check measured from 500 ms after the request; with a real sound device the microphone starts later, so it waits for the first samples.
+
+## Session 96: which browsers run it, and a drag that leaves the player
+
+- **Tested** with the released site (`tools/tests/browsers.js`: 41 API checks, Stage3D, a tone, Sorenson and H.264 video, About, the menu):
+  Chromium 90 and 94 fail (no wasm exceptions; 90 no SIMD either), 95, 97, 102, 109, 111, 112 and 159 pass. Firefox 99 fails (no exceptions), 100, 113, 115, 120, 121
+  and 140 pass; 88 and 89 did not start here. WebKit (Playwright's Linux builds, not Safari itself): 15.4 and 16.0 fail (no SIMD); 17.4, 18.0, 18.2, 26 and a later one run.
+  The 16.4 build ran the wasm but had no WebGL2 here, so Safari 16.4 is from its engine's features, not seen.
+- **WebKit crashes in its own compiler.** Builds 2083 (18.0), 2123 (18.2) and 2215 lost the page now and then with the tail-call player (3 of 5, 2 of 7, 2 of 2 runs), always at the
+  same place in JavaScriptCore. The build without tail calls: none of 4, 2 of 10 (and one failed start), none of 3. With `JSC_useOMGJIT=0` 18.2 had no crash in 6 runs, so it is its
+  optimising compiler. 2248 ran both builds without one (2 runs each). Safari therefore always gets `air_player_nt.wasm`; 18.2 may still crash.
+- **Firefox 100** has no `new CSSStyleSheet()`: the menu and the dialogs did not load. They fall back to a `<style>` in each shadow tree.
+- **Too old a browser** is told so in words ("Reflashed needs a newer browser: ..."), not with the compiler's error.
+- Firefox warns that wasm's `try` is deprecated. It is harmless; `try_table` would need Chrome 137, Firefox 131, Safari 18.4. Binaryen 134 converts the player
+  (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates); the JIT's own `try` (wasmback.cpp) would have to change too.
+- **The mouse leaves.** Nothing told the movie: no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and hover states stayed. It is `View::CancelCapture(true)` (air_mouse type 8),
+  sent once on leaving, also in the middle of a drag, as Adobe's Flash Player 32 does (then an AS2 button gets `onReleaseOutside` at once). Not for a lifted finger.
+  `dragtest.js` compares every event of a drag with that player's trace: AS2 is identical; in AS3 one `mouseMove` names the stage where Flash names the root, when the
+  dragged object arrives under the pointer in that same move.
+- A dragged object waits at the edge while the pointer is outside, and after a release outside `startDrag` goes on when the pointer comes back, if the movie stops it only in a
+  button's own mouseUp. sploder.net's 3D creator does that; the same drag in Adobe's player gives the same pictures.

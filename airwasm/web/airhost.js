@@ -907,7 +907,7 @@
       if (code === undefined) { if (k.length !== 1 || k.charCodeAt(0) < 33) return false; code = k.charCodeAt(0); special = 0; }
       keyQueue.push(['k', code, special, (down ? 1 : 2) | (mods & 7) << 3 | (k === 'NumLock' ? 0 : loc & 3) << 6 | (special || !vk || vk > 254 || vk === 229 ? 0 : VK[vk] || vk) << 8]); return true;
     };
-    // mouse: type 0 move, 1/2 left down/up, 3/4 right, 5/6 middle; x, y in drawing-buffer pixels (plat/extif.c air_mouse).
+    // mouse: type 0 move, 1/2 left down/up, 3/4 right, 5/6 middle, 8 left the movie; x, y in drawing-buffer pixels (plat/extif.c air_mouse).
     // Moves in a row collapse to the last one; everything goes in order with the keys at the start of the next frame.
     // A right press may take a callback: it gets null when the movie took the right button (Flash Player then shows
     // no menu), else { builtins, items: [{ index, caption, separator, enabled }] } for the menu to show (the movie's

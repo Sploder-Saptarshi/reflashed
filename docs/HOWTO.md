@@ -309,7 +309,7 @@ python3 -I tools/air/fp35settings.py /home/user/work/fp35lift/fp35dbg_arm64 $W/f
 
 ```bash
 REARCHIVE=1 bash airwasm/player/build.sh $W && bash airwasm/player/release.sh $W   # air_player.wasm: tail calls
-bash airwasm/player/variant.sh $W nt          # $W/v_nt/pl/air_player.opt.wasm: no tail calls (Firefox 115-120, Safari 16.4-18.1)
+bash airwasm/player/variant.sh $W nt          # $W/v_nt/pl/air_player.opt.wasm: no tail calls (Chrome 95-111, Firefox 100-120, Safari)
 bash tools/make_site.sh out.zip               # ships both (AIR_WASM, AIR_WASM_NT); reflashed.js picks by WebAssembly.validate
 WASM=$W/v_nt/pl/air_player.wasm node airwasm/web/aircorpus.js                # corpus on the nt player
 NOTAIL=1 WASM=/nonexistent QS='?test=1' node web/eltest.js                   # the polyfill must pick air_player_nt.wasm
@@ -596,3 +596,14 @@ FIREFOX=/path/to/firefox DISPLAY=:0 node tools/tests/soundtest.js     # a real F
 node tools/tests/vp6cmp.js movie.swf                                  # the VP6 decoder against FFmpeg, frame by frame
 bash tools/win7ding.sh $W/win7/ding.wav                               # Windows 7's ding for About (build_all.sh does this)
 ```
+
+## Session 96: old browsers, and a drag that leaves the player
+
+```bash
+export NODE_PATH=$(npm root -g)
+node tools/tests/dragtest.js drag; node tools/tests/dragtest.js drag2     # AS3, AS2: each step against Adobe's Flash Player 32
+SITE=<unzipped site> OUT=<dir> DISPLAY=:77 node tools/tests/browsers.js \
+  "f100=/path/firefox --no-remote --profile {prof} {url}" "c95=/path/chrome --no-sandbox --user-data-dir={prof} --autoplay-policy=no-user-gesture-required {url}"
+```
+
+Old builds: archive.mozilla.org (with `distribution/policies.json` `DisableAppUpdate`), Chromium snapshots, Playwright's WebKit builds (`MiniBrowser --autoplay-policy=allow {url}`).

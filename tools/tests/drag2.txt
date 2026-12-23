@@ -1,0 +1,52 @@
+onMouseMove 50,50
+onRollOver
+# 50 50
+onMouseMove 120,120
+# 120 120
+onMouseDown
+onPress
+# down
+onMouseMove 160,130
+square 140,110
+# 160 130
+onMouseMove 250,130
+square 230,110
+# 250 130
+onMouseMove 300,130
+onDragOut
+square 280,110
+# 300 130
+onMouseMove 400,140
+onReleaseOutside
+# 400 140
+onMouseMove 500,300
+# 500 300
+onMouseMove 200,130
+square 180,110
+# 200 130
+onMouseMove 400,130
+# 400 130
+onMouseUp 400,130
+square 380,110
+# up outside
+# 450 130
+onMouseMove 200,150
+onRollOver
+square 180,130
+# 200 150
+onMouseMove 100,100
+square 80,80
+# 100 100
+onMouseDown
+onPress
+# down
+onMouseMove 150,150
+square 130,130
+# 150 150
+onMouseUp 150,150
+onRelease
+# up inside
+onMouseMove 180,180
+# 180 180
+onRollOut
+# 500 200

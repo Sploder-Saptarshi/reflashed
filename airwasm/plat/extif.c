@@ -191,6 +191,7 @@ static void *field(void *so) {   /* a selectable text field's RichEdit */
 }
 static int cm_edit;          /* the last right press was on the focused field: its Edit menu's items (textdraw.c), else 0 */
 int air_ctxmenu_edit(void) { return cm_edit; }
+void _ZN10coreplayer4View13CancelCaptureEb(void *v, _Bool leave);
 static void do_mouse(void *p) {
     struct mouse *m = p; void *v = entered_view; 
     if (!v) return;
@@ -218,11 +219,12 @@ static void do_mouse(void *p) {
     case 5: _ZN10coreplayer4View15MiddleMouseDownEiii(v, m->x, m->y, clicks); break;
     case 6: _ZN10coreplayer4View13MiddleMouseUpEiii(v, m->x, m->y, clicks); break;
     case 7: wheel(v, m->x, m->y, m->buttons); break;
+    case 8: _ZN10coreplayer4View13CancelCaptureEb(v, 1); lx = -99999999; break;   /* the mouse has left the movie: Event.MOUSE_LEAVE, mouseOut */
     }
     update_cursor();
 }
 /* exported: type 0 move, 1 left down, 2 left up, 3/4 right down/up, 5/6 middle down/up, 7 wheel (buttons = delta in
-   lines, up positive); otherwise buttons = held buttons (bit 0 left), and for
+   lines, up positive), 8 the mouse has left; otherwise buttons = held buttons (bit 0 left), and for
    a press or release its click count << 8 (2 double, 3 triple click) */
 int air_mouse(int type, int x, int y, int buttons) {
     struct mouse m = { type, x, y, buttons };

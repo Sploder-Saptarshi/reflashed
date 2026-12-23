@@ -4,7 +4,7 @@
 # --fp35   your copy of Flash Player 35's macOS standalone Debugger. It holds the AVM1 (AS1/AS2) code; without it the
 #          player is built with ActionScript 3 only. Only needed the first time (kept in <work>/fp35src).
 # --work   where everything downloaded or built goes (default ~/air-build, about 6 GB). Never inside the repo.
-# --no-nt  skip the second player for browsers without wasm tail calls (Firefox 115-120)
+# --no-nt  skip the second player for browsers without wasm tail calls (Chrome 95-111, Firefox 100-120) and Safari
 # --no-apt don't install packages
 # Finished steps are remembered in <work>/done; run the script again to go on after a failure, or delete a step's file
 # there to redo it. After a git pull, run it again: steps whose sources changed are redone. Made for Ubuntu 24.04 (LLVM 18); four cores need 10 to 30 minutes.

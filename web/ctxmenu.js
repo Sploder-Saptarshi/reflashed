@@ -9,16 +9,17 @@
   // ctxmenu.css, from next to this script; the extension gives their text (tools/make_extension.sh, winstyle.js), as a page may forbid fetching.
   const HOST = ':host{all:initial!important;direction:ltr!important;unicode-bidi:isolate!important;display:contents!important}:host::before,:host::after{display:none!important;content:none!important}' +
     ':host(:popover-open){display:block!important;position:fixed!important;left:0!important;top:0!important;width:0!important;height:0!important;overflow:visible!important}';
-  const sheet = new CSSStyleSheet(), given = window.ReflashedWindowCSS, src = document.currentScript && document.currentScript.src; delete window.ReflashedWindowCSS; sheet.replaceSync(HOST);
+  let sheet = null, css = HOST; const styles = []; try { sheet = new CSSStyleSheet(); } catch (e) { /* Firefox 100: a <style> in each layer */ }
+  const rules = (t) => { css = t; if (sheet) sheet.replaceSync(t); else for (const s of styles) s.textContent = t; }, given = window.ReflashedWindowCSS, src = document.currentScript && document.currentScript.src; delete window.ReflashedWindowCSS; rules(HOST);
   const text = async (f) => { const r = await fetch(new URL(f, src || document.baseURI)); if (!r.ok) throw new Error(f + ': ' + r.status); return r.text(); };
-  const ready = given ? Promise.resolve(sheet.replaceSync(HOST + given)) : Promise.all([text('vendor/7css/7.scoped.css'), text('ctxmenu.css')]).then((c) => { sheet.replaceSync(HOST + c.join('\n')); }).catch((e) => console.warn('[Reflashed] ' + e.message));
+  const ready = given ? Promise.resolve(rules(HOST + given)) : Promise.all([text('vendor/7css/7.scoped.css'), text('ctxmenu.css')]).then((c) => { rules(HOST + c.join('\n')); }).catch((e) => console.warn('[Reflashed] ' + e.message));
   // a page may forbid data: pictures too (the ticks, the X, a list's arrow): the class "drawn" has them drawn (ctxmenu.css)
   let pictures = null; const picture = () => pictures || (pictures = new Promise((ok) => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='; }));
   // el in a new layer over the page (or in the element parent: no top layer). Its host has el's id and "-host"; remove() takes both away
   function layer(el, parent) {
-    const h = document.createElement('reflashed-window'), root = h.attachShadow({ mode: 'open' }); h.id = el.id + '-host'; root.adoptedStyleSheets = [sheet]; root.append(el); picture().then((is) => { if (!is) el.classList.add('drawn'); });
+    const h = document.createElement('reflashed-window'), root = h.attachShadow({ mode: 'open' }); h.id = el.id + '-host'; if (sheet) root.adoptedStyleSheets = [sheet]; else { const s = document.createElement('style'); s.textContent = css; styles.push(s); root.append(s); } root.append(el); picture().then((is) => { if (!is) el.classList.add('drawn'); });
     (parent || document.documentElement).append(h); if (!parent && h.showPopover) try { h.popover = 'manual'; h.showPopover(); } catch (e) { h.removeAttribute('popover'); }
-    el.remove = () => h.remove(); return root;
+    el.remove = () => { h.remove(); const i = styles.indexOf(root.firstChild); if (i >= 0) styles.splice(i, 1); }; return root;
   }
   // Browser zoom counter-scale: a native menu keeps its physical size at any page zoom. Page zoom changes devicePixelRatio exactly like a HiDPI screen does, so dpr alone cannot tell them apart. Two detectors, first match wins:
   //  1. Chromium family: outerWidth is in unzoomed window px and innerWidth in CSS px, so outerWidth / innerWidth = page zoom. Trusted only when the ratio is a browser zoom preset (+-3%) AND dpr / zoom is a plausible OS scale
