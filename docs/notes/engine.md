@@ -76,7 +76,7 @@ method is compiled unless it is native, a static initialiser or failed before; o
 interpreter, which AIR leaves null. AIR's interpreter library has no interface method tables: `reflashed_jit_iface` finds the method through the
 receiver's traits, cached per call site and flushed before every sweep of the collector.
 
-**The back end** (`wasm-backend.cpp`) writes one wasm module per method, in LIR's order. Forward jumps leave nested blocks, backward jumps go
+**The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method, in LIR's order. Forward jumps leave nested blocks, backward jumps go
 through a `br_table` in a loop. A setjmp becomes wasm's own try and catch. Every value is a local.
 
 | milliseconds, Node 22 | interpreter | JIT |
@@ -145,7 +145,7 @@ the display list was at that time.
 ## isle.swf: a huge JIT method; members of NSSet
 
 - **isle.swf** (a 440 MB CrossBridge/FlasCC game, 554 MB uncompressed): the browser rejected one JIT module
-  ("local count too large"): wasm-backend.cpp gave every LIR value its own wasm local and V8 allows 50,000 per function.
+  ("local count too large"): the back end gave every LIR value its own wasm local and V8 allows 50,000 per function.
   The method then ran in AIR's interpreter, with two stalls of 2.4-3.2 s before the LEGO logo. Now `assignLocals`
   shares locals between values whose live ranges don't overlap (LIR is SSA in program order; a value lives from its
   definition to its last use, stretched to the source of every back edge whose label it is live across, and to the

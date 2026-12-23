@@ -51,7 +51,7 @@ before 127 leaves "access your data for all websites" of a new extension to the 
 - **Firefox 100** has no `new CSSStyleSheet()`: the menu and the dialogs did not load. They fall back to a `<style>` in each shadow tree.
 - **Too old a browser** is told so in words ("Reflashed needs a newer browser: ..."), not with the compiler's error.
 - Firefox warns that wasm's `try` is deprecated. It is harmless; `try_table` would need Chrome 137, Firefox 131, Safari 18.4. Binaryen 134 converts the player
-  (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates); the JIT's own `try` (wasm-backend.cpp) would have to change too.
+  (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates); the JIT's own `try` (jit/method-code.cpp) would have to change too.
 
 ## Chrome 95 to 111; smaller downloads
 

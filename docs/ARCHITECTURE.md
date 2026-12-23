@@ -49,8 +49,8 @@ by SIMD code with the same results to the bit; `tests/native` compares them with
 ## ActionScript 3 (`native/jit/`)
 
 iOS does not allow compiling at run time, so AIR for iOS only has an interpreter. Its open-source sibling avmplus has the
-compiler's front end, which turns a method into LIR, a simple machine language. `wasm-backend.cpp` makes a WebAssembly function
-of that, and the page (`src/player/host/engine/jit.ts`) compiles it and puts it into the player's function table. That happens when a method
+compiler's front end, which turns a method into LIR, a simple machine language. The back end (`wasm-backend.cpp`, `method-*.cpp`)
+makes a WebAssembly function of that, and the page (`src/player/host/engine/jit.ts`) compiles it and puts it into the player's function table. That happens when a method
 is first called; what the compiler cannot take runs in AIR's interpreter.
 
 avmplus is older than AIR 32. `avmplus/air32.patch` changes its classes to AIR's layouts; `avmplus/checks/` checks that.

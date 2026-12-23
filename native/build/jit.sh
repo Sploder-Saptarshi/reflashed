@@ -20,8 +20,8 @@ fi
 sources=("$AVMPLUS"/core/{CodegenLIR,LirHelper,InvokerCompiler,Verifier,FrameState,Coder,MethodEnv}.cpp
   "$AVMPLUS"/nanojit/{LIR,Allocator,Containers,njconfig,CodeAlloc,Fragmento}.cpp
   "$AVMPLUS/MMgc/GCGlobalNew.cpp"
-  "$NATIVE"/jit/{jit,wasm-backend,stubs}.cpp)
-shared=("$AVMPLUS"/{core,nanojit,MMgc}/*.h "$NATIVE"/avmplus/config/* "$NATIVE/avmplus/air32.patch"
+  "$NATIVE"/jit/*.cpp)
+shared=("$AVMPLUS"/{core,nanojit,MMgc}/*.h "$NATIVE"/jit/*.h "$NATIVE"/avmplus/config/* "$NATIVE/avmplus/air32.patch"
   "$RETARGET/prepare_jit.py" "$NATIVE/build/jit.sh")
 
 remove_stale_objects "$out" "${sources[@]}"
