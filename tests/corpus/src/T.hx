@@ -10,7 +10,7 @@ class T {
     for (i in 0...fails.length) { g.beginFill(fails[i]); g.drawRect(i * 10, 0, 10, 10); g.endFill(); } for (i in 0...dv.length) { g.beginFill(dv[i]); g.drawRect(i * 10, 12, 10, 10); g.endFill(); }
     Lib.current.stage.addChild(cover); }
   static var logger:flash.net.URLLoader;
-  /** diagnostic channel: GET __log?msg on the test server (tools/corpus.js records it) */
+  /** diagnostic channel: GET __log?msg on the test server (tests/player/corpus.spec.ts prints it) */
   public static function log(m:String) { try { var l = new flash.net.URLLoader(); l.addEventListener(flash.events.IOErrorEvent.IO_ERROR, function(_) {}); l.addEventListener(flash.events.SecurityErrorEvent.SECURITY_ERROR, function(_) {}); l.load(new flash.net.URLRequest("__log?" + StringTools.urlEncode(m))); } catch (e:Dynamic) {} }
   public static inline function i(x:UInt):Int { return Std.int(x); }
   public static function pass() { if (fails.length > 0) { fail(fails[0], 0, "checks " + fails.join(",")); return; } if (!done) { done = true; paint(0x00cc00); } }

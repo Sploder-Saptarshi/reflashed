@@ -1,6 +1,6 @@
 /* The rasteriser's row copies, eight or four pixels at a time: 32-bit BGRA surface <-> the 16-bit-per-channel rows it composites
  * in. AIR's own (air_orig_*) take one pixel at a time on this build; same results.
- * tools/tests/blendrgb.js compares them. tools/air/irpatch.txt renames AIR's. */
+ * tests/native/blend.spec.ts compares them. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 typedef struct { uint16_t b, g, r, a; } RGBI;

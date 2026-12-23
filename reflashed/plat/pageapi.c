@@ -1,6 +1,6 @@
 /* What a web page tells the plug-in and asks of it: the HTML parameters scale, salign, bgcolor, menu, wmode, play and loop, and the
  * methods scripts call on the movie's element (SetVariable, GotoFrame, TGetProperty, ...). The player has the functions; the browser's
- * plug-in, which AIR for iOS lacks, called them. reflashed/web/airplayer.js has the JavaScript side. */
+ * plug-in, which AIR for iOS lacks, called them. src/player/player.ts has the JavaScript side. */
 #include <stddef.h>
 #include <stdint.h>
 typedef struct { void *p; } Ref;   /* MMgc::GCRef, passed as its pointer */
@@ -76,8 +76,8 @@ void _ZN11DisplayList9SetCameraEi(void *dl, int quality) {
     air_orig_SetCamera(dl, quality);
 }
 
-/* More of Ruffle's options, for sites that set them: a frame rate in place of the movie's own (airplayer.js gives it before every turn),
- * a longer or shorter limit for scripts (jit/airjit.cpp has ActionScript 3's, airhost.js ActionScript 1's), another version number */
+/* More of Ruffle's options, for sites that set them: a frame rate in place of the movie's own (src/player/frame-loop.ts gives it before every turn),
+ * a longer or shorter limit for scripts (jit/airjit.cpp has ActionScript 3's, src/player/host/host-options.ts ActionScript 1's), another version number */
 static char *page_cp;
 extern int air_script_extra;
 extern char air_fp_version[15];   /* desktop.c */

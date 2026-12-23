@@ -285,7 +285,7 @@ static void finishLater(void (^done)(BOOL), id del, SEL stop, id ident, void *ct
 - (void)dealloc { [_text release]; [_font release]; [_color release]; [super dealloc]; }
 - (BOOL)canBecomeFirstResponder { return YES; }
 // a Flash text field takes text: the page needs an editable element of its own for input methods and phone keyboards
-// (airplayer.js textInput)
+// (src/player/input-method.ts)
 - (BOOL)becomeFirstResponder { host_text_input(1); return [super becomeFirstResponder]; }
 - (BOOL)resignFirstResponder { extern id fw_first_responder; if (fw_first_responder == self) host_text_input(0); return [super resignFirstResponder]; }
 - (id)text { return _text ? _text : @""; }

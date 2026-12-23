@@ -132,7 +132,7 @@ void air_edit_do(void *re, int item) {
 /* AIR for iOS shows password fields through the native control; false: RichEdit draws its own asterisks */
 _Bool _ZN12CTViewClient34PlatformHasHandlerForPasswordFieldEv(void *vc) { (void)vc; return 0; }
 
-/* ---- the clipboard (stubs in AIR for iOS): the page's, through web/airhost.js */
+/* ---- the clipboard (stubs in AIR for iOS): the page's, through src/player/host/system.ts */
 int host_clipboard_get(char *buf, int n);
 void host_clipboard_set(const char *utf8);
 void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(size_t n, int opts);

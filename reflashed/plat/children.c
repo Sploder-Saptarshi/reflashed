@@ -1,7 +1,7 @@
 // A container keeps an array of its children for getChildAt, numChildren and the like. Whenever a child goes, AIR throws the array
 // away and the next call walks the whole list of children again: clearing a container with 6000 of them by removeChildAt took a
 // second. Here only the child's own entry leaves the array. DisplayList::RemoveParent calls this where it marks the array as old,
-// just after it unlinked the child, so the rest of the array is what a new walk would give. Test: tools/tests/kids (Kids.hx).
+// just after it unlinked the child, so the rest of the array is what a new walk would give. Test: tests/movies/src/kids (Kids.hx).
 #include <stdint.h>
 typedef struct { uint32_t check; void *at[]; } entries;           // avmplus::ListData; check: the length ^ a secret
 typedef struct { entries *data; void *gc; uint32_t length; } list; // avmplus::ListImpl

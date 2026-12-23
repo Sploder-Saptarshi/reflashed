@@ -1,5 +1,5 @@
 // The clipboard of a web movie: what setData, setDataHandler and hasFormat answer per format. Runs at once in Adobe's projector
-// (which lets a movie write at any time) and on a click elsewhere, as browsers' Flash Player asks for one (tools/tests/clip.txt: Adobe's).
+// (which lets a movie write at any time) and on a click elsewhere, as browsers' Flash Player asks for one (tests/movies/clip.txt: Adobe's).
 class Main {
   static function tr(s:String) { untyped __global__["trace"](s); }
   static function t(n:String, f:Void->Dynamic) {

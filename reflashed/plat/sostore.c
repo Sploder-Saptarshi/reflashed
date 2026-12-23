@@ -4,7 +4,7 @@
 // a flush() that needs more returns "pending", shows the Local Storage request, and the answer comes as a netStatus
 // event (SharedObject.Flush.Success / SharedObject.Flush.Failed).
 //  - GetDiskUsageLimit (weakened in privacyui, tools/air/weaken.txt): the page's Local Storage setting for the movie's
-//    site, in bytes, -2 for no limit, -1 when the user denied it (airhost.js host_storage_limit -> airsettings.js).
+//    site, in bytes, -2 for no limit, -1 when the user denied it (src/player/host/storage.ts host_storage_limit -> src/settings/record.ts).
 //  - UpdateClient (renamed by tools/air/irpatch.txt, sharedobject): AIR's returns 0 when the data does not fit;
 //    the irpatch makes that case -1 ("pending", as Flash Player's) and reports the bytes needed and free
 //    (air_so_need). Then the request gets an id in the SharedObject (Flash Player's field for it) and the page
@@ -52,7 +52,7 @@ void air_storage_answer(int id, int ok) {
   if (req_list) _ZN16SharedObjectList17DiskUsageCallbackEii(req_list, id, ok ? req_need : 0x7fffffff);
 }
 
-// ---- the Settings panel (SettingsManager). AIR's ShowSettings is empty; the page shows the panel (airsettings.js).
+// ---- the Settings panel (SettingsManager). AIR's ShowSettings is empty; the page shows the panel (src/settings/record.ts).
 // Panels: -1 the last one, 0 privacy, 1 local storage, 2 microphone, 3 camera, 4 the Settings Manager's web page, 5 display.
 void host_show_settings(int panel);
 void _ZN15SettingsManager12ShowSettingsENS_6EPanelE(void *sm, int panel) { (void)sm; host_show_settings(panel); }   // AVM1's System.showSettings

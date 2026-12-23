@@ -38,7 +38,7 @@ _Bool _ZN10FlashVideo23CreateAndFillVideoFrameERNS_10VideoFrameEP20DecompressorI
 void *_ZN11FlashStringaSEPKc(void *s, const char *c);
 void air_coro_soon(void);         // plat/threads.c: the running thread's next sleep ends at once
 
-// The browser's own decoder (WebCodecs, airhost.js host_vdec_*): the GPU's, as Flash Player's "Enable hardware
+// The browser's own decoder (WebCodecs, src/player/host/video-decoder.ts host_vdec_*): the GPU's, as Flash Player's "Enable hardware
 // acceleration" uses it, and beside the page instead of on it. It gets 8 bit 4:2:0 progressive streams while
 // NetStream.useHardwareDecoder is true (the default). Everything since the last key frame whose pictures aren't all out
 // yet is kept, so FFmpeg can take over in the middle when the browser gives up.

@@ -1,6 +1,6 @@
 // The player's TCP sockets (Socket, XMLSocket, SecureSocket, NetConnection's RTMP, the socket policy files) over WebSockets.
-// A page cannot open a TCP connection, so the host (airhost.js, o.socketProxy) names a WebSocket server that passes the
-// bytes on to host:port (websockify or tools/socketproxy.js). Without one, connections are refused, as on a machine
+// A page cannot open a TCP connection, so the host (src/player/host/sockets.ts, o.socketProxy) names a WebSocket server that passes the
+// bytes on to host:port (websockify or scripts/socket-proxy.ts). Without one, connections are refused, as on a machine
 // whose network does not let them through.
 // These are the BSD calls AIR's PlatformPrimitiveSocketTCP makes, with Darwin's values. Connecting takes time, which the
 // player gives a thread: threads.c opens the connection (air_sock_open), runs that thread once it is known how it went, and

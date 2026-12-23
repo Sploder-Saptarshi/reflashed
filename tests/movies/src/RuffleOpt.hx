@@ -1,5 +1,5 @@
-// tools/tests/ruffleopt.swf, for tools/tests/extension/pages.js: a movie that sets noScale and tells scripts what it sees.
-//   haxe -swf tools/tests/ruffleopt.swf -swf-version 11 -swf-header 100:50:20:0000ff -cp tools/tests/hx -main RuffleOpt
+// tests/movies/ruffleopt.swf, for tests/extension/pages.ts: a movie that sets noScale and tells scripts what it sees.
+//   haxe -swf tests/movies/ruffleopt.swf -swf-version 11 -swf-header 100:50:20:0000ff -cp tests/movies/src -main RuffleOpt
 import flash.external.ExternalInterface; import flash.system.*;
 class RuffleOpt {
   static function main() {

@@ -1,4 +1,4 @@
-# The ActionScript 2 movies of tools/tests/menus.js: python3 menuswf.py <output directory>. Each puts a menu (ContextMenu, hideBuiltInItems,
+# The ActionScript 2 movies of tests/windows/context-menus.spec.ts: python3 menuswf.py <output directory>. Each puts a menu (ContextMenu, hideBuiltInItems,
 # builtInItems, customItems, Stage.showMenu, a clip's own menu, onSelect) on the movie or on a clip, in hand-written byte code.
 import struct,sys
 out=sys.argv[1]+'/'

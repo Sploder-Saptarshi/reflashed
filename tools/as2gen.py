@@ -1,5 +1,5 @@
-"""Corpus AS2/AVM1 SWFs (versions 6-8) via a small bytecode assembler: python3 -I tools/as2gen.py  -> tools/tests/corpus/as2_*.swf
-Pass = green (0,204,0) cover clip, fail = red (204,code,0); same convention as tools/tests/corpus_src/T.hx."""
+"""Corpus AS2/AVM1 SWFs (versions 6-8) via a small bytecode assembler: python3 -I tools/as2gen.py  -> tests/corpus/as2_*.swf
+Pass = green (0,204,0) cover clip, fail = red (204,code,0); same convention as tests/corpus/src/T.hx."""
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from swfw import *

@@ -1,5 +1,5 @@
 // Publishes the camera and microphone to rtmp://localhost:19350/live/test<codec>; FlashVars codec: nelly, speex, h264, main (H.264 main profile).
-// haxe -main Main -swf publish.swf -swf-version 25; run.js plays it with Chromium's fake devices
+// haxe -main Main -swf publish.swf -swf-version 25; tests/player/publish.spec.ts plays it with Chromium's fake devices
 import flash.media.*; import flash.net.*; import flash.events.*;
 class Main { static function main() {
   var L = flash.external.ExternalInterface; function say(s:String) { L.call("console.log", "PUB " + s); }

@@ -6,7 +6,7 @@
 // Parse… when it is closed. That thread waits for the user; here it is started once the page has the answer.
 //
 // The files the user picked are in the VFS as /fileref/<n>/<name>; a file to save is written to such a path as well, and
-// the host stores it where the user said when it is closed (airhost.js host_file_dialog, host_vfs_changed).
+// the host stores it where the user said when it is closed (src/player/host/files.ts host_file_dialog, host_vfs_changed).
 #define EXPORT(n) __attribute__((export_name(n)))
 typedef unsigned char u8;
 typedef unsigned int u32;

@@ -353,7 +353,7 @@ __attribute__((weak)) void AvmCore::throwErrorV(ClassClosure* type, int id, Stri
 }
 
 /* Every ABC a movie brings comes through here (AvmCore's call to AbcParser::decodeAbc, tools/air/irpatch.txt): the page is told when one
-   names createWorker, since the main thread can wait for a worker only in a turn that began on a stack of its own (web/airhost.js). */
+   names createWorker, since the main thread can wait for a worker only in a turn that began on a stack of its own (src/player/host/threads.ts). */
 extern "C" __attribute__((import_module("env"), import_name("host_thread_code"))) void host_thread_code(void);
 extern "C" PoolObject* air_decode_abc_real(AvmCore*, ScriptBuffer*, Toplevel*, Domain*, const NativeInitializer*, uint32_t)
     __asm__("_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE");

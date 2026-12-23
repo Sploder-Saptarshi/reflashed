@@ -2,7 +2,7 @@
  * (ExternalInterface::available is false, CTPlayer::CallOut/EvalJS/AddCallback are empty); tools/air/irpatch.txt
  * renames those definitions so these take their place. The XML in both directions is Flash's own
  * (<invoke name=...><arguments>...</arguments></invoke>, results as <string>, <number>, <object>, ...); the host
- * (airhost.js) turns it into page JavaScript calls and back.
+ * (src/player/host/external-interface.ts) turns it into page JavaScript calls and back.
  *
  * Page -> ActionScript: air_ei_callin(xml) enters the player (tools/air/keyevent.py mode 4) and hands the request to
  * ExternalInterfaceGlobalData::CallIn, which finds the callback that addCallback registered. */

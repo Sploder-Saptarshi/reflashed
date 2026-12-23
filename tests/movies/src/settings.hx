@@ -3,7 +3,7 @@ import flash.external.ExternalInterface;
 import flash.net.SharedObject;
 class Main {
   static var log = ""; static var keep:Array<Dynamic> = [];
-  static function main() {   // driven by reflashed/web/settingstest.js: what the movie sees of the user's settings
+  static function main() {   // driven by tests/windows/settings-panel.spec.ts: what the movie sees of the user's settings
     var g = flash.Lib.current.graphics; g.beginFill(0x3366cc); g.drawRect(0, 0, 550, 400); g.endFill();
     ExternalInterface.addCallback("show", function(p:String) { try { flash.system.Security.showSettings(cast p); return "ok"; } catch (e:Dynamic) return "" + e; });
     ExternalInterface.addCallback("write", function(name:String, n:Int) {

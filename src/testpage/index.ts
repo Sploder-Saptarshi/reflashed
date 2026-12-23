@@ -1,4 +1,4 @@
-// The test page: plays one SWF without <reflashed-player>, for the test suites (tests/suites) and for debugging:
+// The test page: plays one SWF without <reflashed-player>, for the tests and for debugging:
 //
 //   air.html?swf=<address>       and any of
 //   wasm=<address>               another player

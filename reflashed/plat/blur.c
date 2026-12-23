@@ -2,7 +2,7 @@
  * time in SIMD128. AIR's own runs one row at a time and writes each output pixel into another line (the pass transposes:
  * the horizontal and the vertical blur are the same code), so a full-screen blur misses the cache on every pixel.
  * tools/air/irpatch.txt renames AIR's (air_orig_BoxBlurPass) and makes getBlurParams, which picks the integer weights,
- * callable. The pixels are the same as AIR's bit for bit: tools/tests/blurcmp.sh compares the two.
+ * callable. The pixels are the same as AIR's bit for bit: tests/native/blur.spec.ts compares the two.
  *
  * The window: output i is (sum + wIn * src[i + n] - wOut * src[i - n]) / total, src clamped to the row, where sum is the
  * running sum of the full-weight pixels; then sum += (src[i + n] - src[i - n]) << shl. All of AIR's special cases

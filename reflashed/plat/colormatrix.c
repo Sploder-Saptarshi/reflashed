@@ -2,7 +2,7 @@
  * AIR's ARM code works in 32 bits a pixel at a time; Flash Player on Intel works in SSE's 16 bits, two pixels at a time,
  * and rounds differently. Translucent pixels show it: gray of a pixel with alpha 13 is C9 there and D7 on ARM. This is
  * the Intel way, read from Flash Player 35's x86_64 code; the rounding (+ 2) is from Windows, checked against the Windows projector
- * (tools/tests/adobe/colormatrix). tools/air/irpatch.txt renames AIR's function.
+ * (tests/adobe/src/colormatrix). tools/air/irpatch.txt renames AIR's function.
  *
  * out = (sum of (c * 128 * k) >> 16, k = matrix * 2048, + 2) >> 2, in 16 bits; coefficients out of range or NaN are 0. The
  * premultiplied source is divided by its alpha with one bit less than UnMultiplyColor keeps, except in the last

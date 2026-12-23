@@ -1,6 +1,6 @@
 /* The rasteriser's blend modes and source-over on rows of premultiplied 16-bit pixels (B G R A), two pixels at a time.
  * Same results as AIR's own code (air_orig_*, NEON for some modes, plain C for the others), which still does pixels that
- * aren't premultiplied and shader blends. tools/tests/blendrgb.js compares them for every mode. tools/air/irpatch.txt renames AIR's. */
+ * aren't premultiplied and shader blends. tests/native/blend.spec.ts compares them for every mode. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 typedef struct { uint16_t b, g, r, a; } RGBI;

@@ -1,6 +1,6 @@
 /* Local time as Flash Player on Windows computes it (avmplus VMPI/WinPortUtils.cpp): the PC's standard offset, plus one
  * hour by THIS year's daylight saving rule, whatever the year of the date. AIR's own (PosixPortUtils, weak) asks
- * localtime_r, which is UTC here. host_tz_rule (airhost.js) finds the rule from the browser's time zone. */
+ * localtime_r, which is UTC here. host_tz_rule (src/player/host/time-zone.ts) finds the rule from the browser's time zone. */
 struct rule { int month, dow, week, minute; };          /* like SYSTEMTIME in a TIME_ZONE_INFORMATION; week 5: the last */
 static struct { int now, bias; struct rule day, std; } tz = { -1 };
 void host_tz_rule(void *);                              /* does nothing within the same minute */

@@ -58,7 +58,7 @@ static unsigned codepage(CFStringEncoding e) {
   for (unsigned i = 0; i < sizeof kPages / sizeof *kPages; i++) if (kPages[i].e == e) return kPages[i].cp;
   return (e >> 28) == 4 ? e & 0xfffffff : 0;
 }
-int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);   // airhost.js
+int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);   // src/player/host/code-pages.ts
 int host_encode(unsigned cp, const unichar *c, int n, int loss, unsigned char *out, int max);
 static NSUInteger nsenc(CFStringEncoding e) {
   switch (e) {
@@ -126,7 +126,7 @@ void CFStringLowercase(CFMutableStringRef s, CFLocaleRef l) { (void)l; [s setStr
 void CFStringUppercase(CFMutableStringRef s, CFLocaleRef l) { (void)l; [s setString:[s uppercaseString]]; }
 void CFStringNormalize(CFMutableStringRef s, int form) { (void)s; (void)form; }   // strings are kept as given: composed input stays composed
 int CFStringCompare(CFStringRef a, CFStringRef b, unsigned opts) { return [a compare:b options:(opts & 1) | ((opts & 64) ? 64 : 0)]; }
-int host_collate(const unichar *a, int an, const unichar *b, int bn, unsigned opts, const char *locale);   // airhost.js: Intl.Collator
+int host_collate(const unichar *a, int an, const unichar *b, int bn, unsigned opts, const char *locale);   // src/player/host/locale.ts: Intl.Collator
 CFStringRef CFLocaleGetIdentifier(CFLocaleRef l);
 int CFStringCompareWithOptionsAndLocale(CFStringRef a, CFStringRef b, CFRange r, unsigned opts, CFLocaleRef l) {
   if (!(opts & 32)) return [a compare:b options:(opts & 1) | ((opts & 64) ? 64 : 0) range:(NSRange){r.location, r.length}];   // 32: kCFCompareLocalized
@@ -242,7 +242,7 @@ CFStringRef CFLocaleCreateCanonicalLocaleIdentifierFromString(void *al, CFString
 
 // ---- date and number formatters (the properties AIR's globalization code reads). They answer with what Windows' regional
 // settings hold, as Flash Player's do there (long and medium dates are the long date, two decimals, trailing zeros kept)
-void host_locale_info(const char *locale, char *buf, int n);   // airhost.js localeInfo(): the browser's Intl
+void host_locale_info(const char *locale, char *buf, int n);   // src/player/host/locale.ts localeInfo(): the browser's Intl
 enum { LI_DEC, LI_GROUP, LI_CUR, LI_SYM, LI_PRE, LI_SUF, LI_NPRE, LI_NSUF, LI_LONGDATE, LI_SHORTDATE, LI_LONGTIME, LI_SHORTTIME, LI_AM, LI_PM, LI_FIRSTDAY, LI_CURDIGITS, LI_MONTHS, LI_SMONTHS, LI_DAYS, LI_SDAYS, LI_NDAYS };
 static id locale_info(id locale) {
   char b[4096]; host_locale_info(locale ? [[locale localeIdentifier] UTF8String] : "en-US", b, sizeof b);

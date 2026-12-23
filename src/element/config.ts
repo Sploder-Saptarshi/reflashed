@@ -29,7 +29,7 @@ export interface ReflashedConfig {
   camera: 'ask' | 'allow' | 'deny' | ((request: { url: string | null }) => unknown);
   /** Links and forms the movie opens. */
   openUrl: 'allow' | 'confirm' | 'deny' | OpenUrl;
-  /** A WebSocket proxy for TCP and RTMP (tools/socketproxy.ts). */
+  /** A WebSocket proxy for TCP and RTMP (scripts/socket-proxy.ts). */
   socketProxy: unknown;
   /** ActionScript Workers. */
   workers: boolean;

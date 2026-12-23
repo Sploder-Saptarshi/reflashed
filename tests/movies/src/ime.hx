@@ -1,5 +1,5 @@
 // size=200:100
-// Text that no key types: an input method's, a dead key's, characters outside the BMP (reflashed/web/keytest.js). Each
+// Text that no key types: an input method's, a dead key's, characters outside the BMP (tests/player/keyboard.spec.ts). Each
 // text and what the field then holds; a click on the right half takes the focus away from the field.
 import flash.events.*; import flash.text.*;
 class Main {

@@ -1,4 +1,4 @@
-// Reads a file given by FlashVars `f` (kind `k`) in every way that fits; tools/tests/fuzz.js serves damaged ones (DATA=1).
+// Reads a file given by FlashVars `f` (kind `k`) in every way that fits; tests/fuzz/files.ts serves damaged ones (--data).
 // haxe -main Main -swf fuzzdata.swf -swf-version 25 -D swf-header=300:200:24:FFFFFF -D fdb
 import flash.Lib; import flash.display.*; import flash.events.*; import flash.media.*; import flash.net.*; import flash.utils.*;
 class Main {

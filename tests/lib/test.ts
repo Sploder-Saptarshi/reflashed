@@ -5,6 +5,8 @@ import { TestServer } from './server';
 
 interface Fixtures {
   server: TestServer;
+  /** The server's port; 0: any. */
+  port: number;
   /** Uncaught errors that belong to the test. */
   expectedErrors: RegExp | null;
   /** Starts a browser of the test's own; Playwright's launchOptions are only for whole files. */
@@ -12,9 +14,10 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright reads the names of the fixtures from here
-  server: async ({}, use) => {
-    const server = await new TestServer().start();
+  port: [0, { option: true }],
+
+  server: async ({ port }, use) => {
+    const server = await new TestServer().start(port);
     await use(server);
     await server.stop();
   },

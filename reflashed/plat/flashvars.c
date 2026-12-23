@@ -1,6 +1,6 @@
 // FlashVars: AIR's stage view gives the root movie an empty FlashVars string (CTPlayer::NsSetFlashVars("")).
 // tools/air/irpatch.txt renames CTPlayer::GetFlashVarsString, which ScriptPlayer::PushDataBuf asks for the root
-// movie's FlashVars, so the page's FlashVars (airhost.js host_flashvars) are used when it has any.
+// movie's FlashVars, so the page's FlashVars (src/player/host/system.ts host_flashvars) are used when it has any.
 const char *air_orig_GetFlashVarsString(const void *player);
 int host_flashvars(char *buf, int n);
 void air_page_params(void *player);   // navigate.c

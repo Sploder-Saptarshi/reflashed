@@ -1,10 +1,10 @@
-// Camera and microphone: the page's devices (reflashed/web/aircapture.js) behind AIR's Camera and Microphone classes.
+// Camera and microphone: the page's devices (src/player/capture) behind AIR's Camera and Microphone classes.
 //
 // AIR has all of Flash Player's machinery (CoreCamera, CameraInstance, Microphone, their manager classes, codecs and
 // publishing); what a browser's Flash Player adds, and what the iOS classes did with AVFoundation, is here:
 //  - SettingsManager::IsMuted and DoPrivacyStatus, empty in AIR: whether the site may use a device, Flash Player's
 //    privacy question, and the "status" events (Camera.Muted / Camera.Unmuted, Microphone.*) with its outcome. The page
-//    keeps the answers (airsettings.js) and asks the browser for the device itself once Flash Player's question is answered;
+//    keeps the answers (src/settings/record.ts) and asks the browser for the device itself once Flash Player's question is answered;
 //  - PlatformCamera's modes, start, stop and frames. A camera has every size: the page scales and crops the picture;
 //  - the list of microphones. Their sound comes through the Audio Queue (objc/fw/Audio.m), as on iOS.
 // The replaced functions are weakened by tools/air/weaken.txt.

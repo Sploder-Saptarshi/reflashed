@@ -5,7 +5,7 @@
 #  - inputState (the object the movie reads: Mode, domain, secure, kcurrent, ...) from FlashVars is_*;
 #  - the player's settings ("settings": last panel, microphone gain, ...) and the site's ("<domain>/settings": allow,
 #    always, klimit, ...), the two SharedObjects SettingsAccess and the movie share in Flash Player: here objects filled
-#    from FlashVars ps_* and ds_*. The page keeps them (airsettings.js);
+#    from FlashVars ps_* and ds_*. The page keeps them (src/settings/record.ts);
 #  - every 20 ms, a set AlertResponse (the movie's answer: 'klimit', 'allow', 'ok', ...) or a changed setting goes to the
 #    page with getURL("http://reflashed-settings.invalid/<answer>?<all settings>"), which the page intercepts;
 #  - the one question the movie asks the player directly, { query: "defaultMicrophone" }, answered at once by a watch;

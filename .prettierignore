@@ -3,5 +3,4 @@ package-lock.json
 src/gl/gles2_sigs.json
 reflashed/
 tests/movies/
-tests/pages/vars.txt
 *.md

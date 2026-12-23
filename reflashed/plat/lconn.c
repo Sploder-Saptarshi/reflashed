@@ -52,7 +52,7 @@ void air_fillInMethods(void *ni, const NativeMethodInfo *table) {
   _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE(ni, lc);
 }
 
-// Between players: the manager's 64528-byte block is synced with the page's master copy (airhost.js host_lc_sync)
+// Between players: the manager's 64528-byte block is synced with the page's master copy (src/player/host/local-connection.ts host_lc_sync)
 // around the outermost lock, and the lock time that dates messages comes from the wall clock, so players on other
 // tabs (whose own clocks start at their page load) agree on how old a message is. OsXLocalConnectionManager
 // (armv7 layout): +36 the block, +40 the lock time. LcdLock/LcdUnlock return the lock depth after the call.

@@ -4,7 +4,7 @@ Plays Flash on web pages in Chrome, Edge and other Chromium browsers (95 or late
 of Ruffle, whether Ruffle comes with the site or as another extension.
 
 ```bash
-bash tools/make_extension.sh          # build/extension/{chrome,firefox,chrome95,firefox115} and a zip of each; needs the released player
+npm run build:extension            # build/extension/{chrome,firefox,chrome95,firefox115} and a zip of each; needs the released player
 ```
 
 | Browser | Package |
@@ -20,7 +20,7 @@ Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the 
 - **Firefox:** `about:debugging`, This Firefox, Load Temporary Add-on, `build/extension/firefox/manifest.json`. A permanent install needs Mozilla's signature.
 
 The toolbar button switches the player off everywhere or on one site and opens a movie from the computer. The settings page has sound,
-quality, stored data, camera, links and the socket proxy (`tools/socketproxy.js` or websockify) for multiplayer games and RTMP.
+quality, stored data, camera, links and the socket proxy (`npm run socket-proxy` or websockify) for multiplayer games and RTMP.
 
 ## How it works
 
@@ -40,4 +40,4 @@ local network. A movie opened in `player.html` gets the rights of its own site, 
 **Strict pages.** Where a Content-Security-Policy forbids WebAssembly, Chrome lets the content script compile for the page. Firefox does not
 let modules pass, so there the movie plays in a frame of `player.html`, without ExternalInterface. Chrome 95 to 111 does the same.
 
-Excluded sites are Ruffle's own list. Tests: `tools/tests/extension`.
+Excluded sites are Ruffle's own list. Tests: `tests/movies/extension`.

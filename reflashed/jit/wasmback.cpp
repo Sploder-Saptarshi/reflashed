@@ -64,7 +64,7 @@ struct Sig { uint8_t ret; uint8_t nargs; uint8_t args[16]; };
 
 // The call signatures of every method compiled so far, in order of first use. All modules number their types alike
 // (T_* first, then these), so the page can put the bodies of many modules into one without rewriting them
-// (reflashed/web/airhost.js, jitMerge).
+// (src/player/host/wasm-merge.ts).
 enum { T_FN_I32, T_FN_F64, T_TAG, T_SIGS };
 static Sig* allSigs; static int nAllSigs, capAllSigs;
 

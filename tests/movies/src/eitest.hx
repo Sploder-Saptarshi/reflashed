@@ -1,5 +1,5 @@
 // fps=30
-// ExternalInterface test (Session 49). Needs the page to define window.eiTest(...) -> echoes; see web/pptest.js INIT=. Reports through ExternalInterface.call("eiReport", msg) and paints the centre green when everything passed.
+// ExternalInterface test (Session 49). Needs the page to define window.eiTest(...) -> echoes; see tests/player/external-interface.spec.ts. Reports through ExternalInterface.call("eiReport", msg) and paints the centre green when everything passed.
 import flash.external.ExternalInterface;
 class Main extends flash.display.Sprite {
   static function main() { flash.Lib.current.addChild(new Main()); }

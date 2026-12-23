@@ -1,7 +1,7 @@
 // What a movie can ask about the player and the computer: AIR for iOS answers as an iPad app (version "IOS 32,0,0,170",
 // playerType "Desktop", a finger touchscreen, a virtual keyboard, an accelerometer, no IME); these answer as Flash Player's
 // browser plug-in does on the visitor's system. The formats and values are Adobe's projectors' (32.0.0.465, Windows and
-// Linux; tools/tests/hx/airdiff.hx). The symbols are weak in AIR's modules (tools/air/weaken.txt, irpatch.txt).
+// Linux; tests/movies/src/airdiff.hx). The symbols are weak in AIR's modules (tools/air/weaken.txt, irpatch.txt).
 #include <stdint.h>
 #include <stddef.h>
 int strcmp(const char *, const char *);
@@ -11,7 +11,7 @@ void _ZN11FlashString3SetEPKci(FlashString *s, const char *t, int n);
 void _ZN11FlashString5ClearEv(FlashString *s);
 const char *_ZN8CTPlayer13GetOSLanguageEv(void);
 int snprintf(char *, size_t, const char *, ...);
-int host_desktop(char *buf, int n, int32_t *screen);   // airhost.js: "WIN\0Windows 10", screen width and height in pixels
+int host_desktop(char *buf, int n, int32_t *screen);   // src/player/host/system.ts: "WIN\0Windows 10", screen width and height in pixels
 
 char air_fp_version[15] = "WIN 32,0,0,465";            // Capabilities.version, $version, System.capabilities.version
 static char info[160] = "WIN"; static int32_t scr[2] = {1024, 768};

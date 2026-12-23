@@ -2,7 +2,7 @@
  * ends a slab, whose stack of fills goes into the runs of the pixel row (PaintSlab), and PaintAARuns turns the runs into pixels.
  * Same results as AIR's (air_orig_*), without its cost here: a split run copied all 384 bytes of its stacks (wasm's memory.copy
  * is a call out), every sub-scanline's stack was composited even when equal to the one below, and rows of plain translucent
- * fills went through three calls each. tools/tests/rasterfuzz compares the two. tools/air/irpatch.txt renames AIR's. */
+ * fills went through three calls each. tests/movies/src/rasterfuzz compares the two. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;

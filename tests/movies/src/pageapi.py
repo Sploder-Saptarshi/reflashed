@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes tools/tests/pageapi.swf (tools/tests/pages/api.html): a SWF 7 movie of 5 frames, 200 x 100, for the plug-in's JavaScript methods."""
+"""Writes tests/movies/pageapi.swf (tests/element/flash-api.spec.ts): a SWF 7 movie of 5 frames, 200 x 100, for the plug-in's JavaScript methods."""
 import os, struct
 def tag(c, b): return struct.pack('<HI', c << 6 | 63, len(b)) + b
 def bits(v):   # [(value, bits)]

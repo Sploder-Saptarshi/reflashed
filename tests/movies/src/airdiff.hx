@@ -1,6 +1,6 @@
 // fps=30 size=200:200 swf=32
 // AirDiff: what AIR answers differently from Flash Player (Session 82). Every line is traced; the expected output is Adobe's
-// Windows projector 32.0.0.465's (tools/tests/airdiff.txt; lines about the machine itself are left out of it).
+// Windows projector 32.0.0.465's (tests/movies/airdiff.txt; lines about the machine itself are left out of it).
 import flash.system.Capabilities;
 import flash.system.IME;
 import flash.system.System;

@@ -3,7 +3,7 @@
 // tools/air/lcabc.py makes their properties native in its copy of avmglue's ABC and gives the two constructors real
 // bodies; these thunks bind the properties (lconn.c's air_fillInMethods registers them). Field offsets are AIR's
 // armv7 layout. The built-in item switches (save, zoom, quality, ...) have no field in AIR's object: they are kept
-// here, per object, and web/ctxmenu (via air_ctxmenu_*) reads them when the menu opens.
+// here, per object, and src/player/host/menu.ts (via air_ctxmenu_*) reads them when the menu opens.
 #include <stdint.h>
 #include <stddef.h>
 
@@ -81,7 +81,7 @@ BIT(0) BIT(1) BIT(2) BIT(3) BIT(4) BIT(5) BIT(6) BIT(7)
 // ---- the menu: on a right-click AIR's View dispatches MouseEvent.CONTEXT_MENU (unless the movie listens for
 // rightMouseDown); InteractiveObject.onContextMenuEvent, on the nearest object with a contextMenu, sets itself as the
 // menu's owner (CorePlayer+1652), then calls menu.dispatchContextMenuSelect(e) and menu.display(stage, x, y), which
-// land here. The page (airhost.js) then asks air_ctxmenu_items() for what to show, and air_ctxmenu_select_item() runs an item.
+// land here. The page (src/player/host/menu.ts) then asks air_ctxmenu_items() for what to show, and air_ctxmenu_select_item() runs an item.
 void *_ZNK7avmplus18PlayerScriptObject7splayerEv(void *o);
 int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);
 _Bool _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
@@ -279,7 +279,7 @@ void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
   cm_text[cm_n] = 0;
 }
 // the menu to open as text for the page: "B<built-in bits> <the movie's version>\n", then "<index>\t<flags>\t<caption>\n" per
-// custom item, flags bit 0 separatorBefore, bit 1 enabled, bit 2 visible. The page (airhost.js) applies the caption rules.
+// custom item, flags bit 0 separatorBefore, bit 1 enabled, bit 2 visible. The page (src/player/host/menu.ts) applies the caption rules.
 const char *air_ctxmenu_items(void) { int o = cm_open; cm_open = 0; return o ? cm_text : NULL; }
 // run custom item <index> of the menu last read (MenuItemEventManagerAS2's and AS3's DispatchSelectEvent)
 int air_ctxmenu_select_item(int index) {

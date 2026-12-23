@@ -1,7 +1,7 @@
 /* The mouse cursor. AIR for iOS has none (CTPlayer::SupportsCursor and UpdateCursorImpl return false); the desktop
    player's PlatformPlayerBase::UpdateCursorImpl shows these WindowCursorType values: 2 pointing hand (buttons, links),
    3 open hand, 4 I-beam (text), 0 or 5 hidden (Mouse.hide, mouse lock), 6 the movie's own; else the arrow. tools/air/weaken.txt makes AIR's
-   two definitions weak; the page sets the element's CSS cursor (host_cursor in web/airhost.js). */
+   two definitions weak; the page sets the element's CSS cursor (host_cursor in src/player/host/cursor.ts). */
 #include <stddef.h>
 #include <stdint.h>
 void host_cursor(int type);   /* a WindowCursorType, or 100 + n: the movie's own cursor n */

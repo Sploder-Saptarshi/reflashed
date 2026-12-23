@@ -1,6 +1,6 @@
 // Threads for ActionScript Workers: AIR's own Aggregate/Isolate code gives each worker a thread with its own GC, AvmCore and
 // CTPlayer, and that thread runs here as a green thread. It has a shadow stack of its own, and a wasm stack of its own through
-// JavaScript Promise Integration: host_suspend parks it until the page's scheduler (web/airhost.js, "threads") resumes it.
+// JavaScript Promise Integration: host_suspend parks it until the page's scheduler (src/player/host/threads.ts) resumes it.
 // One thread runs at a time, so memory shared between isolates (shareable ByteArrays, the GC heap) needs no atomics.
 // A thread gives up the processor when it waits (mutex, condition, sleep, empty run loop) and, every few ms, from the
 // safepoint poll at the back edge of a loop (jit/airjit.cpp), so a worker that computes does not stop the movie.

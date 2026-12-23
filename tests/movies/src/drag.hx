@@ -1,5 +1,5 @@
 // fps=30 size=320:240
-// A drag that leaves the stage (tools/tests/dragtest.js): a button under everything starts and stops the drag of a square,
+// A drag that leaves the stage (tests/player/drag.spec.ts): a button under everything starts and stops the drag of a square,
 // as in sploder.net's creators; trace() has every mouse event with its target, and the square's place when it has moved.
 import flash.display.*; import flash.events.*;
 class Main extends Sprite {

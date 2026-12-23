@@ -1,5 +1,5 @@
 // fps=30
-// URLRequest networking test (needs the node test server: tools/tests/nettest_server.js, port 18099). Reports with trace(): "NETTEST <name> PASS|FAIL ..." and finally "NETTEST DONE <pass>/<total>".
+// URLRequest networking test (needs the node test server: tests/player/requests.spec.ts, port 18099). Reports with trace(): "NETTEST <name> PASS|FAIL ..." and finally "NETTEST DONE <pass>/<total>".
 import flash.net.*;
 import flash.events.*;
 import flash.utils.ByteArray;

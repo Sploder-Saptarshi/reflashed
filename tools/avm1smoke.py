@@ -1,4 +1,4 @@
-"""AVM1 smoke tests for the AIR player's lifted ActionScript 2 loop: python3 -I tools/avm1smoke.py -> tools/tests/avm1/t_*.swf
+"""AVM1 smoke tests for the AIR player's lifted ActionScript 2 loop: python3 -I tools/avm1smoke.py -> tests/avm1/t_*.swf
 Each SWF (version 6, no AS2 natives) runs gotoAndStop(red frame) and then, when its condition holds, gotoAndStop(green frame):
 the stage centre is green (0,204,0) when the condition holds, red when it does not (t_false must be red)."""
 import os, struct, sys

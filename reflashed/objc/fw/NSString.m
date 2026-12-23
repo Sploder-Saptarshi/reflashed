@@ -38,7 +38,7 @@ static const unsigned short cp1252[32] = {0x20ac,0x81,0x201a,0x192,0x201e,0x2026
 
 // 0x40000000 | code page: any other Windows code page (CF.m passes them on); 0 for the encodings handled here
 static unsigned fw_codepage(NSUInteger enc) { return (enc >> 28) == 4 ? enc & 0xfffffff : 0; }
-int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);   // airhost.js; units, -1 for an unknown code page
+int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);   // src/player/host/code-pages.ts; units, -1 for an unknown code page
 
 // bytes in an encoding -> UTF-16 (malloc'ed); returns length, or -1 if the encoding is unknown
 static long decode(const void *b, NSUInteger n, NSUInteger enc, unichar **out) {

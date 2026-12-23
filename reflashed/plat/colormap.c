@@ -2,7 +2,7 @@
  * and tint on bitmaps. AIR's ARM code goes through 8-bit tables; Flash Player on Intel does rows of 16 pixels or more in
  * single floats, four pixels at a time, dividing by alpha with rcpps, and only the last n % 4 pixels (or a short row) by table.
  * Translucent pixels show the difference (up to 36 levels), opaque ones by 1. Read from Flash Player 35's x86_64 code and the
- * same in the Windows projector; tools/tests/adobe/colortransform compares them. tools/air/irpatch.txt renames AIR's. */
+ * same in the Windows projector; tests/adobe/src/colortransform compares them. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
 typedef struct { uint8_t r[256], g[256], b[256], a[256], type; _Alignas(4) int16_t mul[4], add[4]; } RColorMap;   /* mul, add: B G R A */

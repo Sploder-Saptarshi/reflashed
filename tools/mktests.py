@@ -1,4 +1,4 @@
-"""Generate the regression SWFs into tools/tests/*.swf"""
+"""Generate the regression SWFs into tests/movies/*.swf"""
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from swfw import *

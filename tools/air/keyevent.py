@@ -3,7 +3,7 @@
 # enters the player and sends one key as down, press and up together. This takes a copy of it,
 # air_key_event(player, key, mode), where mode bit 1 keeps the down and press and bit 2 the up, so a key can be held,
 # and adds air_key(code, special, mode), which builds the FlashKey for the running player (AIRRuntime +52).
-# FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see airhost.js),
+# FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see src/player/host/input.ts),
 # special=0 -> code is the character.
 # Mode bits 8, 16 and 32: Shift, Control and Alt are held. Bits 6-7: where the key is (KeyboardEvent.keyLocation:
 # 0 standard, 1 left, 2 right, 3 numeric keypad); bits 8-15: its key code when the page knows it (the layout's own,

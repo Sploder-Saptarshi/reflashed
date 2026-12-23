@@ -1,4 +1,4 @@
-// the ActionScript 3 movies of tools/tests/menus.js (-D b0 to b5)
+// the ActionScript 3 movies of tests/windows/context-menus.spec.ts (-D b0 to b5)
 import flash.ui.*;
 class Menus3 { static function main() { var r = flash.Lib.current, m = new ContextMenu(); r.graphics.beginFill(0xffc800); r.graphics.drawRect(0,0,550,400);
 #if b1 r.stage.showDefaultContextMenu = false; #end

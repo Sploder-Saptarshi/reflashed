@@ -17,7 +17,10 @@
     "test": "playwright test",
     "test:ruffle": "tsx tests/ruffle/run.ts",
     "icons": "tsx scripts/icons.ts",
-    "socket-proxy": "tsx scripts/socket-proxy.ts"
+    "socket-proxy": "tsx scripts/socket-proxy.ts",
+    "play": "tsx tests/tools/play.ts",
+    "fuzz:files": "tsx tests/fuzz/files.ts",
+    "fuzz:input": "tsx tests/fuzz/input.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -35,6 +38,7 @@
     "fast-png": "^8.0.0",
     "fflate": "^0.8.4",
     "globals": "^17.15.1",
+    "node-media-server": "^4.4.7",
     "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
     "selenium-webdriver": "^4.55.0",

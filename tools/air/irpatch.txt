@@ -108,7 +108,7 @@ raster s/^define (.*)@_ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPK
 raster $a declare void @_ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPKhijP4RGBIbbS3_(ptr, ptr, i32, i32, ptr, i1 zeroext, i1 zeroext, ptr)
 Runtime s/(invoke|call) void @_ZN12ScriptPlayer20InitBugCompatibilityEN7avmplus16BugCompatibility7VersionE\((ptr %[0-9]+), i32 34\)/\1 void @air_init_bugcompat(\2, i32 34)/
 Runtime $a declare void @air_init_bugcompat(ptr, i32)
-# the box blur pass four rows at a time in SIMD128 (reflashed/plat/blur.c); AIR's stays callable for tools/tests/blurcmp.sh
+# the box blur pass four rows at a time in SIMD128 (reflashed/plat/blur.c); AIR's stays callable for tests/native/blur.spec.ts
 bmpfilters s/^define internal fastcc void @_ZL11BoxBlurPassPhiS_ijjdi\(/define fastcc void @air_orig_BoxBlurPass(/
 bmpfilters s/^define internal fastcc (zeroext i1 @_ZL13getBlurParamsdiR13blur_params_t\()/define fastcc \1/
 bmpfilters $a declare fastcc void @_ZL11BoxBlurPassPhiS_ijjdi(ptr, i32, ptr, i32, i32, i32, double, i32)
@@ -130,7 +130,7 @@ MouseProfile s/^define (.*)@_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmp
 MouseProfile $a declare void @_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(ptr, ptr)
 MouseGlue s/^define (.*)@_ZN7avmplus10MouseClass10get_cursorEv\(/define \1@air_orig_get_cursor(/
 MouseGlue $a declare ptr @_ZN7avmplus10MouseClass10get_cursorEv(ptr)
-# the SIMD row blit of reflashed/plat/blit.c in place of AIR's scalar one (kept as air_orig_PixelBlit32Ato32 for tools/tests/blitcmp.sh)
+# the SIMD row blit of reflashed/plat/blit.c in place of AIR's scalar one (kept as air_orig_PixelBlit32Ato32 for tests/native/blit.spec.ts)
 mcbmpcache s/^define internal (.*)@_ZL18PixelBlit32Ato32_CRK11BlitContext\(/define \1@air_orig_PixelBlit32Ato32(/
 mcbmpcache $a declare void @_ZL18PixelBlit32Ato32_CRK11BlitContext(ptr)
 # H.264 and AAC (reflashed/ff/airff.c, over FFmpeg): AIR for iOS leaves both to the phone's hardware. The factories below
