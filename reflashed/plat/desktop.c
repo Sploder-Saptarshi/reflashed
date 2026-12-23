@@ -5,6 +5,7 @@
 // AIR's modules (tools/air/weaken.txt, irpatch.txt).
 #include <stdint.h>
 #include <stddef.h>
+#include "../air-names.h"
 int strcmp(const char *, const char *);
 void *memcpy(void *, const void *, size_t);
 
@@ -13,9 +14,9 @@ typedef struct {
   int len, cap;
 } FlashString;
 
-void _ZN11FlashString3SetEPKci(FlashString *s, const char *t, int n);
-void _ZN11FlashString5ClearEv(FlashString *s);
-const char *_ZN8CTPlayer13GetOSLanguageEv(void);
+void FlashString_Set(FlashString *s, const char *t, int n);
+void FlashString_Clear(FlashString *s);
+const char *CTPlayer_GetOSLanguage(void);
 int snprintf(char *, size_t, const char *, ...);
 // src/player/host/system.ts: "WIN\0Windows 10", screen width and height in pixels
 int host_desktop(char *buf, int n, int32_t *screen);
@@ -46,19 +47,18 @@ static const char *manufacturer(void) {
 }
 
 // CTPlayer::GetCapabilities: System.capabilities and flash.system.Capabilities (the plug-in is a 64-bit one)
-void _ZN8CTPlayer15GetCapabilitiesEiRPKcRjS3_S2_S3_R11FlashStringS2_S3_S2_RbS6_S6_S3_(
-    int ver, const char **man, uint32_t *w, uint32_t *h, const char **color, uint32_t *aspect,
-    FlashString *os, const char **arch, uint32_t *cas, const char **lang, _Bool *ime, _Bool *p32, _Bool *p64,
-    uint32_t *dpi) {
+void CTPlayer_GetCapabilities(int ver, const char **man, uint32_t *w, uint32_t *h, const char **color,
+                              uint32_t *aspect, FlashString *os, const char **arch, uint32_t *cas,
+                              const char **lang, _Bool *ime, _Bool *p32, _Bool *p64, uint32_t *dpi) {
   *man = manufacturer();
   *w = scr[0];
   *h = scr[1];
   *color = "color";
   *aspect = 1;
-  _ZN11FlashString3SetEPKci(os, OSNAME, -1);
+  FlashString_Set(os, OSNAME, -1);
   *arch = "x86";
   *cas = 64;
-  *lang = _ZN8CTPlayer13GetOSLanguageEv();
+  *lang = CTPlayer_GetOSLanguage();
   *ime = 1;
   *p32 = 1;
   *p64 = 1;
@@ -80,9 +80,7 @@ static char *esc(char *d, char *e, const char *s) {
   return d;
 }
 
-void _ZN18SystemCapabilities21SetCapabilitiesStringEP10CorePlayerP11FlashString(const unsigned char *c,
-                                                                                void *player,
-                                                                                FlashString *out) {
+void SystemCapabilities_SetCapabilitiesString(const unsigned char *c, void *player, FlashString *out) {
   static const char *names[12] = {"A", "SA", "SV", "EV", "MP3", "AE", "VE", "ACC", "PR", "SP", "SB", "DEB"};
   char b[1024], *p = b, *e = b + sizeof b - 200;
   (void)player;
@@ -95,74 +93,73 @@ void _ZN18SystemCapabilities21SetCapabilitiesStringEP10CorePlayerP11FlashString(
   p = esc(p, e, OSNAME);
   p += snprintf(
       p, 200, "&ARCH=x86&L=%.8s%s&PR32=t&PR64=t&CAS=64&PT=%s&AVD=%c&LFD=%c&WD=%c&TLS=%c&ML=%s&DP=72",
-      _ZN8CTPlayer13GetOSLanguageEv(), strcmp(SYS, "LNX") ? "&IME=t" : "", *(char **)(c + 16),
-      c[20] ? 't' : 'f', c[21] ? 't' : 'f', c[22] ? 't' : 'f', c[23] ? 't' : 'f', *(char **)(c + 28));
-  _ZN11FlashString3SetEPKci(out, b, -1);
+      CTPlayer_GetOSLanguage(), strcmp(SYS, "LNX") ? "&IME=t" : "", *(char **)(c + 16), c[20] ? 't' : 'f',
+      c[21] ? 't' : 'f', c[22] ? 't' : 'f', c[23] ? 't' : 'f', *(char **)(c + 28));
+  FlashString_Set(out, b, -1);
 }
 
 // flash.ui.Multitouch: the page turns touches into the mouse, as Flash Player does by default; no touch or
 // gesture events
-int _ZN8CTPlayer25GetMultitouchCapabilitiesEv(void *p) {
+int CTPlayer_GetMultitouchCapabilities(void *p) {
   return 0;
 }
 
-int _ZN8CTPlayer17GetMaxTouchPointsEv(void *p) {
+int CTPlayer_GetMaxTouchPoints(void *p) {
   return 0;
 }
 
-void *_ZN7avmplus15MultitouchClass21get_supportedGesturesEv(void *c) {
+void *MultitouchClass_get_supportedGestures(void *c) {
   return 0;
 }
 
 void *air_player_string(void *cls, const char *s);
 
 // without a touchscreen it stays "none"
-void *_ZN7avmplus15MultitouchClass13get_inputModeEv(void *c) {
+void *MultitouchClass_get_inputMode(void *c) {
   return air_player_string(c, "none");
 }
 
 // flash.ui.Keyboard
-_Bool _ZN7avmplus13KeyboardClass22get_hasVirtualKeyboardEv(void *c) {
+_Bool KeyboardClass_get_hasVirtualKeyboard(void *c) {
   return 0;
 }
 
-void *_ZN7avmplus13KeyboardClass24get_physicalKeyboardTypeEv(void *c) {
+void *KeyboardClass_get_physicalKeyboardType(void *c) {
   return air_player_string(c, "alphanumeric");
 }
 
 // flash.sensors.Accelerometer: Flash Player on a computer makes one, but it is muted and isSupported says no
-_Bool _ZN7avmplus18AccelerometerClass15get_isSupportedEv(void *c) {
+_Bool AccelerometerClass_get_isSupported(void *c) {
   return 0;
 }
 
-_Bool _ZN26CTAccelerometerEventSource7IsMutedEv(void *s) {
+_Bool CTAccelerometerEventSource_IsMuted(void *s) {
   return 1;
 }
 
 // AvmCore::internStringUTF8 through the class closure's VTable -> Traits -> core (armv7 layout)
-void *_ZN7avmplus7AvmCore16internStringUTF8EPKcibb(void *core, const char *s, int n, _Bool constant,
-                                                   _Bool strict);
+void *AvmCore_internStringUTF8(void *core, const char *s, int n, _Bool constant, _Bool strict);
 
 void *air_player_string(void *cls, const char *s) {
   char *vt = *(char **)((char *)cls + 8), *tr = *(char **)(vt + 20);
-  return _ZN7avmplus7AvmCore16internStringUTF8EPKcibb(*(void **)(tr + 4), s, -1, 0, 1);
+  return AvmCore_internStringUTF8(*(void **)(tr + 4), s, -1, 0, 1);
 }
 
 // new Clipboard(): only generalClipboard is there for a web movie (IllegalOperationError #2178)
 void *air_orig_get_generalClipboard(void *cls);
-void _ZN7avmplus8Toplevel26throwIllegalOperationErrorEi(void *toplevel, int id);
+void Toplevel_throwIllegalOperationError(void *toplevel, int id);
 static int general_clipboard;
 
-void *_ZN7avmplus14ClipboardClass20get_generalClipboardEv(void *cls) {
+void *ClipboardClass_get_generalClipboard(void *cls) {
   general_clipboard = 1;
   void *r = air_orig_get_generalClipboard(cls);
   general_clipboard = 0;
   return r;
 }
 
-void _ZN7avmplus14ClipboardClass22preCreateInstanceCheckEPNS_12ClassClosureE(void *cls) {
+void ClipboardClass_preCreateInstanceCheck(void *cls) {
   if (!general_clipboard) {
-    _ZN7avmplus8Toplevel26throwIllegalOperationErrorEi(*(void **)(*(char **)((char *)cls + 8) + 4), 2178);
+    Toplevel_throwIllegalOperationError(*(void **)(*(char **)((char *)cls + 8) + 4), 2178);
   }
 }
 
@@ -170,7 +167,7 @@ void _ZN7avmplus14ClipboardClass22preCreateInstanceCheckEPNS_12ClassClosureE(voi
 // clipboard?" for the formats getter that tools/air/airstubs.py writes
 int host_clipboard_get(char *buf, int n);
 
-_Bool _ZN7avmplus15ClipboardObject23get_supportsFilePromiseEv(void *c) {
+_Bool ClipboardObject_get_supportsFilePromise(void *c) {
   char b;
   (void)c;
   return host_clipboard_get(&b, 1) > 0;

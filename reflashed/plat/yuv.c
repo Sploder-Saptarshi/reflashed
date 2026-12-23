@@ -5,6 +5,7 @@
  * none). The two differ by up to 2/255. Full-range luma is multiplied by 129/128 on the desktop, not 1. */
 #include <stdint.h>
 #include <wasm_simd128.h>
+#include "../air-names.h"
 
 typedef struct {
   uint32_t y[256], v[256], u[256];
@@ -112,18 +113,14 @@ static void row(const conv *c, int w, const uint8_t *Y, const uint8_t *U, const 
   }
 }
 
-void _Z22ConvertYUV12ToRGBASpanP16ColorConverter_tiiiiPKhS2_S2_Pjill(const conv *c, int w, int h, int ys,
-                                                                     int uvs, const uint8_t *Y,
-                                                                     const uint8_t *U, const uint8_t *V,
-                                                                     uint32_t *out, int n, int x, int y) {
+void ConvertYUV12ToRGBASpan(const conv *c, int w, int h, int ys, int uvs, const uint8_t *Y, const uint8_t *U,
+                            const uint8_t *V, uint32_t *out, int n, int x, int y) {
   y >>= 16;
   row(c, w, Y + y * ys, U + y / 2 * uvs, V + y / 2 * uvs, out, x >> 16, n);
 }
 
-void _Z18ConvertYUV12ToBGRAP16ColorConverter_tiiiiPKhS2_S2_P9SMImage_tl(const conv *c, int w, int h, int ys,
-                                                                        int uvs, const uint8_t *Y,
-                                                                        const uint8_t *U, const uint8_t *V,
-                                                                        const image *m, int unused) {
+void ConvertYUV12ToBGRA(const conv *c, int w, int h, int ys, int uvs, const uint8_t *Y, const uint8_t *U,
+                        const uint8_t *V, const image *m, int unused) {
   for (int y = 0; y < h; y++) {
     simd_run(c, Y + y * ys, U + y / 2 * uvs, V + y / 2 * uvs,
              (uint32_t *)(m->bits + (m->flipped ? h - 1 - y : y) * m->rowbytes), 0, w);
@@ -136,9 +133,8 @@ void _Z18ConvertYUV12ToBGRAP16ColorConverter_tiiiiPKhS2_S2_P9SMImage_tl(const co
 void air_orig_MipMapHelper(const uint8_t *in, int stride, int type, uint8_t *out, int outStride,
                            const int32_t *r, const void *colors);
 
-void _Z12MipMapHelperPKhi11EBitmapTypePhiRK5SRECTP11SColorTable(const uint8_t *in, int stride, int type,
-                                                                uint8_t *out, int outStride, const int32_t *r,
-                                                                const void *colors) {
+void MipMapHelper(const uint8_t *in, int stride, int type, uint8_t *out, int outStride, const int32_t *r,
+                  const void *colors) {
   if (type != 5) {
     air_orig_MipMapHelper(in, stride, type, out, outStride, r, colors);
     return;

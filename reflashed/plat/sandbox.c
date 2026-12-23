@@ -14,6 +14,7 @@
 // other files relative to it). The sandbox itself (Security.sandboxType "remote" instead of "application") is
 // an irpatch of SecurityContext.
 #include <stdint.h>
+#include "../air-names.h"
 
 static int pre(const char *s, const char *p) {
   while (*p) {
@@ -36,9 +37,9 @@ void *air_orig_get_url(void *self);
 void *air_orig_get_loaderURL(void *self);
 int host_map_url(const char *p, int n, char *out, int cap);
 // (ARM C++ ABI: constructors and destructors return this)
-void *_ZN7avmplus12StUTF8StringC1EPNS_6StringE(void *st, void *s);
-void *_ZN7avmplus12StUTF8StringD1Ev(void *st);
-void *_ZN7avmplus7AvmCore13newStringUTF8EPKcib(void *core, const char *s, int len, _Bool strict);
+void *StUTF8String_construct(void *st, void *s);
+void *StUTF8String_destroy(void *st);
+void *AvmCore_newStringUTF8(void *core, const char *s, int len, _Bool strict);
 
 // ScriptObject: vtable at 8; VTable: traits at 20; Traits: core at 4 (AIR's armv7 layouts,
 // $W/layout/map.json)
@@ -56,45 +57,45 @@ static void *map(void *self, void *s) {
     int n;
   } st;
 
-  _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&st, s);
+  StUTF8String_construct(&st, s);
   void *r = s;
   if (st.n >= 5 && st.p[0] == 'a' && st.p[1] == 'p' && st.p[2] == 'p' && st.p[3] == ':' && st.p[4] == '/') {
     static char buf[4096];
     int n = host_map_url(st.p, st.n, buf, sizeof buf);
     if (n > 0 && n < (int)sizeof buf) {
-      r = _ZN7avmplus7AvmCore13newStringUTF8EPKcib(core_of(self), buf, n, 0);
+      r = AvmCore_newStringUTF8(core_of(self), buf, n, 0);
     }
   }
-  _ZN7avmplus12StUTF8StringD1Ev(&st);
+  StUTF8String_destroy(&st);
   return r;
 }
 
-void *_ZN7avmplus16LoaderInfoObject7get_urlEv(void *self) {
+void *LoaderInfoObject_get_url(void *self) {
   return map(self, air_orig_get_url(self));
 }
 
-void *_ZN7avmplus16LoaderInfoObject13get_loaderURLEv(void *self) {
+void *LoaderInfoObject_get_loaderURL(void *self) {
   return map(self, air_orig_get_loaderURL(self));
 }
 
 int air_orig_GetContextForURLCore(void *t, void *url, int a, _Bool b, _Bool c, int opt, int sp, _Bool d,
                                   int dl, _Bool e);
-void _ZN13UrlResolution3SetEPKcPKS_b(void *u, const char *s, const void *base, _Bool f);
+void UrlResolution_Set(void *u, const char *s, const void *base, _Bool f);
 // A file the visitor opened (its address is file:///<name>) is trusted, as every movie the standalone player
 // opens: without that a movie with the "use network" bit has no local files and the others no network, and
 // many refuse to start.
-unsigned char *_ZN11CoreGlobals19GetLocalEnforcementEv(void *globals);
+unsigned char *CoreGlobals_GetLocalEnforcement(void *globals);
 
-int _ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb(
-    void *t, void *url, int a, _Bool b, _Bool c, int opt, int sp, _Bool d, int dl, _Bool e) {
+int SecurityContextTable_GetContextForURLCore(void *t, void *url, int a, _Bool b, _Bool c, int opt, int sp,
+                                              _Bool d, int dl, _Bool e) {
   const char *u = url ? *(const char **)url : 0;  // UrlResolution: its URL text first
   if (u && pre(u, "app:/")) {
     static char buf[4096];
     int n = host_map_url(u, slen(u), buf, sizeof buf);
     if (n > 0 && n < (int)sizeof buf && !pre(buf, "app:")) {
-      _ZN13UrlResolution3SetEPKcPKS_b(url, buf, 0, 0);
+      UrlResolution_Set(url, buf, 0, 0);
       if (pre(buf, "file:")) {
-        _ZN11CoreGlobals19GetLocalEnforcementEv(*(void **)t)[0] = 0;
+        CoreGlobals_GetLocalEnforcement(*(void **)t)[0] = 0;
       }
     }
   }
@@ -109,7 +110,7 @@ int _ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19Securit
 // security domain's, which ApplicationDomain.currentDomain returns) when Runtime::initCommon would replace it
 // on the runtime's root player: that one is kept, and runtime::playContent's player, the one the movie runs
 // in, gets it too (both writes go through here: tools/air/irpatch.txt, Runtime / CTContentPlayer).
-void _ZN4MMgc2GC12WriteBarrierEPKvS2_(const void *addr, const void *value);
+void GC_WriteBarrier(const void *addr, const void *value);
 static void *root_env;
 
 void air_root_domainenv(void **slot, void *env) {
@@ -119,31 +120,29 @@ void air_root_domainenv(void **slot, void *env) {
     }
     return;
   }
-  _ZN4MMgc2GC12WriteBarrierEPKvS2_(slot, root_env ? root_env : env);
+  GC_WriteBarrier(slot, root_env ? root_env : env);
 }
 
 // ActionScript API versions (tools/air/irpatch.txt, PlayerAvmCore). AIR's CorePlayer keeps the movie's
 // version in the AIR series (AIR_3_3 for a SWF 16 movie). Its Flash Player twin is the FP version whose AIR
 // equivalent it is (kApiVersionSeriesTransfer[f][0] == v: SWF_16 for AIR_3_3), or else the newest FP version
 // before it. The VM's own version (VM_INTERNAL, the last) stays as it is.
-extern const int _ZN7avmplus25kApiVersionSeriesTransferE[][2];
-extern const unsigned _ZN7avmplus27kApiVersionSeriesMembershipE[];
+extern const int kApiVersionSeriesTransfer[][2];
+extern const unsigned kApiVersionSeriesMembership[];
 int air_orig_getDefaultAPI(void *core);
 
-int _ZN7avmplus13PlayerAvmCore13getDefaultAPIEv(void *core) {
+int PlayerAvmCore_getDefaultAPI(void *core) {
   int v = air_orig_getDefaultAPI(core), f;
-  if (!(_ZN7avmplus27kApiVersionSeriesMembershipE[v] & 1) ||
-      (_ZN7avmplus27kApiVersionSeriesMembershipE[v] & 2)) {
+  if (!(kApiVersionSeriesMembership[v] & 1) || (kApiVersionSeriesMembership[v] & 2)) {
     return v;
   }
   for (f = v; f > 0; f--) {
-    if ((_ZN7avmplus27kApiVersionSeriesMembershipE[f] & 2) &&
-        _ZN7avmplus25kApiVersionSeriesTransferE[f][0] == v) {
+    if ((kApiVersionSeriesMembership[f] & 2) && kApiVersionSeriesTransfer[f][0] == v) {
       return f;
     }
   }
   for (f = v; f > 0; f--) {
-    if (_ZN7avmplus27kApiVersionSeriesMembershipE[f] & 2) {
+    if (kApiVersionSeriesMembership[f] & 2) {
       return f;
     }
   }

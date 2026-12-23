@@ -4,6 +4,7 @@
  * next pixel as the right one and the 16 bit fraction as a signed number, so that from half way on they
  * extrapolate from the left one. */
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   int32_t x, y;
@@ -16,33 +17,33 @@ typedef struct {
   void **video;
 } blt; /* RColor, SBitmapCore, VideoDecompressor */
 
-int _ZN17VideoDecompressor8BlitTo32ElliPj(void *v, int x, int y, int n, uint32_t *out);
-int _ZN17VideoDecompressor14BlitTo32SingleEllPj(void *v, int x, int y, uint32_t *out);
-void *_ZN17VideoDecompressor10BlitBufferEii(void *v, int bytes, int slot);
-int _ZN17VideoDecompressor11BlitNewLineEiii(void *v, int key, int n, int slot);
+int VideoDecompressor_BlitTo32(void *v, int x, int y, int n, uint32_t *out);
+int VideoDecompressor_BlitTo32Single(void *v, int x, int y, uint32_t *out);
+void *VideoDecompressor_BlitBuffer(void *v, int bytes, int slot);
+int VideoDecompressor_BlitNewLine(void *v, int key, int n, int slot);
 
 static inline uint8_t mix(int a, int b, int f) {
   a += ((b - a) * f) >> 16;
   return a < 0 ? 0 : a > 255 ? 255 : a;
 }
 
-void _ZN7CRaster12BltCodecto32ERK7BltInfoR6SPOINTiPj(const blt *b, point *p, int n, uint32_t *out) {
+void CRaster_BltCodecto32(const blt *b, point *p, int n, uint32_t *out) {
   if (b->dy || b->dx < 0) {
     for (int i = 0; i < n; i++, p->x += b->dx, p->y += b->dy) {
-      _ZN17VideoDecompressor14BlitTo32SingleEllPj(*b->video, p->x >> 16, p->y >> 16, out + i);
+      VideoDecompressor_BlitTo32Single(*b->video, p->x >> 16, p->y >> 16, out + i);
     }
     return;
   }
   int x = p->x, x0 = x >> 16, step = b->dx, end = x + n * step;
   p->x = end;
   if (end >> 16 == x0 + n) {
-    _ZN17VideoDecompressor8BlitTo32ElliPj(*b->video, x, p->y, n, out);
+    VideoDecompressor_BlitTo32(*b->video, x, p->y, n, out);
     return;
   }
   int m = ((end + 65535) >> 16) - x0, slot = *(int *)(*(uint8_t **)(b->color + 20) + 332);
-  uint8_t *line = _ZN17VideoDecompressor10BlitBufferEii(*b->video, m * 8, slot), *o = (uint8_t *)out;
-  if (_ZN17VideoDecompressor11BlitNewLineEiii(*b->video, (x & -65536) | (uint32_t)p->y >> 16, m, slot)) {
-    _ZN17VideoDecompressor8BlitTo32ElliPj(*b->video, x, p->y, m, (uint32_t *)line);
+  uint8_t *line = VideoDecompressor_BlitBuffer(*b->video, m * 8, slot), *o = (uint8_t *)out;
+  if (VideoDecompressor_BlitNewLine(*b->video, (x & -65536) | (uint32_t)p->y >> 16, m, slot)) {
+    VideoDecompressor_BlitTo32(*b->video, x, p->y, m, (uint32_t *)line);
   }
   while (n * 2 <= m) { /* half size and less: average pairs first */
     m /= 2;

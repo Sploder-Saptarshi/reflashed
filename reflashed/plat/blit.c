@@ -3,6 +3,7 @@
  * bit for bit, also for colours above their alpha; runs of four transparent or four opaque pixels skip it. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   uint32_t *dst;
@@ -22,7 +23,7 @@ static inline uint32_t over(uint32_t d, uint32_t s) {
          ((((d >> 8) & 0xff00ff) * k & 0xff00ff00) + (s & 0xff00ff00));
 }
 
-void _ZL18PixelBlit32Ato32_CRK11BlitContext(const blit *c) {
+void PixelBlit32Ato32_C(const blit *c) {
   uint32_t *d = c->dst;
   const uint32_t *s = c->src;
   int n = c->n, i = 0;

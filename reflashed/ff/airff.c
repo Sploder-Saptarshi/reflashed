@@ -9,11 +9,12 @@
 #include "libavutil/channel_layout.h"
 #include "libavutil/mem.h"
 #include "libavutil/pixdesc.h"
+#include "../air-names.h"
 
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);  // opts 1: zeroed
-void _ZN4MMgc12SystemDeleteEPv(void *p);
-#define SysNew(n) _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(n, 1)
-#define SysDelete _ZN4MMgc12SystemDeleteEPv
+void *SystemNew(unsigned long n, int opts);  // opts 1: zeroed
+void SystemDelete(void *p);
+#define SysNew(n) SystemNew(n, 1)
+#define SysDelete SystemDelete
 
 // ---------------------------------------------------------------- H.264
 // Payload {vtable: [3] Release; type 4: 9 video, 12 codec change; timestamp 8; size 12; data 20 (an FLV video
@@ -65,14 +66,13 @@ typedef struct {  // FlashVideo::SyncVideoAdapterBase, 124 bytes, then ours
 
 _Static_assert(__builtin_offsetof(H264, cc) == 124, "SyncVideoAdapterBase");
 
-extern void *_ZTVN10FlashVideo17SorensonSWAdapterE[];
-void *_ZN10FlashVideo20SyncVideoAdapterBaseC2EP8CTPlayer(void *t, void *player);
-void *_ZN10FlashVideo20SyncVideoAdapterBaseD2Ev(void *t);
-void _ZN10FlashVideo20SyncVideoAdapterBase4SeekEi(void *t, int ms);
-void _ZN10FlashVideo20SyncVideoAdapterBase9NotifyEOFEv(void *t);
-_Bool _ZN10FlashVideo23CreateAndFillVideoFrameERNS_10VideoFrameEP20DecompressorInstancePNS_17VideoClassFactoryEiib(
-    VideoFrame *f, void *inst, void *factory, int w, int h, _Bool copy);
-void *_ZN11FlashStringaSEPKc(void *s, const char *c);
+extern void *SorensonSWAdapter_vtable[];
+void *SyncVideoAdapterBase_constructBase(void *t, void *player);
+void *SyncVideoAdapterBase_destroyBase(void *t);
+void SyncVideoAdapterBase_Seek(void *t, int ms);
+void SyncVideoAdapterBase_NotifyEOF(void *t);
+_Bool CreateAndFillVideoFrame(VideoFrame *f, void *inst, void *factory, int w, int h, _Bool copy);
+void *FlashString_assign(void *s, const char *c);
 void air_coro_soon(void);  // plat/threads.c: the running thread's next sleep ends at once
 
 // The browser's own decoder (WebCodecs, src/player/host/video-decoder.ts host_vdec_*): the GPU's, as Flash
@@ -162,7 +162,7 @@ static void *h264_d1(H264 *t) {
   av_frame_free(&t->pic);
   av_freep(&t->extra);
   av_freep(&t->flat);
-  return _ZN10FlashVideo20SyncVideoAdapterBaseD2Ev(t);
+  return SyncVideoAdapterBase_destroyBase(t);
 }
 
 static void h264_d0(H264 *t) {
@@ -402,9 +402,7 @@ static _Bool h264_picture(H264 *t, VideoFrame *out, int w, int h, uint8_t **plan
                     : matrix == AVCOL_SPC_FCC                                    ? 3
                                                                                  : 1;
   out->full = full;
-  _Bool ok =
-      _ZN10FlashVideo23CreateAndFillVideoFrameERNS_10VideoFrameEP20DecompressorInstancePNS_17VideoClassFactoryEiib(
-          out, &inst, t->factory, w, h, 1);
+  _Bool ok = CreateAndFillVideoFrame(out, &inst, t->factory, w, h, 1);
   out->width = w;
   out->height = h;
   out->ts = pts;
@@ -454,7 +452,7 @@ static _Bool h264_hwframe(H264 *t, VideoFrame *out) {
   }
   if (r == 2 && !t->eof) {
     t->eof = 1;
-    _ZN10FlashVideo20SyncVideoAdapterBase9NotifyEOFEv(t);
+    SyncVideoAdapterBase_NotifyEOF(t);
   }
   if (r < 0) {
     if (t->draining && !t->eof) {
@@ -479,7 +477,7 @@ static _Bool h264_getframe(H264 *t, int ts, VideoFrame *out, _Bool b) {
     int r = avcodec_receive_frame(t->cc, t->pic);
     if (r == AVERROR_EOF && t->draining && !t->eof) {
       t->eof = 1;
-      _ZN10FlashVideo20SyncVideoAdapterBase9NotifyEOFEv(t);
+      SyncVideoAdapterBase_NotifyEOF(t);
     }
     if (r == AVERROR(EAGAIN)) {
       if (h264_replay(t)) {
@@ -527,7 +525,7 @@ static _Bool h264_getframe(H264 *t, int ts, VideoFrame *out, _Bool b) {
 // (h264_getframe)
 static void h264_eof(H264 *t) {
   if (!t->cc) {
-    _ZN10FlashVideo20SyncVideoAdapterBase9NotifyEOFEv(t);
+    SyncVideoAdapterBase_NotifyEOF(t);
     return;
   }
   if (!t->draining) {
@@ -537,7 +535,7 @@ static void h264_eof(H264 *t) {
 }
 
 static void h264_seek(H264 *t, int ms) {
-  _ZN10FlashVideo20SyncVideoAdapterBase4SeekEi(t, ms);
+  SyncVideoAdapterBase_Seek(t, ms);
   if (t->hw) {
     drop_all(t);
     if (t->extra) {
@@ -559,7 +557,7 @@ static void h264_seek(H264 *t, int ms) {
 }
 
 static _Bool h264_name(H264 *t, void *s) {
-  _ZN11FlashStringaSEPKc(s, "H.264");
+  FlashString_assign(s, "H.264");
   return 1;
 }
 
@@ -574,7 +572,7 @@ static _Bool h264_init(H264 *t) {
 static void *h264_new(void *player) {
   static void *vt[27];
   if (!vt[0]) {
-    memcpy(vt, _ZTVN10FlashVideo17SorensonSWAdapterE + 2, sizeof vt);
+    memcpy(vt, SorensonSWAdapter_vtable + 2, sizeof vt);
     vt[0] = h264_d1;
     vt[1] = h264_d0;
     vt[6] = h264_consume;
@@ -588,7 +586,7 @@ static void *h264_new(void *player) {
     av_log_set_level(AV_LOG_QUIET);
   }
   H264 *t = SysNew(sizeof *t);
-  _ZN10FlashVideo20SyncVideoAdapterBaseC2EP8CTPlayer(t, player);
+  SyncVideoAdapterBase_constructBase(t, player);
   t->vt = vt;
   t->pkt = av_packet_alloc();
   t->pic = av_frame_alloc();
@@ -598,8 +596,7 @@ static void *h264_new(void *player) {
 
 void *air_orig_CreateAsyncDecoder(void *factory, int codec, int audio);
 
-void *_ZN21VideoClassFactoryImpl18CreateAsyncDecoderEN10FlashVideo11VideoCodecsENS0_11AudioCodecsE(
-    void *factory, int codec, int audio) {
+void *VideoClassFactoryImpl_CreateAsyncDecoder(void *factory, int codec, int audio) {
   void *d = air_orig_CreateAsyncDecoder(factory, codec, audio);
   return d || codec != 7 || audio != 2048 ? d : h264_new(0);
 }
@@ -607,8 +604,7 @@ void *_ZN21VideoClassFactoryImpl18CreateAsyncDecoderEN10FlashVideo11VideoCodecsE
 // AsyncAVDecoder::GetCapabilities {video codecs 0, room 4, count 8, audio codecs 12, ...}: H.264 as well
 _Bool air_orig_AVGetCapabilities(void *t, void *factory, void *caps);
 
-_Bool _ZN10FlashVideo14AsyncAVDecoder15GetCapabilitiesEPNS_17VideoClassFactoryERNS_13IVideoDecoder12CapabilitiesE(
-    void *t, void *factory, void *caps) {
+_Bool AsyncAVDecoder_GetCapabilities(void *t, void *factory, void *caps) {
   _Bool r = air_orig_AVGetCapabilities(t, factory, caps);
   int *c = caps;
   if (c[1] > c[2]) {
@@ -657,11 +653,11 @@ typedef struct {
 } Aac;
 
 _Static_assert(__builtin_offsetof(Aac, hist) == 16 && __builtin_offsetof(Aac, player) == 284, "CSoundDecomp");
-extern void *_ZTV12CSoundDecomp[];
-void *_ZN12CSoundDecompD2Ev(void *t);
-int _ZNK12CSoundDecomp16GetResamplePhaseEi(void *t, int rate);
-void _ZN12CSoundDecomp12createFilterEddi(void *t, double out, double in, int phases);
-void _ZN12CSoundDecomp6filterEPKfRfS2_(void *t, const float *bank, float *l, float *r);
+extern void *CSoundDecomp_vtable[];
+void *CSoundDecomp_destroyBase(void *t);
+int CSoundDecomp_GetResamplePhase(void *t, int rate);
+void CSoundDecomp_createFilter(void *t, double out, double in, int phases);
+void CSoundDecomp_filter(void *t, const float *bank, float *l, float *r);
 
 static void *aac_d1(Aac *t) {
   avcodec_free_context(&t->cc);
@@ -669,7 +665,7 @@ static void *aac_d1(Aac *t) {
   av_frame_free(&t->pic);
   av_freep(&t->config);
   av_freep(&t->buf);
-  return _ZN12CSoundDecompD2Ev(t);
+  return CSoundDecomp_destroyBase(t);
 }
 
 static void aac_d0(Aac *t) {
@@ -746,9 +742,9 @@ static int aac_frame(Aac *t, const uint8_t *d, int n) {
   int rate = t->info[0].rate;
   if (rate != t->bankRate) {
     t->bankRate = rate;
-    int ph = _ZNK12CSoundDecomp16GetResamplePhaseEi(t, rate);
+    int ph = CSoundDecomp_GetResamplePhase(t, rate);
     if (ph > 0) {
-      _ZN12CSoundDecomp12createFilterEddi(t, 44100, rate, ph);
+      CSoundDecomp_createFilter(t, 44100, rate, ph);
     }
   }
   return sum;
@@ -818,7 +814,7 @@ static int aac_read(Aac *t, short *out, int want) {
   float *d = t->buf;
   int left = want;
   double rate = t->info[0].rate,
-         scale = 2.2675736961451248e-05 * _ZNK12CSoundDecomp16GetResamplePhaseEi(t, t->info[0].rate);
+         scale = 2.2675736961451248e-05 * CSoundDecomp_GetResamplePhase(t, t->info[0].rate);
   while (t->ninfo > 0 && left > 0) {
     int ch = t->info[0].ch, n = t->info[0].n;
     while (n > 0 && left > 0) {
@@ -835,8 +831,7 @@ static int aac_read(Aac *t, short *out, int want) {
       }
       float l, r;
       if (scale != 0 && t->bank) {
-        _ZN12CSoundDecomp6filterEPKfRfS2_(t, t->bank + 32 * __builtin_lrint((t->pos + 44100) * scale), &l,
-                                          &r);
+        CSoundDecomp_filter(t, t->bank + 32 * __builtin_lrint((t->pos + 44100) * scale), &l, &r);
       } else {
         int i = (t->idx & 31) * 2;
         l = t->hist[i];
@@ -886,7 +881,7 @@ static void *aac_vt[15];
 
 static void *aac_new(void) {
   if (!aac_vt[0]) {
-    memcpy(aac_vt, _ZTV12CSoundDecomp + 2, sizeof aac_vt);
+    memcpy(aac_vt, CSoundDecomp_vtable + 2, sizeof aac_vt);
     aac_vt[0] = aac_setup;
     aac_vt[2] = aac_decompress;
     aac_vt[9] = aac_d1;
@@ -903,7 +898,7 @@ static void *aac_new(void) {
 
 void *air_orig_CreateCoreSoundDecompressor(int fmt);
 
-void *_Z27CreateCoreSoundDecompressori(int fmt) {
+void *CreateCoreSoundDecompressor(int fmt) {
   return fmt >> 4 == 10 ? aac_new() : air_orig_CreateCoreSoundDecompressor(fmt);
 }
 
@@ -911,7 +906,7 @@ void *_Z27CreateCoreSoundDecompressori(int fmt) {
 // the other
 void *air_orig_DecompressorSelect(void **list, int fmt, _Bool create);
 
-void *_ZN16DecompressorList6SelectEib(void **list, int fmt, _Bool create) {
+void *DecompressorList_Select(void **list, int fmt, _Bool create) {
   int f = fmt >> 4;
   Aac *d = list[5];
   if (d && create && (f == 10 ? d->vt != aac_vt : f == 11 && d->vt == aac_vt)) {

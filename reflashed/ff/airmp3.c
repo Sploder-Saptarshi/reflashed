@@ -7,6 +7,7 @@
 #include "libavcodec/avcodec.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/mem.h"
+#include "../air-names.h"
 
 // what the last sync found; SEARCH: no frame yet, MORE: the next one isn't whole
 enum { OK, SEARCH, LOST, MORE, END };
@@ -89,7 +90,7 @@ static int sync(Mp3 *t) {
   return t->state;
 }
 
-void _ZN18PlatformMp3Decoder4InitEv(Mp3 *t) {
+void PlatformMp3Decoder_Init(Mp3 *t) {
   t->n = 0;
   t->eof = 0;
   t->state = SEARCH;
@@ -99,7 +100,7 @@ void _ZN18PlatformMp3Decoder4InitEv(Mp3 *t) {
   }
 }
 
-Mp3 *_ZN18PlatformMp3DecoderC1Ev(Mp3 *t) {
+Mp3 *PlatformMp3Decoder_construct(Mp3 *t) {
   memset(t, 0, sizeof *t);
   t->cc = avcodec_alloc_context3(avcodec_find_decoder_by_name("mp3float"));
   t->cc->err_recognition = AV_EF_CRCCHECK | AV_EF_EXPLODE;
@@ -114,7 +115,7 @@ Mp3 *_ZN18PlatformMp3DecoderC1Ev(Mp3 *t) {
   return t;
 }
 
-Mp3 *_ZN18PlatformMp3DecoderD1Ev(Mp3 *t) {
+Mp3 *PlatformMp3Decoder_destroy(Mp3 *t) {
   avcodec_free_context(&t->cc);
   av_packet_free(&t->pkt);
   av_frame_free(&t->pic);
@@ -122,11 +123,11 @@ Mp3 *_ZN18PlatformMp3DecoderD1Ev(Mp3 *t) {
   return t;
 }
 
-void _ZN18PlatformMp3Decoder6FinishEv(Mp3 *t) {
+void PlatformMp3Decoder_Finish(Mp3 *t) {
   (void)t;
 }
 
-int _ZN18PlatformMp3Decoder6RefillEiPh(Mp3 *t, int n, const uint8_t *d) {
+int PlatformMp3Decoder_Refill(Mp3 *t, int n, const uint8_t *d) {
   if (n > ROOM - t->n) {
     n = ROOM - t->n;
   }
@@ -138,14 +139,14 @@ int _ZN18PlatformMp3Decoder6RefillEiPh(Mp3 *t, int n, const uint8_t *d) {
   return n;
 }
 
-void _ZN18PlatformMp3Decoder23SourceBufferReallocatedEPKhiPh(Mp3 *t, const uint8_t *o, int n, uint8_t *d) {
+void PlatformMp3Decoder_SourceBufferReallocated(Mp3 *t, const uint8_t *o, int n, uint8_t *d) {
   (void)t;
   (void)o;
   (void)n;
   (void)d;
 }
 
-_Bool _ZN18PlatformMp3Decoder16IsSrcBufferInUseEPKhj(Mp3 *t, const uint8_t *d, unsigned n) {
+_Bool PlatformMp3Decoder_IsSrcBufferInUse(Mp3 *t, const uint8_t *d, unsigned n) {
   (void)t;
   (void)d;
   (void)n;
@@ -153,8 +154,7 @@ _Bool _ZN18PlatformMp3Decoder16IsSrcBufferInUseEPKhj(Mp3 *t, const uint8_t *d, u
 }
 
 // 0: a frame; 1: needs more data; 2: lost the stream; 4: at the end; 3: broken
-int _ZN18PlatformMp3Decoder6DecodeEPhiPiS1_S1_(Mp3 *t, short *out, int room, int *written, int *rate,
-                                               int *ch) {
+int PlatformMp3Decoder_Decode(Mp3 *t, short *out, int room, int *written, int *rate, int *ch) {
   int samples, r, c, s = sync(t);
   *written = 0;
   if (s == SEARCH || s == MORE) {
@@ -202,6 +202,6 @@ int _ZN18PlatformMp3Decoder6DecodeEPhiPiS1_S1_(Mp3 *t, short *out, int room, int
 // ran dry. CMp3Decomp: offset 296 is the position in the source, 328 the source
 int air_mp3_decode(Mp3 *t, short *out, int room, int *written, int *rate, int *ch, uint8_t *d, int len) {
   int *pos = (int *)(d + 296);
-  *pos += _ZN18PlatformMp3Decoder6RefillEiPh(t, len - *pos, *(uint8_t **)(d + 328) + *pos);
-  return _ZN18PlatformMp3Decoder6DecodeEPhiPiS1_S1_(t, out, room, written, rate, ch);
+  *pos += PlatformMp3Decoder_Refill(t, len - *pos, *(uint8_t **)(d + 328) + *pos);
+  return PlatformMp3Decoder_Decode(t, out, room, written, rate, ch);
 }

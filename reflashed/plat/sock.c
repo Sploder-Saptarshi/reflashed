@@ -8,6 +8,7 @@
 // non-blocking.
 #include <stddef.h>
 #include <stdint.h>
+#include "../air-names.h"
 #define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 IMPORT("host_sock_open") int host_sock_open(const char *host, int port, int tls);  // 0: no way there
 // 0 connecting, 1 open, 2 refused, 3 closed again
@@ -365,7 +366,7 @@ long recvfrom_(int s, void *b, unsigned long n, int f, void *a, unsigned *l) {
 // SecureSocket: the proxy speaks TLS to the server (host_sock_open's tls), so what goes through here is plain
 // data already. State 1 of PlatformSecureSocket (offset 960; 2 and 3 are its own TLS session's) sends and
 // receives as PlatformSocket does
-int _ZN20PlatformSecureSocket11InitiateSSLEPKc(void *s, const char *host) {
+int PlatformSecureSocket_InitiateSSL(void *s, const char *host) {
   (void)host;
   *(int *)((char *)s + 960) = 1;
   return 0;
@@ -395,7 +396,7 @@ _Bool air_sock_wait_recv(void *s) {
   return 1;
 }
 
-_Bool _ZN11CTSSLSocket7ConnectEPKcib(void *s, const char *host, int port, _Bool b) {
+_Bool CTSSLSocket_Connect(void *s, const char *host, int port, _Bool b) {
   (void)host;
   (void)port;
   (void)b;
@@ -409,11 +410,11 @@ _Bool _ZN11CTSSLSocket7ConnectEPKcib(void *s, const char *host, int port, _Bool 
 }
 
 // SSLConnectionResult
-int _ZN11CTSSLSocket10ConnectSSLEPKcib(void *s, const char *host, int port, _Bool b) {
-  return _ZN11CTSSLSocket7ConnectEPKcib(s, host, port, b) ? 10 : 0;
+int CTSSLSocket_ConnectSSL(void *s, const char *host, int port, _Bool b) {
+  return CTSSLSocket_Connect(s, host, port, b) ? 10 : 0;
 }
 
-int _ZN11CTSSLSocket7ReceiveEPci(void *s, void *p, int n) {
+int CTSSLSocket_Receive(void *s, void *p, int n) {
   if (!ID(s)) {
     return -1;
   }
@@ -421,11 +422,11 @@ int _ZN11CTSSLSocket7ReceiveEPci(void *s, void *p, int n) {
   return k < 0 ? -1 : k ? host_sock_recv(ID(s), p, n) : 0;
 }
 
-int _ZN11CTSSLSocket4SendEPKci(void *s, const void *p, int n) {
+int CTSSLSocket_Send(void *s, const void *p, int n) {
   return ID(s) ? host_sock_send(ID(s), p, n) : -1;
 }
 
-_Bool _ZN11CTSSLSocket5CloseEv(void *s) {
+_Bool CTSSLSocket_Close(void *s) {
   air_sock_drop(ID(s));
   ID(s) = 0;
   return 1;
@@ -433,7 +434,7 @@ _Bool _ZN11CTSSLSocket5CloseEv(void *s) {
 
 // for a NetConnection to localhost AIR first asks the local network for a proxy by UDP broadcast; there is
 // none to hear
-void _ZN10FPADClient9broadcastEtPKcti(void *c, unsigned short a, const char *b, unsigned short d, int e) {
+void FPADClient_broadcast(void *c, unsigned short a, const char *b, unsigned short d, int e) {
   (void)c;
   (void)a;
   (void)b;
@@ -441,12 +442,12 @@ void _ZN10FPADClient9broadcastEtPKcti(void *c, unsigned short a, const char *b, 
   (void)e;
 }
 
-void *_ZN10FPADClient12getProxyInfoEv(void *c) {
+void *FPADClient_getProxyInfo(void *c) {
   (void)c;
   return 0;
 }
 
 // AIR: only for SWF version 51 and up; Flash Player: always
-_Bool _ZN20PlatformSecureSocket9SupportedEv(void) {
+_Bool PlatformSecureSocket_Supported(void) {
   return 1;
 }

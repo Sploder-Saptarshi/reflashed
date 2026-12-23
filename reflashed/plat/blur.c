@@ -11,6 +11,7 @@
 #include <wasm_simd128.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "../air-names.h"
 void *malloc(size_t);
 void free(void *);
 void *memset(void *, int, size_t);
@@ -19,7 +20,7 @@ typedef struct {
   uint32_t n, span, shift, r3, r4, mul, start, shl, wIn, wOut, p10, p11, middle;
 } blur_params; /* struct blur_params_t */
 
-_Bool _ZL13getBlurParamsdiR13blur_params_t(double blur, int width, blur_params *p);
+_Bool getBlurParams(double blur, int width, blur_params *p);
 
 /* four pixels of four rows <-> one vector per column */
 #define TRANSPOSE4(a, b, c, d)                                                                   \
@@ -267,13 +268,13 @@ static void pass(const uint8_t *src, int srcStride, uint8_t *dst, int dstStride,
   free(buf);
 }
 
-void _ZL11BoxBlurPassPhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w,
-                                uint32_t h, double blur, int quality) {
+void BoxBlurPass(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w, uint32_t h,
+                 double blur, int quality) {
   if (!w || !h) {
     return;
   }
   blur_params p;
-  _Bool on = _ZL13getBlurParamsdiR13blur_params_t(blur, (int)w, &p);
+  _Bool on = getBlurParams(blur, (int)w, &p);
   if (!on || quality > 0) {
     pass(src, srcStride, dst, dstStride, w, h, p, on, quality);
   }
@@ -285,7 +286,7 @@ void _ZL11BoxBlurPassPhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int d
  * the same. air_blur_temp gives the filter a token block in place of the big one, the first call is only
  * noted, and the second does the work. */
 #define BIG_TEMP (8u << 20)
-void *_ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE(void *heap, unsigned long n, int opts);
+void *FixedMalloc_OutOfLineAlloc(void *heap, unsigned long n, int opts);
 
 static struct {
   uint8_t *src;
@@ -296,7 +297,7 @@ static struct {
 } first;
 
 void *air_blur_temp(void *heap, unsigned long n, int opts) {
-  void *p = _ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE(heap, n > BIG_TEMP ? 16 : n, opts);
+  void *p = FixedMalloc_OutOfLineAlloc(heap, n > BIG_TEMP ? 16 : n, opts);
   first.token = n > BIG_TEMP ? p : 0;
   return p;
 }
@@ -314,7 +315,7 @@ void air_blur_pass(uint8_t *src, int ss, uint8_t *dst, int ds, uint32_t w, uint3
   } else if (first.token && src == first.token) {
     down(dst, ds, w, h, blur, quality);
   } else {
-    _ZL11BoxBlurPassPhiS_ijjdi(src, ss, dst, ds, w, h, blur, quality);
+    BoxBlurPass(src, ss, dst, ds, w, h, blur, quality);
   }
 }
 
@@ -326,7 +327,7 @@ static void down(uint8_t *dst, int ds, uint32_t h, uint32_t w, double blur, int 
     return;
   }
   blur_params p;
-  _Bool on = _ZL13getBlurParamsdiR13blur_params_t(first.blur, (int)w, &p);
+  _Bool on = getBlurParams(first.blur, (int)w, &p);
   uint32_t reach = on ? p.n * (uint32_t)quality : 0, band = reach * 4 > 1024 ? reach * 4 : 1024;
   _Bool whole = (on && (!p.n || p.middle != w - 2 * p.n)) || band >= w,
         overlap = src < dst + (size_t)ds * h && dst < src + (size_t)ss * h;
@@ -374,8 +375,8 @@ static void down(uint8_t *dst, int ds, uint32_t h, uint32_t w, double blur, int 
       from = c;
     }
     pass(from, fs, t, (int)(4 * h), r - l, h, q, on, quality);
-    _ZL11BoxBlurPassPhiS_ijjdi(t + (size_t)(x - l) * 4 * h, (int)(4 * h), dst + 4 * (size_t)x, ds, h, end - x,
-                               blur, quality);
+    BoxBlurPass(t + (size_t)(x - l) * 4 * h, (int)(4 * h), dst + 4 * (size_t)x, ds, h, end - x, blur,
+                quality);
   }
   free(t);
 }
@@ -445,13 +446,13 @@ static inline __attribute__((always_inline)) void run1(const v128_t *src, uint8_
   }
 }
 
-void _ZL15BoxBlurPassBytePhiS_ijjdi(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w,
-                                    uint32_t h, double blur, int quality) {
+void BoxBlurPassByte(uint8_t *src, int srcStride, uint8_t *dst, int dstStride, uint32_t w, uint32_t h,
+                     double blur, int quality) {
   if (!w || !h) {
     return;
   }
   blur_params p;
-  _Bool on = _ZL13getBlurParamsdiR13blur_params_t(blur, (int)w, &p);
+  _Bool on = getBlurParams(blur, (int)w, &p);
   if (on && quality <= 0) {
     return;
   }

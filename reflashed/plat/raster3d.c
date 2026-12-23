@@ -14,6 +14,7 @@
 // at about 11 ns a pixel, the NEON path as SIMD128 at about 5.5 and this one at about 3 (less on empty
 // source).
 #include <wasm_simd128.h>
+#include "../air-names.h"
 
 // PerspectiveStepperLocal (armv7)
 typedef struct {
@@ -47,9 +48,8 @@ static inline v128_t mix2(v128_t r0, v128_t r1, v128_t wxa, v128_t wxb, v128_t w
   return wasm_u16x8_narrow_i32x4(ra, rb);
 }
 
-void _ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPKhijP4RGBIbbS3_(
-    Stepper *st, const unsigned char *src, int stride, unsigned n, void *dst, _Bool smooth, _Bool repeat,
-    const unsigned char *end) {
+void CRaster_Blt32Perspective(Stepper *st, const unsigned char *src, int stride, unsigned n, void *dst,
+                              _Bool smooth, _Bool repeat, const unsigned char *end) {
   if (!smooth || repeat) {
     air_orig_Blt32Perspective(st, src, stride, n, dst, smooth, repeat, end);
     return;

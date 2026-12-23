@@ -3,6 +3,7 @@
  * tests/native/blend.spec.ts compares them. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   uint16_t b, g, r, a;
@@ -13,7 +14,7 @@ typedef struct {
 /* CRaster: 60 surface, 225 surface has alpha (and 240 says how), 228 its end: base, 236 rows, 244 bytes a
  * row; 248 x of the clip */
 
-void _ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb(char *c, int x0, int x1, const RGBI *s, int opaque) {
+void CRaster_DrawRGBSlab32(char *c, int x0, int x1, const RGBI *s, int opaque) {
   if (!c || !I32(c, 60)) {
     return;
   }
@@ -43,7 +44,7 @@ static inline void widen(const uint32_t *s, RGBI *d, int n, v128_t set) {
   }
 }
 
-void _ZN7CRaster15GetBackground32EPS_iiP4RGBI(char *c, int x0, int x1, RGBI *d) {
+void CRaster_GetBackground32(char *c, int x0, int x1, RGBI *d) {
   const uint32_t *s = (const uint32_t *)I32(c, 60) + I32(c, 248) + x0,
                  *end = (const uint32_t *)((char *)I32(c, 228) + I32(c, 236) * I32(c, 244));
   int n = x1 - x0;
@@ -60,10 +61,10 @@ void _ZN7CRaster15GetBackground32EPS_iiP4RGBI(char *c, int x0, int x1, RGBI *d) 
 
 /* a row of a 32-bit bitmap: here only where it is copied pixel for pixel, the rest (scaled, rotated) stays
  * AIR's */
-char *_ZN11SBitmapCore13GetBMBaseAddrEv(void *);
+char *SBitmapCore_GetBMBaseAddr(void *);
 void air_orig_Blt32toI(int *b, int *p, int n, RGBI *d);
 
-void _ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI(int *b, int *p, int n, RGBI *d) {
+void CRaster_Blt32toI(int *b, int *p, int n, RGBI *d) {
   if (n < 1) {
     return;
   }
@@ -73,7 +74,7 @@ void _ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI(int *b, int *p, int n, RGBI 
     return;
   }
   const uint32_t *s =
-      (const uint32_t *)(_ZN11SBitmapCore13GetBMBaseAddrEv((void *)b[1]) + (p[1] >> 16) * I32(b[1], 56)) + x;
+      (const uint32_t *)(SBitmapCore_GetBMBaseAddr((void *)b[1]) + (p[1] >> 16) * I32(b[1], 56)) + x;
   p[0] = end;
   widen(s, d, n, wasm_i16x8_const_splat(0));
 }

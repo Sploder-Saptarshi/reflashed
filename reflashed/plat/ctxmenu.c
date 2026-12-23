@@ -7,15 +7,15 @@
 // reads them when the menu opens.
 #include <stdint.h>
 #include <stddef.h>
+#include "../air-names.h"
 
 typedef uintptr_t (*GprMethodProc)(void *env, int32_t argc, uint32_t *argv);
 extern const int air_cm_ids[38];  // generated (lcabc.py), in the order of thunks[] below
 
-void *_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(void *o);
-void _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(void *address, const void *value);
-void *_ZN4MMgc2GC11GetActiveGCEv(void);
-void _ZN7avmplus7AvmCore16atomWriteBarrierEPN4MMgc2GCEPKvPii(void *gc, const void *container, int *address,
-                                                             int atom);
+void *ContextMenuObject_get_builtInItems(void *o);
+void GC_WriteBarrierRC(void *address, const void *value);
+void *GC_GetActiveGC(void);
+void AvmCore_atomWriteBarrier(void *gc, const void *container, int *address, int atom);
 
 #define UNDEF 4
 #define THIS ((char *)argv[0])
@@ -66,11 +66,11 @@ unsigned air_ctxmenu_builtins(void *o) {
 }
 
 static uintptr_t t_bi_get(void *e, int32_t argc, uint32_t *argv) {
-  return (uintptr_t)_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(THIS);
+  return (uintptr_t)ContextMenuObject_get_builtInItems(THIS);
 }
 
 static uintptr_t t_bi_set(void *e, int32_t argc, uint32_t *argv) {
-  _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(THIS + CM_BUILTIN, (void *)argv[1]);
+  GC_WriteBarrierRC(THIS + CM_BUILTIN, (void *)argv[1]);
   return UNDEF;
 }
 
@@ -79,7 +79,7 @@ static uintptr_t t_ci_get(void *e, int32_t argc, uint32_t *argv) {
 }
 
 static uintptr_t t_ci_set(void *e, int32_t argc, uint32_t *argv) {
-  _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(THIS + CM_CUSTOM, (void *)argv[1]);
+  GC_WriteBarrierRC(THIS + CM_CUSTOM, (void *)argv[1]);
   return UNDEF;
 }
 
@@ -88,7 +88,7 @@ static uintptr_t t_ci_set(void *e, int32_t argc, uint32_t *argv) {
     return *(uintptr_t *)(THIS + off);                                     \
   }                                                                        \
   static uintptr_t t_##name##_set(void *e, int32_t argc, uint32_t *argv) { \
-    _ZN4MMgc2GC14WriteBarrierRCEPKvS2_(THIS + off, (void *)argv[1]);       \
+    GC_WriteBarrierRC(THIS + off, (void *)argv[1]);                        \
     return UNDEF;                                                          \
   }
 
@@ -103,7 +103,7 @@ static uintptr_t t_cbm_set(void *e, int32_t argc, uint32_t *argv) {
 
 // Flash Player keeps only Settings and About
 static uintptr_t t_hide(void *e, int32_t argc, uint32_t *argv) {
-  void *b = _ZN7avmplus17ContextMenuObject16get_builtInItemsEv(THIS);
+  void *b = ContextMenuObject_get_builtInItems(THIS);
   if (b) {
     bi[bi_find(b, 1)].bits = 0;
   }
@@ -118,8 +118,7 @@ static uintptr_t t_cap_get(void *e, int32_t argc, uint32_t *argv) {
 static uintptr_t t_cap_set(void *e, int32_t argc, uint32_t *argv) {
   // String atom (kStringType 2), or null (kObjectType 1 with no pointer)
   int a = argv[1] ? (int)(argv[1] | 2) : 1;
-  _ZN7avmplus7AvmCore16atomWriteBarrierEPN4MMgc2GCEPKvPii(_ZN4MMgc2GC11GetActiveGCEv(), THIS,
-                                                          (int *)(THIS + MI_DATA), a);
+  AvmCore_atomWriteBarrier(GC_GetActiveGC(), THIS, (int *)(THIS + MI_DATA), a);
   return UNDEF;
 }
 
@@ -148,8 +147,8 @@ static uintptr_t t_vis_set(void *e, int32_t argc, uint32_t *argv) {
 
 // (enabled is NativeMenuItem's: only a ContextMenuItemObject has the padding byte, so any other menu item
 // answers true)
-extern char _ZTVN7avmplus21ContextMenuItemObjectE[];
-#define IS_CMI(p) (*(char **)(p) == _ZTVN7avmplus21ContextMenuItemObjectE + 8)
+extern char ContextMenuItemObject_vtable[];
+#define IS_CMI(p) (*(char **)(p) == ContextMenuItemObject_vtable + 8)
 
 static uintptr_t t_en_get(void *e, int32_t argc, uint32_t *argv) {
   return IS_CMI(THIS) ? *(unsigned char *)(THIS + CMI_ENABLED) : 1;
@@ -176,26 +175,26 @@ static uintptr_t t_en_set(void *e, int32_t argc, uint32_t *argv) {
   }
 BIT(0)
 BIT(1)
-BIT(2) BIT(3) BIT(4) BIT(5) BIT(6) BIT(7)
+BIT(2)
+BIT(3) BIT(4) BIT(5) BIT(6) BIT(7)
 
     // ---- the menu: on a right-click AIR's View dispatches MouseEvent.CONTEXT_MENU (unless the movie listens
     // for rightMouseDown); InteractiveObject.onContextMenuEvent, on the nearest object with a contextMenu,
     // sets itself as the menu's owner (CorePlayer+1652), then calls menu.dispatchContextMenuSelect(e) and
     // menu.display(stage, x, y), which land here. The page (src/player/host/menu.ts) then asks
     // air_ctxmenu_items() for what to show, and air_ctxmenu_select_item() runs an item.
-    void *_ZNK7avmplus18PlayerScriptObject7splayerEv(void *o);
-int _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(void *core, int c);
-_Bool _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
-    void *o, void *type, _Bool bubbles, _Bool cancelable, void *owner, void *target);
-void _ZN10CorePlayer31SetCustomContextMenuMouseTargetEN4MMgc5GCAPI5GCRefIN7avmplus13DisplayObjectEEE(void *cp,
-                                                                                                     void *t);
-void *_ZN10CorePlayer31GetCustomContextMenuMouseTargetEv(void *cp);
-void _ZN10CorePlayer13DoURLRequestsEb(void *cp, _Bool b);
-uint32_t _ZNK7avmplus11ArrayObject9getLengthEv(void *a);
-int _ZNK7avmplus11ArrayObject15getUintPropertyEj(void *a, uint32_t i);
+    void *PlayerScriptObject_splayer(void *o);
+int PlayerAvmCore_constant(void *core, int c);
+_Bool EventDispatcherObject_DispatchMenuEvent(void *o, void *type, _Bool bubbles, _Bool cancelable,
+                                              void *owner, void *target);
+void CorePlayer_SetCustomContextMenuMouseTarget(void *cp, void *t);
+void *CorePlayer_GetCustomContextMenuMouseTarget(void *cp);
+void CorePlayer_DoURLRequests(void *cp, _Bool b);
+uint32_t ArrayObject_getLength(void *a);
+int ArrayObject_getUintProperty(void *a, uint32_t i);
 // (ARM C++ ABI: constructors and destructors return this)
-void *_ZN7avmplus12StUTF8StringC1EPNS_6StringE(void *st, void *s);
-void *_ZN7avmplus12StUTF8StringD1Ev(void *st);
+void *StUTF8String_construct(void *st, void *s);
+void *StUTF8String_destroy(void *st);
 #define CP_AVMCORE 60  // CorePlayer: PlayerAvmCore*
 #define CP_MENU_OWNER 1652  // CorePlayer: InteractiveObject* (InteractiveObject::_setContextMenuOwner)
 #define K_MENU_ITEM_SELECT 40
@@ -209,19 +208,16 @@ static void *avmcore(void *cp) {
 
 // ContextMenuEvent.MENU_SELECT
 static void menu_select(void *cp, void *menu, void *owner, void *target) {
-  _ZN10CorePlayer31SetCustomContextMenuMouseTargetEN4MMgc5GCAPI5GCRefIN7avmplus13DisplayObjectEEE(cp, target);
+  CorePlayer_SetCustomContextMenuMouseTarget(cp, target);
   if (owner && target) {
-    _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
-        menu,
-        (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(
-            avmcore(cp), K_MENU_SELECT),
-        0, 0, owner, target);
+    EventDispatcherObject_DispatchMenuEvent(
+        menu, (void *)(uintptr_t)PlayerAvmCore_constant(avmcore(cp), K_MENU_SELECT), 0, 0, owner, target);
   }
 }
 
 // NativeMenu.dispatchContextMenuSelect(event)
 static uintptr_t t_select(void *e, int32_t argc, uint32_t *argv) {
-  void *cp = _ZNK7avmplus18PlayerScriptObject7splayerEv(THIS), *ev = (void *)argv[1];
+  void *cp = PlayerScriptObject_splayer(THIS), *ev = (void *)argv[1];
   void *target = ev ? *(void **)((char *)ev + EV_TARGET) : NULL,
        *owner = *(void **)((char *)cp + CP_MENU_OWNER);
   menu_select(cp, THIS, owner, target);
@@ -241,39 +237,37 @@ static uintptr_t t_display(void *e, int32_t argc, uint32_t *argv) {
 // In ActionScript 3 the event above finds it, except the main movie's when the mouse is over nothing.
 // Stage.showMenu / showDefaultContextMenu false hides the built-in items (up to Print...) and keeps the
 // movie's own. extif.c calls air_ctxmenu_open after a right press that opens a menu.
-void *_ZN4MMgc6GCRootC1EPNS_2GCEPKvm(void *root, void *gc, const void *p, size_t n);
-int _ZN10CorePlayer25GetWeakRefForScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE(void *cp, void *o);
-_Bool _ZN10CorePlayer11GetVariableEN4MMgc5GCAPI5GCRefINS0_9GCWeakRefEEEPKcR10ScriptAtomjPNS2_I12ScriptObjectEE(
-    void *cp, int weak, const char *name, int *out, uint32_t flags, void *o);
-void *_ZN10CorePlayer8ToObjectERK10ScriptAtom(void *cp, const int *a);
-_Bool _ZN10CorePlayer9ToBooleanERK10ScriptAtom(void *cp, const int *a);
+void *GCRoot_construct(void *root, void *gc, const void *p, size_t n);
+int CorePlayer_GetWeakRefForScriptObject(void *cp, void *o);
+_Bool CorePlayer_GetVariableOf(void *cp, int weak, const char *name, int *out, uint32_t flags, void *o);
+void *CorePlayer_ToObject(void *cp, const int *a);
+_Bool CorePlayer_ToBoolean(void *cp, const int *a);
 
 typedef struct {
   char *s;
   int len, cap;
 } FlashString;
 
-void _ZN10CorePlayer13ToFlashStringERK10ScriptAtomR11FlashString(void *cp, const int *a, FlashString *s);
-void _ZN11FlashString5ClearEv(FlashString *s);
-void *_ZN10ScriptAtomC1Ev(int *a);
-void *_ZN10ScriptAtomD1Ev(int *a);
-int _ZNK10ScriptAtom7GetTypeEv(const int *a);
-void *_ZNK10ScriptAtom15GetScriptObjectEv(const int *a);
-void _ZN10ScriptAtom15SetScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE(int *a, void *o);
-int _ZN12ScriptObject9GetLengthEv(void *o);
-void _ZN12ScriptObject5GetAtEiR10ScriptAtom(void *o, int i, int *out);
-void _ZN10CorePlayer14PushScriptAtomERK10ScriptAtom(void *cp, const int *a);
-void _ZN10CorePlayer13PopAndDiscardEv(void *cp);
-_Bool _ZN10CorePlayer14DoCallFunctionEN4MMgc5GCAPI5GCRefI12ScriptObjectEENS2_I12ScriptThreadEEPKcibS4_jNS_20DoCallFunctionOptionE(
-    void *cp, void *self, void *thread, const char *name, int argc, _Bool b, void *fn, uint32_t flags,
-    int opt);
-void _ZN10CorePlayer9DoActionsEb(void *cp, _Bool b);
-int _ZNK10CorePlayer21CalcCorePlayerVersionEv(void *cp);
-char *_ZN11DisplayList7HitTestEP6SPOINT(void *dl, int *pt);
-int _ZN11DisplayList9HitButtonEP6SPOINTb(void *dl, int *pt, _Bool b);
-void *_ZN7SObject20GetInteractiveObjectEv(void *so);
-void _ZN7avmplus17InteractiveObject20_setContextMenuOwnerEv(void *io);
-extern char _ZTVN7avmplus17ContextMenuObjectE[];
+void CorePlayer_ToFlashString(void *cp, const int *a, FlashString *s);
+void FlashString_Clear(FlashString *s);
+void *ScriptAtom_construct(int *a);
+void *ScriptAtom_destroy(int *a);
+int ScriptAtom_GetType(const int *a);
+void *ScriptAtom_GetScriptObject(const int *a);
+void ScriptAtom_SetScriptObject(int *a, void *o);
+int ScriptObject_GetLength(void *o);
+void ScriptObject_GetAt(void *o, int i, int *out);
+void CorePlayer_PushScriptAtom(void *cp, const int *a);
+void CorePlayer_PopAndDiscard(void *cp);
+_Bool CorePlayer_DoCallFunction(void *cp, void *self, void *thread, const char *name, int argc, _Bool b,
+                                void *fn, uint32_t flags, int opt);
+void CorePlayer_DoActions(void *cp, _Bool b);
+int CorePlayer_CalcCorePlayerVersion(void *cp);
+char *DisplayList_HitTest(void *dl, int *pt);
+int DisplayList_HitButton(void *dl, int *pt, _Bool b);
+void *SObject_GetInteractiveObject(void *so);
+void InteractiveObject__setContextMenuOwner(void *io);
+extern char ContextMenuObject_vtable[];
 #define AT(o, n) (*(char **)((char *)(o) + (n)))
 #define SO_PARENT 12  // SObject
 #define SO_CHAR 28
@@ -325,30 +319,28 @@ static void put_item(int i, _Bool sep, _Bool on, _Bool vis, const char *s, int n
 }
 
 static int get(void *cp, void *o, const char *name, int *a) {  // o[name], its type
-  volatile int weak = _ZN10CorePlayer25GetWeakRefForScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE(cp, o);
-  if (!weak ||
-      !_ZN10CorePlayer11GetVariableEN4MMgc5GCAPI5GCRefINS0_9GCWeakRefEEEPKcR10ScriptAtomjPNS2_I12ScriptObjectEE(
-          cp, weak, name, a, 0, NULL)) {
+  volatile int weak = CorePlayer_GetWeakRefForScriptObject(cp, o);
+  if (!weak || !CorePlayer_GetVariableOf(cp, weak, name, a, 0, NULL)) {
     return -1;
   }
-  return _ZNK10ScriptAtom7GetTypeEv(a);
+  return ScriptAtom_GetType(a);
 }
 
 static void *get_obj(void *cp, void *o, const char *name) {
   int a;
-  _ZN10ScriptAtomC1Ev(&a);
-  void *r = get(cp, o, name, &a) == T_OBJECT ? _ZNK10ScriptAtom15GetScriptObjectEv(&a) : NULL;
-  _ZN10ScriptAtomD1Ev(&a);
+  ScriptAtom_construct(&a);
+  void *r = get(cp, o, name, &a) == T_OBJECT ? ScriptAtom_GetScriptObject(&a) : NULL;
+  ScriptAtom_destroy(&a);
   return r;
 }
 
 static _Bool get_bool(void *cp, void *o, const char *name, _Bool none) {
   int a;
-  _ZN10ScriptAtomC1Ev(&a);
+  ScriptAtom_construct(&a);
   if (get(cp, o, name, &a) == T_BOOLEAN) {
-    none = _ZN10CorePlayer9ToBooleanERK10ScriptAtom(cp, &a);
+    none = CorePlayer_ToBoolean(cp, &a);
   }
-  _ZN10ScriptAtomD1Ev(&a);
+  ScriptAtom_destroy(&a);
   return none;
 }
 
@@ -359,32 +351,31 @@ static void *as2_object(void *so) {
 
 static void *as2_menu(void *cp, void *obj) {
   int a;
-  _ZN10ScriptAtomC1Ev(&a);
-  void *r = obj && get(cp, obj, "menu", &a) >= 0 ? _ZN10CorePlayer8ToObjectERK10ScriptAtom(cp, &a) : NULL;
-  _ZN10ScriptAtomD1Ev(&a);
+  ScriptAtom_construct(&a);
+  void *r = obj && get(cp, obj, "menu", &a) >= 0 ? CorePlayer_ToObject(cp, &a) : NULL;
+  ScriptAtom_destroy(&a);
   return r;
 }
 
 static void as2_call(void *cp, void *fn, void *second, void *first) {  // fn(first, second)
   int a;
-  _ZN10ScriptAtomC1Ev(&a);
-  _ZN10ScriptAtom15SetScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE(&a, second);
-  _ZN10CorePlayer14PushScriptAtomERK10ScriptAtom(cp, &a);
-  _ZN10ScriptAtom15SetScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE(&a, first);
-  _ZN10CorePlayer14PushScriptAtomERK10ScriptAtom(cp, &a);
-  _ZN10ScriptAtomD1Ev(&a);
-  if (_ZN10CorePlayer14DoCallFunctionEN4MMgc5GCAPI5GCRefI12ScriptObjectEENS2_I12ScriptThreadEEPKcibS4_jNS_20DoCallFunctionOptionE(
-          cp, NULL, NULL, "onSelect", 2, 0, fn, 0, 0)) {
-    _ZN10CorePlayer9DoActionsEb(cp, 1);
+  ScriptAtom_construct(&a);
+  ScriptAtom_SetScriptObject(&a, second);
+  CorePlayer_PushScriptAtom(cp, &a);
+  ScriptAtom_SetScriptObject(&a, first);
+  CorePlayer_PushScriptAtom(cp, &a);
+  ScriptAtom_destroy(&a);
+  if (CorePlayer_DoCallFunction(cp, NULL, NULL, "onSelect", 2, 0, fn, 0, 0)) {
+    CorePlayer_DoActions(cp, 1);
   }
-  _ZN10CorePlayer13PopAndDiscardEv(cp);
+  CorePlayer_PopAndDiscard(cp);
 }
 
 static void head(unsigned bits, void *cp, char *dl) {
   put('B');
   putn(dl[DL_MENU] ? bits : 0);
   put(' ');
-  putn(_ZNK10CorePlayer21CalcCorePlayerVersionEv(cp));
+  putn(CorePlayer_CalcCorePlayerVersion(cp));
   put('\n');
 }
 
@@ -392,10 +383,10 @@ static void as2_items(void *cp, char *dl, void *m, void *clip) {
   // a GCRoot over as2, made once for the player's collector
   static void *rooted;
   static int root[32];
-  void *gc = _ZN4MMgc2GC11GetActiveGCEv();
+  void *gc = GC_GetActiveGC();
   if (rooted != gc) {
     rooted = gc;
-    _ZN4MMgc6GCRootC1EPNS_2GCEPKvm(root, gc, &as2, sizeof as2);
+    GCRoot_construct(root, gc, &as2, sizeof as2);
   }
   void *volatile menu = m, *volatile v = NULL;
   as2.clip = clip;
@@ -413,34 +404,34 @@ static void as2_items(void *cp, char *dl, void *m, void *clip) {
     }
   }
   head(bits, cp, dl);
-  int n = 0, len = (v = get_obj(cp, menu, "customItems")) ? _ZN12ScriptObject9GetLengthEv(v) : 0;
+  int n = 0, len = (v = get_obj(cp, menu, "customItems")) ? ScriptObject_GetLength(v) : 0;
   for (int i = 0; i < len && n < MAXI; i++) {
     int a;
-    _ZN10ScriptAtomC1Ev(&a);
-    _ZN12ScriptObject5GetAtEiR10ScriptAtom(v, i, &a);
-    void *it = _ZNK10ScriptAtom7GetTypeEv(&a) == T_OBJECT ? _ZNK10ScriptAtom15GetScriptObjectEv(&a) : NULL;
+    ScriptAtom_construct(&a);
+    ScriptObject_GetAt(v, i, &a);
+    void *it = ScriptAtom_GetType(&a) == T_OBJECT ? ScriptAtom_GetScriptObject(&a) : NULL;
     if (it) {
       as2.item[n] = it;
       if ((get(cp, it, "caption", &a) | 1) == 5 && (as2.fn[n] = get_obj(cp, it, "onSelect"))) {
         FlashString s = {0};
-        _ZN10CorePlayer13ToFlashStringERK10ScriptAtomR11FlashString(cp, &a, &s);
+        CorePlayer_ToFlashString(cp, &a, &s);
         put_item(n++, get_bool(cp, it, "separatorBefore", 0), get_bool(cp, it, "enabled", 0),
                  get_bool(cp, it, "visible", 1), s.s, s.s ? s.len : 0);
-        _ZN11FlashString5ClearEv(&s);
+        FlashString_Clear(&s);
       }
     }
-    _ZN10ScriptAtomD1Ev(&a);
+    ScriptAtom_destroy(&a);
   }
 }
 
 static void as3_items(void *cp, char *dl, void *m) {
   cm_shown = m;
   cm_shown_core = cp;
-  head(air_ctxmenu_builtins(_ZN7avmplus17ContextMenuObject16get_builtInItemsEv(m)), cp, dl);
+  head(air_ctxmenu_builtins(ContextMenuObject_get_builtInItems(m)), cp, dl);
   void *arr = AT(m, CM_CUSTOM);
-  uint32_t len = arr ? _ZNK7avmplus11ArrayObject9getLengthEv(arr) : 0;
+  uint32_t len = arr ? ArrayObject_getLength(arr) : 0;
   for (uint32_t i = 0; i < len && i < MAXI; i++) {
-    int a = _ZNK7avmplus11ArrayObject15getUintPropertyEj(arr, i);
+    int a = ArrayObject_getUintProperty(arr, i);
     if ((a & 7) != 1 || a == 1) {
       continue;
     }
@@ -456,11 +447,11 @@ static void as3_items(void *cp, char *dl, void *m) {
     } st = {0};
 
     if (cap) {
-      _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&st, cap);
+      StUTF8String_construct(&st, cap);
     }
     put_item(i, it[CMI_SEP], it[CMI_ENABLED], it[CMI_VISIBLE], st.p, st.n);
     if (cap) {
-      _ZN7avmplus12StUTF8StringD1Ev(&st);
+      StUTF8String_destroy(&st);
     }
   }
 }
@@ -477,13 +468,13 @@ void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
     as2.item[i] = as2.fn[i] = NULL;
   }
   char *splayer = AT(cp, CP_SPLAYER), *root = splayer ? AT(splayer, ST_SOBJECT) : NULL;
-  int ver = _ZNK10CorePlayer21CalcCorePlayerVersionEv(cp);
+  int ver = CorePlayer_CalcCorePlayerVersion(cp);
   void *m = NULL, *clip = NULL;
   if (ver > 6) {
     int pt[2] = {x, y}, p2[2] = {x, y};
-    char *hit = _ZN11DisplayList7HitTestEP6SPOINT(dl, pt);
+    char *hit = DisplayList_HitTest(dl, pt);
     if (ver >= 10) {
-      char *b = (char *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, p2, 1);
+      char *b = (char *)(uintptr_t)DisplayList_HitButton(dl, p2, 1);
       if (b && (!hit || *(int *)(b + SO_DEPTH) > *(int *)(hit + SO_DEPTH))) {
         hit = b;
       }
@@ -492,12 +483,12 @@ void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
       hit = AT(hit, SO_PARENT);
     }
     if (!hit || !AT(hit, SO_THREAD)) {
-      hit = (char *)(uintptr_t)_ZN11DisplayList9HitButtonEP6SPOINTb(dl, p2, 1);
+      hit = (char *)(uintptr_t)DisplayList_HitButton(dl, p2, 1);
     }
     _Bool any = hit != NULL;
     for (; hit && !m; hit = AT(hit, SO_PARENT)) {
       // ActionScript 3's is nearer
-      if (cm_menu && _ZN7SObject20GetInteractiveObjectEv(hit) == *(void **)((char *)cp + CP_MENU_OWNER)) {
+      if (cm_menu && SObject_GetInteractiveObject(hit) == *(void **)((char *)cp + CP_MENU_OWNER)) {
         break;
       }
       m = as2_menu(cp, clip = as2_object(hit));
@@ -510,13 +501,13 @@ void air_ctxmenu_open(void *cp, char *dl, int x, int y, void *target) {
     cm_menu = NULL;
     as2_items(cp, dl, m, clip);
   } else {
-    char *io = !cm_menu && target && root ? _ZN7SObject20GetInteractiveObjectEv(root) : NULL;
+    char *io = !cm_menu && target && root ? SObject_GetInteractiveObject(root) : NULL;
     for (int i = 0; io && i < 6; i++) {
       char *q = AT(io, IO_SLOTS + 4 * i);
-      if (!q || *(char **)q != _ZTVN7avmplus17ContextMenuObjectE + 8) {
+      if (!q || *(char **)q != ContextMenuObject_vtable + 8) {
         continue;
       }
-      _ZN7avmplus17InteractiveObject20_setContextMenuOwnerEv(io);
+      InteractiveObject__setContextMenuOwner(io);
       cm_menu = q;
       menu_select(cp, q, io, target);
       break;
@@ -547,7 +538,7 @@ int air_ctxmenu_select_item(int index) {
       return 0;
     }
     as2_call(as2_cp, as2.fn[index], as2.item[index], as2.clip);
-    _ZN10CorePlayer13DoURLRequestsEb(as2_cp, 0);
+    CorePlayer_DoURLRequests(as2_cp, 0);
     return 1;
   }
   void *m = cm_shown, *cp = cm_shown_core;
@@ -555,10 +546,10 @@ int air_ctxmenu_select_item(int index) {
     return 0;
   }
   void *arr = *(void **)((char *)m + CM_CUSTOM);
-  if (!arr || index < 0 || (uint32_t)index >= _ZNK7avmplus11ArrayObject9getLengthEv(arr)) {
+  if (!arr || index < 0 || (uint32_t)index >= ArrayObject_getLength(arr)) {
     return 0;
   }
-  int a = _ZNK7avmplus11ArrayObject15getUintPropertyEj(arr, index);
+  int a = ArrayObject_getUintProperty(arr, index);
   if ((a & 7) != 1 || a == 1) {
     return 0;
   }
@@ -567,25 +558,22 @@ int air_ctxmenu_select_item(int index) {
     return 0;
   }
   void *owner = *(void **)((char *)cp + CP_MENU_OWNER),
-       *target = _ZN10CorePlayer31GetCustomContextMenuMouseTargetEv(cp);
+       *target = CorePlayer_GetCustomContextMenuMouseTarget(cp);
   if (!owner || !target) {
     return 0;
   }
-  _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE(
-      it,
-      (void *)(uintptr_t)_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(
-          avmcore(cp), K_MENU_ITEM_SELECT),
-      0, 0, owner, target);
-  _ZN10CorePlayer13DoURLRequestsEb(cp, 0);
+  EventDispatcherObject_DispatchMenuEvent(
+      it, (void *)(uintptr_t)PlayerAvmCore_constant(avmcore(cp), K_MENU_ITEM_SELECT), 0, 0, owner, target);
+  CorePlayer_DoURLRequests(cp, 0);
   return 1;
 }
 
 // flash.media.AudioDeviceManager.getInstance(), which AIR for iOS answers with null (airstubs.py keeps the
 // one object)
-void *_ZN7avmplus23AudioDeviceManagerClass18createInstanceProcEPNS_12ClassClosureE(void *cls);
+void *AudioDeviceManagerClass_createInstanceProc(void *cls);
 
 static uintptr_t t_adm(void *e, int32_t argc, uint32_t *argv) {
-  return (uintptr_t)_ZN7avmplus23AudioDeviceManagerClass18createInstanceProcEPNS_12ClassClosureE(THIS);
+  return (uintptr_t)AudioDeviceManagerClass_createInstanceProc(THIS);
 }
 
 const GprMethodProc air_cm_thunks[38] = {

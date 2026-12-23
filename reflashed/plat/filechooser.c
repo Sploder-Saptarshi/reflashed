@@ -9,6 +9,8 @@
 // The files the user picked are in the VFS as /fileref/<n>/<name>; a file to save is written to such a path
 // as well, and the host stores it where the user said when it is closed (src/player/host/files.ts
 // host_file_dialog, host_vfs_changed).
+#include "../air-names.h"
+
 #define EXPORT(n) __attribute__((export_name(n)))
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -27,17 +29,16 @@ void *malloc(unsigned long);
 void free(void *);
 unsigned long strlen(const char *);
 void *memcpy(void *, const void *, unsigned long);
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);
-int _ZNK10CorePlayer21CalcCorePlayerVersionEv(const void *cp);
-void _ZN10ScriptAtom8NewArrayEP10CorePlayer(int *atom, void *cp);
-void _ZN10ScriptAtom9SetStringEP10CorePlayerPKci(int *atom, void *cp, const char *s, int version);
-void _ZN12ScriptObject4PushERK10ScriptAtomt(void *o, const int *atom, unsigned short flags);
-void *_ZN20EnterSecurityContextC1EP10CorePlayerN4MMgc5GCAPI5GCRefI15SecurityContextEE(void *e, void *cp,
-                                                                                      void *ctx);
-void *_ZN20EnterSecurityContextD1Ev(void *e);
-void *_ZN15FlashFileStringC1Ev(void *s);
-void *_ZN15FlashFileStringC1E6E_UTF8PKc(void *s, int utf8, const char *path);
-extern void *_ZTV16SaveDialogResult[];
+void *SystemNew(unsigned long n, int opts);
+int CorePlayer_CalcCorePlayerVersion(const void *cp);
+void ScriptAtom_NewArray(int *atom, void *cp);
+void ScriptAtom_SetString(int *atom, void *cp, const char *s, int version);
+void ScriptObject_Push(void *o, const int *atom, unsigned short flags);
+void *EnterSecurityContext_construct(void *e, void *cp, void *ctx);
+void *EnterSecurityContext_destroy(void *e);
+void *FlashFileString_construct(void *s);
+void *FlashFileString_constructUtf8(void *s, int utf8, const char *path);
+extern void *SaveDialogResult_vtable[];
 
 // the one that is open (a FileReferenceManager has one at a time)
 static struct {
@@ -71,15 +72,15 @@ static void prepare(int k, char *n, const FlashString *t) {
   title = t && t->n ? copy(t->p, t->n) : 0;
 }
 
-_Bool _ZN8CTPlayer26GetUseFilePickerThreadImplEv(void *cp) {
+_Bool CTPlayer_GetUseFilePickerThreadImpl(void *cp) {
   return 1;
 }
 
 // filters: ParseBrowseFilterList's new FlashString[3 * count] of description, extensions ("*.jpg;*.png") and
 // Mac types
-_Bool _ZN8CTPlayer25PrepareForFileChooserImplE15FileChooserTypebN4MMgc5GCAPI5GCRefI15SecurityContextEEP11FlashStringS7_S7_(
-    void *cp, int type, _Bool multi, void *ctx, const FlashString *filters, const FlashString *t,
-    const FlashString *t2) {
+_Bool CTPlayer_PrepareForFileChooserImpl(void *cp, int type, _Bool multi, void *ctx,
+                                         const FlashString *filters, const FlashString *t,
+                                         const FlashString *t2) {
   int count = filters ? ((const int *)filters)[-1] : 0, n = 0;
   for (int i = 0; i + 2 < count; i += 3) {
     n += filters[i].n + filters[i + 1].n + 2;
@@ -98,8 +99,8 @@ _Bool _ZN8CTPlayer25PrepareForFileChooserImplE15FileChooserTypebN4MMgc5GCAPI5GCR
   return 1;
 }
 
-_Bool _ZN8CTPlayer28PrepareForFileSaveDialogImplEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKcP11FlashStringS8_(
-    void *cp, void *ctx, const char *file, const FlashString *t, const FlashString *t2) {
+_Bool CTPlayer_PrepareForFileSaveDialogImpl(void *cp, void *ctx, const char *file, const FlashString *t,
+                                            const FlashString *t2) {
   prepare(SAVE, copy(file ? file : "", file ? (int)strlen(file) : 0), t);
   return 1;
 }
@@ -137,61 +138,55 @@ EXPORT("air_file_dialog_done") void air_file_dialog_done(char *paths) {
   dialog.start(dialog.arg);  // BrowseInfo::DisplayFileChooser, which asks one of these two
 }
 
-_Bool _ZN8CTPlayer22DisplayFileChooserImplEv(void *cp) {
+_Bool CTPlayer_DisplayFileChooserImpl(void *cp) {
   return picked != 0;
 }
 
-_Bool _ZN8CTPlayer25DisplayFileSaveDialogImplEv(void *cp) {
+_Bool CTPlayer_DisplayFileSaveDialogImpl(void *cp) {
   return picked != 0;
 }
 
-void _ZN8CTPlayer26ParseFileChooserResultImplE15FileChooserTypeR10ScriptAtomN4MMgc5GCAPI5GCRefI15SecurityContextEEb(
-    void *cp, int type, int *out, void *ctx, _Bool multi) {
+void CTPlayer_ParseFileChooserResultImpl(void *cp, int type, int *out, void *ctx, _Bool multi) {
   if (!picked) {
     return;
   }
   int e[4];  // the array is the movie's, as in Flash Player
   if (ctx) {
-    _ZN20EnterSecurityContextC1EP10CorePlayerN4MMgc5GCAPI5GCRefI15SecurityContextEE(e, cp, ctx);
+    EnterSecurityContext_construct(e, cp, ctx);
   }
-  _ZN10ScriptAtom8NewArrayEP10CorePlayer(out, cp);
+  ScriptAtom_NewArray(out, cp);
   if (ctx) {
-    _ZN20EnterSecurityContextD1Ev(e);
+    EnterSecurityContext_destroy(e);
   }
   for (char *p = picked, *e; *p; p = e + 1) {
     for (e = p; *e != '\n'; e++)
       ;
     *e = 0;
     int a = 2;
-    _ZN10ScriptAtom9SetStringEP10CorePlayerPKci(&a, cp, p, _ZNK10CorePlayer21CalcCorePlayerVersionEv(cp));
-    _ZN12ScriptObject4PushERK10ScriptAtomt((void *)(*out & -8), &a, 0);
+    ScriptAtom_SetString(&a, cp, p, CorePlayer_CalcCorePlayerVersion(cp));
+    ScriptObject_Push((void *)(*out & -8), &a, 0);
     *e = '\n';
   }
 }
 
 // SaveDialogResult {vtable, the path, the temporary file's path, an error}
-void *_ZN8CTPlayer29ParseFileSaveDialogResultImplEv(void *cp) {
+void *CTPlayer_ParseFileSaveDialogResultImpl(void *cp) {
   if (!picked) {
     return 0;
   }
   char *p = copy(picked, (int)strlen(picked) - 1);
-  char *r = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(40, 1);
-  *(void **)r = _ZTV16SaveDialogResult + 2;
-  _ZN15FlashFileStringC1E6E_UTF8PKc(r + 4, 0, p);
-  _ZN15FlashFileStringC1Ev(r + 20);
+  char *r = SystemNew(40, 1);
+  *(void **)r = SaveDialogResult_vtable + 2;
+  FlashFileString_constructUtf8(r + 4, 0, p);
+  FlashFileString_construct(r + 20);
   *(int *)(r + 36) = 0;
   free(p);
   return r;
 }
 
 // iOS had no downloads and said so in an alert; the class it derives from does them
-int _ZN20FileReferenceManager8DownloadEP13FileReferencePKcP10CorePlayerRK11FlashString(void *m, void *file,
-                                                                                       const char *url,
-                                                                                       void *cp,
-                                                                                       const void *def);
+int FileReferenceManager_Download(void *m, void *file, const char *url, void *cp, const void *def);
 
-int _ZN28PlatformFileReferenceManager8DownloadEP13FileReferencePKcP10CorePlayerRK11FlashString(
-    void *m, void *file, const char *url, void *cp, const void *def) {
-  return _ZN20FileReferenceManager8DownloadEP13FileReferencePKcP10CorePlayerRK11FlashString(m, file, url, cp,
-                                                                                            def);
+int PlatformFileReferenceManager_Download(void *m, void *file, const char *url, void *cp, const void *def) {
+  return FileReferenceManager_Download(m, file, url, cp, def);
 }

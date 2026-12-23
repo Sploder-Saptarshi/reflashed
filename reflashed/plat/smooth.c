@@ -7,6 +7,7 @@
  *            four leave over, and bitmaps one pixel wide or high. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   int32_t x, y;
@@ -18,7 +19,7 @@ typedef struct {
   int32_t dx, dy, f16, sx, sy;
 } blt; /* RColor {transparent 44, kind 46, style 80}, SBitmapCore {width 40, height 48, row bytes 56} */
 
-void *_ZN11SBitmapCore13GetBMBaseAddrEv(void *b);
+void *SBitmapCore_GetBMBaseAddr(void *b);
 void air_orig_Blt32toIBA(const blt *b, point *p, int n, uint64_t *out);
 
 /* a + ((b - a) * f >> 8) is (a * 256 + (b - a) * f) >> 8, which fits 16 unsigned bits */
@@ -39,7 +40,7 @@ static inline __attribute__((always_inline)) void row(const blt *b, point *p, in
                                                       uint32_t opaque) {
   const int w = *(int *)(b->bitmap + 40), h = *(int *)(b->bitmap + 48), rb = *(int *)(b->bitmap + 56),
             dx = b->dx, dy = b->dy, fast = n & ~3;
-  const uint8_t *base = _ZN11SBitmapCore13GetBMBaseAddrEv(b->bitmap);
+  const uint8_t *base = SBitmapCore_GetBMBaseAddr(b->bitmap);
   int x = p->x, y = p->y, last = (x + (fast - 1) * dx) >> 16, how;
   if (w < 2 || h < 2 || rb >= 0x8000 || rb <= -0x8000) {
     how = CORNERS;
@@ -96,11 +97,11 @@ static inline __attribute__((always_inline)) void row(const blt *b, point *p, in
   p->y = y;
 }
 
-void _ZN7CRaster11Blt32to32BAERK7BltInfoR6SPOINTiPj(const blt *b, point *p, int n, uint32_t *out) {
+void CRaster_Blt32to32BA(const blt *b, point *p, int n, uint32_t *out) {
   row(b, p, n, out, 0, b->color[44] ? 0 : 0xff000000u);
 }
 
-void _ZN7CRaster10Blt32toIBAERK7BltInfoR6SPOINTiP4RGBI(const blt *b, point *p, int n, uint64_t *out) {
+void CRaster_Blt32toIBA(const blt *b, point *p, int n, uint64_t *out) {
   int sx = b->sx < 0 ? -b->sx : b->sx, sy = b->sy < 0 ? -b->sy : b->sy, dx = b->dx < 0 ? -b->dx : b->dx,
       dy = b->dy < 0 ? -b->dy : b->dy;
   if ((*(uint8_t **)(b->color + 80))[2] & 4 && (sx > 65536 || sy > 65536 || dx > 65536 || dy > 65536)) {

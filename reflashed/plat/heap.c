@@ -4,10 +4,10 @@
 // callers turn into that error.
 #include <stdint.h>
 #include <stdbool.h>
+#include "../air-names.h"
 extern bool air_orig_ExpandHeap(void *partition, uint32_t blocks, int *status);
 
-bool _ZN4MMgc6GCHeap9Partition18ExpandHeapInternalEmPNS0_16HeapExpandStatusE(void *partition, uint32_t blocks,
-                                                                             int *status) {
+bool GCHeap_Partition_ExpandHeapInternal(void *partition, uint32_t blocks, int *status) {
   if (blocks > 0xf0000) {
     if (status) {
       *status = 7;
@@ -26,7 +26,7 @@ typedef struct {
 
 extern void air_orig_ClientRect(void *view, SRECT *r);
 
-void _ZN12CTViewClient10ClientRectEP5SRECT(void *view, SRECT *r) {
+void CTViewClient_ClientRect(void *view, SRECT *r) {
   air_orig_ClientRect(view, r);
   if (r->xmax < r->xmin) {
     r->xmax = r->xmin + 1;

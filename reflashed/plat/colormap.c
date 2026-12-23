@@ -6,6 +6,7 @@
  * tests/adobe/src/colortransform compares them. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   uint8_t r[256], g[256], b[256], a[256], type;
@@ -69,7 +70,7 @@ static inline v128_t whole(v128_t v) {
                        wasm_i32x4_const_splat(255));
 }
 
-void _Z13ApplyColorMapPK9RColorMapP4RGBIi(const RColorMap *m, RGBI *p, int n) {
+void ApplyColorMap(const RColorMap *m, RGBI *p, int n) {
   if (n < 1) {
     return;
   }

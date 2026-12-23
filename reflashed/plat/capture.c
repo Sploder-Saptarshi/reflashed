@@ -12,6 +12,8 @@
 //  picture;
 //  - the list of microphones. Their sound comes through the Audio Queue (objc/fw/Audio.m), as on iOS.
 // The replaced functions are weakened by tools/air/weaken.txt.
+#include "../air-names.h"
+
 typedef unsigned char u8;
 typedef unsigned int u32;
 #define AT(T, p, o) (*(T *)((char *)(p) + (o)))
@@ -56,44 +58,41 @@ void host_cam_stop(int i);
 int host_cam_fresh(int i);  // whether a picture came since the last pull
 int host_cam_pull(int i, void *rgba, int w, int h);  // rows from the bottom up
 
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);
-int _ZNK10CorePlayer21CalcCorePlayerVersionEv(const void *cp);
-void _ZN10ScriptAtom9SetStringEP10CorePlayerPKci(int *atom, void *cp, const char *s, int version);
-void _ZN10ScriptAtom9NewObjectEP10CorePlayer(int *atom, void *cp);
-void _ZN10ScriptAtom15SetScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE(int *atom, int so);
-_Bool _ZN12ScriptObject11SetVariableEPKcS1_(void *so, const char *name, const char *value);
-char *_Z9CreateStrPKc(const char *s);
-void *_ZN20EnterSecurityContextC1EP10CorePlayerN4MMgc5GCAPI5GCRefI12ScriptObjectEE(void *e, void *cp, int so);
-void *_ZN20EnterSecurityContextD1Ev(void *e);
-void *_ZN17ShowSandboxErrorsC1EP10CorePlayerb(void *e, void *cp, _Bool on);
-void *_ZN17ShowSandboxErrorsD1Ev(void *e);
-void *_ZN23ShowLocalSecurityDialogC1EP10CorePlayerb(void *e, void *cp, _Bool on);
-void *_ZN23ShowLocalSecurityDialogD1Ev(void *e);
-_Bool _ZN15SecurityContext9CanAccessEN4MMgc5GCAPI5GCRefIS_EEb(int ctx, int other, _Bool b);
-void *_ZN21CameraInstanceManager9GetCameraER10ScriptAtom(void *m, int *atom);
-void *_ZN25MicrophoneInstanceManager13GetMicrophoneER10ScriptAtom(void *m, int *atom);
-void _ZN21CameraInstanceManager14PrivacyChangedEv(void *m);
-void _ZN25MicrophoneInstanceManager14PrivacyChangedEv(void *m);
-void _ZN21CameraInstanceManager14DefaultChangedEv(void *m);
-void _ZN25MicrophoneInstanceManager14DefaultChangedEv(void *m);
-void _ZN25MicrophoneInstanceManager14SettingChangedEv(void *m);
-void _ZN14SettingsAccess20EnsurePlayerSettingsEv(void *sa);
-void _ZN14SettingsAccess10GetSettingEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc(int *atom, void *sa, int ctx,
-                                                                               const char *key);
-int _ZN10CorePlayer5ToIntERK10ScriptAtom(void *cp, const int *atom);
-_Bool _ZN10CorePlayer9ToBooleanERK10ScriptAtom(void *cp, const int *atom);
-void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
-void *_ZN7avmplus7AvmCore23newConstantStringLatin1EPKc(void *core, const char *s);
-void *_ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(const void *core, int which);
-_Bool _ZN7avmplus21EventDispatcherObject19DispatchStatusEventEPNS_6StringEbbS2_S2_(void *obj, void *type,
-                                                                                   _Bool bubbles,
-                                                                                   _Bool cancelable,
-                                                                                   void *code, void *level);
-void _ZN17ActionScriptStack13CheckCapacityEj(void *stack, u32 n);
-_Bool _ZN10CorePlayer14DoCallFunctionEN4MMgc5GCAPI5GCRefI12ScriptObjectEENS2_I12ScriptThreadEEPKcibS4_jNS_20DoCallFunctionOptionE(
-    void *cp, int so, int thread, const char *name, int argc, _Bool b, int o2, u32 n, int option);
-void _ZN10CorePlayer9DoActionsEb(void *cp, _Bool b);
-void *_ZN13FlashString16C1EP10CorePlayerPKci(void *s, void *cp, const char *t, int version);
+void *SystemNew(unsigned long n, int opts);
+int CorePlayer_CalcCorePlayerVersion(const void *cp);
+void ScriptAtom_SetString(int *atom, void *cp, const char *s, int version);
+void ScriptAtom_NewObject(int *atom, void *cp);
+void ScriptAtom_SetScriptObject(int *atom, int so);
+_Bool ScriptObject_SetVariable(void *so, const char *name, const char *value);
+char *CreateStr(const char *s);
+void *EnterSecurityContext_constructFor(void *e, void *cp, int so);
+void *EnterSecurityContext_destroy(void *e);
+void *ShowSandboxErrors_construct(void *e, void *cp, _Bool on);
+void *ShowSandboxErrors_destroy(void *e);
+void *ShowLocalSecurityDialog_construct(void *e, void *cp, _Bool on);
+void *ShowLocalSecurityDialog_destroy(void *e);
+_Bool SecurityContext_CanAccess(int ctx, int other, _Bool b);
+void *CameraInstanceManager_GetCamera(void *m, int *atom);
+void *MicrophoneInstanceManager_GetMicrophone(void *m, int *atom);
+void CameraInstanceManager_PrivacyChanged(void *m);
+void MicrophoneInstanceManager_PrivacyChanged(void *m);
+void CameraInstanceManager_DefaultChanged(void *m);
+void MicrophoneInstanceManager_DefaultChanged(void *m);
+void MicrophoneInstanceManager_SettingChanged(void *m);
+void SettingsAccess_EnsurePlayerSettings(void *sa);
+void SettingsAccess_GetSetting(int *atom, void *sa, int ctx, const char *key);
+int CorePlayer_ToInt(void *cp, const int *atom);
+_Bool CorePlayer_ToBoolean(void *cp, const int *atom);
+void *GCWeakRef_get(void *ref);
+void *AvmCore_newConstantStringLatin1(void *core, const char *s);
+void *PlayerAvmCore_constant(const void *core, int which);
+_Bool EventDispatcherObject_DispatchStatusEvent(void *obj, void *type, _Bool bubbles, _Bool cancelable,
+                                                void *code, void *level);
+void ActionScriptStack_CheckCapacity(void *stack, u32 n);
+_Bool CorePlayer_DoCallFunction(void *cp, int so, int thread, const char *name, int argc, _Bool b, int o2,
+                                u32 n, int option);
+void CorePlayer_DoActions(void *cp, _Bool b);
+void *FlashString16_construct(void *s, void *cp, const char *t, int version);
 int air_enter_with(void (*fn)(void *cp, void *arg), void *arg);  // extif.c
 
 // ---- permission
@@ -102,7 +101,7 @@ static int kind_of(int so) {
   return t == 12 ? CAMERA : t == 13 ? MIC : CAMERA | MIC;
 }
 
-_Bool _ZN15SettingsManager7IsMutedEN4MMgc5GCAPI5GCRefI12ScriptObjectEEb(void *sm, int so, _Bool ask) {
+_Bool SettingsManager_IsMuted(void *sm, int so, _Bool ask) {
   if (!so) {
     return 1;
   }
@@ -112,11 +111,11 @@ _Bool _ZN15SettingsManager7IsMutedEN4MMgc5GCAPI5GCRefI12ScriptObjectEEb(void *sm
   // the main one
   if (ctx && root && ctx != root) {
     int e[4], d[4];
-    _ZN17ShowSandboxErrorsC1EP10CorePlayerb(e, cp, 0);
-    _ZN23ShowLocalSecurityDialogC1EP10CorePlayerb(d, cp, 0);
-    _Bool ok = _ZN15SecurityContext9CanAccessEN4MMgc5GCAPI5GCRefIS_EEb(ctx, root, 1);
-    _ZN23ShowLocalSecurityDialogD1Ev(d);
-    _ZN17ShowSandboxErrorsD1Ev(e);
+    ShowSandboxErrors_construct(e, cp, 0);
+    ShowLocalSecurityDialog_construct(d, cp, 0);
+    _Bool ok = SecurityContext_CanAccess(ctx, root, 1);
+    ShowLocalSecurityDialog_destroy(d);
+    ShowSandboxErrors_destroy(e);
     if (!ok) {
       return 1;
     }
@@ -125,14 +124,13 @@ _Bool _ZN15SettingsManager7IsMutedEN4MMgc5GCAPI5GCRefI12ScriptObjectEEb(void *sm
 }
 
 // the outcome, to one Camera or Microphone: name is "Camera" or "Microphone"
-void _ZN15SettingsManager15DoPrivacyStatusEN4MMgc5GCAPI5GCRefI12ScriptObjectEEPKc(void *sm, int so,
-                                                                                  const char *name) {
+void SettingsManager_DoPrivacyStatus(void *sm, int so, const char *name) {
   if (!so) {
     return;
   }
   char *cp = AT(char *, sm, 0);
   int kind = kind_of(so);
-  _Bool muted = _ZN15SettingsManager7IsMutedEN4MMgc5GCAPI5GCRefI12ScriptObjectEEb(sm, so, 0);
+  _Bool muted = SettingsManager_IsMuted(sm, so, 0);
   const char *code = kind == CAMERA ? (muted ? "Camera.Muted" : "Camera.Unmuted")
                      : muted        ? "Microphone.Muted"
                                     : "Microphone.Unmuted";
@@ -140,36 +138,33 @@ void _ZN15SettingsManager15DoPrivacyStatusEN4MMgc5GCAPI5GCRefI12ScriptObjectEEPK
   int e[4];
   volatile int atom = 2;
   void *obj = 0;
-  _ZN20EnterSecurityContextC1EP10CorePlayerN4MMgc5GCAPI5GCRefI12ScriptObjectEE(e, cp, so);
-  _ZN10ScriptAtom15SetScriptObjectEN4MMgc5GCAPI5GCRefI12ScriptObjectEE((int *)&atom, so);
+  EnterSecurityContext_constructFor(e, cp, so);
+  ScriptAtom_SetScriptObject((int *)&atom, so);
   if (kind == CAMERA) {
-    char *c = _ZN21CameraInstanceManager9GetCameraER10ScriptAtom(AT(void *, cp, CP_CAMERAS), (int *)&atom);
+    char *c = CameraInstanceManager_GetCamera(AT(void *, cp, CP_CAMERAS), (int *)&atom);
     void *w = c ? AT(void *, c, CI_OBJECT) : 0;
-    obj = w ? _ZN4MMgc9GCWeakRef3getEv(w) : 0;
+    obj = w ? GCWeakRef_get(w) : 0;
   } else {
-    char *m = _ZN25MicrophoneInstanceManager13GetMicrophoneER10ScriptAtom(AT(void *, cp, CP_MICS),
-                                                                          (int *)&atom);
+    char *m = MicrophoneInstanceManager_GetMicrophone(AT(void *, cp, CP_MICS), (int *)&atom);
     obj = m ? AT(void *, m, MI_OBJECT) : 0;
   }
   if (obj) {
     void *core = AT(void *, cp, CP_AVMCORE);
     // "status": listeners are found by the interned string
-    void *status = _ZNK7avmplus13PlayerAvmCore8constantENS_15StringConstants14StringConstantE(core, 109);
-    void *volatile c = _ZN7avmplus7AvmCore23newConstantStringLatin1EPKc(core, code);
-    _ZN7avmplus21EventDispatcherObject19DispatchStatusEventEPNS_6StringEbbS2_S2_(obj, status, 0, 0, c,
-                                                                                 status);
+    void *status = PlayerAvmCore_constant(core, 109);
+    void *volatile c = AvmCore_newConstantStringLatin1(core, code);
+    EventDispatcherObject_DispatchStatusEvent(obj, status, 0, 0, c, status);
   } else {  // ActionScript 1 and 2: onStatus({code, level})
     char *st = cp + CP_STACK;
     atom = 2;
-    _ZN10ScriptAtom9NewObjectEP10CorePlayer((int *)&atom, cp);
+    ScriptAtom_NewObject((int *)&atom, cp);
     void *info = (void *)(atom & ~7);
-    _ZN12ScriptObject11SetVariableEPKcS1_(info, "code", code);
-    _ZN12ScriptObject11SetVariableEPKcS1_(info, "level", "status");
-    _ZN17ActionScriptStack13CheckCapacityEj(st, 1);
+    ScriptObject_SetVariable(info, "code", code);
+    ScriptObject_SetVariable(info, "level", "status");
+    ActionScriptStack_CheckCapacity(st, 1);
     AT(int *, st, 36)[AT(int, st, 28)++] = atom;
-    if (_ZN10CorePlayer14DoCallFunctionEN4MMgc5GCAPI5GCRefI12ScriptObjectEENS2_I12ScriptThreadEEPKcibS4_jNS_20DoCallFunctionOptionE(
-            cp, so, 0, "onStatus", 1, 0, 0, 0, 2)) {
-      _ZN10CorePlayer9DoActionsEb(cp, 1);
+    if (CorePlayer_DoCallFunction(cp, so, 0, "onStatus", 1, 0, 0, 0, 2)) {
+      CorePlayer_DoActions(cp, 1);
     }
     int n = AT(int, st, 28);
     if (n) {
@@ -177,27 +172,27 @@ void _ZN15SettingsManager15DoPrivacyStatusEN4MMgc5GCAPI5GCRefI12ScriptObjectEEPK
       AT(int *, st, 36)[n - 1] = 2;
     }
   }
-  _ZN20EnterSecurityContextD1Ev(e);
+  EnterSecurityContext_destroy(e);
 }
 
 static void changed(void *cp, void *arg) {
   int kinds = *(int *)arg;
   if ((kinds & CAMERA) && AT(void *, cp, CP_CAMERAS)) {
-    _ZN21CameraInstanceManager14PrivacyChangedEv(AT(void *, cp, CP_CAMERAS));
+    CameraInstanceManager_PrivacyChanged(AT(void *, cp, CP_CAMERAS));
   }
   if ((kinds & MIC) && AT(void *, cp, CP_MICS)) {
-    _ZN25MicrophoneInstanceManager14PrivacyChangedEv(AT(void *, cp, CP_MICS));
+    MicrophoneInstanceManager_PrivacyChanged(AT(void *, cp, CP_MICS));
   }
   // what Flash Player does with these answers of the settings movie: cameras and microphones got without a
   // name change over
   if ((kinds & DEFAULT_CAMERA) && AT(void *, cp, CP_CAMERAS)) {
-    _ZN21CameraInstanceManager14DefaultChangedEv(AT(void *, cp, CP_CAMERAS));
+    CameraInstanceManager_DefaultChanged(AT(void *, cp, CP_CAMERAS));
   }
   if ((kinds & DEFAULT_MIC) && AT(void *, cp, CP_MICS)) {
-    _ZN25MicrophoneInstanceManager14DefaultChangedEv(AT(void *, cp, CP_MICS));
+    MicrophoneInstanceManager_DefaultChanged(AT(void *, cp, CP_MICS));
   }
   if ((kinds & SETTING) && AT(void *, cp, CP_MICS)) {
-    _ZN25MicrophoneInstanceManager14SettingChangedEv(AT(void *, cp, CP_MICS));
+    MicrophoneInstanceManager_SettingChanged(AT(void *, cp, CP_MICS));
   }
 }
 
@@ -219,77 +214,72 @@ static _Bool ends(const char *s, const char *t) {
   return 1;
 }
 
-void _ZN15SettingsManager22GetPlayerStringSettingEPKcR13FlashString16(void *sm, const char *key, int *out) {
+void SettingsManager_GetPlayerStringSetting(void *sm, const char *key, int *out) {
   char s[256];
   int t;
   if (!host_cap_default(ends(key, "camera") ? CAMERA : MIC, s, sizeof s)) {
     return;
   }
-  _ZN13FlashString16C1EP10CorePlayerPKci(&t, AT(void *, sm, 0), s, 6);
+  FlashString16_construct(&t, AT(void *, sm, 0), s, 6);
   *out = t;
 }
 
-void _ZN15SettingsManager22SetPlayerStringSettingEPKcP10ScriptAtom(void *sm, const char *key, const void *v) {
-}
+void SettingsManager_SetPlayerStringSetting(void *sm, const char *key, const void *v) {}
 
 static int *setting(void *sm, const char *key, int *atom) {
-  _ZN14SettingsAccess20EnsurePlayerSettingsEv((char *)sm + 4);
+  SettingsAccess_EnsurePlayerSettings((char *)sm + 4);
   *atom = 2;
-  _ZN14SettingsAccess10GetSettingEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKc(atom, (char *)sm + 4, 0, key);
+  SettingsAccess_GetSetting(atom, (char *)sm + 4, 0, key);
   return atom;
 }
 
-int _ZN15SettingsManager19GetPlayerIntSettingEPKc(void *sm, const char *key) {
+int SettingsManager_GetPlayerIntSetting(void *sm, const char *key) {
   int a;
-  return ends(key, "gain") ? host_mic_gain()
-                           : _ZN10CorePlayer5ToIntERK10ScriptAtom(AT(void *, sm, 0), setting(sm, key, &a));
+  return ends(key, "gain") ? host_mic_gain() : CorePlayer_ToInt(AT(void *, sm, 0), setting(sm, key, &a));
 }
 
-_Bool _ZN15SettingsManager20GetPlayerBoolSettingEPKc(void *sm, const char *key) {
+_Bool SettingsManager_GetPlayerBoolSetting(void *sm, const char *key) {
   int a;
-  return ends(key, "echosuppression")
-             ? host_mic_echo()
-             : _ZN10CorePlayer9ToBooleanERK10ScriptAtom(AT(void *, sm, 0), setting(sm, key, &a));
+  return ends(key, "echosuppression") ? host_mic_echo()
+                                      : CorePlayer_ToBoolean(AT(void *, sm, 0), setting(sm, key, &a));
 }
 
 // ---- microphones. iOS always has one ("iOSMicrophone"); these are the page's. None:
 // Microphone.getMicrophone() is null
-int _ZN19CTMicrophoneManager12GetCountImplEv(void *self) {
+int CTMicrophoneManager_GetCountImpl(void *self) {
   return host_cap_count(MIC);
 }
 
-int _ZN19CTMicrophoneManager14GetDefaultImplEP10CorePlayer(void *self, void *cp) {
+int CTMicrophoneManager_GetDefaultImpl(void *self, void *cp) {
   return host_cap_count(MIC) ? 0 : -1;
 }
 
-void _ZN19CTMicrophoneManager11GetNameImplEP10CorePlayeriP10ScriptAtom(void *self, void *cp, int i,
-                                                                       int *atom) {
+void CTMicrophoneManager_GetNameImpl(void *self, void *cp, int i, int *atom) {
   char s[256];
   host_cap_name(MIC, i, s, sizeof s);
-  _ZN10ScriptAtom9SetStringEP10CorePlayerPKci(atom, cp, s, _ZNK10CorePlayer21CalcCorePlayerVersionEv(cp));
+  ScriptAtom_SetString(atom, cp, s, CorePlayer_CalcCorePlayerVersion(cp));
 }
 
-char *_ZN19CTMicrophoneManager15GetNameUTF8ImplEi(void *self, int i) {
+char *CTMicrophoneManager_GetNameUTF8Impl(void *self, int i) {
   char s[256];
   host_cap_name(MIC, i, s, sizeof s);
-  return _Z9CreateStrPKc(s);
+  return CreateStr(s);
 }
 
 // Microphone.getEnhancedMicrophone(): iOS's voice unit; here the browser cancels the echo, so it is the plain
 // one
-void *_ZN18MicrophoneProvider6CreateEP10Microphone(void *mic);
+void *MicrophoneProvider_Create(void *mic);
 
-void *_ZN18MicrophoneProvider14CreateEnhancedEP10Microphone(void *mic) {
-  return _ZN18MicrophoneProvider6CreateEP10Microphone(mic);
+void *MicrophoneProvider_CreateEnhanced(void *mic) {
+  return MicrophoneProvider_Create(mic);
 }
 
 // ---- cameras
-void *_ZN10CoreCameraC1EPKc(void *core, const char *id);
-void _ZN10CoreCamera10InitializeEP14PlatformCamera(void *core, void *cam);
-void *_ZN14PlatformCameraC1EP11CoreGlobalsP10CoreCameraP22PlatformCameraInternal(void *cam, void *globals,
-                                                                                 void *core, void *internal);
-void _ZN14PlatformCamera7AddModeEiii(void *cam, int w, int h, int fps);
-_Bool _ZN10CoreCamera10QueueFrameEb(void *core, _Bool b);
+void *CoreCamera_construct(void *core, const char *id);
+void CoreCamera_Initialize(void *core, void *cam);
+void *PlatformCamera_construct(void *cam, void *globals, void *core, void *internal);
+void PlatformCamera_AddMode(void *cam, int w, int h, int fps);
+_Bool CoreCamera_QueueFrame(void *core, _Bool b);
 #define MAXCAM 16
 static void *running[MAXCAM];
 
@@ -302,12 +292,12 @@ static int index_of(void *cam) {
   return n < MAXCAM ? n : MAXCAM - 1;
 }
 
-_Bool _ZN14PlatformCamera15get_isSupportedEv(void) {
+_Bool PlatformCamera_get_isSupported(void) {
   return 1;
 }
 
 // called before each look at the list: cameras plugged in since are added at its end
-void _ZN21PlatformCameraManager14LazyInitializeEPKc(void *m, const char *unused) {
+void PlatformCameraManager_LazyInitialize(void *m, const char *unused) {
   char *last = AT(char *, m, PM_FIRST);
   while (last && AT(char *, last, 4)) {
     last = AT(char *, last, 4);
@@ -318,31 +308,30 @@ void _ZN21PlatformCameraManager14LazyInitializeEPKc(void *m, const char *unused)
   }
   for (int i = AT(int, m, PM_COUNT); i < n; i++) {
     char id[3] = {i > 9 ? '1' : '0' + i, i > 9 ? '0' + i - 10 : 0, 0};
-    char *core = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(328, 1);
-    _ZN10CoreCameraC1EPKc(core, id);
+    char *core = SystemNew(328, 1);
+    CoreCamera_construct(core, id);
     // no AVCaptureDevice
-    int *internal = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(20, 1);
+    int *internal = SystemNew(20, 1);
     for (int k = 0; k < 5; k++) {
       internal[k] = 0;
     }
-    char *cam = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(100, 1);
-    _ZN14PlatformCameraC1EP11CoreGlobalsP10CoreCameraP22PlatformCameraInternal(cam, AT(void *, m, PM_GLOBALS),
-                                                                               core, internal);
+    char *cam = SystemNew(100, 1);
+    PlatformCamera_construct(cam, AT(void *, m, PM_GLOBALS), core, internal);
     if (last) {
       AT(char *, last, 4) = cam;
     } else {
       AT(char *, m, PM_FIRST) = cam;
     }
     last = cam;
-    _ZN10CoreCamera10InitializeEP14PlatformCamera(core, cam);
+    CoreCamera_Initialize(core, cam);
     AT(int, m, PM_COUNT)++;
   }
 }
 
-void _ZN14PlatformCamera7GetNameEP10CorePlayerP10ScriptAtom(void *cam, void *cp, int *atom) {
+void PlatformCamera_GetName(void *cam, void *cp, int *atom) {
   char s[256];
   host_cap_name(CAMERA, index_of(cam), s, sizeof s);
-  _ZN10ScriptAtom9SetStringEP10CorePlayerPKci(atom, cp, s, 6);
+  ScriptAtom_SetString(atom, cp, s, 6);
 }
 
 static void add_mode(void *cam, int w, int h, int fps) {
@@ -352,10 +341,10 @@ static void add_mode(void *cam, int w, int h, int fps) {
       return;
     }
   }
-  _ZN14PlatformCamera7AddModeEiii(cam, w, h, fps);
+  PlatformCamera_AddMode(cam, w, h, fps);
 }
 
-void _ZN14PlatformCamera15InitializeModesEP10CameraMode(void *cam, const int *mode) {
+void PlatformCamera_InitializeModes(void *cam, const int *mode) {
   if (!mode) {
     add_mode(cam, 640, 480, 30);
     add_mode(cam, 320, 240, 30);
@@ -365,7 +354,7 @@ void _ZN14PlatformCamera15InitializeModesEP10CameraMode(void *cam, const int *mo
   add_mode(cam, mode[1] < 16 ? 16 : mode[1], mode[2] < 12 ? 12 : mode[2], mode[3] < 1 ? 1 : mode[3]);
 }
 
-void _ZN14PlatformCamera12StartCaptureEv(void *cam) {
+void PlatformCamera_StartCapture(void *cam) {
   if (AT(u8, cam, PC_CAPTURING) || AT(u8, cam, PC_PAUSED)) {
     return;
   }
@@ -385,14 +374,14 @@ static void stop(void *cam) {
   host_cam_stop(i);
 }
 
-void _ZN14PlatformCamera11StopCaptureEb(void *cam, _Bool b) {
+void PlatformCamera_StopCapture(void *cam, _Bool b) {
   AT(u8, cam, PC_PAUSED) = 0;
   if (AT(u8, cam, PC_CAPTURING)) {
     stop(cam);
   }
 }
 
-void _ZN14PlatformCamera12PauseCaptureEv(void *cam) {
+void PlatformCamera_PauseCapture(void *cam) {
   if (AT(u8, cam, PC_CAPTURING) && !AT(u8, cam, PC_PAUSED)) {
     stop(cam);
     AT(u8, cam, PC_PAUSED) = 1;
@@ -400,7 +389,7 @@ void _ZN14PlatformCamera12PauseCaptureEv(void *cam) {
 }
 
 // BGRA, the bottom row first
-void _ZN14PlatformCamera9PullFrameEPc(void *cam, u32 *px) {
+void PlatformCamera_PullFrame(void *cam, u32 *px) {
   char *core = AT(char *, cam, PC_CORE);
   int w = AT(int, core, CC_MODE), h = AT(int, core, CC_MODE + 4);
   AT(int, core, CC_BPP) = 4;
@@ -421,7 +410,7 @@ void air_capture_poll(void) {
   }
   for (int i = 0; i < MAXCAM; i++) {
     if (running[i] && host_cam_fresh(i)) {
-      _ZN10CoreCamera10QueueFrameEb(AT(void *, running[i], PC_CORE), 1);
+      CoreCamera_QueueFrame(AT(void *, running[i], PC_CORE), 1);
     }
   }
 }

@@ -2,11 +2,13 @@
 // tools/air/irpatch.txt renames CTPlayer::GetFlashVarsString, which ScriptPlayer::PushDataBuf asks for the
 // root movie's FlashVars, so the page's FlashVars (src/player/host/system.ts host_flashvars) are used when it
 // has any.
+#include "../air-names.h"
+
 const char *air_orig_GetFlashVarsString(const void *player);
 int host_flashvars(char *buf, int n);
 void air_page_params(void *player);  // navigate.c
 
-const char *_ZNK8CTPlayer18GetFlashVarsStringEv(const void *player) {
+const char *CTPlayer_GetFlashVarsString(const void *player) {
   static char buf[65536];
   static int n = -1;
   if (n < 0) {

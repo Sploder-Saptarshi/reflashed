@@ -6,6 +6,7 @@
  * at: the movie itself names the digest it wants. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../air-names.h"
 extern void *malloc(size_t);
 extern void free(void *);
 extern int memcmp(const void *, const void *, size_t);
@@ -19,8 +20,8 @@ struct Buffer {
 };
 
 extern void air_orig_DataURLStream_StreamClose(char *);
-extern void _ZN7avmplus15URLStreamBuffer5WriteEPKhj(Buffer *, const uint8_t *, uint32_t);
-extern void _Z16CalcSHA256DigestPKvjPh(const void *, uint32_t, uint8_t *);
+extern void URLStreamBuffer_Write(Buffer *, const uint8_t *, uint32_t);
+extern void CalcSHA256Digest(const void *, uint32_t, uint8_t *);
 
 enum {
   CLOSING = 44,
@@ -73,7 +74,7 @@ static const uint8_t *content(const uint8_t *p, uint32_t size, uint32_t *n) {
   return p;
 }
 
-void _ZN7avmplus13DataURLStream11StreamCloseEv(char *s) {
+void DataURLStream_StreamClose(char *s) {
   char *digest = P(s, DIGEST), *stream = P(s, STREAM);
   Buffer *b = stream ? (Buffer *)P(stream, BUFFER) : NULL;
   if (digest && !P(s, CACHED) && !s[CLOSING] && b) {
@@ -83,10 +84,10 @@ void _ZN7avmplus13DataURLStream11StreamCloseEv(char *s) {
       b->vt->read(b, d, size);
       const uint8_t *c = content(d, size, &n);
       if (c) {
-        _Z16CalcSHA256DigestPKvjPh(c, n, sum);
+        CalcSHA256Digest(c, n, sum);
         if (!memcmp(sum, digest, 32)) {
           P(s, DIGEST) = NULL;
-          _ZN7avmplus15URLStreamBuffer5WriteEPKhj(b, c, n);
+          URLStreamBuffer_Write(b, c, n);
         }
       }
       free(d);

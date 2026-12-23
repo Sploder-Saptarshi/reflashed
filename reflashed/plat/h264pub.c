@@ -7,6 +7,8 @@
 // a message is about a picture seen before; its time is the picture's. Where the browser has no encoder for
 // it, Sorenson goes out as before. SorensonVideoCompressor::CreateVideoMessage, HaveMessage and the
 // destructors' notes come from tools/air/irpatch.txt.
+#include "../air-names.h"
+
 #define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 #define AT(T, p, o) (*(T *)((char *)(p) + (o)))
 #define NSO_KIND 81  // ScriptObject: native type (16 NetStream)
@@ -39,16 +41,16 @@ IMPORT("host_venc_take") void host_venc_take(void *who, unsigned char *to);
 IMPORT("host_venc_close") void host_venc_close(void *who);
 
 void *air_orig_CreateVideoMessage(void *c, VideoState *v, int *q);
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);
-void _ZN4MMgc12SystemDeleteEPv(void *p);
-void *_ZN9TCMessageC1Ej(void *m, unsigned n);
-void _ZN9TCMessage9setMsgLenEj(void *m, unsigned n);
-void _ZN9TCMessage10setMsgTimeEj(void *m, unsigned t);
+void *SystemNew(unsigned long n, int opts);
+void SystemDelete(void *p);
+void *TCMessage_construct(void *m, unsigned n);
+void TCMessage_setMsgLen(void *m, unsigned n);
+void TCMessage_setMsgTime(void *m, unsigned t);
 // memory whose objects live, as if they were on the stack
-void *_ZN4MMgc2GC11AllocRCRootEm(void *gc, unsigned long n);
-void *_ZN7avmplus12StUTF8StringC1EPNS_6StringE(struct utf8 *u, void *str);
-void *_ZN7avmplus12StUTF8StringD1Ev(struct utf8 *u);
-extern void *_ZTVN7avmplus29H264VideoStreamSettingsObjectE[];
+void *GC_AllocRCRoot(void *gc, unsigned long n);
+void *StUTF8String_construct(struct utf8 *u, void *str);
+void *StUTF8String_destroy(struct utf8 *u);
+extern void *H264VideoStreamSettingsObject_vtable[];
 
 // the settings of each NetStream that has some; forgotten when the NetStream goes (its two words of root
 // stay)
@@ -68,16 +70,15 @@ static Pub *find(char *stream) {
   return p;
 }
 
-void _ZN7avmplus15NetStreamObject23set_videoStreamSettingsEPNS_25VideoStreamSettingsObjectE(char *s,
-                                                                                            char *settings) {
+void NetStreamObject_set_videoStreamSettings(char *s, char *settings) {
   Pub *p = find(s);
   if (!p) {
     if (!settings) {
       return;
     }
-    p = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(sizeof *p, 1);
+    p = SystemNew(sizeof *p, 1);
     // GCBlockHeader: GC*
-    p->settings = _ZN4MMgc2GC11AllocRCRootEm(*(void **)(((unsigned)s & ~4095u) + 8), 8);
+    p->settings = GC_AllocRCRoot(*(void **)(((unsigned)s & ~4095u) + 8), 8);
     p->stream = s;
     p->next = pubs;
     pubs = p;
@@ -85,7 +86,7 @@ void _ZN7avmplus15NetStreamObject23set_videoStreamSettingsEPNS_25VideoStreamSett
   p->settings[0] = settings;
 }
 
-void *_ZN7avmplus15NetStreamObject23get_videoStreamSettingsEv(char *s) {
+void *NetStreamObject_get_videoStreamSettings(char *s) {
   Pub *p = find(s);
   return p ? p->settings[0] : 0;
 }
@@ -96,7 +97,7 @@ void air_netstream_gone(char *s) {
       Pub *p = *at;
       p->settings[0] = 0;
       *at = p->next;
-      _ZN4MMgc12SystemDeleteEPv(p);
+      SystemDelete(p);
       return;
     }
   }
@@ -106,7 +107,7 @@ void air_netstream_gone(char *s) {
 static char *settings_of(void *c) {
   for (Pub *p = pubs; p; p = p->next) {
     char *o = p->settings[0];
-    if (!o || AT(void **, o, 0) != _ZTVN7avmplus29H264VideoStreamSettingsObjectE + 2) {
+    if (!o || AT(void **, o, 0) != H264VideoStreamSettingsObject_vtable + 2) {
       continue;
     }
     char *so = AT(char *, p->stream, NSO_NATIVE);
@@ -124,7 +125,7 @@ static char *settings_of(void *c) {
 // the compressor that is asked again for what else it has, not to look at the picture once more
 static void *more;
 
-_Bool _ZN15VideoCompressor11HaveMessageEv(void *c) {
+_Bool VideoCompressor_HaveMessage(void *c) {
   int t;
   if (!pubs || host_venc_next(c, &t) <= 0) {
     return 0;
@@ -133,7 +134,7 @@ _Bool _ZN15VideoCompressor11HaveMessageEv(void *c) {
   return 1;
 }
 
-void *_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi(void *c, VideoState *v, int *q) {
+void *SorensonVideoCompressor_CreateVideoMessage(void *c, VideoState *v, int *q) {
   char *o = pubs ? settings_of(c) : 0;
   int again = more == c, t = 0;
   more = 0;
@@ -147,11 +148,11 @@ void *_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi(void *c,
     char *core = AT(char *, c, SC_CORE);
     int now = ((int (*)(void *))AT(void **, core, 0)[VT_CLOCK / 4])(core);
     struct utf8 p, l;
-    _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&p, AT(void *, o, H264_PROFILE));
-    _ZN7avmplus12StUTF8StringC1EPNS_6StringE(&l, AT(void *, o, H264_LEVEL));
+    StUTF8String_construct(&p, AT(void *, o, H264_PROFILE));
+    StUTF8String_construct(&l, AT(void *, o, H264_LEVEL));
     int ok = host_venc_frame(c, p.s, l.s, v, v->camera[0], v->camera[1], v->camera[4], now);
-    _ZN7avmplus12StUTF8StringD1Ev(&l);
-    _ZN7avmplus12StUTF8StringD1Ev(&p);
+    StUTF8String_destroy(&l);
+    StUTF8String_destroy(&p);
     if (!ok) {
       return air_orig_CreateVideoMessage(c, v, q);
     }
@@ -161,11 +162,11 @@ void *_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi(void *c,
   if (n <= 0) {
     return 0;
   }
-  char *m = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(40, 1);
-  _ZN9TCMessageC1Ej(m, n);
-  _ZN9TCMessage9setMsgLenEj(m, n);
+  char *m = SystemNew(40, 1);
+  TCMessage_construct(m, n);
+  TCMessage_setMsgLen(m, n);
   m[24] = 9;
-  _ZN9TCMessage10setMsgTimeEj(m, t);
+  TCMessage_setMsgTime(m, t);
   host_venc_take(c, AT(unsigned char *, m, 36));
   return m;
 }

@@ -7,16 +7,18 @@
 // navigateToURL threw #2193). 0 the page's address, 1 the top window's, 2 allowScriptAccess, 3
 // allowNetworking, 4 allowFullScreen, 5 allowFullScreenInteractive, 6 "true", 7 scale, 8 salign, 9 bgcolor,
 // 10 menu, 11 wmode as a projector; its length, 0: none
+#include "../air-names.h"
+
 int host_page_param(int which, char *buf, int n);
 int host_navigate(const char *url, const char *window, const char *post, int postLen, const char *headers);
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(unsigned long n, int opts);
-_Bool _ZN10CorePlayer23SetOutboundScriptAccessEPKc(void *cp, const char *s);
-_Bool _ZN10CorePlayer18SetAllowNetworkingEPKc(void *cp, const char *s);
-_Bool _ZN10CorePlayer18SetAllowFullScreenEPKc(void *cp, const char *s);
-_Bool _ZN10CorePlayer29SetAllowFullScreenInteractiveEPKc(void *cp, const char *s);
-int _ZNK10CorePlayer21CalcCorePlayerVersionEv(const void *cp);
-char *_Z22CreateURLAsEscapedMBCSPKci(const char *url, int version);
-void _ZN4MMgc12SystemDeleteEPv(void *p);  // CreateStr allocates with SystemNew
+void *SystemNew(unsigned long n, int opts);
+_Bool CorePlayer_SetOutboundScriptAccess(void *cp, const char *s);
+_Bool CorePlayer_SetAllowNetworking(void *cp, const char *s);
+_Bool CorePlayer_SetAllowFullScreen(void *cp, const char *s);
+_Bool CorePlayer_SetAllowFullScreenInteractive(void *cp, const char *s);
+int CorePlayer_CalcCorePlayerVersion(const void *cp);
+char *CreateURLAsEscapedMBCS(const char *url, int version);
+void SystemDelete(void *p);  // CreateStr allocates with SystemNew
 
 // CorePlayer::PageURL_t: 0 an address (the caller frees it), 1 none
 static void page(int which, int *status, char **out) {
@@ -27,7 +29,7 @@ static void page(int which, int *status, char **out) {
   if (n <= 0) {
     return;
   }
-  char *p = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(n + 1, 0);
+  char *p = SystemNew(n + 1, 0);
   for (int i = 0; i < n; i++) {
     p[i] = b[i];
   }
@@ -36,12 +38,12 @@ static void page(int which, int *status, char **out) {
   *out = p;
 }
 
-void _ZN10CorePlayer18GetAbsolutePageURLEPNS_9PageURL_tEPPc(void *cp, int *status, char **out) {
+void CorePlayer_GetAbsolutePageURL(void *cp, int *status, char **out) {
   (void)cp;
   page(0, status, out);
 }
 
-void _ZN10CorePlayer19GetTopWindowPageURLEPNS_9PageURL_tEPPc(void *cp, int *status, char **out) {
+void CorePlayer_GetTopWindowPageURL(void *cp, int *status, char **out) {
   (void)cp;
   page(1, status, out);
 }
@@ -59,20 +61,19 @@ void air_page_params(void *cp) {
     (*(char **)((char *)cp + 32))[227] = 1;
   }
   if (host_page_param(2, b, sizeof b) > 0) {
-    _ZN10CorePlayer23SetOutboundScriptAccessEPKc(cp, b);
+    CorePlayer_SetOutboundScriptAccess(cp, b);
   }
   if (host_page_param(3, b, sizeof b) > 0) {
-    _ZN10CorePlayer18SetAllowNetworkingEPKc(cp, b);
+    CorePlayer_SetAllowNetworking(cp, b);
   }
   // AIR allows both unless told otherwise
-  _ZN10CorePlayer18SetAllowFullScreenEPKc(cp, host_page_param(4, b, sizeof b) > 0 ? b : "false");
-  _ZN10CorePlayer29SetAllowFullScreenInteractiveEPKc(cp, host_page_param(5, b, sizeof b) > 0 ? b : "false");
+  CorePlayer_SetAllowFullScreen(cp, host_page_param(4, b, sizeof b) > 0 ? b : "false");
+  CorePlayer_SetAllowFullScreenInteractive(cp, host_page_param(5, b, sizeof b) > 0 ? b : "false");
   air_page_look(cp);
 }
 
 // Flash Player's version of this check allows everything (the other checks still run)
-_Bool _ZN10CorePlayer28StrictValidateURLForNavigateEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb(
-    void *cp, const char *url, int ctx, _Bool b) {
+_Bool CorePlayer_StrictValidateURLForNavigate(void *cp, const char *url, int ctx, _Bool b) {
   return 1;
 }
 
@@ -95,15 +96,15 @@ const char *air_fscommand_url(const char *url, void *cp, struct URLRequest *r) {
   return url && air_fscommand(cp, url, r->window) ? url : 0;
 }
 
-_Bool _ZN8CTPlayer19DoNavigateToURLImplEP10URLRequest(void *cp, struct URLRequest *r) {
+_Bool CTPlayer_DoNavigateToURLImpl(void *cp, struct URLRequest *r) {
   if (!r || !r->url) {
     return 0;
   }
-  char *u = _Z22CreateURLAsEscapedMBCSPKci(r->url, _ZNK10CorePlayer21CalcCorePlayerVersionEv(cp));
+  char *u = CreateURLAsEscapedMBCS(r->url, CorePlayer_CalcCorePlayerVersion(cp));
   if (!u) {
     return 0;
   }
   _Bool ok = host_navigate(u, r->window, r->post, r->post ? r->postLen : -1, r->headers);
-  _ZN4MMgc12SystemDeleteEPv(u);
+  SystemDelete(u);
   return ok;
 }

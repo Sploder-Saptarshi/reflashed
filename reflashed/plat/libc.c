@@ -4,6 +4,7 @@
 // browser tab.
 #include <stddef.h>
 #include <stdint.h>
+#include "../air-names.h"
 #define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 IMPORT("host_parse_float") double host_parse_float(const char *s);
 IMPORT("host_now") double host_now(void);
@@ -668,12 +669,12 @@ static void die(const char *what) {
 }
 
 // const member functions: they take this; ARM C++ ABI constructors and destructors return this
-void _ZNKSt3__120__vector_base_commonILb1EE20__throw_length_errorEv(const void *self) {
+void std___1___vector_base_common___throw_length_error(const void *self) {
   (void)self;
   die("vector: length_error");
 }
 
-void _ZNKSt3__120__vector_base_commonILb1EE20__throw_out_of_rangeEv(const void *self) {
+void std___1___vector_base_common___throw_out_of_range(const void *self) {
   (void)self;
   die("vector: out_of_range");
 }
@@ -683,12 +684,12 @@ typedef struct {
   const char *msg;
 } logic_error_;
 
-logic_error_ *_ZNSt11logic_errorC2EPKc(logic_error_ *e, const char *m) {
+logic_error_ *std_logic_error_constructBase(logic_error_ *e, const char *m) {
   e->msg = m;
   return e;
 }
 
-logic_error_ *_ZNSt12length_errorD1Ev(logic_error_ *e) {
+logic_error_ *std_length_error_destroy(logic_error_ *e) {
   return e;
 }
 
@@ -713,7 +714,7 @@ void air_trace(const char *name) {
 /* CorePlayer::IsValidDepthStencil(bool): any enableDepthAndStencil is accepted, as in the browser player (the
    drawable always has depth and stencil: <depthAndStencil>true</depthAndStencil> in the bundle's descriptor)
  */
-_Bool _ZNK10CorePlayer19IsValidDepthStencilEb(void *self, _Bool want) {
+_Bool CorePlayer_IsValidDepthStencil(void *self, _Bool want) {
   (void)self;
   (void)want;
   return 1;

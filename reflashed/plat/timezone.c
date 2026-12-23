@@ -2,6 +2,8 @@
  * offset, plus one hour by THIS year's daylight saving rule, whatever the year of the date. AIR's own
  * (PosixPortUtils, weak) asks localtime_r, which is UTC here. host_tz_rule (src/player/host/time-zone.ts)
  * finds the rule from the browser's time zone. */
+#include "../air-names.h"
+
 struct rule {
   int month, dow, week, minute;
 }; /* like SYSTEMTIME in a TIME_ZONE_INFORMATION; week 5: the last */
@@ -12,20 +14,18 @@ static struct {
 } tz = {-1};
 
 void host_tz_rule(void *); /* does nothing within the same minute */
-double _ZN7avmplus7MakeDayEddd(double, double, double), _ZN7avmplus8MakeDateEdd(double, double);
-int _ZN7avmplus7WeekDayEd(double), _ZN7avmplus12YearFromTimeEd(double);
+double MakeDay(double, double, double), MakeDate(double, double);
+int WeekDay(double), YearFromTime(double);
 
-double _Z23VMPI_getLocalTimeOffsetv(void) {
+double VMPI_getLocalTimeOffset(void) {
   host_tz_rule(&tz);
   return tz.bias * 60000.0;
 }
 
 static double change(int year, const struct rule *r) { /* ConvertWin32DST */
-  double t = _ZN7avmplus8MakeDateEdd(_ZN7avmplus7MakeDayEddd(year, r->month - 1, 1), r->minute * 60000.0);
-  double next = _ZN7avmplus8MakeDateEdd(r->month < 12 ? _ZN7avmplus7MakeDayEddd(year, r->month, 1)
-                                                      : _ZN7avmplus7MakeDayEddd(year + 1, 0, 1),
-                                        0);
-  int d = r->dow - _ZN7avmplus7WeekDayEd(t);
+  double t = MakeDate(MakeDay(year, r->month - 1, 1), r->minute * 60000.0);
+  double next = MakeDate(r->month < 12 ? MakeDay(year, r->month, 1) : MakeDay(year + 1, 0, 1), 0);
+  int d = r->dow - WeekDay(t);
   if (d < 0) {
     d += 7;
   }
@@ -36,12 +36,12 @@ static double change(int year, const struct rule *r) { /* ConvertWin32DST */
   return t;
 }
 
-double _Z25VMPI_getDaylightSavingsTAd(double time) {
+double VMPI_getDaylightSavingsTA(double time) {
   host_tz_rule(&tz);
   if (!tz.day.month) {
     return 0;
   }
-  int year = _ZN7avmplus12YearFromTimeEd(time);
+  int year = YearFromTime(time);
   double d = change(year, &tz.day), s = change(year, &tz.std) - 36e5;
   time += tz.bias * 60000.0;
   if (s > d) {
@@ -51,11 +51,11 @@ double _Z25VMPI_getDaylightSavingsTAd(double time) {
 }
 
 /* AVM1's Date */
-double _Z8LocalTZAd(double t) {
+double LocalTZA(double t) {
   (void)t;
-  return _Z23VMPI_getLocalTimeOffsetv();
+  return VMPI_getLocalTimeOffset();
 }
 
-double _Z16DaylightSavingTAd(double t) {
-  return _Z25VMPI_getDaylightSavingsTAd(t);
+double DaylightSavingTA(double t) {
+  return VMPI_getDaylightSavingsTA(t);
 }

@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdarg.h>
+#include "../air-names.h"
 #ifdef __wasm__
 #  define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 #else
@@ -1514,35 +1515,35 @@ void *__cxa_begin_catch(void *e) {
   return e;
 }
 
-void _ZSt9terminatev(void) {
+void std_terminate(void) {
   host_abort(6);
 } /* std::terminate() */
 
-const char _ZSt7nothrow = 0; /* std::nothrow */
+const char std_nothrow = 0; /* std::nothrow */
 
-void *_Znwm(size_t n) {
+void *operator_new(size_t n) {
   return malloc(n);
 } /* operator new(unsigned long) */
 
-void *_Znam(size_t n) {
+void *operator_newArray(size_t n) {
   return malloc(n);
 }
 
-void *_ZnwmRKSt9nothrow_t(size_t n, const void *t) {
+void *operator_new_nothrow(size_t n, const void *t) {
   (void)t;
   return malloc(n);
 }
 
-void *_ZnamRKSt9nothrow_t(size_t n, const void *t) {
+void *operator_newArray_nothrow(size_t n, const void *t) {
   (void)t;
   return malloc(n);
 }
 
-void _ZdlPv(void *p) {
+void operator_delete(void *p) {
   free(p);
 }
 
-void _ZdaPv(void *p) {
+void operator_deleteArray(void *p) {
   free(p);
 }
 
@@ -1618,29 +1619,28 @@ void longjmp(void *env, int val) {
 #ifndef AIR_PLAYER /* the engine-only harness leaves these player modules out; the player links the real \
                       ones */
 /* ---------------- symbols from player modules we leave out ---------------- */
-__attribute__((weak)) char _ZTVN7avmplus11SampleClassE[256], _ZTVN7avmplus12SampleObjectE[256];
+__attribute__((weak)) char SampleClass_vtable[256], SampleObject_vtable[256];
 
-__attribute__((weak)) int _ZN7avmplus11SampleClass7gcTraceEPN4MMgc2GCEm(void *t, void *g, unsigned long c) {
+__attribute__((weak)) int SampleClass_gcTrace(void *t, void *g, unsigned long c) {
   (void)t;
   (void)g;
   (void)c;
   return 0;
 }
 
-__attribute__((weak)) int _ZN7avmplus12SampleObject7gcTraceEPN4MMgc2GCEm(void *t, void *g, unsigned long c) {
+__attribute__((weak)) int SampleObject_gcTrace(void *t, void *g, unsigned long c) {
   (void)t;
   (void)g;
   (void)c;
   return 0;
 }
 
-__attribute__((weak)) int
-_ZN7avmplus10MutexClass17getMutexSupportedEN4MMgc5GCAPI5GCRefINS_8ToplevelEEE(void *t) {
+__attribute__((weak)) int MutexClass_getMutexSupported(void *t) {
   (void)t;
   return 0;
 }
 
-__attribute__((weak)) void *_ZN7avmplus7Isolate10newIsolateEiiPNS_9AggregateE(int a, int b, void *c) {
+__attribute__((weak)) void *Isolate_newIsolate(int a, int b, void *c) {
   (void)a;
   (void)b;
   (void)c;

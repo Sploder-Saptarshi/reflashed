@@ -6,15 +6,17 @@
 // run loop (air_threads_run) when it was kicked or its time is up. When the main thread itself waits
 // (TSafeThread::Stop, TThreadWait::Wait), the coroutines run meanwhile, as they would beside it. AIR's own
 // TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_* (tools/air/irpatch.txt).
+#include "../air-names.h"
+
 #define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 IMPORT("host_now") double host_now(void);
 typedef unsigned char u8;
 void host_vfs_changed(const char *path, int what);
 
-void _ZN14PlatformSocket10ThreadMainEPv(void *arg);
-void _ZN15NetConnectionIO18RunWriteThreadBodyEPv(void *arg);
-void _ZN15NetConnectionIO17RunReadThreadBodyEPv(void *arg);
-void _ZN20PlatformSecureSocket10ThreadMainEPv(void *arg);
+void PlatformSocket_ThreadMain(void *arg);
+void NetConnectionIO_RunWriteThreadBody(void *arg);
+void NetConnectionIO_RunReadThreadBody(void *arg);
+void PlatformSecureSocket_ThreadMain(void *arg);
 // sock.c
 int air_sock_open(const char *host, int port, int tls);
 _Bool air_sock_pending(int id);
@@ -22,21 +24,21 @@ _Bool air_sock_waiting(int id, _Bool open);
 void air_sock_take(int id);
 void air_sock_drop(int id);
 int air_sock_left(void);
-void _ZN10FileStream14FileThreadFuncEPv(void *arg);
-void _ZN9NetStream23DataFeedThreadEntryFuncEPv(void *arg);
-void _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv(void *arg);
-void _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv(void *arg);
-void _ZN20VP6VideoDecompressor10threadFuncEPS_(void *arg);
-void _ZN7avmplus16ShaderJobManager10ThreadFuncEPv(void *arg);
-void _ZN10Microphone13RunThreadBodyEPv(void *arg);
-void _ZN13FileReference22RunLocalLoadThreadBodyEPv(void *arg);
-void _ZN13FileReference22RunLocalSaveThreadBodyEPv(void *arg);
-void _ZN10BrowseInfo23RunShowFilePickerThreadEPv(void *arg);
+void FileStream_FileThreadFunc(void *arg);
+void NetStream_DataFeedThreadEntryFunc(void *arg);
+void AsyncAVDecoder_StaticVideoThreadStartProc(void *arg);
+void AsyncAVDecoder_StaticAudioThreadStartProc(void *arg);
+void VP6VideoDecompressor_threadFunc(void *arg);
+void ShaderJobManager_ThreadFunc(void *arg);
+void Microphone_RunThreadBody(void *arg);
+void FileReference_RunLocalLoadThreadBody(void *arg);
+void FileReference_RunLocalSaveThreadBody(void *arg);
+void BrowseInfo_RunShowFilePickerThread(void *arg);
 // filechooser.c
 void air_file_dialog_start(void *t, void (*f)(void *), void *arg);
 void air_file_dialog_stop(void *t);
 _Bool air_file_dialog_pending(void);
-void _ZN10ThreadList6RemoveEP11TSafeThread(void *list, void *t);
+void ThreadList_Remove(void *list, void *t);
 void air_orig_TSafeThreadStart(void *t, void (*f)(void *), void *arg, int pri, const char *name,
                                unsigned stack, void *list);
 extern int air_thread_ok;  // green.c: pthread_create answers 0 (started) instead of EAGAIN
@@ -68,8 +70,7 @@ enum { MAX = 4096 };
 static Co cos[MAX];
 static Co *cur, *top = cos;  // top: the end of the slots used so far
 
-#define CONNECT(f) \
-  ((f) == _ZN14PlatformSocket10ThreadMainEPv || (f) == _ZN20PlatformSecureSocket10ThreadMainEPv)
+#define CONNECT(f) ((f) == PlatformSocket_ThreadMain || (f) == PlatformSecureSocket_ThreadMain)
 
 // green.c: another thread goes on
 void *air_coro_swap(void *co) {
@@ -144,12 +145,12 @@ _Bool air_coro_woken(void) {
 
 void air_coro_done(void) {
   void *t = cur->thread, *l = LIST(t);
-  if (cur->start == _ZN13FileReference22RunLocalSaveThreadBodyEPv && SAVE(cur->arg) && !QUIT(t)) {
+  if (cur->start == FileReference_RunLocalSaveThreadBody && SAVE(cur->arg) && !QUIT(t)) {
     host_vfs_changed(SAVEPATH(cur->arg), 3);
   }
   cur->thread = 0;
   if (l) {
-    _ZN10ThreadList6RemoveEP11TSafeThread(l, t);
+    ThreadList_Remove(l, t);
   }
   RUNNING(t) = 0;
   QUIT(t) = 0;
@@ -160,7 +161,7 @@ static _Bool ready(Co *c, double now) {
     return 0;
   }
   // it waits for the dialog
-  if (!c->frame && c->start == _ZN13FileReference22RunLocalSaveThreadBodyEPv && !SAVE(c->arg) &&
+  if (!c->frame && c->start == FileReference_RunLocalSaveThreadBody && !SAVE(c->arg) &&
       air_file_dialog_pending()) {
     return 0;
   }
@@ -234,22 +235,19 @@ void air_threads_ahead(void) {
   air_threads_run();
 }
 
-void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, void (*f)(void *), void *arg,
-                                                                     int pri, const char *name,
-                                                                     unsigned stack, void *list) {
-  if (f == _ZN10BrowseInfo23RunShowFilePickerThreadEPv) {
+void TSafeThread_Start(void *t, void (*f)(void *), void *arg, int pri, const char *name, unsigned stack,
+                       void *list) {
+  if (f == BrowseInfo_RunShowFilePickerThread) {
     air_file_dialog_start(t, f, arg);
     return;
   }
   Co *c = 0;
-  if (CONNECT(f) || f == _ZN15NetConnectionIO18RunWriteThreadBodyEPv ||
-      f == _ZN15NetConnectionIO17RunReadThreadBodyEPv || f == _ZN10FileStream14FileThreadFuncEPv ||
-      f == _ZN9NetStream23DataFeedThreadEntryFuncEPv || f == _ZN20VP6VideoDecompressor10threadFuncEPS_ ||
-      f == _ZN7avmplus16ShaderJobManager10ThreadFuncEPv || f == _ZN10Microphone13RunThreadBodyEPv ||
-      f == _ZN13FileReference22RunLocalLoadThreadBodyEPv ||
-      f == _ZN13FileReference22RunLocalSaveThreadBodyEPv ||
-      f == _ZN10FlashVideo14AsyncAVDecoder26StaticVideoThreadStartProcEPv ||
-      f == _ZN10FlashVideo14AsyncAVDecoder26StaticAudioThreadStartProcEPv) {
+  if (CONNECT(f) || f == NetConnectionIO_RunWriteThreadBody || f == NetConnectionIO_RunReadThreadBody ||
+      f == FileStream_FileThreadFunc || f == NetStream_DataFeedThreadEntryFunc ||
+      f == VP6VideoDecompressor_threadFunc || f == ShaderJobManager_ThreadFunc ||
+      f == Microphone_RunThreadBody || f == FileReference_RunLocalLoadThreadBody ||
+      f == FileReference_RunLocalSaveThreadBody || f == AsyncAVDecoder_StaticVideoThreadStartProc ||
+      f == AsyncAVDecoder_StaticAudioThreadStartProc) {
     for (Co *k = cos; k < cos + MAX && !c; k++) {
       if (!k->thread && !k->busy) {
         c = k;
@@ -263,9 +261,7 @@ void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, vo
     *c = (Co){.thread = t,
               .start = f,
               .arg = arg,
-              .sock = CONNECT(f)
-                          ? air_sock_open(HOST(arg), PORT(arg), f != _ZN14PlatformSocket10ThreadMainEPv)
-                          : 0};
+              .sock = CONNECT(f) ? air_sock_open(HOST(arg), PORT(arg), f != PlatformSocket_ThreadMain) : 0};
     if (c >= top) {
       top = c + 1;
     }
@@ -274,7 +270,7 @@ void _ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(void *t, vo
 
 // Stop: ask the thread to quit and let it (and the others) run until it has. It is resumed even when nothing
 // kicked it, as if its sleep had just ended, so the page never sits out a wait
-_Bool _ZN11TSafeThread4StopEi(void *t, int ms) {
+_Bool TSafeThread_Stop(void *t, int ms) {
   if (!RUNNING(t)) {
     air_file_dialog_stop(t);
     return 1;
@@ -312,7 +308,7 @@ _Bool _ZN11TSafeThread4StopEi(void *t, int ms) {
 }
 
 // Wait on the main thread (in a coroutine it is a suspend point): the others run until one kicks w
-_Bool _ZN11TThreadWait4WaitEj(void *w, int ms) {
+_Bool TThreadWait_Wait(void *w, int ms) {
   double end = ms == -1 ? 1e300 : host_now() + (unsigned)ms;
   while (!KICKED(w)) {
     _Bool any = step();
@@ -333,20 +329,20 @@ _Bool _ZN11TThreadWait4WaitEj(void *w, int ms) {
 
 // a sleep that is no suspend point: on the main thread the others run meanwhile, and nothing is really slept
 // through
-void _ZN11TThreadWait7DoSleepEi(int ms) {
+void TThreadWait_DoSleep(int ms) {
   (void)ms;
   if (!cur) {
     step();
   }
 }
 
-void _ZN11TThreadWait7DoYieldEv(void) {
+void TThreadWait_DoYield(void) {
   if (!cur) {
     step();
   }
 }
 
 // a suspended coroutine is not resumed (ready)
-void _ZN11TSafeThread15CheckForSuspendEv(void *t) {
+void TSafeThread_CheckForSuspend(void *t) {
   (void)t;
 }

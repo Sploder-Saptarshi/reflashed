@@ -9,6 +9,7 @@
 // (air_main_may_wait). Browsers without JSPI: Worker.isSupported is false.
 #include <stddef.h>
 #include <stdint.h>
+#include "../air-names.h"
 #define IMPORT(n) __attribute__((import_module("env"), import_name(n)))
 IMPORT("host_now") double host_now(void);
 IMPORT("host_abort") _Noreturn void host_abort(int);
@@ -293,15 +294,15 @@ _Bool air_slice_poll(void) {
 #define OWNER(m) (((T **)(m))[2])
 #define COUNT(m) (((int *)(m))[3])
 IMPORT("host_thread_create") int host_thread_create(void *(*f)(void *), void *arg);
-void *_ZN6vmbase8VMThread13startInternalEPv(void *);
+void *vmbase_VMThread_startInternal(void *);
 
 // Worker.isSupported: Flash Player always says yes; AIR's own test asks for its newest SWF version
-_Bool _ZNK10coreplayer18WorkerDomainCommon15IsSupportedImplEv(void *self) {
+_Bool WorkerDomainCommon_IsSupportedImpl(void *self) {
   (void)self;
   return host_threads();
 }
 
-_Bool _ZNK10coreplayer12WorkerCommon15IsSupportedImplEv(void *self) {
+_Bool WorkerCommon_IsSupportedImpl(void *self) {
   (void)self;
   return host_threads();
 }
@@ -514,7 +515,7 @@ int pthread_create(T **out, const void *a, void *(*f)(void *), void *arg) {
     return 0;
   }
   // helpers that the code does without
-  if (f != _ZN6vmbase8VMThread13startInternalEPv) {
+  if (f != vmbase_VMThread_startInternal) {
     return host_thread_create(f, arg);
   }
   T *t = 0;
@@ -652,15 +653,14 @@ void fw_loop_entry(void);
 void fw_loop_drop(void *t);
 // NSObject.m: runs what is due for this thread; when to look again (ms), or -1
 double fw_loop_turn(void);
-extern void *_ZN6vmbase15SafepointRecord9m_currentE[2];
-void _Z27VMPI_callWithRegistersSavedPFvPvS_ES_(void (*)(void *, void *), void *);
-void _ZN6vmbase30SafepointHelper_RecursiveMutex19lockInSafepointGateEPvS1_(void *, void *);
+extern void *vmbase_SafepointRecord_m_current[2];
+void VMPI_callWithRegistersSaved(void (*)(void *, void *), void *);
+void vmbase_SafepointHelper_RecursiveMutex_lockInSafepointGate(void *, void *);
 
 void air_yield_gate(void) {  // let the others run; a safepoint task may run meanwhile
-  int *rec = pthread_getspecific(*(unsigned long *)_ZN6vmbase15SafepointRecord9m_currentE);
+  int *rec = pthread_getspecific(*(unsigned long *)vmbase_SafepointRecord_m_current);
   if (rec && !*rec) {
-    _Z27VMPI_callWithRegistersSavedPFvPvS_ES_(
-        _ZN6vmbase30SafepointHelper_RecursiveMutex19lockInSafepointGateEPvS1_, air_yield_mutex);
+    VMPI_callWithRegistersSaved(vmbase_SafepointHelper_RecursiveMutex_lockInSafepointGate, air_yield_mutex);
   } else {
     yield_now();
   }
@@ -682,11 +682,11 @@ void air_loop_stop(void *t_) {
 // A message for a player's event queue (MessageChannel, loads, state changes). AIR serves the movie's from
 // its run loop and a worker's on the main thread too; ActionScript of a worker runs on its own thread here.
 // jit/airjit.cpp
-void _ZN10CorePlayer20ProcessASyncMessagesEi(void *player, int ms);
+void CorePlayer_ProcessASyncMessages(void *player, int ms);
 void *air_core_player(void *core);
 void air_orig_notify_loop(void *, void *);
 
-void _ZN12NetworkASync27PlatformNotifyPlayerRunLoopEP10CorePlayer(void *self, void *player) {
+void NetworkASync_PlatformNotifyPlayerRunLoop(void *self, void *player) {
   for (T *t = threads + 1; active && t < threads + MAXT; t++) {
     if (t->used && !t->done && t->core && air_core_player(t->core) == player) {
       t->async = 1;
@@ -710,7 +710,7 @@ void air_loop_run(void) {
       t->async = 0;
       void *p = air_core_player(t->core);
       if (p) {
-        _ZN10CorePlayer20ProcessASyncMessagesEi(p, 3600000);
+        CorePlayer_ProcessASyncMessages(p, 3600000);
       }
       if (t->loop_stop) {
         break;
@@ -726,8 +726,7 @@ void air_loop_run(void) {
     if (at < 0) {
       at = 1e300;
     }
-    int *rec = pthread_getspecific(*(unsigned long *)_ZN6vmbase15SafepointRecord9m_currentE),
-        was = rec ? *rec : 1;
+    int *rec = pthread_getspecific(*(unsigned long *)vmbase_SafepointRecord_m_current), was = rec ? *rec : 1;
     if (!was) {
       *rec = 1;  // SP_SAFE: an idle worker holds up nobody's safepoint task
     }

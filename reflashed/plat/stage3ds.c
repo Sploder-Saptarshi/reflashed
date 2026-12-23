@@ -5,6 +5,7 @@
 // is wrapped here to air_orig_*.
 #include <stddef.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 enum { N = 4 };
 
@@ -22,32 +23,24 @@ static _Bool multi;  // another entry than 0 has or had a context
 
 // ---- the Vector (coreplayer::StageNative)
 void *air_orig_GetStage3DsImpl(void *sn, void *stage);
-void *_ZN7avmplus17ClassManifestBase13lazyInitClassEj(void *, unsigned);
-void *_ZN7avmplus12Stage3DClass18createInstanceProcEPNS_12ClassClosureE(void *);
-int _ZN7avmplus12ClassClosure16construct_nativeEPFPNS_12ScriptObjectEPS0_EiPi(void *cls, void *(*)(void *),
-                                                                              int argc, int *argv);
-void _ZN7avmplus13Stage3DObject14SetParentStageEN4MMgc5GCAPI5GCRefINS_11StageObjectEEEi(void *s3, void *stage,
-                                                                                        int i);
-void _ZN10coreplayer4View10SetStage3DEiN4MMgc5GCAPI5GCRefIN7avmplus13Stage3DObjectEEE(void *view, int i,
-                                                                                      void *s3);
+void *ClassManifestBase_lazyInitClass(void *, unsigned);
+void *Stage3DClass_createInstanceProc(void *);
+int ClassClosure_construct_native(void *cls, void *(*)(void *), int argc, int *argv);
+void Stage3DObject_SetParentStage(void *s3, void *stage, int i);
+void View_SetStage3D(void *view, int i, void *s3);
 
-void *
-_ZN10coreplayer11StageNative15GetStage3DsImplEN4MMgc5GCAPI5GCRefIN7avmplus11StageObjectEEE(void *sn,
-                                                                                           void *stage) {
+void *StageNative_GetStage3DsImpl(void *sn, void *stage) {
   // (its newVector asks for four)
   _Bool made = !AT(sn, 24);
   void *v = air_orig_GetStage3DsImpl(sn, stage);
   if (made && v) {
     for (int i = 1; i < N; i++) {
-      void *cls = _ZN7avmplus17ClassManifestBase13lazyInitClassEj(AT(AT(sn, 12), 104), 435);
+      void *cls = ClassManifestBase_lazyInitClass(AT(AT(sn, 12), 104), 435);
       int self = (int)cls | 1;
-      int o = _ZN7avmplus12ClassClosure16construct_nativeEPFPNS_12ScriptObjectEPS0_EiPi(
-                  cls, _ZN7avmplus12Stage3DClass18createInstanceProcEPNS_12ClassClosureE, 0, &self) &
-              ~7;
-      _ZN7avmplus13Stage3DObject14SetParentStageEN4MMgc5GCAPI5GCRefINS_11StageObjectEEEi((void *)o, stage, i);
+      int o = ClassClosure_construct_native(cls, Stage3DClass_createInstanceProc, 0, &self) & ~7;
+      Stage3DObject_SetParentStage((void *)o, stage, i);
       ((void (**)(void *, int, int))AT(v, 0))[19](v, i, o | 1);
-      _ZN10coreplayer4View10SetStage3DEiN4MMgc5GCAPI5GCRefIN7avmplus13Stage3DObjectEEE(AT(AT(sn, 8), 668), i,
-                                                                                       (void *)o);
+      View_SetStage3D(AT(AT(sn, 8), 668), i, (void *)o);
     }
   }
   return v;
@@ -59,23 +52,21 @@ void air_orig_UpdateStage3Ds(void *);
 void air_orig_ClearStage3Ds(void *);
 void air_orig_DisposeStage3Ds(void *);
 void air_orig_DispatchAllStage3DEvents(void *);
-void _ZN7avmplus15Context3DObject7disposeEb(void *, _Bool);
-void _ZN7avmplus13Stage3DObject11UpdatePlaneEv(void *);
-void _ZN7avmplus13Stage3DObject29DoDispatchPendingStage3DEventEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE(
-    void *, void *view);
+void Context3DObject_dispose(void *, _Bool);
+void Stage3DObject_UpdatePlane(void *);
+void Stage3DObject_DoDispatchPendingStage3DEvent(void *, void *view);
 
 static void dispose(void *s3) {
   if (s3 && AT(s3, 80)) {
-    _ZN7avmplus15Context3DObject7disposeEb(AT(s3, 80), 1);
+    Context3DObject_dispose(AT(s3, 80), 1);
   }
 }
 
-void *_ZN10coreplayer4View10GetStage3DEi(void *v, int i) {
+void *View_GetStage3D(void *v, int i) {
   return i ? obj[i & 3] : AT(v, 96);
 }
 
-void _ZN10coreplayer4View10SetStage3DEiN4MMgc5GCAPI5GCRefIN7avmplus13Stage3DObjectEEE(void *v, int i,
-                                                                                      void *s3) {
+void View_SetStage3D(void *v, int i, void *s3) {
   if (!i) {
     air_orig_SetStage3D(v, 0, s3);
     return;
@@ -87,7 +78,7 @@ void _ZN10coreplayer4View10SetStage3DEiN4MMgc5GCAPI5GCRefIN7avmplus13Stage3DObje
   }
 }
 
-void _ZN10coreplayer4View13ClearStage3DsEv(void *v) {
+void View_ClearStage3Ds(void *v) {
   multi = 0;
   for (int i = N - 1; i; i--) {
     void *was = obj[i];
@@ -97,7 +88,7 @@ void _ZN10coreplayer4View13ClearStage3DsEv(void *v) {
   air_orig_ClearStage3Ds(v);
 }
 
-void _ZN10coreplayer4View15DisposeStage3DsEv(void *v) {
+void View_DisposeStage3Ds(void *v) {
   for (int i = N - 1; i; i--) {
     dispose(obj[i]);
   }
@@ -112,30 +103,29 @@ void *air_stage3d_release(void *v, int i) {
   return AT(v, 96);
 }
 
-void _ZN10coreplayer4View14UpdateStage3DsEv(void *v) {
+void View_UpdateStage3Ds(void *v) {
   air_orig_UpdateStage3Ds(v);
   if (AT(v, 44)) {
     for (int i = 1; i < N; i++) {
       if (obj[i]) {
-        _ZN7avmplus13Stage3DObject11UpdatePlaneEv(obj[i]);
+        Stage3DObject_UpdatePlane(obj[i]);
       }
     }
   }
 }
 
-void _ZN10coreplayer4View24DispatchAllStage3DEventsEv(void *v) {
+void View_DispatchAllStage3DEvents(void *v) {
   air_orig_DispatchAllStage3DEvents(v);
   for (int i = 1; i < N; i++) {
     if (AT(v, 44) && obj[i]) {
-      _ZN7avmplus13Stage3DObject29DoDispatchPendingStage3DEventEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE(
-          obj[i], v);
+      Stage3DObject_DoDispatchPendingStage3DEvent(obj[i], v);
     }
   }
 }
 
 // CTPlayer::CreateContext3DRenderStage for entry i (plat/stage3d.c): what entry 0 has configured moves to a
 // texture
-void _ZN7avmplus15Context3DObject27configureBackBufferInternalEv(void *);
+void Context3DObject_configureBackBufferInternal(void *);
 
 void air_stage3d_multi(void *v, int i) {
   if (!i || multi) {
@@ -150,7 +140,7 @@ void air_stage3d_multi(void *v, int i) {
     return;
   }
   INT(AT(AT(c, 52), 496), 192) = 0;  // RenderStage::SetBackbuffer does nothing for the size it has
-  _ZN7avmplus15Context3DObject27configureBackBufferInternalEv(c);
+  Context3DObject_configureBackBufferInternal(c);
 }
 
 // ---- the display context's planes: 532 is plane 0, 528 how many there are, 540 whether plane 0 takes the
@@ -160,11 +150,11 @@ void air_orig_InvalidatePlanes(void *);
 _Bool air_orig_RenderPlanes(void *);
 _Bool air_orig_NeedsPlaneRender(void *);
 
-void *_ZN23OpenGLES2DisplayContext15GetStage3DPlaneEi(void *c, int i) {
+void *OpenGLES2DisplayContext_GetStage3DPlane(void *c, int i) {
   return i ? plane[i & 3] : AT(c, 532);
 }
 
-_Bool _ZN23OpenGLES2DisplayContext15SetStage3DPlaneEP12HWVideoPlanei(void *c, void *p, int i) {
+_Bool OpenGLES2DisplayContext_SetStage3DPlane(void *c, void *p, int i) {
   if (!i) {
     return air_orig_SetStage3DPlane(c, p, 0);
   }
@@ -200,12 +190,12 @@ static _Bool each(void *c, _Bool (*f)(void *)) {
   return r;
 }
 
-_Bool _ZN23OpenGLES2DisplayContext12RenderPlanesEv(void *c) {
+_Bool OpenGLES2DisplayContext_RenderPlanes(void *c) {
   _Bool r = air_orig_RenderPlanes(c);
   return each(c, air_orig_RenderPlanes) | r;
 }
 
-_Bool _ZNK23OpenGLES2DisplayContext16NeedsPlaneRenderEv(void *c) {
+_Bool OpenGLES2DisplayContext_NeedsPlaneRender(void *c) {
   _Bool r = air_orig_NeedsPlaneRender(c);
   return each(c, air_orig_NeedsPlaneRender) | r;
 }
@@ -215,7 +205,7 @@ static _Bool invalidate(void *c) {
   return 0;
 }
 
-void _ZN23OpenGLES2DisplayContext16InvalidatePlanesEv(void *c) {
+void OpenGLES2DisplayContext_InvalidatePlanes(void *c) {
   air_orig_InvalidatePlanes(c);
   each(c, invalidate);
 }
@@ -226,20 +216,20 @@ void *air_orig_GLContext3D_C2(void *, void *, int);
 void *air_orig_GLContext3D_D2(void *);
 void air_orig_GLContext3D_Detach(void *, void *);
 
-void *_ZN9Context3D18OpenGLES2Context3DC2EP23OpenGLES2DisplayContexti(void *t, void *c, int i) {
+void *Context3D_OpenGLES2Context3D_constructBase(void *t, void *c, int i) {
   air_orig_GLContext3D_C2(t, c, i);
   if (i > 0 && i < N) {
-    _ZN23OpenGLES2DisplayContext15SetStage3DPlaneEP12HWVideoPlanei(c, t, i);
+    OpenGLES2DisplayContext_SetStage3DPlane(c, t, i);
   }
   return t;
 }
 
-void *_ZN9Context3D18OpenGLES2Context3DD2Ev(void *t) {
+void *Context3D_OpenGLES2Context3D_destroyBase(void *t) {
   int i = INT(t, 220);
   void *c = AT(t, 216);
   uint8_t whole = BYTE(c, 540);
   if (i > 0 && i < N && plane[i] == t) {
-    _ZN23OpenGLES2DisplayContext15SetStage3DPlaneEP12HWVideoPlanei(c, 0, i);
+    OpenGLES2DisplayContext_SetStage3DPlane(c, 0, i);
   }
   air_orig_GLContext3D_D2(t);
   if (i) {
@@ -248,7 +238,7 @@ void *_ZN9Context3D18OpenGLES2Context3DD2Ev(void *t) {
   return t;
 }
 
-void _ZN9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE(void *t, void *rs) {
+void Context3D_OpenGLES2Context3D_Detach(void *t, void *rs) {
   int i = INT(t, 220);
   void *c = AT(t, 216);
   uint8_t whole = BYTE(c, 540);
@@ -258,21 +248,21 @@ void _ZN9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE(void *t, 
   }
 }
 
-void _ZThn204_N9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE(void *t, void *rs) {
-  _ZN9Context3D18OpenGLES2Context3D6DetachEPNS_17RenderStageOpenGLE((char *)t - 204, rs);
+void Context3D_OpenGLES2Context3D_Detach_thunk(void *t, void *rs) {
+  Context3D_OpenGLES2Context3D_Detach((char *)t - 204, rs);
 }
 
-_Bool _ZNK9Context3D18OpenGLES2Context3D35UsePrimaryDisplayContextFramebufferEv(void *t) {
+_Bool Context3D_OpenGLES2Context3D_UsePrimaryDisplayContextFramebuffer(void *t) {
   return !multi && !INT(t, 220);
 }
 
-_Bool _ZThn204_NK9Context3D18OpenGLES2Context3D35UsePrimaryDisplayContextFramebufferEv(void *t) {
+_Bool Context3D_OpenGLES2Context3D_UsePrimaryDisplayContextFramebuffer_thunk(void *t) {
   return !multi && !INT(t, 16);
 }
 
 _Bool air_orig_StartGLRendering(void *, _Bool);
 
-_Bool _ZN9Context3D18OpenGLES2Context3D16StartGLRenderingEb(void *t, _Bool dirty) {
+_Bool Context3D_OpenGLES2Context3D_StartGLRendering(void *t, _Bool dirty) {
   // it clears what is around plane 0 in the window
   if (!multi && !INT(t, 220)) {
     return air_orig_StartGLRendering(t, dirty);
@@ -287,15 +277,13 @@ _Bool _ZN9Context3D18OpenGLES2Context3D16StartGLRenderingEb(void *t, _Bool dirty
 }
 
 // ---- DisplayList: the part of the window that shows Stage3Ds through where the movie draws nothing
-_Bool _ZNK7avmplus13Stage3DObject9IsEnabledEv(void *);
-void _ZNK7avmplus13Stage3DObject22GetTransformedViewPortEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE(SRECT *,
-                                                                                                  void *,
-                                                                                                  void *view);
+_Bool Stage3DObject_IsEnabled(void *);
+void Stage3DObject_GetTransformedViewPort(SRECT *, void *, void *view);
 
 void *air_stage3d_any(void *v, int i) {
   for (; i < N; i++) {
-    void *o = _ZN10coreplayer4View10GetStage3DEi(v, i);
-    if (o && _ZNK7avmplus13Stage3DObject9IsEnabledEv(o)) {
+    void *o = View_GetStage3D(v, i);
+    if (o && Stage3DObject_IsEnabled(o)) {
       return o;
     }
   }
@@ -303,13 +291,11 @@ void *air_stage3d_any(void *v, int i) {
 }
 
 void air_stage3d_ports(SRECT *r, void *first, void *view) {
-  _ZNK7avmplus13Stage3DObject22GetTransformedViewPortEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE(r, first,
-                                                                                               view);
+  Stage3DObject_GetTransformedViewPort(r, first, view);
   for (int i = 1; i < N; i++) {
-    if (obj[i] && obj[i] != first && _ZNK7avmplus13Stage3DObject9IsEnabledEv(obj[i])) {
+    if (obj[i] && obj[i] != first && Stage3DObject_IsEnabled(obj[i])) {
       SRECT q;
-      _ZNK7avmplus13Stage3DObject22GetTransformedViewPortEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE(&q, obj[i],
-                                                                                                   view);
+      Stage3DObject_GetTransformedViewPort(&q, obj[i], view);
       if (q.xmin == NONE) {
         continue;
       }

@@ -3,6 +3,7 @@
    Player 35 draws them, and sends RichEdit::HandleKeyPress here. Offsets are RichEdit's (armv7). */
 #include <stdint.h>
 #include <stddef.h>
+#include "../air-names.h"
 size_t strlen(const char *);
 #define I(p, o) (*(int *)((char *)(p) + (o)))
 #define P(p, o) (*(void **)((char *)(p) + (o)))
@@ -24,22 +25,20 @@ struct metrics {
   int f0, ascent, descent, f3, height;
 };
 
-void _ZN7EDevice8FillRectEiiii4SRGB(void *dev, int x0, int y0, int x1, int y1, unsigned rgb);
-void _ZN7EDevice7TextOutEffP5ECharS1_i4SRGBPN7saffron16SSaffronRendererEP6RColor(void *dev, float x, float y,
-                                                                                 void *ch, void *next, int n,
-                                                                                 unsigned rgb, void *ren,
-                                                                                 void *cx);
-double _ZN8RichEdit8CalcXPosEiiPibS0_(void *re, int row, int col, int *a, _Bool b, int *c);
-void _ZNK8RichEdit13IndexToRowColEiRiS0_(void *re, int idx, int *row, int *col);
-_Bool _ZN8RichEdit10IsReadOnlyEv(void *re);
-void _ZN8RichEdit14GetCursorColorEii(unsigned *ret, void *re, int edittype, int fmt);
-int _ZNK7SObject10GetDisplayEv(void *so);
-void *_ZN4MMgc9GCWeakRef3getEv(void *ref);
+void EDevice_FillRect(void *dev, int x0, int y0, int x1, int y1, unsigned rgb);
+void EDevice_TextOut(void *dev, float x, float y, void *ch, void *next, int n, unsigned rgb, void *ren,
+                     void *cx);
+double RichEdit_CalcXPos(void *re, int row, int col, int *a, _Bool b, int *c);
+void RichEdit_IndexToRowCol(void *re, int idx, int *row, int *col);
+_Bool RichEdit_IsReadOnly(void *re);
+void RichEdit_GetCursorColor(unsigned *ret, void *re, int edittype, int fmt);
+int SObject_GetDisplay(void *so);
+void *GCWeakRef_get(void *ref);
 
 static int focused(void *re) {
-  void *so = P(re, RE_SOBJ), *dl = so ? (void *)(uintptr_t)_ZNK7SObject10GetDisplayEv(so) : NULL;
+  void *so = P(re, RE_SOBJ), *dl = so ? (void *)(uintptr_t)SObject_GetDisplay(so) : NULL;
   void *ref = dl ? P(dl, 828) : NULL; /* DisplayList's focus (a GCWeakRef) */
-  return ref && _ZN4MMgc9GCWeakRef3getEv(ref) == so;
+  return ref && GCWeakRef_get(ref) == so;
 }
 
 /* the selected columns [*a, *b) of a line; *b > numchars when the selection goes on after the line */
@@ -54,8 +53,8 @@ static int selected(void *re, int line, int *a, int *b) {
     s1 = t;
   }
   int r0, c0, r1, c1;
-  _ZNK8RichEdit13IndexToRowColEiRiS0_(re, s0, &r0, &c0);
-  _ZNK8RichEdit13IndexToRowColEiRiS0_(re, s1, &r1, &c1);
+  RichEdit_IndexToRowCol(re, s0, &r0, &c0);
+  RichEdit_IndexToRowCol(re, s1, &r1, &c1);
   if (line < r0 || line > r1) {
     return 0;
   }
@@ -65,7 +64,7 @@ static int selected(void *re, int line, int *a, int *b) {
 }
 
 static int xpos(void *re, int line, int col) {
-  return (int)_ZN8RichEdit8CalcXPosEiiPibS0_(re, line, col, NULL, 0, NULL) - I(re, RE_HSCROLL);
+  return (int)RichEdit_CalcXPos(re, line, col, NULL, 0, NULL) - I(re, RE_HSCROLL);
 }
 
 void air_text_line(void *re, int line, int y, struct metrics *m) {
@@ -92,13 +91,13 @@ void air_text_line(void *re, int line, int y, struct metrics *m) {
     y1 = r[3];
   }
   if (x1 > x0 && y1 > y) {
-    _ZN7EDevice8FillRectEiiii4SRGB(P(re, RE_DEV), x0, y, x1, y1, foc ? 0xff000000u : 0xff555555u);
+    EDevice_FillRect(P(re, RE_DEV), x0, y, x1, y1, foc ? 0xff000000u : 0xff555555u);
   }
 }
 
 void air_text_out(void *dev, float x, float y, char *ch, void *next, int n, unsigned rgb, void *ren, void *cx,
                   void *re, int line, int col) {
-#define OUT _ZN7EDevice7TextOutEffP5ECharS1_i4SRGBPN7saffron16SSaffronRendererEP6RColor
+#define OUT EDevice_TextOut
   int a, b;
   if (!selected(re, line, &a, &b)) {
     OUT(dev, x, y, ch, next, n, rgb, ren, cx);
@@ -124,8 +123,7 @@ void air_text_out(void *dev, float x, float y, char *ch, void *next, int n, unsi
     if (e <= s) {
       continue;
     }
-    float px =
-        s ? (float)(_ZN8RichEdit8CalcXPosEiiPibS0_(re, line, col + s, NULL, 0, NULL) - I(re, RE_HSCROLL)) : x;
+    float px = s ? (float)(RichEdit_CalcXPos(re, line, col + s, NULL, 0, NULL) - I(re, RE_HSCROLL)) : x;
     OUT(dev, px, y, ch + s * 6, e < n ? ch + e * 6 : next, e - s, i == 1 ? 0xffffffffu : rgb, ren, cx);
   }
 }
@@ -134,11 +132,11 @@ void air_text_caret(void *re, int line, int y, struct metrics *m) {
   if (!B(re, RE_CARET) || I(re, RE_SEL0) != I(re, RE_SEL1) || (I(re, RE_FLAGS) & 0x10000)) {
     return;
   }
-  if (_ZN8RichEdit10IsReadOnlyEv(re)) {
+  if (RichEdit_IsReadOnly(re)) {
     return;
   }
   int row, col;
-  _ZNK8RichEdit13IndexToRowColEiRiS0_(re, I(re, RE_SEL0), &row, &col);
+  RichEdit_IndexToRowCol(re, I(re, RE_SEL0), &row, &col);
   if (row != line) {
     return;
   }
@@ -153,7 +151,7 @@ void air_text_caret(void *re, int line, int y, struct metrics *m) {
   int n = I(el, 28), k = col < n ? col : n - 1;
   int fmt = k >= 0 ? *(unsigned short *)(*(char **)(el + 4) + k * 6 + 2) : -1;
   unsigned rgb = 0;
-  _ZN8RichEdit14GetCursorColorEii(&rgb, re, 0, fmt);
+  RichEdit_GetCursorColor(&rgb, re, 0, fmt);
   void *dev = P(re, RE_DEV);
   (*(void (***)(void *, int, int, int, int, unsigned, _Bool))dev)[5](dev, x, y, x, y + m->ascent + m->descent,
                                                                      rgb, 1);
@@ -211,7 +209,7 @@ static struct flashkey edit_key(struct flashkey k,
 
 _Bool air_orig_RichEditKey(void *re, const struct flashkey *k);
 
-_Bool _ZN8RichEdit14HandleKeyPressERK8FlashKey(void *re, const struct flashkey *k0) {
+_Bool RichEdit_HandleKeyPress(void *re, const struct flashkey *k0) {
   struct flashkey k = edit_key(*k0, 1);
   if (k.special) {
     if (k.code == 13) {
@@ -239,8 +237,7 @@ _Bool _ZN8RichEdit14HandleKeyPressERK8FlashKey(void *re, const struct flashkey *
  * does */
 _Bool air_orig_ViewKey(void *view, const struct flashkey *k, _Bool b, int *n);
 
-_Bool _ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(void *view, const struct flashkey *k, _Bool b,
-                                                          int *n) {
+_Bool View_HandleKeyPress(void *view, const struct flashkey *k, _Bool b, int *n) {
   struct flashkey e = edit_key(*k, 0);
   return air_orig_ViewKey(view, &e, b, n);
 }
@@ -250,7 +247,7 @@ _Bool _ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(void *view, const stru
    change. Paste is left to the page (is there a clipboard?), so its bit only says the field takes one. */
 int air_edit_items(void *re) {
   int f = I(re, RE_FLAGS), sel = I(re, RE_SEL0) != I(re, RE_SEL1), secret = f & 16,
-      ro = _ZN8RichEdit10IsReadOnlyEv(re);
+      ro = RichEdit_IsReadOnly(re);
   return (sel && !secret && !ro) | (sel && !secret) << 1 | !ro << 2 | (sel && !ro) << 3 | 1 << 4;
 }
 
@@ -264,7 +261,7 @@ void air_edit_do(void *re, int item) {
 }
 
 /* AIR for iOS shows password fields through the native control; false: RichEdit draws its own asterisks */
-_Bool _ZN12CTViewClient34PlatformHasHandlerForPasswordFieldEv(void *vc) {
+_Bool CTViewClient_PlatformHasHandlerForPasswordField(void *vc) {
   (void)vc;
   return 0;
 }
@@ -272,12 +269,12 @@ _Bool _ZN12CTViewClient34PlatformHasHandlerForPasswordFieldEv(void *vc) {
 /* ---- the clipboard (stubs in AIR for iOS): the page's, through src/player/host/system.ts */
 int host_clipboard_get(char *buf, int n);
 void host_clipboard_set(const char *utf8);
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(size_t n, int opts);
+void *SystemNew(size_t n, int opts);
 void *malloc(size_t);
 void free(void *);
 
 /* text is UTF-8 from SWF 6 on and Latin-1 before; the caller frees the result with MMgc::SystemDelete */
-char *_ZN18PlatformEClipboard12GetClipboardEi(void *self, int version) {
+char *PlatformEClipboard_GetClipboard(void *self, int version) {
   (void)self;
 
   enum { MAX = 1 << 20 };
@@ -296,7 +293,7 @@ char *_ZN18PlatformEClipboard12GetClipboardEi(void *self, int version) {
     }
     b[n] = 0;
     n = (int)strlen(b);
-    if ((r = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE((size_t)n + 1, 0))) {
+    if ((r = SystemNew((size_t)n + 1, 0))) {
       char *o = r;
       for (unsigned char *s = (unsigned char *)b; *s;) {
         if (version > 5 || *s < 0x80) {
@@ -314,7 +311,7 @@ char *_ZN18PlatformEClipboard12GetClipboardEi(void *self, int version) {
   return r;
 }
 
-void _ZN18PlatformEClipboard12SetClipboardEPKci(const char *s, int version) {
+void PlatformEClipboard_SetClipboard(const char *s, int version) {
   if (!s) {
     return;
   }
@@ -340,7 +337,7 @@ void _ZN18PlatformEClipboard12SetClipboardEPKci(const char *s, int version) {
   free(b);
 }
 
-void _ZN18PlatformEClipboard20SetRichTextClipboardEPKcS1_(void *self, const char *rich, const char *text) {
+void PlatformEClipboard_SetRichTextClipboard(void *self, const char *rich, const char *text) {
   (void)self;
   (void)rich;
   if (text) {
@@ -348,14 +345,14 @@ void _ZN18PlatformEClipboard20SetRichTextClipboardEPKcS1_(void *self, const char
   }
 }
 
-_Bool _ZN18PlatformEClipboard8CanPasteEv(void) {
+_Bool PlatformEClipboard_CanPaste(void) {
   char c;
   return host_clipboard_get(&c, 1) > 0;
 }
 
 /* AIR for iOS scrolls a text field's text with a drag; true: pressing places the caret and dragging selects,
  * as on the desktop */
-_Bool _ZN12CTViewClient37PlatformAllowsScrollWithTextSelectionEv(void *vc) {
+_Bool CTViewClient_PlatformAllowsScrollWithTextSelection(void *vc) {
   (void)vc;
   return 1;
 }

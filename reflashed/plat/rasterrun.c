@@ -6,6 +6,7 @@
  * each. tests/movies/src/rasterfuzz compares the two. tools/air/irpatch.txt renames AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
@@ -87,16 +88,16 @@ _Static_assert(__builtin_offsetof(Edge, steps) == 40 && __builtin_offsetof(Edge,
 #define MASK 0x00ff00ff00ff00ffull
 #define ALPHA(v) ((u32)((v) >> 48))
 
-char *_ZN13RRunAllocator10AllocBlockEv(Alloc *);
-void _ZN7CRaster9SetYCoordEi(C *, int);
-void _ZN7CRaster12DrawRGBASlabEiiPK4RGBI(C *, int, int, const u64 *);
-void _ZN7CRaster13DrawRGBAPixelEiPK4RGBI(C *, int, const u64 *);
-void _ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb(C *, int, int, const u64 *, int);
-void _ZN7CRaster15GetBackground32EPS_iiP4RGBI(C *, int, int, u64 *);
-void _ZNK4RRun9CalcColorEiiP4RGBI(Run *, int, int, u64 *);
-void *_ZN10BlendStack11GetColorMapEP7CRasterPi(u8 *, C *, int *);
-void _Z13ApplyColorMapPK9RColorMapP4RGBIi(void *, u64 *, int);
-void _ZN7CRaster18CompositeSolidSlabEPK6RColoriiP4RGBI(Col *, int, int, u64 *);
+char *RRunAllocator_AllocBlock(Alloc *);
+void CRaster_SetYCoord(C *, int);
+void CRaster_DrawRGBASlab(C *, int, int, const u64 *);
+void CRaster_DrawRGBAPixel(C *, int, const u64 *);
+void CRaster_DrawRGBSlab32(C *, int, int, const u64 *, int);
+void CRaster_GetBackground32(C *, int, int, u64 *);
+void RRun_CalcColor(Run *, int, int, u64 *);
+void *BlendStack_GetColorMap(u8 *, C *, int *);
+void ApplyColorMap(void *, u64 *, int);
+void CRaster_CompositeSolidSlab(Col *, int, int, u64 *);
 void air_blend_rgb(const u64 *s, u64 *d, int n, int mode, int solid, void *shader);
 void air_orig_BlendPixel(const u64 *s, u64 *d, int mode, void *shader);
 void air_orig_PaintSlab(C *, int);
@@ -115,7 +116,7 @@ static inline u64 halves(u64 v, u32 k) {
 
 static inline Run *newrun(C *c) {
   Alloc *a = *(Alloc **)(c + 92);
-  return a->i < a->count ? (Run *)(a->block + a->size * a->i++) : (Run *)_ZN13RRunAllocator10AllocBlockEv(a);
+  return a->i < a->count ? (Run *)(a->block + a->size * a->i++) : (Run *)RRunAllocator_AllocBlock(a);
 }
 
 /* a new run from x on after r, which ends there */
@@ -265,7 +266,7 @@ static inline void slab(C *c, int x) {
   CUR(c) = r;
 }
 
-void _ZN7CRaster9PaintSlabEi(C *c, int x) {
+void CRaster_PaintSlab(C *c, int x) {
   slab(c, x);
 }
 
@@ -466,7 +467,7 @@ static inline void step(C *c, Edge *e, int y) {
   U8(c, 8) = moved;
 }
 
-void _ZN7CRaster11PaintActiveEv(C *c) {
+void CRaster_PaintActive(C *c) {
   int y = I32(c, 28) + 1;
   if (AA(c) != 1) {
     if (!RUNS(c)) {
@@ -481,7 +482,7 @@ void _ZN7CRaster11PaintActiveEv(C *c) {
     }
     CUR(c) = RUNS(c);
   } else {
-    _ZN7CRaster9SetYCoordEi(c, y - 1);
+    CRaster_SetYCoord(c, y - 1);
   }
   clearfills(c);
   for (Edge *e = EDGES(c), *next; e; e = next) {
@@ -576,9 +577,9 @@ static int layer(Steps *t, Col **st, int n, int level, int row) {
         return -1;
       }
       LEVEL(b) = k;
-      void *m = _ZN10BlendStack11GetColorMapEP7CRasterPi(b, f->r, 0);
+      void *m = BlendStack_GetColorMap(b, f->r, 0);
       if (m) {
-        _Z13ApplyColorMapPK9RColorMapP4RGBIi(m, &in.v, 1);
+        ApplyColorMap(m, &in.v, 1);
       }
       step1(t, mode, in.v, row);
       continue;
@@ -588,8 +589,8 @@ static int layer(Steps *t, Col **st, int n, int level, int row) {
     if (!row || mode > 1) {
       int i = 0;
       void *m;
-      while ((m = _ZN10BlendStack11GetColorMapEP7CRasterPi(b, f->r, &i))) {
-        _Z13ApplyColorMapPK9RColorMapP4RGBIi(m, &v, 1);
+      while ((m = BlendStack_GetColorMap(b, f->r, &i))) {
+        ApplyColorMap(m, &v, 1);
       }
     }
     step1(t, mode, v, row);
@@ -612,8 +613,7 @@ static int planrow;
 static int prepare(Steps *t, C *c, Col **st, int n) {
   for (int i = 0; i < n; i++) {
     Col *f = st[i];
-    if (f->type || f->r != c ||
-        (void *)f->comp != (void *)_ZN7CRaster18CompositeSolidSlabEPK6RColoriiP4RGBI ||
+    if (f->type || f->r != c || (void *)f->comp != (void *)CRaster_CompositeSolidSlab ||
         (!f->blend && f->clear > 1)) {
       return 0;
     }
@@ -741,7 +741,7 @@ static __attribute__((noinline)) u64 blended(Run *r, int x, int y) {
       return (u64)hi << 32 | lo;
     }
   }
-  _ZNK4RRun9CalcColorEiiP4RGBI(r, x, y, &v);
+  RRun_CalcColor(r, x, y, &v);
   return v;
 }
 
@@ -812,8 +812,8 @@ static inline u64 color(Run *r, int x, int y) {
  */
 static inline u32 *direct(C *c, int x0, int x1) {
   u32 *d = (u32 *)I32(c, 60);
-  if ((u32)(I32(c, 240) - 1) > 1 || !d || BACK(c) != _ZN7CRaster15GetBackground32EPS_iiP4RGBI ||
-      (void *)DRAW(c) != (void *)_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb) {
+  if ((u32)(I32(c, 240) - 1) > 1 || !d || BACK(c) != CRaster_GetBackground32 ||
+      (void *)DRAW(c) != (void *)CRaster_DrawRGBSlab32) {
     return 0;
   }
   d += I32(c, 248);
@@ -849,7 +849,7 @@ static inline void flush(Pix *p) {
     wasm_v128_store32_lane(d, wasm_u8x16_narrow_i16x8(b, b), 0);
     return;
   }
-  _ZN7CRaster13DrawRGBAPixelEiPK4RGBI(c, p->x, &v);
+  CRaster_DrawRGBAPixel(c, p->x, &v);
 }
 
 static inline void add(Pix *p, int x, u64 v, int w, int wide) {
@@ -865,7 +865,7 @@ static inline void add(Pix *p, int x, u64 v, int w, int wide) {
   }
 }
 
-void _ZN7CRaster13CompositeSlabEiiPP6RColori(C *c, int x0, int x1, Col **st, int n) {
+void CRaster_CompositeSlab(C *c, int x0, int x1, Col **st, int n) {
   u32 *d;
   int i = 0;
   while (i < n && !st[i]->type && !st[i]->blend && st[i]->clear < 2) {
@@ -937,20 +937,20 @@ static __attribute__((noinline)) int span(C *c, Run *r, int x0, int x1, int y, i
     if (r->depth == AA(c) && !r->clear) {
       DRAW(c)(c, x0, e, b, OVER(c) != 0);
     } else {
-      _ZN7CRaster12DrawRGBASlabEiiPK4RGBI(c, x0, e, b);
+      CRaster_DrawRGBASlab(c, x0, e, b);
     }
   }
   return have;
 }
 
-void _ZN7CRaster11PaintAARunsEv(C *c) {
+void CRaster_PaintAARuns(C *c) {
   int aa = AA(c);
   if (aa != 4 && aa != 2) {
     air_orig_PaintAARuns(c);
     return;
   }
   int sh = aa >> 1, m = aa - 1, y = I32(c, 28) >> sh;
-  _ZN7CRaster9SetYCoordEi(c, y);
+  CRaster_SetYCoord(c, y);
   Pix p = {c, 0, -32000, aa, I32(c, 112) >> sh, I32(c, 116) >> sh};
   Run *r = RUNS(c);
   RUNS(c) = 0;
@@ -978,7 +978,7 @@ void _ZN7CRaster11PaintAARunsEv(C *c) {
         if (r->blend && (t = plan(c, st, r->n[0]))) {
           blendspan(c, x0, x1, t + 1);
         } else if (r->clear) {
-          _ZN7CRaster13CompositeSlabEiiPP6RColori(c, x0, x1, st, r->n[0]);
+          CRaster_CompositeSlab(c, x0, x1, st, r->n[0]);
         } else {
           st[0]->draw(st[0], x0, x1, 1);
         }

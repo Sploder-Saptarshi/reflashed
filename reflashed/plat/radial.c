@@ -5,6 +5,7 @@
  * AIR's. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   uint16_t b, g, r, a;
@@ -15,8 +16,8 @@ typedef struct {
  * colours, 156 flags, 158 focal point */
 #define GRAD(c) ((const char *)I32(c, 80))
 #define COLORS(g) ((const uint32_t *)I32(g, 148))
-extern void (*_ZN7CRaster25fixedMatrixTransformPointE)(const void *, const int *, int *);
-int _ZNK6SPOINT6LengthEv(const int *);
+extern void (*CRaster_fixedMatrixTransformPoint)(const void *, const int *, int *);
+int SPOINT_Length(const int *);
 
 /* rcpss(rsqrtss(x)) of Intel's processors: rsqrtss looks at 10 bits of the fraction and the lowest of the
  * exponent, rcpss at 11; both give the middle of that interval to 1/8192 (checked against the instructions
@@ -91,7 +92,7 @@ static inline void put(RGBI *o, uint32_t c) {
 static inline void start(const char *color, int x, int p[2]) {
   p[0] = x << 8;
   p[1] = I32(I32(color, 20), 64) << 8;
-  _ZN7CRaster25fixedMatrixTransformPointE(GRAD(color) + 36, p, p);
+  CRaster_fixedMatrixTransformPoint(GRAD(color) + 36, p, p);
 }
 
 static inline float focal(const char *g) {
@@ -137,7 +138,7 @@ static void row(const char *color, int n, RGBI *o, const int p[2]) { /* reflect,
   }
 }
 
-void _ZN7CRaster28BuildFocalRadialGradientSlabEPK6RColoriiP4RGBI(const char *color, int x0, int x1, RGBI *o) {
+void CRaster_BuildFocalRadialGradientSlab(const char *color, int x0, int x1, RGBI *o) {
   if (x1 <= x0) {
     return;
   }
@@ -151,7 +152,7 @@ void _ZN7CRaster28BuildFocalRadialGradientSlabEPK6RColoriiP4RGBI(const char *col
   }
 }
 
-void _ZN7CRaster23BuildRadialGradientSlabEPK6RColoriiP4RGBI(const char *color, int x0, int x1, RGBI *o) {
+void CRaster_BuildRadialGradientSlab(const char *color, int x0, int x1, RGBI *o) {
   int n = x1 - x0, p[2];
   if (n < 1) {
     return;
@@ -188,7 +189,7 @@ void _ZN7CRaster23BuildRadialGradientSlabEPK6RColoriiP4RGBI(const char *color, i
 }
 
 /* one pixel, on an antialiased edge */
-void _ZN7CRaster17CalcGradientPixelEP6RColori(char *color, int x) {
+void CRaster_CalcGradientPixel(char *color, int x) {
   int p[2], i;
   start(color, x, p);
   const char *g = GRAD(color);
@@ -202,7 +203,7 @@ void _ZN7CRaster17CalcGradientPixelEP6RColori(char *color, int x) {
     double v = __builtin_nearbyint((a + __builtin_sqrt((Y * Y + X * X) * inv + a * a)) * 256);
     i = v > -2147483648.0 && v < 2147483648.0 ? (int)v : (int)0x80000000;
   } else {
-    i = I32(g, 4) == 18 ? _ZNK6SPOINT6LengthEv(p) >> 14 : (p[0] >> 15) + 128;
+    i = I32(g, 4) == 18 ? SPOINT_Length(p) >> 14 : (p[0] >> 15) + 128;
   }
   int spread = *(uint8_t *)(g + 156) & 12;
   if (spread == 4 || spread == 8) {

@@ -4,6 +4,7 @@
 // here (tools/air/irpatch.txt), so the table AIR fills is extended with ours.
 #include <stdint.h>
 #include <stddef.h>
+#include "../air-names.h"
 
 typedef uintptr_t (*GprMethodProc)(void *env, int32_t argc, uint32_t *argv);
 
@@ -15,69 +16,67 @@ typedef struct {
 // generated (lcabc.py): close connect domain send client(get,set) isPerUser(get,set) allowDomain
 // allowInsecureDomain
 extern const int air_lc_ids[10];
-void _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE(void *ni,
-                                                                            const NativeMethodInfo *t);
+void NativeInitializer_fillInMethods(void *ni, const NativeMethodInfo *t);
 
-void _ZN7avmplus21LocalConnectionObject5closeEv(void *o);
-void _ZN7avmplus21LocalConnectionObject7connectEPNS_6StringE(void *o, void *name);
-void *_ZN7avmplus21LocalConnectionObject10get_domainEv(void *o);
-void _ZN7avmplus21LocalConnectionObject4sendEPNS_6StringES2_Pii(void *o, void *conn, void *method, int *args,
-                                                                int argc);
-int _ZNK7avmplus21LocalConnectionObject10get_clientEv(void *o);
-void _ZN7avmplus21LocalConnectionObject10set_clientEi(void *o, int atom);
-_Bool _ZNK7avmplus21LocalConnectionObject13get_isPerUserEv(void *o);
-void _ZN7avmplus21LocalConnectionObject13set_isPerUserEb(void *o, _Bool v);
-void _ZN7avmplus21LocalConnectionObject11allowDomainEPii(void *o, int *args, int argc);
-void _ZN7avmplus21LocalConnectionObject19allowInsecureDomainEPii(void *o, int *args, int argc);
+void LocalConnectionObject_close(void *o);
+void LocalConnectionObject_connect(void *o, void *name);
+void *LocalConnectionObject_get_domain(void *o);
+void LocalConnectionObject_send(void *o, void *conn, void *method, int *args, int argc);
+int LocalConnectionObject_get_client(void *o);
+void LocalConnectionObject_set_client(void *o, int atom);
+_Bool LocalConnectionObject_get_isPerUser(void *o);
+void LocalConnectionObject_set_isPerUser(void *o, _Bool v);
+void LocalConnectionObject_allowDomain(void *o, int *args, int argc);
+void LocalConnectionObject_allowInsecureDomain(void *o, int *args, int argc);
 
 #define UNDEF 4  // undefinedAtom: what a void native returns
 #define THIS ((void *)argv[0])
 
 static uintptr_t t_close(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject5closeEv(THIS);
+  LocalConnectionObject_close(THIS);
   return UNDEF;
 }
 
 static uintptr_t t_connect(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject7connectEPNS_6StringE(THIS, (void *)argv[1]);
+  LocalConnectionObject_connect(THIS, (void *)argv[1]);
   return UNDEF;
 }
 
 static uintptr_t t_domain(void *e, int32_t argc, uint32_t *argv) {
-  return (uintptr_t)_ZN7avmplus21LocalConnectionObject10get_domainEv(THIS);
+  return (uintptr_t)LocalConnectionObject_get_domain(THIS);
 }
 
 static uintptr_t t_send(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject4sendEPNS_6StringES2_Pii(THIS, (void *)argv[1], (void *)argv[2],
-                                                             (int *)(argv + 3), argc > 2 ? argc - 2 : 0);
+  LocalConnectionObject_send(THIS, (void *)argv[1], (void *)argv[2], (int *)(argv + 3),
+                             argc > 2 ? argc - 2 : 0);
   return UNDEF;
 }
 
 static uintptr_t t_get_client(void *e, int32_t argc, uint32_t *argv) {
-  return (uintptr_t)_ZNK7avmplus21LocalConnectionObject10get_clientEv(THIS);
+  return (uintptr_t)LocalConnectionObject_get_client(THIS);
 }
 
 static uintptr_t t_set_client(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject10set_clientEi(THIS, (int)argv[1]);
+  LocalConnectionObject_set_client(THIS, (int)argv[1]);
   return UNDEF;
 }
 
 static uintptr_t t_get_peruser(void *e, int32_t argc, uint32_t *argv) {
-  return _ZNK7avmplus21LocalConnectionObject13get_isPerUserEv(THIS);
+  return LocalConnectionObject_get_isPerUser(THIS);
 }
 
 static uintptr_t t_set_peruser(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject13set_isPerUserEb(THIS, argv[1] != 0);
+  LocalConnectionObject_set_isPerUser(THIS, argv[1] != 0);
   return UNDEF;
 }
 
 static uintptr_t t_allow(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject11allowDomainEPii(THIS, (int *)(argv + 1), argc);
+  LocalConnectionObject_allowDomain(THIS, (int *)(argv + 1), argc);
   return UNDEF;
 }
 
 static uintptr_t t_allow_insecure(void *e, int32_t argc, uint32_t *argv) {
-  _ZN7avmplus21LocalConnectionObject19allowInsecureDomainEPii(THIS, (int *)(argv + 1), argc);
+  LocalConnectionObject_allowInsecureDomain(THIS, (int *)(argv + 1), argc);
   return UNDEF;
 }
 
@@ -90,7 +89,7 @@ extern const GprMethodProc air_cm_thunks[38];
 
 void air_fillInMethods(void *ni, const NativeMethodInfo *table) {
   static NativeMethodInfo lc[10 + 38 + 1];
-  _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE(ni, table);
+  NativeInitializer_fillInMethods(ni, table);
   for (int i = 0; i < 10; i++) {
     lc[i].thunker = lc[i].samplerThunker = thunks[i];
     lc[i].method_id = air_lc_ids[i];
@@ -100,7 +99,7 @@ void air_fillInMethods(void *ni, const NativeMethodInfo *table) {
     lc[10 + i].method_id = air_cm_ids[i];
   }
   lc[10 + 38].method_id = -1;
-  _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE(ni, lc);
+  NativeInitializer_fillInMethods(ni, lc);
 }
 
 // Between players: the manager's 64528-byte block is synced with the page's master copy
@@ -114,7 +113,7 @@ extern unsigned host_lc_ticks(void);
 int air_orig_LcdLock(void *m);
 int air_orig_LcdUnlock(void *m);
 
-int _ZN25OsXLocalConnectionManager7LcdLockEv(void *m) {
+int OsXLocalConnectionManager_LcdLock(void *m) {
   int r = air_orig_LcdLock(m);
   if (r == 1) {
     void *mem = *(void **)((char *)m + 36);
@@ -126,7 +125,7 @@ int _ZN25OsXLocalConnectionManager7LcdLockEv(void *m) {
   return r;
 }
 
-int _ZN25OsXLocalConnectionManager9LcdUnlockEv(void *m) {
+int OsXLocalConnectionManager_LcdUnlock(void *m) {
   int r = air_orig_LcdUnlock(m);
   if (r == 0) {
     void *mem = *(void **)((char *)m + 36);

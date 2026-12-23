@@ -4,6 +4,7 @@
 // DisplayList::RemoveParent calls this where it marks the array as old, just after it unlinked the child, so
 // the rest of the array is what a new walk would give. Test: tests/movies/src/kids (Kids.hx).
 #include <stdint.h>
+#include "../air-names.h"
 
 // avmplus::ListData; check: the length ^ a secret
 typedef struct {
@@ -18,8 +19,7 @@ typedef struct {
   uint32_t length;
 } list;
 
-extern void *_ZN7avmplus8ListImplIPNS_9UnmanagedENS_14DataListHelperIS2_Lm0EEEE8removeAtEj(list *l,
-                                                                                           uint32_t i);
+extern void *UnmanagedList_removeAt(list *l, uint32_t i);
 
 // SObject
 enum { OLD = 2048, FLAGS = 36, ARRAY = 40, COUNT = 72 };
@@ -45,6 +45,6 @@ uint32_t air_child_gone(char *child, uint32_t flags) {
       return flags | OLD;
     }
   }
-  _ZN7avmplus8ListImplIPNS_9UnmanagedENS_14DataListHelperIS2_Lm0EEEE8removeAtEj(l, i);
+  UnmanagedList_removeAt(l, i);
   return flags;
 }

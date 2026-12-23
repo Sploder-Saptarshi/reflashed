@@ -2,9 +2,11 @@
 // that returns the nearest sample), so sound that isn't at 44.1 kHz aliased; Flash Player on the desktop
 // interpolates with a 32-tap Kaiser-windowed sinc, which this is (CSoundFilterBank::createFilter and
 // CSoundDecomp::filter in FP35).
+#include "../air-names.h"
+
 typedef __SIZE_TYPE__ size_t;
-void *_ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(size_t n, int opts);
-void _ZN4MMgc12SystemDeleteEPv(void *p);
+void *SystemNew(size_t n, int opts);
+void SystemDelete(void *p);
 void *memcpy(void *, const void *, size_t);
 void *malloc(size_t);
 double sin(double);
@@ -51,7 +53,7 @@ typedef struct Bank {
 
 static Bank *banks;
 
-void _ZN12CSoundDecomp12createFilterEddi(Decomp *t, double out, double in, int phases) {
+void CSoundDecomp_createFilter(Decomp *t, double out, double in, int phases) {
   Bank *b = banks;
   size_t n = (size_t)(phases + 1) * TAPS;
   while (b && (b->out != out || b->in != in || b->phases != phases)) {
@@ -89,13 +91,13 @@ void _ZN12CSoundDecomp12createFilterEddi(Decomp *t, double out, double in, int p
     }
   }
   if (t->bank) {
-    _ZN4MMgc12SystemDeleteEPv(t->bank);
+    SystemDelete(t->bank);
   }
-  t->bank = _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE(n * 4, 0);
+  t->bank = SystemNew(n * 4, 0);
   memcpy(t->bank, b->k, n * 4);
 }
 
-void _ZN12CSoundDecomp6filterEPKfRfS2_(Decomp *t, const float *k, float *l, float *r) {
+void CSoundDecomp_filter(Decomp *t, const float *k, float *l, float *r) {
   int i = t->idx & 31;
   if (!t->bank) {
     *l = t->hist[i * 2];

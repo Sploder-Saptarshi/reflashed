@@ -3,31 +3,31 @@
 // gives localToGlobal, getBounds and the hit tests one behaviour for every SWF version. irpatch.txt makes
 // splayer, sobject, telesocket and urlstream read this one instead. 76: AIR 32's kApiVersion_VM_INTERNAL, as
 // CorePlayer's constructor sets it.
+#include "../air-names.h"
+
 int air_newest_api = 76;
 // GetBoundingBox and LocalToGlobalBoundingBox ask the version of the object's own movie: up to SWF 10 the
 // bounds come from the objects' matrices as they are now, later ones from what was last laid out.
-int _ZN7SObject18CalcSObjectVersionEv(int obj);
+int SObject_CalcSObjectVersion(int obj);
 
 int air_bounds_api(int obj) {
-  return _ZN7SObject18CalcSObjectVersionEv(obj) > 10 ? air_newest_api : 1;
+  return SObject_CalcSObjectVersion(obj) > 10 ? air_newest_api : 1;
 }
 
 // LocalToGlobalBoundingBox (hitTestObject, hitTestPoint without shapeFlag): the raster's antialiasing factor
 // belongs to the bounds of objects under the stage only; those of others are twips already.
-void _Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb(int obj, int *r, _Bool world, _Bool b,
-                                                               _Bool c);
+void GetBoundingBox(int obj, int *r, _Bool world, _Bool b, _Bool c);
 void air_orig_LocalToGlobalBoundingBox(void *cp, int obj, int *r, _Bool b);
-int _ZNK7SObject10GetDisplayEv(int obj);
+int SObject_GetDisplay(int obj);
 
-void _ZN10CorePlayer24LocalToGlobalBoundingBoxEN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTb(void *cp, int obj,
-                                                                                     int *r, _Bool b) {
+void CorePlayer_LocalToGlobalBoundingBox(void *cp, int obj, int *r, _Bool b) {
   // DisplayList: the root object
-  int d = obj ? _ZNK7SObject10GetDisplayEv(obj) : 0, root = d ? *(int *)(d + 328) : 0, o = obj;
+  int d = obj ? SObject_GetDisplay(obj) : 0, root = d ? *(int *)(d + 328) : 0, o = obj;
   while (o && o != root) {
     o = *(int *)(o + 12);  // SObject: its parent
   }
   if (obj && !o) {
-    _Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb(obj, r, 1, 0, 0);
+    GetBoundingBox(obj, r, 1, 0, 0);
   } else {
     air_orig_LocalToGlobalBoundingBox(cp, obj, r, b);
   }
@@ -56,7 +56,7 @@ _Bool air_orig_MatrixInvertTest(const Mat *m, Mat *r, void *core);
 void air_orig_MatrixTransformPoint(const Mat *m, const Pt *p, Pt *r);
 void air_orig_MatrixDeltaTransformPoint(const Mat *m, const Pt *p, Pt *r);
 
-void _Z12MatrixConcatPK6MATRIXS1_PS_(Mat *p, Mat *q, Mat *r) {
+void MatrixConcat(Mat *p, Mat *q, Mat *r) {
   // also turns 16.16 into floats
   if (p->flags != 1 || q->flags != 1) {
     air_orig_MatrixConcat(p, q, r);
@@ -80,7 +80,7 @@ void _Z12MatrixConcatPK6MATRIXS1_PS_(Mat *p, Mat *q, Mat *r) {
   r->flags = 1;
 }
 
-_Bool _Z16MatrixInvertTestPK6MATRIXPS_P10CorePlayer(const Mat *m, Mat *r, void *core) {
+_Bool MatrixInvertTest(const Mat *m, Mat *r, void *core) {
   double a = m->a, b = m->b, c = m->c, d = m->d, x = m->tx, y = m->ty;
   float det;
   if (!(m->flags & 1) || (b == 0 && c == 0) || (det = a * d - b * c) == 0) {
@@ -97,7 +97,7 @@ _Bool _Z16MatrixInvertTestPK6MATRIXPS_P10CorePlayer(const Mat *m, Mat *r, void *
   return 1;
 }
 
-void _Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt *p, Pt *r) {
+void MatrixTransformPoint(const Mat *m, const Pt *p, Pt *r) {
   if (!(m->flags & 1)) {
     air_orig_MatrixTransformPoint(m, p, r);
     return;
@@ -107,7 +107,7 @@ void _Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt *p, P
   r->y = rnd(b == 0 ? d * y : b * x + d * y) + m->ty;
 }
 
-void _Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt *p, Pt *r) {
+void MatrixDeltaTransformPoint(const Mat *m, const Pt *p, Pt *r) {
   if (!(m->flags & 1)) {
     air_orig_MatrixDeltaTransformPoint(m, p, r);
     return;
@@ -121,13 +121,13 @@ void _Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(const Mat *m, const Pt 
 // to none in AIR (which may have several windows), so off-stage device text measured itself 20 times too
 // small and mouseX/mouseY were always 0. SObject: +152 its surface; Surface: +8 the display list; CorePlayer:
 // +364 the main one.
-char *_ZNK7SObject13GetCorePlayerEv(int o);
+char *SObject_GetCorePlayer(int o);
 
-int _ZNK7SObject10GetDisplayEv(int o) {
+int SObject_GetDisplay(int o) {
   int s = *(int *)(o + 152), d = s ? *(int *)(s + 8) : 0;
-  return d ? d : *(int *)(_ZNK7SObject13GetCorePlayerEv(o) + 364);
+  return d ? d : *(int *)(SObject_GetCorePlayer(o) + 364);
 }
 
 char *air_object_core(char *core, int o) {
-  return core || !o ? core : _ZNK7SObject13GetCorePlayerEv(o);
+  return core || !o ? core : SObject_GetCorePlayer(o);
 }

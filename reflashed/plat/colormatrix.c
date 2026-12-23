@@ -10,6 +10,7 @@
  * except in the last width % 4 pixels of a row, which use UnMultiplyColor. */
 #include <wasm_simd128.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   int l, r, t, b;
@@ -32,9 +33,9 @@ _Static_assert(__builtin_offsetof(ColorMatrixFilter, k) == 124, "ColorMatrixFilt
 extern const uint32_t unmultiplyTable[256];
 _Bool air_orig_ColorMatrixThread(const ColorMatrixFilter *, Canvas *, const SRECT *, Canvas *, const SRECT *,
                                  double *, const SRECT *, double *, SRECT *);
-_Bool _Z22ClipSourceAndDestRectsiiP6CanvasP5SRECTS2_(int, int, Canvas *, SRECT *, SRECT *);
-char *_Z15CalcStartOffsetP6CanvasRK5SRECTPi(Canvas *, const SRECT *, int *);
-uint32_t _Z16PreMultiplyColorjj(uint32_t, uint32_t), _Z15UnMultiplyColorj(uint32_t);
+_Bool ClipSourceAndDestRects(int, int, Canvas *, SRECT *, SRECT *);
+char *CalcStartOffset(Canvas *, const SRECT *, int *);
+uint32_t PreMultiplyColor(uint32_t, uint32_t), UnMultiplyColor(uint32_t);
 long lrint(double);
 
 static inline v128_t mulhi(v128_t a, v128_t b) {
@@ -80,14 +81,14 @@ static uint32_t clamp(float f) {
   return i > 255 ? 255 : i < 0 ? 0 : (uint32_t)i;
 }
 
-_Bool _ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_PS3_(
-    const ColorMatrixFilter *f, Canvas *src, const SRECT *srcRect, Canvas *dst, const SRECT *dstRect,
-    double *a5, const SRECT *a6, double *a7, SRECT *a8) {
+_Bool ColorMatrixFilter_PerformFilterThread(const ColorMatrixFilter *f, Canvas *src, const SRECT *srcRect,
+                                            Canvas *dst, const SRECT *dstRect, double *a5, const SRECT *a6,
+                                            double *a7, SRECT *a8) {
   if (!src || !dst || f->alphaOnly || !f->fixed) {
     return air_orig_ColorMatrixThread(f, src, srcRect, dst, dstRect, a5, a6, a7, a8);
   }
   SRECT sr = *srcRect, dr = *dstRect;
-  if (!_Z22ClipSourceAndDestRectsiiP6CanvasP5SRECTS2_(src->width[0], src->height[0], dst, &sr, &dr)) {
+  if (!ClipSourceAndDestRects(src->width[0], src->height[0], dst, &sr, &dr)) {
     return 1;
   }
   int ps = src->type[0] == 2, pd = dst->type[0] == 2;
@@ -97,15 +98,15 @@ _Bool _ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_
   uint32_t fill = ((clamp(f->m[4]) + clamp(f->m[9])) << 16) + clamp(f->m[14]) +
                   0xff000000u; /* red + green: Adobe's slip */
   if (pd) {
-    fill = _Z16PreMultiplyColorjj(fill, clamp(f->m[19]));
+    fill = PreMultiplyColor(fill, clamp(f->m[19]));
   }
   typedef _Bool (*Lock)(Canvas *);
   if (!((Lock *)dst->vt)[5](dst) || !((Lock *)src->vt)[5](src)) {
     return 1;
   }
   int w = dr.r - dr.l, h = dr.b - dr.t, ss, ds;
-  const uint32_t *s = (const uint32_t *)_Z15CalcStartOffsetP6CanvasRK5SRECTPi(src, &sr, &ss);
-  uint32_t *d = (uint32_t *)_Z15CalcStartOffsetP6CanvasRK5SRECTPi(dst, &dr, &ds);
+  const uint32_t *s = (const uint32_t *)CalcStartOffset(src, &sr, &ss);
+  uint32_t *d = (uint32_t *)CalcStartOffset(dst, &dr, &ds);
   if (!s || !d) {
     return 0;
   }
@@ -137,7 +138,7 @@ _Bool _ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_
         continue;
       }
       if (ps) {
-        c = _Z15UnMultiplyColorj(c);
+        c = UnMultiplyColor(c);
       }
       v128_t o = two(wasm_u16x8_extend_low_u8x16(wasm_i32x4_splat((int)c)), k, 0, pd);
       wasm_v128_store32_lane(d + x, wasm_u8x16_narrow_i16x8(o, o), 0);

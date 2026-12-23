@@ -2,6 +2,7 @@
  * under the display list. iOS's code is the same but for one plane: View has a single m_softwarePlanes entry
  * and the display list draws just that. */
 #include <stdint.h>
+#include "../air-names.h"
 #define PLANES 8
 #define VIEW(dl) (*(uint8_t **)((uint8_t *)(dl) + 668)) /* DisplayList::m_view */
 #define PLANE(view) (*(void **)((view) + 92)) /* View's software plane */
@@ -10,7 +11,7 @@ void air_orig_AddStageVideoSWFallbacks(void *dl);
 static void *planes[PLANES];
 
 /* "not a plane of the GPU's": View::UpdateStageVideos then keeps the first one itself */
-_Bool _ZN23OpenGLES2DisplayContext8SetPlaneEP11IVideoPlanei(void *cx, void *plane, int i) {
+_Bool OpenGLES2DisplayContext_SetPlane(void *cx, void *plane, int i) {
   if (i >= 0 && i < PLANES) {
     planes[i] = plane;
   }
@@ -24,8 +25,8 @@ typedef struct {
 } srect;
 
 #define EMPTY 0x7ffffff
-void _ZN11DisplayList14InvalidateRectEPK5SRECT(void *dl, const srect *r);
-int _ZN11DisplayList20GetScreenUpdateRectsEP5SRECT(void *dl, srect *r);
+void DisplayList_InvalidateRect(void *dl, const srect *r);
+int DisplayList_GetScreenUpdateRects(void *dl, srect *r);
 
 int fw_stagevideo_rects(void *dl, srect *out) {
   int scale = (*(int32_t **)((uint8_t *)dl + 640))[72 / 4]; /* the raster's anti-aliasing */
@@ -44,12 +45,12 @@ int fw_stagevideo_rects(void *dl, srect *out) {
         r = (srect){EMPTY, EMPTY, EMPTY, EMPTY};
       }
     }
-    _ZN11DisplayList14InvalidateRectEPK5SRECT(dl, &r);
+    DisplayList_InvalidateRect(dl, &r);
   }
-  return _ZN11DisplayList20GetScreenUpdateRectsEP5SRECT(dl, out);
+  return DisplayList_GetScreenUpdateRects(dl, out);
 }
 
-void _ZN11DisplayList24AddStageVideoSWFallbacksEv(void *dl) {
+void DisplayList_AddStageVideoSWFallbacks(void *dl) {
   uint8_t *view = VIEW(dl);
   void *first = PLANE(view);
   for (int i = 0; i < PLANES; i++) {

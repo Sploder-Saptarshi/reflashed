@@ -5,6 +5,7 @@
 #include <wasm_simd128.h>
 #include <stdint.h>
 #include <stddef.h>
+#include "../air-names.h"
 
 typedef struct {
   int l, r, t, b;
@@ -30,8 +31,8 @@ _Static_assert(offsetof(Filter, color) == 68, "ConvolutionFilter");
 extern const uint32_t unmultiplyTable[256];
 _Bool air_orig_ConvolutionCore(const Filter *, Canvas *, const SRECT *, Canvas *, const SRECT *,
                                const SRECT *);
-char *_Z15CalcStartOffsetP6CanvasRK5SRECTPi(Canvas *, const SRECT *, int *);
-uint32_t _Z16PreMultiplyColorjj(uint32_t, uint32_t), _Z15UnMultiplyColorj(uint32_t);
+char *CalcStartOffset(Canvas *, const SRECT *, int *);
+uint32_t PreMultiplyColor(uint32_t, uint32_t), UnMultiplyColor(uint32_t);
 void *malloc(unsigned long);
 void free(void *);
 
@@ -40,7 +41,7 @@ static inline v128_t unpack(uint32_t p, int premul) {
   uint32_t a = p >> 24;
   if (premul && p && a != 255) {
     if ((p & 255) > a || (p >> 8 & 255) > a || (p >> 16 & 255) > a) {
-      return unpack(_Z15UnMultiplyColorj(p), 0);
+      return unpack(UnMultiplyColor(p), 0);
     }
     uint32_t t = unmultiplyTable[a];
     c = wasm_u32x4_shr(
@@ -53,17 +54,16 @@ static inline int in(int v, int n) {
   return v < 0 ? 0 : v < n ? v : n - 1;
 }
 
-_Bool _ZN17ConvolutionFilter17PerformCoreFilterEP6CanvasRK5SRECTS1_S4_S4_(const Filter *f, Canvas *src,
-                                                                          const SRECT *sr, Canvas *dst,
-                                                                          const SRECT *dr, const SRECT *sb) {
+_Bool ConvolutionFilter_PerformCoreFilter(const Filter *f, Canvas *src, const SRECT *sr, Canvas *dst,
+                                          const SRECT *dr, const SRECT *sb) {
   int kw = f->w, kh = f->h, W = sb->r - sb->l, H = sb->b - sb->t, w = dr->r - dr->l, h = dr->b - dr->t, sp,
       dp, used = 0;
   if (kw < 1 || kh < 1 || kw > 64 || kh > 64 || w < 1 || h < 1 || W < 1 || H < 1 || w > 8192 || src == dst) {
     return air_orig_ConvolutionCore(f, src, sr, dst, dr, sb);
   }
   SRECT zero = {0, 0, 0, 0};
-  const uint32_t *s = (const uint32_t *)_Z15CalcStartOffsetP6CanvasRK5SRECTPi(src, &zero, &sp);
-  uint32_t *d = (uint32_t *)_Z15CalcStartOffsetP6CanvasRK5SRECTPi(dst, dr, &dp);
+  const uint32_t *s = (const uint32_t *)CalcStartOffset(src, &zero, &sp);
+  uint32_t *d = (uint32_t *)CalcStartOffset(dst, dr, &dp);
   if (!s || !d) {
     return 0;
   }
@@ -134,7 +134,7 @@ _Bool _ZN17ConvolutionFilter17PerformCoreFilterEP6CanvasRK5SRECTS1_S4_S4_(const 
           a = (f->clamp ? ar[in(ax, W)] : ar && ax >= 0 && ax < W ? ar[ax] : (uint32_t)f->color) >> 24;
         }
         if (a != 255) {
-          p = _Z16PreMultiplyColorjj(p, a);
+          p = PreMultiplyColor(p, a);
         }
       }
       d[x] = p;

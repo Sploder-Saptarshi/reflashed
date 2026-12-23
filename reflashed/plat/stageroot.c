@@ -3,13 +3,13 @@
 // and stay, tied to the old root, so an AS3 movie loaded this way had no `stage` and never started. Hand the
 // Stage to the new root.
 #include <stdint.h>
+#include "../air-names.h"
 #define U(a) (*(uint32_t *)(uintptr_t)(a))
 void air_orig_CreateRoot(uint32_t dl);
-void _ZN7SObject16SetDisplayObjectEN4MMgc5GCAPI5GCRefIN7avmplus13DisplayObjectEEE(uint32_t sobj,
-                                                                                  uint32_t display);
-void _ZN4MMgc2GC12WriteBarrierEPKvS2_(uint32_t member, uint32_t value);
+void SObject_SetDisplayObject(uint32_t sobj, uint32_t display);
+void GC_WriteBarrier(uint32_t member, uint32_t value);
 
-void _ZN11DisplayList10CreateRootEv(uint32_t dl) {
+void DisplayList_CreateRoot(uint32_t dl) {
   uint32_t stage, root;
   air_orig_CreateRoot(dl);
   stage = U(dl + 868);
@@ -17,6 +17,6 @@ void _ZN11DisplayList10CreateRootEv(uint32_t dl) {
   if (!stage || !root) {
     return;
   }
-  _ZN4MMgc2GC12WriteBarrierEPKvS2_(stage + 44, root);  // DisplayObject::SetSObject
-  _ZN7SObject16SetDisplayObjectEN4MMgc5GCAPI5GCRefIN7avmplus13DisplayObjectEEE(root, stage);
+  GC_WriteBarrier(stage + 44, root);  // DisplayObject::SetSObject
+  SObject_SetDisplayObject(root, stage);
 }

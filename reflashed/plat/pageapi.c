@@ -4,6 +4,7 @@
  * src/player/player.ts has the JavaScript side. */
 #include <stddef.h>
 #include <stdint.h>
+#include "../air-names.h"
 
 typedef struct {
   void *p;
@@ -19,12 +20,12 @@ typedef struct {
 #define ST_FRAMES 96 /* how many */
 #define SCO_CONTEXT 48 /* ScriptObject: SecurityContext */
 int host_page_param(int which, char *buf, int n);
-void _ZN11DisplayList18SetBackgroundColorE4SRGBi(void *dl, uint32_t rgb, int priority);
-void _ZN11DisplayList24setTransparentBackgroundEb(void *dl, _Bool on);
-void _ZN11DisplayList9SetCameraEi(void *dl, int quality);
-void _ZN10CorePlayer13SetQualityStrEPKc(void *cp, const char *q);
+void DisplayList_SetBackgroundColor(void *dl, uint32_t rgb, int priority);
+void DisplayList_setTransparentBackground(void *dl, _Bool on);
+void DisplayList_SetCamera(void *dl, int quality);
+void CorePlayer_SetQualityStr(void *cp, const char *q);
 
-char *_Z9CreateStrPKc(const char *s);
+char *CreateStr(const char *s);
 
 static int lower(int c) {
   return c >= 'A' && c <= 'Z' ? c + 32 : c;
@@ -78,9 +79,9 @@ static int align_bits(const char *s) {
  * parameter, absolute, unless "." */
 #define CP_HAS_BASE 352
 #define CP_BASE 2216
-void _ZN13UrlResolution3SetEPKcPKS_b(void *u, const char *s, const void *base,
-                                     _Bool f); /* on zeroed memory: its constructor */
-void *_ZN13UrlResolutionD2Ev(void *u);
+void UrlResolution_Set(void *u, const char *s, const void *base,
+                       _Bool f); /* on zeroed memory: its constructor */
+void *UrlResolution_destroyBase(void *u);
 
 static int on_page(void *out, const char *url) {
   static char page[4096];
@@ -92,18 +93,16 @@ static int on_page(void *out, const char *url) {
     return 0;
   }
   _Alignas(8) char base[64] = {0};
-  _ZN13UrlResolution3SetEPKcPKS_b(base, page, NULL, 0);
+  UrlResolution_Set(base, page, NULL, 0);
   __builtin_memset(out, 0, 64);
-  _ZN13UrlResolution3SetEPKcPKS_b(out, url, base, 1);
-  _ZN13UrlResolutionD2Ev(base);
+  UrlResolution_Set(out, url, base, 1);
+  UrlResolution_destroyBase(base);
   return 1;
 }
 
 void air_orig_ResolveBrowserURL(void *out, void *cp, const char *url, Ref context);
 
-void _ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEE(void *out, void *cp,
-                                                                                  const char *url,
-                                                                                  Ref context) {
+void CorePlayer_ResolveBrowserURL(void *out, void *cp, const char *url, Ref context) {
   if (!on_page(out, url)) {
     air_orig_ResolveBrowserURL(out, cp, url, context);
   }
@@ -112,9 +111,7 @@ void _ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextE
 /* AIR makes a request's address absolute with this one before the other sees it */
 void air_orig_ResolveURL2(void *out, void *cp, const char *url, Ref context, _Bool b);
 
-void _ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb(void *out, void *cp,
-                                                                             const char *url, Ref context,
-                                                                             _Bool b) {
+void CorePlayer_ResolveURL2(void *out, void *cp, const char *url, Ref context, _Bool b) {
   if (!on_page(out, url)) {
     air_orig_ResolveURL2(out, cp, url, context, b);
   }
@@ -122,11 +119,11 @@ void _ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb(voi
 
 /* The window's render mode as the rasterizer and the presentation see it: 5 (a transparent window) for
  * wmode=transparent */
-int _ZNK10coreplayer4View13GetRenderModeEv(void *view);
+int View_GetRenderMode(void *view);
 
 int air_view_mode(char *view) {
   char *dl = *(char **)(view + 36);
-  return dl && dl[4] ? 5 : _ZNK10coreplayer4View13GetRenderModeEv(view);
+  return dl && dl[4] ? 5 : View_GetRenderMode(view);
 }
 
 /* forceScale and forceAlign, Ruffle's options, which sites set for it (Newgrounds): the page's scale mode or
@@ -135,7 +132,7 @@ int air_view_mode(char *view) {
 static int held, hold; /* the bits that stay (15 scale mode, 240 alignment), and what they are */
 void air_orig_SetCamera(void *dl, int quality);
 
-void _ZN11DisplayList9SetCameraEi(void *dl, int quality) {
+void DisplayList_SetCamera(void *dl, int quality) {
   int *w = (int *)((char *)dl + DL_SCALE);
   if (held && (*w ^ hold) & held) {
     int all = held == 255;
@@ -204,7 +201,7 @@ void air_page_look(void *cp) {
   }
   static char base[4096];
   if (host_page_param(13, base, sizeof base) > 0) {
-    *(char **)((char *)cp + CP_BASE) = _Z9CreateStrPKc(base);
+    *(char **)((char *)cp + CP_BASE) = CreateStr(base);
     ((char *)cp)[CP_HAS_BASE] = 1;
   }
   if (host_page_param(7, b, sizeof b) > 0) {
@@ -216,15 +213,15 @@ void air_page_look(void *cp) {
   held = (host_page_param(17, b, sizeof b) > 0 ? 15 : 0) | (host_page_param(18, b, sizeof b) > 0 ? 240 : 0);
   hold = *(int *)(dl + DL_SCALE) & held;
   if (host_page_param(11, b, sizeof b) > 0 && is(b, "transparent")) {
-    _ZN11DisplayList24setTransparentBackgroundEb(dl, 1); /* and no bgcolor */
+    DisplayList_setTransparentBackground(dl, 1); /* and no bgcolor */
   } else if (host_page_param(9, b, sizeof b) > 0 && color(b, &rgb)) {
-    _ZN11DisplayList18SetBackgroundColorE4SRGBi(dl, rgb, 2); /* before the movie's own (1) */
+    DisplayList_SetBackgroundColor(dl, rgb, 2); /* before the movie's own (1) */
   }
   if (host_page_param(10, b, sizeof b) > 0 && off(b)) {
     dl[DL_MENU] = 0;
   }
   if (host_page_param(16, b, sizeof b) > 0) {
-    _ZN10CorePlayer13SetQualityStrEPKc(cp, b);
+    CorePlayer_SetQualityStr(cp, b);
   }
   char *root = *(char **)((char *)cp + CP_SPLAYER);
   if (!root) {
@@ -240,34 +237,28 @@ void air_page_look(void *cp) {
 
 /* ---- the methods */
 int air_enter_with(void (*fn)(void *cp, void *arg), void *arg); /* extif.c */
-char *_ZN10CorePlayer11GetVariableEN4MMgc5GCAPI5GCRefI12ScriptThreadEEPc(void *cp, void *thread,
-                                                                         const char *name);
-void _ZN10CorePlayer11SetVariableEN4MMgc5GCAPI5GCRefI12ScriptThreadEEPcS5_(void *cp, void *thread,
-                                                                           const char *name,
-                                                                           const char *value);
-char *_ZN10CorePlayer14GetPropertyStrEN4MMgc5GCAPI5GCRefI12ScriptThreadEEi(void *cp, void *thread, int prop);
-void _ZN10CorePlayer14SetPropertyStrEN4MMgc5GCAPI5GCRefI12ScriptThreadEEiPc(void *cp, void *thread, int prop,
-                                                                            const char *value);
-void *
-_ZN10CorePlayer16FindTargetThreadEN4MMgc5GCAPI5GCRefI12ScriptThreadEEPKc14SecurityAccessNS2_I15SecurityContextEE(
-    void *cp, void *thread, const char *path, int access, void *context);
-_Bool _ZN10CorePlayer9CallFrameEN4MMgc5GCAPI5GCRefI12ScriptThreadEEi(void *cp, void *thread, int frame);
-void _ZN10CorePlayer9GotoFrameEi(void *cp, int frame);
-void _ZN10CorePlayer9DoActionsEb(void *cp, _Bool b);
-void _ZN10coreplayer4View11CheckUpdateEv(void *view);
-void _ZN12ScriptThread4SeekEi(void *thread, int frame);
-void _ZN12ScriptThread4PlayEb(void *thread, _Bool b);
-void _ZN12ScriptThread8StopPlayEv(void *thread);
-int _ZN12ScriptThread9FindLabelEPKcib(void *thread, const char *label, int from, _Bool exact);
-char *_ZN12ScriptThread14FindFrameLabelEi(void *thread, int frame);
-void _ZN11DisplayList4ZoomEi(void *dl, int percent);
-void _ZN11DisplayList3PanElli(void *dl, int x, int y, int mode);
-void _ZN11DisplayList11SetZoomRectEllll(void *dl, int l, int t, int r, int b);
-void _ZN4MMgc12SystemDeleteEPv(void *p);
-extern void *_ZN4MMgc11FixedMalloc9instancesE;
-void *_ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE(void *self, unsigned long n, int opts);
-void *_ZN10URLRequestC1EP10CorePlayer(void *req, void *cp);
-_Bool _ZN10CorePlayer13AddURLRequestEP10URLRequest(void *cp, void *req);
+char *CorePlayer_GetVariable(void *cp, void *thread, const char *name);
+void CorePlayer_SetVariable(void *cp, void *thread, const char *name, const char *value);
+char *CorePlayer_GetPropertyStr(void *cp, void *thread, int prop);
+void CorePlayer_SetPropertyStr(void *cp, void *thread, int prop, const char *value);
+void *CorePlayer_FindTargetThread(void *cp, void *thread, const char *path, int access, void *context);
+_Bool CorePlayer_CallFrame(void *cp, void *thread, int frame);
+void CorePlayer_GotoFrame(void *cp, int frame);
+void CorePlayer_DoActions(void *cp, _Bool b);
+void View_CheckUpdate(void *view);
+void ScriptThread_Seek(void *thread, int frame);
+void ScriptThread_Play(void *thread, _Bool b);
+void ScriptThread_StopPlay(void *thread);
+int ScriptThread_FindLabel(void *thread, const char *label, int from, _Bool exact);
+char *ScriptThread_FindFrameLabel(void *thread, int frame);
+void DisplayList_Zoom(void *dl, int percent);
+void DisplayList_Pan(void *dl, int x, int y, int mode);
+void DisplayList_SetZoomRect(void *dl, int l, int t, int r, int b);
+void SystemDelete(void *p);
+extern void *FixedMalloc_instances;
+void *FixedMalloc_OutOfLineAlloc(void *self, unsigned long n, int opts);
+void *URLRequest_construct(void *req, void *cp);
+_Bool CorePlayer_AddURLRequest(void *cp, void *req);
 
 struct call {
   int op, n, res;
@@ -282,11 +273,11 @@ static void *context(char *thread) {
 }
 
 static void settle(char *cp) { /* what the call set off, as CorePlayer::GotoFrame ends */
-  _ZN10CorePlayer9DoActionsEb(cp, 0);
+  CorePlayer_DoActions(cp, 0);
   char *dl = *(char **)(cp + CP_DISPLAY);
   void *view = dl ? *(void **)(dl + 668) : NULL;
   if (view) {
-    _ZN10coreplayer4View11CheckUpdateEv(view);
+    View_CheckUpdate(view);
   }
 }
 
@@ -297,8 +288,7 @@ static void run(void *core, void *p) {
     return;
   }
   if (c->op >= 20) {
-    t = _ZN10CorePlayer16FindTargetThreadEN4MMgc5GCAPI5GCRefI12ScriptThreadEEPKc14SecurityAccessNS2_I15SecurityContextEE(
-        cp, root, c->a, 1, context(root));
+    t = CorePlayer_FindTargetThread(cp, root, c->a, 1, context(root));
     if (!t) {
       return;
     }
@@ -306,92 +296,91 @@ static void run(void *core, void *p) {
   c->res = 1;
   switch (c->op) {
   case 1:
-    c->text = _ZN10CorePlayer11GetVariableEN4MMgc5GCAPI5GCRefI12ScriptThreadEEPc(cp, root, c->a);
+    c->text = CorePlayer_GetVariable(cp, root, c->a);
     c->res = !!c->text;
     break;
   case 2:
-    _ZN10CorePlayer11SetVariableEN4MMgc5GCAPI5GCRefI12ScriptThreadEEPcS5_(cp, root, c->a, c->b);
+    CorePlayer_SetVariable(cp, root, c->a, c->b);
     settle(cp);
     break;
   case 3: {
     int last = *(int *)(root + ST_FRAMES) - 1, f = c->n > last ? last : c->n;
-    _ZN10CorePlayer9GotoFrameEi(cp, f < 0 ? 0 : f);
+    CorePlayer_GotoFrame(cp, f < 0 ? 0 : f);
     break;
   }
-  case 4: _ZN12ScriptThread4PlayEb(root, 1); break;
-  case 5: _ZN12ScriptThread8StopPlayEv(root); break;
+  case 4: ScriptThread_Play(root, 1); break;
+  case 5: ScriptThread_StopPlay(root); break;
   case 6: c->res = *(uint16_t *)(root + ST_FLAGS) >> 1 & 1; break;
   case 7: c->res = *(int *)(root + ST_FRAMES); break;
-  case 8: _ZN11DisplayList4ZoomEi(dl, c->n); break;
-  case 9: _ZN11DisplayList3PanElli(dl, c->v[0], c->v[1], c->n); break;
-  case 10: _ZN11DisplayList11SetZoomRectEllll(dl, c->v[0], c->v[1], c->v[2], c->v[3]); break;
+  case 8: DisplayList_Zoom(dl, c->n); break;
+  case 9: DisplayList_Pan(dl, c->v[0], c->v[1], c->n); break;
+  case 10: DisplayList_SetZoomRect(dl, c->v[0], c->v[1], c->v[2], c->v[3]); break;
   case 11: { /* LoadMovie: ActionGetURL's request, for a level */
-    char *req = _ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE(_ZN4MMgc11FixedMalloc9instancesE,
-                                                                             88, 1);
-    _ZN10URLRequestC1EP10CorePlayer(req, cp);
-    *(char **)(req + 32) = _Z9CreateStrPKc(c->a);
-    *(char **)(req + 36) = _Z9CreateStrPKc(c->b);
+    char *req = FixedMalloc_OutOfLineAlloc(FixedMalloc_instances, 88, 1);
+    URLRequest_construct(req, cp);
+    *(char **)(req + 32) = CreateStr(c->a);
+    *(char **)(req + 36) = CreateStr(c->b);
     *(void **)(req + 68) = context(root);
-    c->res = _ZN10CorePlayer13AddURLRequestEP10URLRequest(cp, req);
+    c->res = CorePlayer_AddURLRequest(cp, req);
     break;
   }
   case 12: {
     uint32_t rgb;
     if (color(c->a, &rgb)) {
-      _ZN11DisplayList18SetBackgroundColorE4SRGBi(dl, rgb, 2);
+      DisplayList_SetBackgroundColor(dl, rgb, 2);
     }
     break;
   }
   case 13:
     *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & ~15) | scale_bits(c->a);
     hold = *(int *)(dl + DL_SCALE) & held;
-    _ZN11DisplayList9SetCameraEi(dl, 2);
+    DisplayList_SetCamera(dl, 2);
     break;
   case 14:
     *(int *)(dl + DL_SCALE) = (*(int *)(dl + DL_SCALE) & 15) | align_bits(c->a);
     hold = *(int *)(dl + DL_SCALE) & held;
-    _ZN11DisplayList9SetCameraEi(dl, 2);
+    DisplayList_SetCamera(dl, 2);
     break;
   case 15: *(uint16_t *)(root + ST_FLAGS) = (*(uint16_t *)(root + ST_FLAGS) & ~1) | !!c->n; break;
   case 20: c->res = *(int *)(t + ST_FRAME); break;
   case 21: {
-    char *l = _ZN12ScriptThread14FindFrameLabelEi(t, *(int *)(t + ST_FRAME));
+    char *l = ScriptThread_FindFrameLabel(t, *(int *)(t + ST_FRAME));
     if (l) {
-      c->text = _Z9CreateStrPKc(l);
+      c->text = CreateStr(l);
     }
     break;
   }
   case 22:
-    _ZN12ScriptThread4SeekEi(t, c->n < 0 ? 0 : c->n);
+    ScriptThread_Seek(t, c->n < 0 ? 0 : c->n);
     settle(cp);
     break;
   case 23:
   case 28: {
-    int f = _ZN12ScriptThread9FindLabelEPKcib(t, c->b, 0, 0);
+    int f = ScriptThread_FindLabel(t, c->b, 0, 0);
     if (f < 0) {
       c->res = 0;
       break;
     }
     if (c->op == 23) {
-      _ZN12ScriptThread4SeekEi(t, f);
+      ScriptThread_Seek(t, f);
     } else {
-      _ZN10CorePlayer9CallFrameEN4MMgc5GCAPI5GCRefI12ScriptThreadEEi(cp, t, f);
+      CorePlayer_CallFrame(cp, t, f);
     }
     settle(cp);
     break;
   }
-  case 24: _ZN12ScriptThread4PlayEb(t, 1); break;
-  case 25: _ZN12ScriptThread8StopPlayEv(t); break;
+  case 24: ScriptThread_Play(t, 1); break;
+  case 25: ScriptThread_StopPlay(t); break;
   case 26:
-    c->text = _ZN10CorePlayer14GetPropertyStrEN4MMgc5GCAPI5GCRefI12ScriptThreadEEi(cp, t, c->n);
+    c->text = CorePlayer_GetPropertyStr(cp, t, c->n);
     c->res = !!c->text;
     break;
   case 27:
-    _ZN10CorePlayer14SetPropertyStrEN4MMgc5GCAPI5GCRefI12ScriptThreadEEiPc(cp, t, c->n, c->b);
+    CorePlayer_SetPropertyStr(cp, t, c->n, c->b);
     settle(cp);
     break;
   case 29:
-    _ZN10CorePlayer9CallFrameEN4MMgc5GCAPI5GCRefI12ScriptThreadEEi(cp, t, c->n);
+    CorePlayer_CallFrame(cp, t, c->n);
     settle(cp);
     break;
   }
@@ -403,7 +392,7 @@ static struct call last;
 __attribute__((export_name("air_page_call"))) int air_page_call(int op, const char *a, const char *b, int n,
                                                                 int v0, int v1, int v2, int v3) {
   if (last.text) {
-    _ZN4MMgc12SystemDeleteEPv(last.text);
+    SystemDelete(last.text);
   }
   last = (struct call){op, n, -1, a, b, {v0, v1, v2, v3}, NULL};
   air_enter_with(run, &last);
