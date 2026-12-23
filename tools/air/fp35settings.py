@@ -11,10 +11,11 @@
 #  - the one question the movie asks the player directly, { query: "defaultMicrophone" }, answered at once by a watch;
 #  - the browser gives the devices' names only with its permission: when the list changes while a tab shows it, the tab's
 #    menu gets the new one (the page puts the device in use first);
+#  - the title says Reflashed in place of Adobe Flash Player;
 #  - _root.CheckVisibility, which the player installs (SettingsManager::VisibleProc), and System.security.escapeDomain.
 # The SWF is Adobe's data: it goes to the work directory, never into the repo.
 #   python3 -I tools/air/fp35settings.py <fp35 binary> <workdir>/fp35/settings.swf
-import struct, sys, zlib
+import re, struct, sys, zlib
 
 d = open(sys.argv[1], 'rb').read()
 found = []
@@ -103,6 +104,11 @@ def names(cls, menu, cont):   # if (cont == <cont>) { l = <cls>.names; j = l.joi
 code += setv('fwDevices', func([], names('Microphone', 'micmenu', 'microphone') + names('Camera', 'cammenu', 'camera')))
 code += callf('setInterval', v('fwReport'), 20) + POP + callf('setInterval', v('fwDevices'), 100) + POP
 code += b'\x00'
+
+# The panel's title, in every language, says Reflashed. The string keeps its length (spaces at its end), so no offset in the movie moves.
+def title(m): return (m[1] + b'Reflashed' + m[2]).ljust(len(m[0]) - 1) + b'\0' if m[1] or m[2] else m[0]   # the bare name is a native dialog's, never shown
+swf, n = re.subn(rb'([^\0]*)Adobe Flash Player([^\0]*)\0', title, swf)
+if n < 30: sys.exit('fp35settings: only %d titles' % n)
 
 b = swf[8:]; nb = b[0] >> 3; rl = (5 + 4 * nb + 7) // 8
 out = bytearray(b[:rl + 4]); i = rl + 4; done = False

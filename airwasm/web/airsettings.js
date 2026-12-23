@@ -314,7 +314,7 @@
 <p class="fs-name" style="${F}${at(48, 11, 207, 13)}">Reflashed</p>
 <p style="${F}${at(48, 31, 207, 13)}">Compatible with Flash Player 32.0.0.465</p>
 <p style="${F}${at(48, 50, 444, 13)}">Copyright 1996-2020 Adobe.&nbsp; All Rights Reserved.</p>
-<p style="${F}${at(48, 70, 444, 26)}">Adobe and Flash are either trademarks or registered trademarks in the United States and/or other countries.</p>
+<p style="${F}${at(48, 70, 444, 26)}">Adobe and Flash are either trademarks or registered trademarks in the United States <span style="white-space:nowrap">and/or</span> other countries.</p>
 <button type="button" class="fs-ok" style="all:initial;${F}${at(418, 11, 71, 23)};box-sizing:border-box;text-align:center;line-height:19px;background:#f0f0f0;border:1px solid #646464;box-shadow:inset 1px 1px #fff,inset -1px -1px #696969,inset -2px -2px #a0a0a0">OK</button>`);
     body.style.cssText = 'position:relative;width:500px;height:117px';
     body.querySelector('.fs-name').title = `Reflashed: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.\nActionScript 3 JIT: ${js && js.n ? `on, ${js.n} methods compiled` : 'off'}\nFonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).`;

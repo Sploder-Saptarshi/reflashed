@@ -2526,5 +2526,5 @@ The icon is `extension/icons/reflashed.svg`; `tools/icons.js` draws the extensio
 About box use it as well. The extension's pages follow the user's design (pictures in `extension/ui`, colours in `extension/src/ui.css`):
 green when the browser is light, black when it is dark.
 The switches there stretch between their two sides (the knob's edges have transitions of their own; none with prefers-reduced-motion). The
-menu says "About Reflashed...", and the About and Settings windows are titled Reflashed; the About box keeps Adobe's copyright and trademark
+menu says "About Reflashed...", and the About and Settings windows are titled Reflashed (the titles inside the settings movie too, by fp35settings.py); the About box keeps Adobe's copyright and trademark
 lines. What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in, ExternalInterface, SharedObject paths.
