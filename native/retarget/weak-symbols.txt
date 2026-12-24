@@ -93,7 +93,7 @@ WorkerProfile _ZNK10coreplayer12WorkerCommon15IsSupportedImplEv
 # workers' time slices (native/jit/interrupts.cpp)
 AvmCore _ZN7avmplus7AvmCore23handleInterruptToplevelE
 AvmCore _ZN7avmplus7AvmCore13setStackLimitE
-# camera and microphone (native/platform/media/camera_microphone.c)
+# camera and microphone (native/platform/media/cameras.c, microphones.c, capture_permission.c, capture_settings.c)
 privacyui _ZN15SettingsManager7IsMuted
 privacyui _ZN15SettingsManager15DoPrivacyStatus
 privacyui _ZN15SettingsManager22GetPlayerStringSetting

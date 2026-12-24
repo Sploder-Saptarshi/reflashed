@@ -109,9 +109,8 @@ Page thread busy, 30 fps clips shown at 550 x 309, 4 cores without a GPU:
 
 ## Camera and microphone
 
-`platform/media/camera_microphone.c` (player side) and `src/player/capture/` (getUserMedia). AIR has Flash Player's own
-Camera, Microphone, codecs and publishing; what was missing is the privacy part, which AIR leaves empty, and the
-devices.
+`platform/media/capture.h` (player side) and `src/player/capture/` (getUserMedia). AIR has Flash Player's own Camera,
+Microphone, codecs and publishing; what was missing is the privacy part, which AIR leaves empty, and the devices.
 
 - `SettingsManager::IsMuted(object, ask)` asks the host. Two questions: Flash Player's (the settings movie's Mode 2,
   `requestPrivacy` in src/settings/, answered 1 or 0), then the browser's, once, for all the kinds asked for meanwhile.

@@ -69,8 +69,8 @@ of `src/settings/`.
   answer, blocks the device, finds none, or the device is in use.
 - Chrome ignores `deviceId: { ideal }` (it opened the default device every time), so a chosen device is asked for with
   `exact`, and any other if it is gone.
-- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and camera_microphone.c compared
-  with `Camera`. A choice now reaches a running movie too (`CameraInstanceManager::DefaultChanged`,
+- A choice made earlier was never used: Flash looks for `defaultcamera` in lower case and our code compared with
+  `Camera`. A choice now reaches a running movie too (`CameraInstanceManager::DefaultChanged`,
   `MicrophoneInstanceManager::DefaultChanged` and `SettingChanged` for volume and echo).
 - Panel and movies share one permission and one open device (`clone()` of the track): cameras in Firefox and on Windows
   often open only once.

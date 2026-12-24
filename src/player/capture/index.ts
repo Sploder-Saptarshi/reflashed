@@ -1,4 +1,4 @@
-// The page's cameras and microphones for the player (platform/media/camera_microphone.c, apple/AudioToolbox/AudioQueue.m), through getUserMedia.
+// The page's cameras and microphones for the player (platform/media/capture.h, apple/AudioToolbox/AudioQueue.m), through getUserMedia.
 //
 // Two questions stand between a movie and a device: Flash Player's own (the Settings panel's privacy question, for the
 // movie's site) and, once that is answered with Allow, the browser's. Until both are answered the Camera or Microphone

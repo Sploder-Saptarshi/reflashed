@@ -1,4 +1,4 @@
-// AVCaptureDevice: the player's cameras are platform/media/camera_microphone.c's. The system's
+// AVCaptureDevice: the player's cameras are platform/media/cameras.c's. The system's
 // permission is always there: whether the site may use a device is SettingsManager::IsMuted's question, as in
 // Flash Player
 #include "frameworks.h"

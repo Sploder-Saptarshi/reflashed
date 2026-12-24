@@ -197,7 +197,7 @@ id const AVAudioSessionCategoryAmbient = @"AVAudioSessionCategoryAmbient",
 }
 
 // AVAudioSessionRecordPermissionGranted 'grnt'; muting is SettingsManager's
-// (platform/media/camera_microphone.c)
+// (platform/media/capture_permission.c)
 - (NSUInteger)recordPermission {
   return 0x67726E74;
 }
