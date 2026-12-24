@@ -40,6 +40,19 @@ jobs:
           key: native-${{ hashFiles('native/**') }}
           restore-keys: native-
 
+      # What all.sh downloads, Adobe's SDK (444 MB) and Flash Player, has caches of its own: it never changes, and is not
+      # fetched again after a build that failed. The keys begin like the checksums in all.sh.
+      - id: air
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/reflashed-build/AIRSDK_Compiler.zip
+          key: air-sdk-0a1fc18e
+      - id: fp35
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/reflashed-build/FlashPlayerDebugger.zip
+          key: flash-player-c4612d9c
+
       # all.sh goes by the files' times, and a checkout makes all of them new
       - name: Date the sources by what changed since the cached build
         run: |
@@ -54,6 +67,29 @@ jobs:
         run: |
           bash native/build/all.sh --work "$BUILD"
           git rev-parse HEAD > "$BUILD/commit"
+      # only whole files: a part that stayed in the cache could not be replaced under the same name
+      - name: Which downloads are all here?
+        id: whole
+        if: always()
+        run: |
+          for download in air=0a1fc18e:AIRSDK_Compiler.zip fp35=c4612d9c:FlashPlayerDebugger.zip; do
+            file=$BUILD/${download#*:} start=${download%%:*}
+            sum=$(grep -o "${start#*=}[0-9a-f]\{56\}" native/build/all.sh)
+            if echo "$sum  $file" | sha256sum -c --status 2> /dev/null; then
+              echo "${start%=*}=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+      - if: always() && steps.whole.outputs.air == 'true' && steps.air.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /home/runner/reflashed-build/AIRSDK_Compiler.zip
+          key: air-sdk-0a1fc18e
+      - if: always() && steps.whole.outputs.fp35 == 'true' && steps.fp35.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /home/runner/reflashed-build/FlashPlayerDebugger.zip
+          key: flash-player-c4612d9c
+
       - name: Build the extensions and the userscript
         run: npm run build:extension && npm run build:userscript
 

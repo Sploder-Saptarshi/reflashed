@@ -100,8 +100,18 @@ check_tools() {
 
 # download <address> <file> <SHA-256>
 download() {
-  # curl reports an error when the file is complete already
-  curl -fSL --retry 4 -C - -o "$2" "$1" || true
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    echo "$3  $2" | sha256sum -c --status 2> /dev/null && return
+    # -C - goes on where the last attempt stopped. HTTP/1.1, because Adobe's server has broken HTTP/2 streams half way,
+    # which curl's --retry does not take for a reason to try again.
+    if curl -fSL --http1.1 -C - -o "$2" "$1"; then
+      echo "$3  $2" | sha256sum -c && return
+      rm -f "$2" # all of it came and it is wrong: from the start next time
+      return 1
+    fi
+    sleep $((attempt * 5))
+  done
   echo "$3  $2" | sha256sum -c
 }
 

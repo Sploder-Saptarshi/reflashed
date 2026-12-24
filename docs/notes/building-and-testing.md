@@ -9,7 +9,10 @@
   `AVMPLUS` has to do it.
 - **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the
   files' times and a checkout makes every file new, so the workflow dates all sources back and then touches those that
-  differ from the commit the cache was built from.
+  differ from the commit the cache was built from. The two downloads have caches of their own, saved even when the build
+  fails.
+- **The AIR SDK's server breaks HTTP/2 streams** half way at times (curl error 92), which `curl --retry` does not retry.
+  `download` in `all.sh` asks over HTTP/1.1 and goes on where it stopped, six times.
 - **FFmpeg is configured with its own folder as the prefix.** With the default one, `make install-headers` writes `.pc`
   files to `/usr/local`, which works as root only.
 - **wasm-opt's inlining costs stack.** By default it puts every function that has one caller into it. The functions that
