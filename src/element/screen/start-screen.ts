@@ -24,7 +24,7 @@ const MARKUP = `
     <div class="pulses" aria-hidden="true">${`<i>${pulse}</i>`.repeat(3)}</div>
     <button class="btn" type="button">
       <i class="hole"></i>
-      <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i><i class="fizz"><i class="deep">${'<i class="bubble"></i>'.repeat(4)}</i></i></i></i>
+      <i class="water"><i class="level">${water}${`<i class="wave"><i class="swell">${wave}</i></i>`.repeat(3)}<i class="fizz"><i class="deep">${'<i class="bubble"></i>'.repeat(4)}</i></i></i></i>
       <i class="orb glass">${orbGlass}</i>
       <i class="orb mark">${orbMark}</i>
       <i class="orb shine">${orbShine}</i>
@@ -62,6 +62,74 @@ export function describeDownload({ loaded, total, startedAt }: Download): string
   return size + (seconds > 0.7 ? ` · ${formatSize(loaded / seconds)}/s` : '');
 }
 
+const between = (low: number, high: number) => low + Math.random() * (high - low);
+
+/**
+ * A surface of sharp, uneven crests for art/wave.svg: a hundred units drawn by lot, then the same again, so that
+ * sliding by half shows no seam.
+ */
+function crests(): string {
+  const count = Math.round(between(3, 5));
+  const widths = Array.from({ length: count }, () => between(0.6, 1.4));
+  const unit = 100 / widths.reduce((sum, width) => sum + width);
+  const waves = widths.map((width, i) => ({
+    width: width * unit,
+    peak: between(0.45, 0.75), // where along it the tip is
+    height: between(0.5, 3.5), // y of the tip, from the top
+    trough: i === count - 1 ? 8 : between(8, 10),
+  }));
+  let x = 0;
+  let y = 8;
+  let path = 'M0 8';
+  for (const { width, peak, height, trough } of [...waves, ...waves]) {
+    const tip = x + width * peak;
+    // both sides hollow, which makes the tip sharp
+    path += `Q${tip - width * peak * 0.2} ${y} ${tip} ${height}`;
+    path += `Q${tip + width * (1 - peak) * 0.2} ${trough} ${x + width} ${trough}`;
+    x += width;
+    y = trough;
+  }
+  return path;
+}
+
+/** Gives an element's animation its own pace, and starts it somewhere on its way. */
+function pace(element: HTMLElement, low: number, high: number): void {
+  const seconds = between(low, high);
+  element.style.animationDuration = `${seconds}s`;
+  element.style.animationDelay = `${-between(0, seconds)}s`;
+}
+
+function place(bubble: HTMLElement): void {
+  bubble.style.setProperty('--x', `${between(24, 68)}%`);
+  bubble.style.setProperty('--size', `${between(4, 9)}%`);
+}
+
+/**
+ * Draws the water by lot, so that it does not go round in a loop one can see: each wave has its own crests, length,
+ * pace and swell, none in step with another, and a bubble comes up somewhere else each time.
+ */
+function scatter(screen: HTMLElement): void {
+  screen.querySelectorAll<HTMLElement>('.wave').forEach((wave, i) => {
+    const top = crests();
+    const [fill, edge] = wave.querySelectorAll('path');
+    fill.setAttribute('d', `${top}V16H0z`);
+    edge.setAttribute('d', top);
+    wave.style.width = `${between(200, 260) + (2 - i) * 60}%`; // the ones behind are longer
+    pace(wave, 1.3 + (2 - i) * 0.6, 1.9 + (2 - i) * 0.9);
+    pace(wave.querySelector<HTMLElement>('.swell')!, 0.9, 2.3);
+  });
+  for (const bubble of screen.querySelectorAll<HTMLElement>('.bubble')) {
+    place(bubble);
+    pace(bubble, 1.4, 2.8);
+    bubble.addEventListener('animationiteration', () => {
+      // only as it sets out, unseen: an event held up by a busy page would move it in the middle of its way
+      if ((bubble.getAnimations()[0]?.effect?.getComputedTiming().progress ?? 1) < 0.1) {
+        place(bubble);
+      }
+    });
+  }
+}
+
 /** Fills `screen` in; `fraction` (0 to 1) is how high the water stands while loading. */
 export function drawScreen(
   screen: HTMLElement,
@@ -76,6 +144,7 @@ export function drawScreen(
     screen.innerHTML = MARKUP;
     // set from here: a page's Content-Security-Policy can refuse style attributes
     find('.tint').style.backgroundImage = `url(${tint})`;
+    scatter(screen);
   }
 
   if (!screen.classList.contains(mode) || screen.classList.contains('out')) {

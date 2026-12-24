@@ -211,6 +211,12 @@ test('the progress', async ({ page }) => {
   expect(new Set(levels).size, 'the water rises in steps').toBeGreaterThan(5);
   expect(levels, 'and never falls').toEqual([...levels].sort((a, b) => b - a));
   expect(levels.at(-1), 'as high as the progress').toBeCloseTo((1 - fractions.at(-1)!) * 100, 0);
+  const waves = await page.evaluate(() =>
+    [...window.players[0].shadowRoot!.querySelectorAll('.wave')].map((wave) =>
+      wave.querySelector('path')!.getAttribute('d'),
+    ),
+  );
+  expect(new Set(waves).size, 'each wave has crests of its own').toBe(3);
 
   const ofMovie = progress.filter(({ message }) => message === 'Downloading Flash movie');
   expect(ofMovie.length).toBeGreaterThan(5);

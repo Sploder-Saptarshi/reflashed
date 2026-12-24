@@ -99,6 +99,14 @@ canvas {
     opacity: 1;
   }
 }
+@keyframes swell {
+  from {
+    transform: scaleY(0.75);
+  }
+  to {
+    transform: scaleY(1.2);
+  }
+}
 @keyframes pulse {
   from {
     transform: scale(0);
@@ -256,7 +264,7 @@ svg {
   height: 100%;
   display: block;
 }
-/* The water rises as a whole; two waves run along its surface, against each other. */
+/* The water rises as a whole; three waves run along its surface and swell, out of step with each other. */
 .btn .level,
 .btn .fizz,
 .btn .deep {
@@ -283,13 +291,29 @@ svg {
   top: -7%;
   animation: wave 1.3s linear infinite;
 }
-/* the wave behind, a little higher and fainter */
+/* the waves behind, higher and fainter */
 .btn .level .wave:nth-of-type(1) {
   height: 18%;
   top: -11%;
-  opacity: 0.5;
-  animation-duration: 2.1s;
+  opacity: 0.35;
+}
+.btn .level .wave:nth-of-type(2) {
+  height: 16%;
+  top: -9%;
+  opacity: 0.55;
   animation-direction: reverse;
+}
+/* only the front one has the white edge and the light on its crests: on all three they distract */
+.wave:not(:nth-of-type(3)) path {
+  fill: #2fa873;
+}
+.wave:not(:nth-of-type(3)) path + path {
+  display: none;
+}
+.btn .swell {
+  border-radius: 0;
+  transform-origin: bottom;
+  animation: swell 1.6s ease-in-out infinite alternate;
 }
 /* Bubbles come up from the bottom of the glass to the surface, however high that stands: .deep goes up as far as
    .level goes down, and so stays put, while .fizz around it ends at the surface. Each bubble is a dot in a box as big
@@ -302,38 +326,14 @@ svg {
 .bubble::before {
   content: '';
   position: absolute;
-  left: 30%;
+  left: var(--x); /* these two and the pace are drawn by lot: scatter() in screen/start-screen.ts */
   top: 90%;
-  width: 9%;
+  width: var(--size);
   aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.95);
   box-sizing: border-box;
   background: radial-gradient(circle at 35% 30%, #fff 0 18%, rgba(255, 255, 255, 0.15) 45%);
-}
-.bubble:nth-of-type(2)::before {
-  left: 62%;
-  width: 6%;
-}
-.bubble:nth-of-type(3)::before {
-  left: 46%;
-  width: 4%;
-}
-.bubble:nth-of-type(4)::before {
-  left: 74%;
-  width: 7%;
-}
-.btn .bubble:nth-of-type(2) {
-  animation-duration: 1.7s;
-  animation-delay: 0.6s;
-}
-.btn .bubble:nth-of-type(3) {
-  animation-duration: 1.4s;
-  animation-delay: 1s;
-}
-.btn .bubble:nth-of-type(4) {
-  animation-duration: 2.6s;
-  animation-delay: 1.5s;
 }
 .ov.load .spin {
   animation: turn 1.4s linear infinite;
@@ -435,6 +435,7 @@ svg {
   .btn .level,
   .btn .deep,
   .btn .wave,
+  .btn .swell,
   .btn .bubble {
     animation: none !important;
     transition: none;
