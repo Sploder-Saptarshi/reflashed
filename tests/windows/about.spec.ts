@@ -57,6 +57,20 @@ test('OK goes down under the pointer and closes when let go', async ({ page }) =
   expect(await dialogs.isOpen()).toBe(false);
 });
 
+test('the X lights up under the pointer, also while the window is not the active one', async ({ page }) => {
+  const x = dialogs.window.locator('.is-close');
+  const light = () => x.evaluate((button) => Number(getComputedStyle(button, '::after').opacity));
+  await page.getByText('Text of the page').click();
+  expect(await dialogs.isActive()).toBe(false);
+  expect(await light()).toBe(0);
+  await x.hover();
+  await expect.poll(light).toBe(1);
+  await x.screenshot({ path: test.info().outputPath('lit.png') });
+  await page.mouse.move(0, 0);
+  await expect.poll(light).toBe(0);
+  expect(await dialogs.isActive(), 'pointing at it does not wake the window').toBe(false);
+});
+
 test('the space bar presses OK', async ({ page }) => {
   await page.keyboard.down(' ');
   const shadow = await dialogs.ok.evaluate((button) => getComputedStyle(button).boxShadow);

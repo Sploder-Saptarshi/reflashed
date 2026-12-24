@@ -96,7 +96,8 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   only, as Adobe's: the movie is covered and a click on it makes the frame blink. The rest of the page is like another
   program: it gets its clicks and keys and the frame turns inactive, as when the browser loses the focus (`blur`,
   `document.hasFocus`). The window stays in the middle of the player until it is dragged; a smaller page pushes it in, a
-  larger one gives it its place back.
+  larger one gives it its place back. Windows 7 lights the X under the pointer in an inactive window too, which 7.css
+  does not: `windows.css` does.
 - **Selecting text**: none in the menu and the dialogs, except in fields; dragging or double-clicking in the movie
   selects nothing of the page; the text of the player's error message can be selected.
 - **Windows' opening and closing** (`OPEN` and `CLOSE` in `src/settings/`): a perspective, scale and opacity fitted to

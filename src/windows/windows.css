@@ -210,6 +210,31 @@
   border-width: 1px 0 0;
   border-color: transparent;
 } /* a caption of 22 pixels under the 8 of the frame */
+/* Windows 7 lights the X under the pointer in a window that is not the active one too (7.css does in the active one
+   only). The light goes under the :before, which has the X. */
+.flash-window.win7 .window:not(.active) .title-bar-controls button.is-close:before {
+  z-index: 1;
+}
+.flash-window.win7 .window:not(.active) .title-bar-controls button.is-close:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-bottom-right-radius: var(--w7-wct-bdr);
+  background:
+    radial-gradient(circle at 50% 170%, #f4e676 10% 20%, #0000 60%),
+    radial-gradient(circle at -60% 50%, #000a 5% 10%, #0000 50%),
+    radial-gradient(circle at 160% 50%, #000a 5% 10%, #0000 50%),
+    linear-gradient(#fb9d8b, #ee6d56 25% 50%, #d42809 50%);
+  box-shadow:
+    0 0 7px 3px #e68e75,
+    var(--w7-wct-sd);
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+.flash-window.win7 .window:not(.active) .title-bar-controls button.is-close:hover:after {
+  opacity: 1;
+  transition: opacity 0.1s linear;
+}
 /* where the page forbids data: pictures (layer.ts): the tick, the X and a list's arrow without them */
 .drawn.win7 ul[role='menu'] [role='menuitem'] > input[type][type='checkbox']:checked + label:after {
   background: #0c12a1 !important;
