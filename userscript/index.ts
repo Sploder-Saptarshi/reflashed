@@ -5,10 +5,12 @@
 // page's part goes into the page as text.
 
 import { answerQuestions } from '../extension/src/answering';
+import { watchClicks } from '../extension/src/clicks';
 import { type Access, fetchByRules } from '../extension/src/policy';
 import { toBase64 } from '../src/common/base64';
 import { fetchBytesSync } from '../src/common/fetch-sync';
 import { managerFetch } from './manager';
+import { addMenu, onSettingsPage, openSettings, readSettings, serveSettings, settingsNow } from './settings';
 
 async function download(file: string): Promise<Response> {
   const response = await managerFetch(SITE + file);
@@ -34,10 +36,18 @@ const access: Access = {
 };
 
 function start(): void {
+  const clicked = watchClicks();
   answerQuestions(
     {
-      options: notHere('a userscript has no options'),
-      settings: async () => ({}),
+      // Global Settings
+      options: async () => {
+        if (!clicked()) {
+          throw new Error('only after a click or a key');
+        }
+
+        openSettings();
+      },
+      settings: async () => (await readSettings()).opts,
       player: async () => {
         // a page that forbids this forbids WebAssembly too
         unsafeWindow.eval(await (await download('js/player.js')).text());
@@ -66,7 +76,13 @@ function start(): void {
   }
 }
 
-// a site with this player, or the extension, is served already
-if (!unsafeWindow.Reflashed) {
-  start();
+if (onSettingsPage()) {
+  serveSettings();
+} else {
+  addMenu();
+  const { enabled, off } = settingsNow();
+  // a site with this player, or the extension, is served already
+  if (enabled && !off[location.hostname] && !unsafeWindow.Reflashed) {
+    start();
+  }
 }

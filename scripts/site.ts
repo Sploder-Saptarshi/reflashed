@@ -6,6 +6,7 @@ import path from 'node:path';
 import { brotli, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, SITE } from './paths';
+import { buildSettingsPage } from './settings-page';
 import { buildUserscript } from './userscript';
 
 /** serve.py sends the brotli copies, as does any server set up for ready .br files; the others use the plain ones. */
@@ -28,6 +29,7 @@ export async function buildSite(): Promise<void> {
     wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls },
   });
   await copyAssets(SITE);
+  await buildSettingsPage(SITE);
   await cp(fromRoot('site'), SITE, { recursive: true, filter: (file) => !file.endsWith('.ts') });
   await cp(fromRoot('extension/icons/reflashed.svg'), path.join(SITE, 'reflashed.svg'));
   for (const movie of DEMO_MOVIES) {

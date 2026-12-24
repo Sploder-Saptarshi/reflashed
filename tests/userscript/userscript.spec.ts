@@ -1,7 +1,13 @@
 // The userscript (userscript/), on some of the pages that the extension is tested with.
 
 import { expect, test } from '@playwright/test';
-import { type ExtensionBrowser, movieState, type MovieElement, type Tab } from '../extension/browser';
+import {
+  type ExtensionBrowser,
+  movieState,
+  type MovieElement,
+  type PlaywrightBrowser,
+  type Tab,
+} from '../extension/browser';
 import { type Sites, startSites } from '../extension/pages';
 import { MANAGERS, offerScript } from './managers';
 
@@ -65,6 +71,35 @@ for (const { name, variable, start, allowOtherSites } of MANAGERS) {
         await tab.close();
       });
     }
+
+    test('the settings page holds for every site', async () => {
+      test.skip(!!variable, 'the stand-in only');
+      const { context } = browser as PlaywrightBrowser;
+      const page = await context.newPage();
+      await page.goto(sites.server.url('/settings.html'));
+      // the same page by another name is another site
+      const movie = async () => {
+        const tab = await context.newPage();
+        await tab.goto(sites.server.url('/plain').replace('localhost', '127.0.0.1'));
+        await tab.waitForTimeout(1500);
+        const answer = await tab.evaluate(() => {
+          const element = document.getElementById('movie') as MovieElement;
+          return element.localName === 'embed' ? 'left alone' : String(element.option('volume'));
+        });
+        await tab.close();
+        return answer;
+      };
+
+      await page.waitForSelector('body[data-ready]');
+      await expect(page.locator('[data-only="extension"]')).toHaveCount(0);
+      await page.selectOption('[data-opt="volume"]', '0.25');
+      expect(await movie()).toBe('0.25');
+      await page.click('#enabled');
+      expect(await movie()).toBe('left alone');
+      await page.click('#enabled');
+      await page.selectOption('[data-opt="volume"]', '');
+      await page.close();
+    });
 
     test('a page that forbids WebAssembly says what would play there', async () => {
       test.skip(!!variable, 'nothing shows there with the real managers in Firefox');

@@ -1,82 +1,11 @@
 // The extension's options page.
 
-import { proxyProblem } from '../../src/common/proxy-address';
-import { animateSwitches, byId } from './dom';
-import { askForSites, getSettings, isAllowedOnSites, saveSettings, setOption, setSite } from './settings';
-import { themeSwitch } from './theme';
+import { showOptionsPage } from './options-page';
+import { askForSites, isAllowedOnSites } from './settings';
 
-/** A field's text as an option: '' (as the site asks), true, false, a number or a text. */
-function parseOption(text: string): unknown {
-  if (text === '') {
-    return undefined;
+void showOptionsPage('extension', { isAllowedOnSites, askForSites });
+chrome.storage.onChanged.addListener((changed) => {
+  if (changed.off) {
+    location.reload();
   }
-
-  if (text === 'true' || text === 'false') {
-    return text === 'true';
-  }
-
-  return /^[\d.]+$/.test(text) ? +text : text;
-}
-
-async function listSitesOff(): Promise<void> {
-  const hosts = Object.keys((await getSettings()).off).sort();
-  byId('none').hidden = hosts.length > 0;
-  byId('off').replaceChildren(
-    ...hosts.map((host) => {
-      const row = document.createElement('div');
-      const name = document.createElement('span');
-      const button = document.createElement('button');
-
-      row.className = 'row';
-      name.textContent = host;
-      button.textContent = 'Switch on';
-      button.onclick = async () => {
-        await setSite(host, true);
-        void listSitesOff();
-      };
-      row.append(name, button);
-      return row;
-    }),
-  );
-}
-
-async function showOptions(): Promise<void> {
-  const settings = await getSettings();
-  byId('grant').hidden = await isAllowedOnSites();
-  byId('allow').onclick = async () => {
-    byId('grant').hidden = await askForSites();
-  };
-
-  for (const name of ['enabled', 'takeover'] as const) {
-    const box = byId<HTMLInputElement>(name);
-    box.checked = settings[name];
-    box.onchange = () => saveSettings({ [name]: box.checked });
-  }
-
-  animateSwitches();
-
-  for (const field of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-opt]')) {
-    const name = field.dataset.opt!;
-    field.value = String(settings.opts[name] ?? '');
-    field.onchange = () => {
-      const text = field.value.trim();
-      const problem = name === 'socketProxy' && text ? proxyProblem(text) : '';
-      field.setCustomValidity(problem);
-      field.reportValidity();
-      if (!problem) {
-        void setOption(name, parseOption(text));
-      }
-    };
-  }
-
-  void listSitesOff();
-  chrome.storage.onChanged.addListener((changed) => {
-    if (changed.off) {
-      void listSitesOff();
-    }
-  });
-}
-
-// before the settings have come: the page is never seen in the other theme
-themeSwitch(byId<HTMLInputElement>('dark'));
-void showOptions();
+});

@@ -16,31 +16,38 @@
       </label>
     </header>
     <main>
-      <div class="warn" id="grant" hidden>
+      <div class="warn" id="grant" data-only="extension" hidden>
         To play Flash on web pages the extension needs your permission to work on them.
         <p><button id="allow">Allow on all sites</button></p>
+      </div>
+      <div class="warn" id="missing" data-only="userscript" hidden>
+        These are the settings of the Reflashed userscript. Install it from
+        <a href="reflashed.user.js">reflashed.user.js</a>, then load this page again.
       </div>
       <p class="note">
         Changes count from the next page you load. A setting left at “as the site asks” follows the page.
       </p>
       <h2>Where</h2>
       <section>
-        <label class="row"
+        <label class="row" data-needs="switches"
           ><span
             >Play Flash on web pages<small
               >In place of Flash Player and of Ruffle, also where a site brings its own copy of Ruffle</small
             ></span
           ><input type="checkbox" id="enabled"
         /></label>
-        <label class="row"
+        <label class="row" data-only="extension"
           ><span>Open .swf addresses in the player</span><input type="checkbox" id="takeover"
         /></label>
-        <div class="row">
+        <div class="row" data-needs="switches">
           <span
-            >Sites switched off<small id="none">None. The toolbar button switches a site off.</small></span
+            >Sites switched off<small id="none"
+              >None. <span data-only="extension">The toolbar button</span
+              ><span data-only="userscript">The userscript manager's menu</span> switches a site off.</small
+            ></span
           >
         </div>
-        <div id="off"></div>
+        <div id="off" data-needs="switches"></div>
       </section>
       <h2>Playing</h2>
       <section>

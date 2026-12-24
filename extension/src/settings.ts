@@ -1,4 +1,5 @@
-// The visitor's settings, in chrome.storage.sync: shared by the background script and the extension's pages.
+// The visitor's settings, shared by the background script, the extension's pages and the userscript's settings page
+// (site/settings.ts). The extension keeps them in chrome.storage.sync.
 
 export interface Settings {
   /** false: the extension does nothing. */
@@ -13,8 +14,26 @@ export interface Settings {
 
 const DEFAULTS: Settings = { enabled: true, takeover: true, off: {}, opts: {} };
 
-export const getSettings = () => chrome.storage.sync.get<Settings>(DEFAULTS);
-export const saveSettings = (changes: Partial<Settings>) => chrome.storage.sync.set(changes);
+export const defaultSettings = (): Settings => structuredClone(DEFAULTS);
+
+/** Where they are kept. */
+export interface SettingsStore {
+  get(): Promise<Settings>;
+  save(changes: Partial<Settings>): Promise<unknown>;
+}
+
+let store: SettingsStore = {
+  get: () => chrome.storage.sync.get<Settings>(DEFAULTS),
+  save: (changes) => chrome.storage.sync.set(changes),
+};
+
+/** The userscript's settings page has no chrome.storage. */
+export function useStore(other: SettingsStore): void {
+  store = other;
+}
+
+export const getSettings = () => store.get();
+export const saveSettings = (changes: Partial<Settings>) => store.save(changes);
 
 export async function setSite(host: string, on: boolean): Promise<void> {
   const off = { ...(await getSettings()).off };

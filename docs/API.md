@@ -109,6 +109,7 @@ Adobe's Global Settings was a page of its web site, which is gone. **Global Sett
 `Security.showSettings("settingsManager")` and the "?" of the Settings panel now open:
 
 - **with the browser extension**: the extension's settings page, which holds for every site;
+- **with the userscript**: the same page on the player's site, `settings.html`, also for every site;
 - **on a site that brings the player itself**: a window over the movie, for all movies of that site (a page cannot keep
   settings for other sites). It has how movies start, the loading screen, volume, quality and hardware video; storage,
   camera and microphone, links and the socket proxy; and the sites whose movies stored data, with their size, camera

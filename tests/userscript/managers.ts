@@ -53,6 +53,20 @@ const asManagersDo = (script: string) => `(() => {
   const toBase64 = async (blob) =>
     btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(''));
 
+  // the manager's storage: the test answers these addresses, on every site
+  const stored = (method, key, value) => {
+    try {
+      const request = new XMLHttpRequest();
+      request.open(method, '/__manager__/' + key, false);
+      request.send(value);
+      return request.responseText;
+    } catch {
+      return ''; // a page that forbids connections
+    }
+  };
+  const GM_getValue = (key) => stored('GET', key);
+  const GM_setValue = (key, value) => void stored('POST', key, value);
+  const GM_openInTab = (url) => window.open(url);
   const GM_xmlhttpRequest = async ({ method, url, headers, data, onload, onerror }) => {
     try {
       const { base64, ...answer } = await sendForManager({ method, url, headers, body: data ? await toBase64(data) : null });
@@ -70,6 +84,15 @@ const asManagersDo = (script: string) => `(() => {
 async function startStandIn(_server: TestServer, file: string): Promise<ExtensionBrowser> {
   const browser = await PlaywrightBrowser.start();
   await browser.context.exposeFunction('sendForManager', send);
+  const values = new Map<string, string>();
+  await browser.context.route('**/__manager__/*', async (route) => {
+    const key = route.request().url().split('/').pop()!;
+    if (route.request().method() === 'POST') {
+      values.set(key, route.request().postData() ?? '');
+    }
+
+    await route.fulfill({ body: values.get(key) ?? '' });
+  });
   await browser.context.addInitScript(asManagersDo(await readFile(file, 'utf8')));
   return browser;
 }

@@ -5,6 +5,7 @@ import { toBase64 } from '../../src/common/base64';
 import { fetchBytesSync } from '../../src/common/fetch-sync';
 import { answerQuestions } from './answering';
 import type { PageFetchAnswer } from './channel';
+import { watchClicks } from './clicks';
 import { collectParts, FETCH_PORT, type FetchPart, type FetchRequest, type Message } from './messages';
 
 const assetUrl = (name: string) => chrome.runtime.getURL('player/assets/' + name);
@@ -72,29 +73,16 @@ function fetchInBackground(request: FetchRequest): Promise<PageFetchAnswer> {
   });
 }
 
-// Global Settings opens the extension's page, but only for the visitor: a movie or a page can ask for it without a click
-const INPUT_COUNTS_MS = 5000;
-let lastInput = -Infinity;
-for (const type of ['pointerdown', 'pointerup', 'keydown']) {
-  window.addEventListener(
-    type,
-    (e) => {
-      if (e.isTrusted) {
-        lastInput = performance.now();
-      }
-    },
-    true,
-  );
-}
+// Global Settings opens the extension's page
+const clicked = watchClicks();
 
 answerQuestions(
   {
     async options() {
-      if (performance.now() - lastInput > INPUT_COUNTS_MS) {
+      if (!clicked()) {
         throw new Error('only after a click or a key');
       }
 
-      lastInput = -Infinity;
       await tellBackground({ type: 'options' });
     },
 

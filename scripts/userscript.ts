@@ -40,6 +40,13 @@ function header(site: string, version: string, icon: string): string {
     ['grant', 'unsafeWindow'],
     ['grant', 'GM_xmlhttpRequest'],
     ['grant', 'GM.xmlHttpRequest'],
+    ['grant', 'GM_getValue'],
+    ['grant', 'GM_setValue'],
+    ['grant', 'GM_openInTab'],
+    ['grant', 'GM_registerMenuCommand'],
+    ['grant', 'GM.getValue'],
+    ['grant', 'GM.setValue'],
+    ['grant', 'GM.openInTab'],
     // movies load from anywhere, by Flash's rules (extension/src/policy.ts)
     ['connect', new URL(site).hostname],
     ['connect', '*'],

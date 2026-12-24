@@ -38,4 +38,15 @@ interface GMResponse {
 
 /** Tampermonkey and Violentmonkey have the first, Greasemonkey the second. */
 declare const GM_xmlhttpRequest: ((request: GMRequest) => unknown) | undefined;
-declare const GM: { xmlHttpRequest(request: GMRequest): unknown };
+declare const GM: {
+  xmlHttpRequest(request: GMRequest): unknown;
+  getValue(key: string): Promise<unknown>;
+  setValue(key: string, value: string): Promise<void>;
+  openInTab(url: string, inBackground: boolean): unknown;
+};
+
+/** The manager's storage, menu and tabs. Greasemonkey has only GM's, which answer later. */
+declare const GM_getValue: ((key: string) => unknown) | undefined;
+declare const GM_setValue: ((key: string, value: string) => void) | undefined;
+declare const GM_openInTab: ((url: string, inBackground: boolean) => unknown) | undefined;
+declare const GM_registerMenuCommand: ((name: string, run: () => unknown) => unknown) | undefined;
