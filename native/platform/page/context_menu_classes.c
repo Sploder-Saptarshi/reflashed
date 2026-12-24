@@ -1,200 +1,206 @@
 // flash.ui.ContextMenu, ContextMenuItem and ContextMenuBuiltInItems: AIR for iOS ships these AS3 classes as
 // stubs (isSupported false, every property null), though the C++ ContextMenuObject and ContextMenuItemObject
 // are compiled in. native/as3-api/patch_avmglue.py makes their properties native in its copy of avmglue's ABC
-// and gives the two constructors real bodies; these thunks bind the properties (local_connection.c's
-// reflashed_fillInMethods registers them). Field offsets are AIR's armv7 layout. The built-in item switches
-// (save, zoom, quality,
-// ...) have no field in AIR's object: they are kept here, per object, and src/player/host/page/menu.ts (via
-// reflashed_ctxmenu_*) reads them when the menu opens.
+// and gives the two constructors real bodies; native_methods.c binds the functions of this file to them.
+// Field offsets are AIR's armv7 layout. The built-in item switches (save, zoom, quality, ...) have no field
+// in AIR's object: they are kept here, per object, until context_menu.c reads them when the menu opens.
 #include "context_menu.h"
-
-typedef uintptr_t (*GprMethodProc)(void *env, int32_t argc, uint32_t *argv);
-extern const int reflashed_cm_ids[38];  // generated (patch_avmglue.py), in the order of thunks[] below
+#include "../script/native_methods.h"
 
 void GC_WriteBarrierRC(void *address, const void *value);
 void AvmCore_atomWriteBarrier(void *gc, const void *container, int *address, int atom);
-
-#define UNDEF 4
-#define THIS ((char *)argv[0])
-// (the C++ set_builtInItems also calls method 35 of the class, which in this ABC is hideBuiltInItems)
-#define CM_BUILTIN 60  // ContextMenuObject: GCMember<ContextMenuBuiltInItemsObject> builtInItems
-#define CM_LINK 68  //                    GCMember<URLRequestObject> link
-#define CM_CBMENU 72  //                    bool clipboardMenu
-#define CM_CBITEMS 76  //                    GCMember<ContextMenuClipboardItemsObject> clipboardItems
-// The caption and enabled flag live in AIR's platform menu item (CTMenuItem), whose iOS methods keep nothing,
-// so the caption goes in MenuItemObject's data atom (NativeMenuItem.data, a stub in AIR's ABC) and enabled in
-// padding.
-#define MI_DATA 52  // MenuItemObject: AtomWB data
-
-// built-in item switches, per ContextMenuBuiltInItems object (bit i = item i of save zoom quality play loop
-// rewind forwardAndBack print): a small table, the oldest entry giving way when it is full
-#define NB 512
-
-static struct {
-  void *o;
-  unsigned char bits;
-} bi[NB];
-
-static int bi_next;
-
-static int bi_find(void *o, int make) {
-  for (int i = 0; i < NB; i++) {
-    if (bi[i].o == o) {
-      return i;
-    }
-  }
-  if (!make) {
-    return -1;
-  }
-  int i = bi_next++ % NB;
-  bi[i].o = o;
-  bi[i].bits = 0xff;
-  return i;
-}
-
-unsigned reflashed_ctxmenu_builtins(void *o) {
-  int i = o ? bi_find(o, 0) : -1;
-  return i < 0 ? 0xff : bi[i].bits;
-}
-
-static uintptr_t t_bi_get(void *e, int32_t argc, uint32_t *argv) {
-  return (uintptr_t)ContextMenuObject_get_builtInItems(THIS);
-}
-
-static uintptr_t t_bi_set(void *e, int32_t argc, uint32_t *argv) {
-  GC_WriteBarrierRC(THIS + CM_BUILTIN, (void *)argv[1]);
-  return UNDEF;
-}
-
-static uintptr_t t_ci_get(void *e, int32_t argc, uint32_t *argv) {
-  return *(uintptr_t *)(THIS + CM_CUSTOM);
-}
-
-static uintptr_t t_ci_set(void *e, int32_t argc, uint32_t *argv) {
-  GC_WriteBarrierRC(THIS + CM_CUSTOM, (void *)argv[1]);
-  return UNDEF;
-}
-
-#define REF(name, off)                                                     \
-  static uintptr_t t_##name##_get(void *e, int32_t argc, uint32_t *argv) { \
-    return *(uintptr_t *)(THIS + off);                                     \
-  }                                                                        \
-  static uintptr_t t_##name##_set(void *e, int32_t argc, uint32_t *argv) { \
-    GC_WriteBarrierRC(THIS + off, (void *)argv[1]);                        \
-    return UNDEF;                                                          \
-  }
-
-REF(link, CM_LINK) REF(cbi, CM_CBITEMS) static uintptr_t t_cbm_get(void *e, int32_t argc, uint32_t *argv) {
-  return *(unsigned char *)(THIS + CM_CBMENU);
-}
-
-static uintptr_t t_cbm_set(void *e, int32_t argc, uint32_t *argv) {
-  *(unsigned char *)(THIS + CM_CBMENU) = argv[1] != 0;
-  return UNDEF;
-}
-
-// Flash Player keeps only Settings and About
-static uintptr_t t_hide(void *e, int32_t argc, uint32_t *argv) {
-  void *b = ContextMenuObject_get_builtInItems(THIS);
-  if (b) {
-    bi[bi_find(b, 1)].bits = 0;
-  }
-  return UNDEF;
-}
-
-static uintptr_t t_cap_get(void *e, int32_t argc, uint32_t *argv) {
-  int a = *(int *)(THIS + MI_DATA);
-  return (a & 7) == 2 ? (uintptr_t)(a & ~7) : 0;
-}
-
-static uintptr_t t_cap_set(void *e, int32_t argc, uint32_t *argv) {
-  // String atom (kStringType 2), or null (kObjectType 1 with no pointer)
-  int a = argv[1] ? (int)(argv[1] | 2) : 1;
-  AvmCore_atomWriteBarrier(GC_GetActiveGC(), THIS, (int *)(THIS + MI_DATA), a);
-  return UNDEF;
-}
-
-void *reflashed_ctxmenu_caption(void *item) {
-  int a = *(int *)((char *)item + MI_DATA);
-  return (a & 7) == 2 ? (void *)(uintptr_t)(a & ~7) : 0;
-}
-
-static uintptr_t t_sep_get(void *e, int32_t argc, uint32_t *argv) {
-  return *(unsigned char *)(THIS + CMI_SEP);
-}
-
-static uintptr_t t_sep_set(void *e, int32_t argc, uint32_t *argv) {
-  *(unsigned char *)(THIS + CMI_SEP) = argv[1] != 0;
-  return UNDEF;
-}
-
-static uintptr_t t_vis_get(void *e, int32_t argc, uint32_t *argv) {
-  return *(unsigned char *)(THIS + CMI_VISIBLE);
-}
-
-static uintptr_t t_vis_set(void *e, int32_t argc, uint32_t *argv) {
-  *(unsigned char *)(THIS + CMI_VISIBLE) = argv[1] != 0;
-  return UNDEF;
-}
-
-// enabled is NativeMenuItem's: only a ContextMenuItemObject has the padding byte, so any other menu item
-// answers true
-static uintptr_t t_en_get(void *e, int32_t argc, uint32_t *argv) {
-  return IS_CMI(THIS) ? *(unsigned char *)(THIS + CMI_ENABLED) : 1;
-}
-
-static uintptr_t t_en_set(void *e, int32_t argc, uint32_t *argv) {
-  if (IS_CMI(THIS)) {
-    *(unsigned char *)(THIS + CMI_ENABLED) = argv[1] != 0;
-  }
-  return UNDEF;
-}
-
-#define BIT(n)                                                           \
-  static uintptr_t t_b##n##_get(void *e, int32_t argc, uint32_t *argv) { \
-    return (reflashed_ctxmenu_builtins(THIS) >> n) & 1;                  \
-  }                                                                      \
-  static uintptr_t t_b##n##_set(void *e, int32_t argc, uint32_t *argv) { \
-    int i = bi_find(THIS, 1);                                            \
-    if (argv[1])                                                         \
-      bi[i].bits |= 1 << n;                                              \
-    else                                                                 \
-      bi[i].bits &= ~(1 << n);                                           \
-    return UNDEF;                                                        \
-  }
-BIT(0)
-BIT(1)
-BIT(2)
-BIT(3)
-BIT(4)
-BIT(5)
-BIT(6)
-BIT(7)
-#undef BIT
-
-// NativeMenu.dispatchContextMenuSelect(event)
-static uintptr_t t_select(void *e, int32_t argc, uint32_t *argv) {
-  reflashed_ctxmenu_dispatch_select(THIS, (void *)argv[1]);
-  return UNDEF;
-}
-
-// ContextMenu.display(stage, x, y)
-static uintptr_t t_display(void *e, int32_t argc, uint32_t *argv) {
-  reflashed_ctxmenu_display(THIS);
-  return UNDEF;
-}
-
 // flash.media.AudioDeviceManager.getInstance(), which AIR for iOS answers with null (class_bodies.py keeps
 // the one object)
 void *AudioDeviceManagerClass_createInstanceProc(void *cls);
 
-static uintptr_t t_adm(void *e, int32_t argc, uint32_t *argv) {
+// ContextMenuObject
+// (its C++ set_builtInItems also calls method 35 of the class, which in this ABC is hideBuiltInItems)
+#define MENU_BUILT_IN_ITEMS 60  // GCMember<ContextMenuBuiltInItemsObject>
+#define MENU_LINK 68  // GCMember<URLRequestObject>
+#define MENU_CLIPBOARD_MENU 72  // bool
+#define MENU_CLIPBOARD_ITEMS 76  // GCMember<ContextMenuClipboardItemsObject>
+// MenuItemObject: AtomWB data. The caption and enabled flag live in AIR's platform menu item (CTMenuItem),
+// whose iOS methods keep nothing, so the caption goes in NativeMenuItem.data, a stub in AIR's ABC, and
+// enabled in padding
+#define ITEM_DATA 52
+
+// Atoms: a pointer with its kind in the lowest three bits
+enum { KIND_MASK = 7, STRING_KIND = 2, NULL_ATOM = 1 };
+
+// ---- the built-in items' switches: the objects that changed any, the oldest giving way when the table is
+// full
+
+enum { MAX_CHANGED = 512 };
+
+static struct {
+  void *object;
+  unsigned char bits;
+} changed[MAX_CHANGED];
+
+static unsigned char *find_switches(void *built_in_items) {
+  for (int i = 0; i < MAX_CHANGED; i++) {
+    if (changed[i].object == built_in_items) {
+      return &changed[i].bits;
+    }
+  }
+  return NULL;
+}
+
+static unsigned char *switches_of(void *built_in_items) {
+  static int next;
+  unsigned char *switches = find_switches(built_in_items);
+  if (!switches) {
+    int i = next++ % MAX_CHANGED;
+    changed[i].object = built_in_items;
+    changed[i].bits = ALL_BUILT_IN_ITEMS;
+    switches = &changed[i].bits;
+  }
+  return switches;
+}
+
+unsigned reflashed_ctxmenu_builtins(void *built_in_items) {
+  unsigned char *switches = built_in_items ? find_switches(built_in_items) : NULL;
+  return switches ? *switches : ALL_BUILT_IN_ITEMS;
+}
+
+// ---- the properties
+
+#define GETTER(name) static uintptr_t get_##name(void *env, int32_t argc, uint32_t *argv)
+#define SETTER(name) static uintptr_t set_##name(void *env, int32_t argc, uint32_t *argv)
+
+#define OBJECT_PROPERTY(name, offset)                  \
+  GETTER(name) {                                       \
+    return *(uintptr_t *)(THIS + offset);              \
+  }                                                    \
+  SETTER(name) {                                       \
+    GC_WriteBarrierRC(THIS + offset, (void *)argv[1]); \
+    return UNDEFINED_ATOM;                             \
+  }
+
+#define BOOLEAN_PROPERTY(name, offset)                \
+  GETTER(name) {                                      \
+    return *(unsigned char *)(THIS + offset);         \
+  }                                                   \
+  SETTER(name) {                                      \
+    *(unsigned char *)(THIS + offset) = argv[1] != 0; \
+    return UNDEFINED_ATOM;                            \
+  }
+
+#define BUILT_IN_PROPERTY(name, bit)                                      \
+  GETTER(name) {                                                          \
+    return (reflashed_ctxmenu_builtins(THIS) >> bit) & 1;                 \
+  }                                                                       \
+  SETTER(name) {                                                          \
+    unsigned char *switches = switches_of(THIS);                          \
+    *switches = argv[1] ? *switches | 1 << bit : *switches & ~(1 << bit); \
+    return UNDEFINED_ATOM;                                                \
+  }
+
+// clang-format off
+OBJECT_PROPERTY(custom_items, MENU_CUSTOM_ITEMS)
+OBJECT_PROPERTY(link, MENU_LINK)
+OBJECT_PROPERTY(clipboard_items, MENU_CLIPBOARD_ITEMS)
+BOOLEAN_PROPERTY(clipboard_menu, MENU_CLIPBOARD_MENU)
+BOOLEAN_PROPERTY(separator_before, ITEM_SEPARATOR_BEFORE)
+BOOLEAN_PROPERTY(visible, ITEM_VISIBLE)
+BUILT_IN_PROPERTY(save, 0)
+BUILT_IN_PROPERTY(zoom, 1)
+BUILT_IN_PROPERTY(quality, 2)
+BUILT_IN_PROPERTY(play, 3)
+BUILT_IN_PROPERTY(loop, 4)
+BUILT_IN_PROPERTY(rewind, 5)
+BUILT_IN_PROPERTY(forward_and_back, 6)
+BUILT_IN_PROPERTY(print, 7)
+// clang-format on
+
+GETTER(built_in_items) {
+  return (uintptr_t)ContextMenuObject_get_builtInItems(THIS);
+}
+
+SETTER(built_in_items) {
+  GC_WriteBarrierRC(THIS + MENU_BUILT_IN_ITEMS, (void *)argv[1]);
+  return UNDEFINED_ATOM;
+}
+
+void *reflashed_ctxmenu_caption(void *item) {
+  int atom = *(int *)((char *)item + ITEM_DATA);
+  return (atom & KIND_MASK) == STRING_KIND ? (void *)(uintptr_t)(atom & ~KIND_MASK) : NULL;
+}
+
+GETTER(caption) {
+  return (uintptr_t)reflashed_ctxmenu_caption(THIS);
+}
+
+SETTER(caption) {
+  int atom = argv[1] ? (int)(argv[1] | STRING_KIND) : NULL_ATOM;
+  AvmCore_atomWriteBarrier(GC_GetActiveGC(), THIS, (int *)(THIS + ITEM_DATA), atom);
+  return UNDEFINED_ATOM;
+}
+
+// NativeMenuItem's: only a ContextMenuItem has the padding byte, so any other menu item answers true
+GETTER(enabled) {
+  return IS_CONTEXT_MENU_ITEM(THIS) ? *(unsigned char *)(THIS + ITEM_ENABLED) : 1;
+}
+
+SETTER(enabled) {
+  if (IS_CONTEXT_MENU_ITEM(THIS)) {
+    *(unsigned char *)(THIS + ITEM_ENABLED) = argv[1] != 0;
+  }
+  return UNDEFINED_ATOM;
+}
+
+// ---- the methods
+
+// Flash Player keeps only Settings and About
+static uintptr_t hide_built_in_items(void *env, int32_t argc, uint32_t *argv) {
+  void *built_in_items = ContextMenuObject_get_builtInItems(THIS);
+  if (built_in_items) {
+    *switches_of(built_in_items) = 0;
+  }
+  return UNDEFINED_ATOM;
+}
+
+// NativeMenu.dispatchContextMenuSelect(event)
+static uintptr_t dispatch_select(void *env, int32_t argc, uint32_t *argv) {
+  reflashed_ctxmenu_dispatch_select(THIS, (void *)argv[1]);
+  return UNDEFINED_ATOM;
+}
+
+// ContextMenu.display(stage, x, y)
+static uintptr_t display(void *env, int32_t argc, uint32_t *argv) {
+  reflashed_ctxmenu_display(THIS);
+  return UNDEFINED_ATOM;
+}
+
+static uintptr_t audio_device_manager(void *env, int32_t argc, uint32_t *argv) {
   return (uintptr_t)AudioDeviceManagerClass_createInstanceProc(THIS);
 }
 
-const GprMethodProc reflashed_cm_thunks[38] = {
-    t_bi_get,   t_bi_set,  t_ci_get,  t_ci_set,  t_hide,    t_cap_get, t_cap_set, t_sep_get,
-    t_sep_set,  t_vis_get, t_vis_set, t_en_get,  t_en_set,  t_b0_get,  t_b0_set,  t_b1_get,
-    t_b1_set,   t_b2_get,  t_b2_set,  t_b3_get,  t_b3_set,  t_b4_get,  t_b4_set,  t_b5_get,
-    t_b5_set,   t_b6_get,  t_b6_set,  t_b7_get,  t_b7_set,  t_select,  t_display, t_link_get,
-    t_link_set, t_cbm_get, t_cbm_set, t_cbi_get, t_cbi_set, t_adm};
+#define BOTH(name) get_##name, set_##name
+
+// in the order of CONTEXT_MENU in patch_avmglue.py
+// clang-format off
+const NativeFunction reflashed_context_menu_functions[CONTEXT_MENU_METHODS] = {
+    BOTH(built_in_items),
+    BOTH(custom_items),
+    hide_built_in_items,
+    BOTH(caption),
+    BOTH(separator_before),
+    BOTH(visible),
+    BOTH(enabled),
+    BOTH(save),
+    BOTH(zoom),
+    BOTH(quality),
+    BOTH(play),
+    BOTH(loop),
+    BOTH(rewind),
+    BOTH(forward_and_back),
+    BOTH(print),
+    dispatch_select,
+    display,
+    BOTH(link),
+    BOTH(clipboard_menu),
+    BOTH(clipboard_items),
+    audio_device_manager,
+};
+// clang-format on

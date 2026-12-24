@@ -14,7 +14,7 @@ enters the player). objectID from the canvas id / `objectId` option. eitest 14/1
 the C++ LocalConnectionObject. `native/as3-api/patch_avmglue.py` (player.sh, from AIR's PlayerAvmCore) writes a copy of
 avmglue's ABC with LC's 10 methods native (bodies removed; the parser rejects native methods with bodies; same size,
 zero padded) and isSupported's pushfalse -> pushtrue; `ir-patches.txt` points avmglue_abc_data at the copy and sends the
-one fillInMethods call to `reflashed_fillInMethods` (`platform/system/local_connection.c`), which adds thunks
+one fillInMethods call to `reflashed_fillInMethods` (`platform/script/native_methods.c`), which adds thunks
 (GprMethodProc: argv[0] this, typed args unboxed, rest args as (argv+n, argc-n), void -> undefinedAtom 4). The manager
 in use is OsXLocalConnectionManager (OSXLocalConnection, linked whole for its Obj-C): in-process "shared memory",
 64528-byte block at manager+36, lock time at +40, LcdLock/LcdUnlock return the depth. Between players:
