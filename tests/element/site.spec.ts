@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { fromRoot, SITE } from '../../scripts/paths';
 import { expect, test } from '../lib/test';
+import { colorOnScreen } from '../lib/pixels';
 
 test.skip(!existsSync(path.join(SITE, 'viewer.js')), 'no build/site: npm run build:site');
 
@@ -144,6 +145,8 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
   await expect
     .poll(() => player.evaluate((one) => (one as ReflashedPlayer).state), { timeout: 30_000 })
     .toBe('running');
+  // on its own background, white, not one of the page's
+  await expect.poll(() => colorOnScreen(player, 4, 4)).toEqual([255, 255, 255]);
 
   // the window takes a movie's shape, within the column
   await player.evaluate((one) =>
