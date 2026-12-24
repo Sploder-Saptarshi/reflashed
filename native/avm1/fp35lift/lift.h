@@ -128,6 +128,10 @@ public:
   Val held(StringRef C) const;
 
   void resolveRows();
+  bool comesBack(const Insn &In);
+  bool readJumpTable(const Insn &Br, Code &C);
+  void checkDispatchEntries(StringRef Name, const Code &C, const std::set<uint64_t> &Leaders);
+  void findSuccessors(Code &C, const std::set<uint64_t> &Leaders);
   bool decode(StringRef Name, Code &C);
   const Facts &facts(StringRef Name);
   Val returns(StringRef Name);
