@@ -22,6 +22,18 @@
 - `all.sh` fetches the AIR SDK and Flash Player 35 itself and checks both. It does the steps again whose sources
   changed, so `git pull` and running it again is enough.
 
+## Proving that a rewrite changes nothing
+
+Tidying code that the tests only partly reach is checked against the old code, not by the tests alone:
+
+- A compiler pass (`native/retarget/passes`): run the old and the new plugin over AIR's modules and compare the IR. All
+  1134 take seconds. Run the passes that come before it in `retarget.sh` first, or a pass can crash on input that it
+  never gets.
+- The ActionScript 1 and 2 lifter: it takes seconds and is deterministic, so its bitcode has to come out byte for byte.
+  The order in which it emits instructions is part of that.
+- Plain C (converters, blits, the allocator): compile both to wasm32 on their own and compare on random input. For the
+  allocator, the addresses that a random series of `malloc`, `realloc` and `free` returns.
+
 ## Names
 
 `reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air-names.h` has AIR's
