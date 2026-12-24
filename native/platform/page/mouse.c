@@ -3,6 +3,7 @@
  * drawing buffer). */
 #include "player_view.h"
 #include "cursor.h"
+#include "../script/event_names.h"
 
 _Bool View_MouseMove(void *view, int x, int y, _Bool down, _Bool b);
 _Bool View_MouseDown(void *view, int x, int y, int clicks);
@@ -16,7 +17,6 @@ int View_CalculateCursor(void *view);
 
 int DisplayList_HitButton(void *display_list, int *point, _Bool b);
 void *SObject_GetDisplayObject(void *object);
-int PlayerAvmCore_constant(void *core, int number);
 _Bool EventDispatcherObject_HasAnyEventListeners(void *target, void *type, _Bool b);
 _Bool air_orig_DispatchMouseEvent(void *target, void *type, _Bool bubbles, _Bool cancelable, double x,
                                   double y, void *related, int delta, int clicks, _Bool *cancelled, _Bool g);
@@ -77,13 +77,13 @@ static char *object_at(void *display_list, int x, int y) {
    sends no event: Flash Player shows the menu there as well. The nearest parent that has an object gets the
    event. */
 static void ask_parents(char *object, int x, int y) {
-  char *character = object ? OBJECT_CHARACTER(object) : NULL;
-  if (!character || CHARACTER_TYPE(character) == EDIT_TEXT || SObject_GetDisplayObject(object)) {
+  char *character = object ? FIELD(object, SOBJECT_CHARACTER, char *) : NULL;
+  if (!character || FIELD(character, CHARACTER_TYPE, int) == EDIT_TEXT || SObject_GetDisplayObject(object)) {
     return;
   }
 
   void *target = NULL;
-  while (!target && (object = OBJECT_PARENT(object))) {
+  while (!target && (object = FIELD(object, SOBJECT_PARENT, char *))) {
     target = SObject_GetDisplayObject(object);
   }
   if (!target) {
@@ -110,24 +110,24 @@ static void look_at_text(void *display_list, void *object, void *had_focus) {
 }
 
 static void press_right(void *view, int x, int y, int clicks) {
-  void *player = VIEW_PLAYER(view), *core = FIELD(player, 60, void *);
-  void *had_focus = reflashed_focused_object(VIEW_DISPLAY_LIST(view));
+  void *player = FIELD(view, VIEW_PLAYER, void *);
+  void *had_focus = reflashed_focused_object(FIELD(view, VIEW_DISPLAY_LIST, void *));
   right_press = (typeof(right_press)){
-      .context_menu = (void *)(uintptr_t)PlayerAvmCore_constant(core, 54),
-      .right_down = (void *)(uintptr_t)PlayerAvmCore_constant(core, 49),
-      .right_click = (void *)(uintptr_t)PlayerAvmCore_constant(core, 13),
+      .context_menu = event_name(player, CONTEXT_MENU),
+      .right_down = event_name(player, RIGHT_MOUSE_DOWN),
+      .right_click = event_name(player, RIGHT_CLICK),
   };
 
   /* sends MouseEvent.CONTEXT_MENU, but not to a movie that listens for rightMouseDown */
   View_RightMouseDown(view, x, y, clicks);
 
-  char *display_list = VIEW_DISPLAY_LIST(view);
+  char *display_list = FIELD(view, VIEW_DISPLAY_LIST, void *);
   if (display_list && !right_press.wanted && !right_press.taken && !right_press.heard) {
     ask_parents(object_at(display_list, x, y), x, y);
   }
   right_press.context_menu = NULL;
 
-  display_list = VIEW_DISPLAY_LIST(view);
+  display_list = FIELD(view, VIEW_DISPLAY_LIST, void *);
   if (display_list && right_press.wanted) {
     look_at_text(display_list, object_at(display_list, x, y), had_focus);
     if (right_press.wanted) {

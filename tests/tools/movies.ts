@@ -24,7 +24,7 @@ import { as2loader } from '../movies/adobe/src/as2loader';
 import { as2Movies } from '../movies/corpus/src/as2';
 import { avm1Movies } from '../movies/src/avm1';
 import { basicMovies } from '../movies/src/basic';
-import { drag2 } from '../movies/src/drag2';
+import { scriptedMovies } from '../movies/src/scripted';
 import { pageapi } from '../movies/src/pageapi';
 
 const run = promisify(execFile);
@@ -90,7 +90,7 @@ const all = [
   ...(await haxeMovies('tests/movies')),
   ...(await haxeMovies('tests/movies/corpus')),
   ...(await haxeMovies('tests/movies/adobe')),
-  ...written('tests/movies', { ...basicMovies, pageapi, drag2 }),
+  ...written('tests/movies', { ...basicMovies, pageapi, ...scriptedMovies }),
   ...written('tests/movies/corpus', as2Movies),
   ...written('tests/movies/adobe', { as2loader }),
   ...written('tests/movies/avm1', avm1Movies),

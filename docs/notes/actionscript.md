@@ -122,7 +122,7 @@ ignored the visitor's time zone. Flash on Windows applies this year's daylight s
 `useCodepage`), exactSettings and showSettings; Stage properties in SWF 5/6; PrintJob and StageCapture functions
 (platform/page/print_job.c); the focus handlers of a destroyed object (platform/mmgc/focus.cpp).
 
-**AS3 loaded over AS2's level 0** (platform/script/stage_root.c). Flash throws the VM away and builds a new Stage; AIR's
+**AS3 loaded over AS2's level 0** (platform/script/stage.c). Flash throws the VM away and builds a new Stage; AIR's
 belongs to the window and stays, tied to the old root. `stage` was null and the movie never started. The new root now
 takes the Stage.
 

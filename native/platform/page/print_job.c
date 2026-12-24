@@ -1,96 +1,83 @@
 // The AS2 classes that Flash Player has and AIR for iOS left out of its table of native functions
 // (gNativeDefs in callbacks, extended by native/retarget/ir-patches.txt): PrintJob (ASnative 111) and
 // flash.automation.StageCapture (2700).
-#include <stdint.h>
-#include <stdbool.h>
-#include "../../air-names.h"
+#include "../fields.h"
+#include "../script/native_info.h"
 
-typedef struct {
-  uint32_t v;
-} ScriptAtom;
+int CorePlayer_CalcCorePlayerVersion(const void *player);
+void ScriptObject_SetUserData(void *object, uint32_t data);
+void ScriptObject_SetDestroyFunc(void *object, void (*destroy)(uint32_t object, uint32_t data));
+_Bool ScriptObject_SetupNativeProperties(void *object, const char *names, void (*getter)(NativeInfo *),
+                                         uint32_t first);
 
-typedef struct {
-  void *core;
-  uint32_t thread;
-  int argc;
-  ScriptAtom *argv;
-  bool isNew;
-  ScriptAtom ret, self;
-  int id;
-} NativeInfo;
-
-void *CorePlayer_ToObject(void *core, const ScriptAtom *);
-int CorePlayer_CalcCorePlayerVersion(const void *core);
-void ScriptAtom_SetNumber(ScriptAtom *, double, void *core);
-void ScriptAtom_SetBoolean(ScriptAtom *, bool);
-void ScriptObject_SetUserData(void *, uint32_t);
-void ScriptObject_SetDestroyFunc(void *, void (*)(uint32_t obj, uint32_t data));
-bool ScriptObject_SetupNativeProperties(void *, const char *, void (*)(NativeInfo *), uint32_t);
-
-enum { OBJ_TYPE = 81, T_PRINTJOB = 21 };
+enum { NEW = 0, FIRST_GETTER = 1, LAST_GETTER = 9, START = 100, ADD_PAGE = 101, SEND = 102 };  // ids
 
 // The one print job there can be. A second PrintJob made before it ends has the class but no job.
 static void *job;
 
-static void job_destroy(uint32_t obj, uint32_t data) {
+static void forget_job(uint32_t object, uint32_t data) {
   (void)data;
-  if ((void *)obj == job) {
-    job = 0;
+  if ((void *)(uintptr_t)object == job) {
+    job = NULL;
   }
 }
 
-void reflashed_as2_printjob(NativeInfo *ni) {
-  void *o = CorePlayer_ToObject(ni->core, &ni->self);
-  if (!o) {
+void reflashed_as2_printjob(NativeInfo *call);
+
+static void make_job(void *object) {
+  if (FIELD(object, OBJECT_TYPE, uint8_t)) {
     return;
   }
-  uint8_t *type = (uint8_t *)o + OBJ_TYPE;
-  if (ni->id == 0 && ni->isNew) {
-    if (*type) {
-      return;
+  FIELD(object, OBJECT_TYPE, uint8_t) = PRINT_JOB_TYPE;
+  ScriptObject_SetUserData(object, 0);
+  ScriptObject_SetDestroyFunc(object, forget_job);
+  // The getters are numbered 1, 3, 5... in this order
+  ScriptObject_SetupNativeProperties(object, "paperHeight\0paperWidth\0pageHeight\0pageWidth\0orientation\0",
+                                     reflashed_as2_printjob, FIRST_GETTER);
+  if (!job) {
+    job = object;
+  }
+}
+
+void reflashed_as2_printjob(NativeInfo *call) {
+  void *object = CorePlayer_ToObject(call->player, &call->self);
+  if (!object) {
+    return;
+  }
+  if (call->id == NEW && call->is_new) {
+    make_job(object);
+    return;
+  }
+  if (FIELD(object, OBJECT_TYPE, uint8_t) != PRINT_JOB_TYPE) {
+    return;
+  }
+  if (object != job) {
+    if (CorePlayer_CalcCorePlayerVersion(call->player) > 8 && (call->id == START || call->id == ADD_PAGE)) {
+      ScriptAtom_SetBoolean(&call->result, 0);
     }
-    *type = T_PRINTJOB;
-    ScriptObject_SetUserData(o, 0);
-    ScriptObject_SetDestroyFunc(o, job_destroy);
-    // the getters are numbered 1, 3, 5... in this order
-    ScriptObject_SetupNativeProperties(o, "paperHeight\0paperWidth\0pageHeight\0pageWidth\0orientation\0",
-                                       reflashed_as2_printjob, 1);
-    if (!job) {
-      job = o;
+    return;
+  }
+  switch (call->id) {
+  case START:  // no printer here, as when the dialog is cancelled, which ends the job
+    job = NULL;
+    ScriptAtom_SetBoolean(&call->result, 0);
+    break;
+  case ADD_PAGE:  // without a started job
+    ScriptAtom_SetBoolean(&call->result, 0);
+    break;
+  case SEND:  // ends the job
+    job = NULL;
+    break;
+  default:
+    // A page's size: 0 until a print dialog was accepted
+    if (call->id >= FIRST_GETTER && call->id <= LAST_GETTER && call->id % 2) {
+      ScriptAtom_SetNumber(&call->result, 0, call->player);
     }
-    return;
-  }
-  if (*type != T_PRINTJOB) {
-    return;
-  }
-  if (o != job) {
-    if (CorePlayer_CalcCorePlayerVersion(ni->core) > 8 && (ni->id == 100 || ni->id == 101)) {
-      ScriptAtom_SetBoolean(&ni->ret, 0);
-    }
-    return;
-  }
-  switch (ni->id) {
-  case 1:
-  case 3:
-  case 5:
-  case 7:
-  case 9:  // a page's size: 0 until a print dialog was accepted
-    ScriptAtom_SetNumber(&ni->ret, 0, ni->core);
-    break;
-  case 100:  // start(): no printer here, as when the dialog is cancelled, which ends the job
-    job = 0;
-    ScriptAtom_SetBoolean(&ni->ret, 0);
-    break;
-  case 102:  // send() ends the job
-    job = 0;
-    break;
-  case 101:  // addPage() without a started job
-    ScriptAtom_SetBoolean(&ni->ret, 0);
     break;
   }
 }
 
 // Only for Adobe's own test automation: without it Flash Player's functions return at once too.
-void reflashed_as2_stagecapture(NativeInfo *ni) {
-  (void)ni;
+void reflashed_as2_stagecapture(NativeInfo *call) {
+  (void)call;
 }

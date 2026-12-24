@@ -12,7 +12,7 @@ void PlayerDebugger_OnRewind(void *);
 void CorePlayer_SetQualityStr(void *player, const char *q);
 void CorePlayer_GotoFrame(void *player, int f);
 int reflashed_ctxmenu_select_item(int index); /* context_menu.c */
-int reflashed_storage_usage(char *player, int check); /* platform/system/shared_object_limits.c */
+int reflashed_storage_usage(void *player, int is_limit_changed); /* platform/system/shared_object_limits.c */
 void reflashed_fullscreen(void *view, int arg); /* full_screen.c */
 void reflashed_edit_do(void *re, int item); /* platform/script/text_keys.c */
 
@@ -45,17 +45,17 @@ struct request {
 /* bit 0 loop, bit 1 playing, bit 16 zoomed in, bit 17 at 100%. With salign, 100% is a camera rectangle too,
    as a zoom is: is_natural_size tells them apart. */
 static int state(char *main_timeline, char *display_list, _Bool is_natural_size) {
-  int bits = main_timeline ? FIELD(main_timeline, 40, unsigned short) : 0;
+  int bits = main_timeline ? FIELD(main_timeline, THREAD_FLAGS, uint16_t) : 0;
   if (display_list) {
-    _Bool has_camera = FIELD(display_list, 804, int) != 134217727;
-    _Bool is_no_scale = (FIELD(display_list, 788, int) & 15) == 3;
+    _Bool has_camera = FIELD(display_list, DISPLAY_LIST_CAMERA, int) != NO_CAMERA;
+    _Bool is_no_scale = (FIELD(display_list, DISPLAY_LIST_SCALE, int) & SCALE_MODE) == NO_SCALE;
     bits |= (has_camera && !is_natural_size) << 16 | (has_camera ? is_natural_size : is_no_scale) << 17;
   }
   return bits;
 }
 
 static void go_by(void *player, char *main_timeline, int frames) {
-  int frame = FIELD(main_timeline, 76, int) + frames;
+  int frame = FIELD(main_timeline, THREAD_FRAME, int) + frames;
   if (frame >= 0) {
     CorePlayer_GotoFrame(player, frame);
   }
@@ -68,9 +68,9 @@ static void run(void *view, void *arg) {
     return;
   }
 
-  char *player = VIEW_PLAYER(view), *display_list = VIEW_DISPLAY_LIST(view);
-  char *debugger = player + 68; /* its PlayerDebugger */
-  char *main_timeline = FIELD(player, 428, char *); /* its ScriptPlayer, which begins with a ScriptThread */
+  char *player = FIELD(view, VIEW_PLAYER, void *), *display_list = FIELD(view, VIEW_DISPLAY_LIST, void *);
+  char *debugger = player + PLAYER_DEBUGGER;
+  char *main_timeline = FIELD(player, PLAYER_MAIN_MOVIE, char *);
   static _Bool is_natural_size;
   if (command >= ZOOM_IN && command <= ZOOM_100) {
     is_natural_size = command == ZOOM_100;

@@ -7,6 +7,8 @@ void *runtime_AIRRuntime_getRuntime(void);
 void *GCWeakRef_get(void *ref);
 void DisplayList_Invalidate(void *dl);
 
+#define AUXILIARY_RICH_EDIT 24  // SObjectAuxiliaryData
+
 static void (*entered_fn)(void *view, void *arg);
 
 _Bool reflashed_entered_cb(void *view, void *arg, void *unused) {
@@ -19,7 +21,7 @@ _Bool reflashed_entered_cb(void *view, void *arg, void *unused) {
 
 int reflashed_enter(void (*fn)(void *view, void *arg), void *arg) {
   char *runtime = runtime_AIRRuntime_getRuntime();
-  void *player = runtime ? FIELD(runtime, 52, void *) : NULL; /* its CTPlayer, a CorePlayer */
+  void *player = runtime ? FIELD(runtime, RUNTIME_PLAYER, void *) : NULL; /* its CTPlayer, a CorePlayer */
   if (!player) {
     return 0;
   }
@@ -38,7 +40,7 @@ struct with_player {
 static void call_with_player(void *view, void *arg) {
   struct with_player *call = arg;
   if (view) {
-    call->fn(VIEW_PLAYER(view), call->arg);
+    call->fn(FIELD(view, VIEW_PLAYER, void *), call->arg);
   }
 }
 
@@ -48,28 +50,27 @@ int reflashed_enter_with(void (*fn)(void *player, void *arg), void *arg) {
 }
 
 void *reflashed_focused_object(void *display_list) {
-  void *ref = display_list ? FIELD(display_list, 828, void *) : NULL; /* a GCWeakRef */
+  void *ref = display_list ? FIELD(display_list, DISPLAY_LIST_FOCUS, void *) : NULL;
   return ref ? GCWeakRef_get(ref) : NULL;
 }
 
 char *reflashed_rich_edit(void *object) {
-  /* SObjectAuxiliaryData*, with a flag in bit 0 */
-  char *auxiliary = object ? (char *)(FIELD(object, 148, uintptr_t) & ~(uintptr_t)1) : NULL;
-  return auxiliary ? FIELD(auxiliary, 24, char *) : NULL;
+  char *auxiliary = object ? (char *)(FIELD(object, SOBJECT_AUXILIARY, uintptr_t) & ~(uintptr_t)1) : NULL;
+  return auxiliary ? FIELD(auxiliary, AUXILIARY_RICH_EDIT, char *) : NULL;
 }
 
 char *reflashed_selectable_text(void *object) {
-  char *character = object ? OBJECT_CHARACTER(object) : NULL;
-  if (!character || CHARACTER_TYPE(character) != EDIT_TEXT) {
+  char *character = object ? FIELD(object, SOBJECT_CHARACTER, char *) : NULL;
+  if (!character || FIELD(character, CHARACTER_TYPE, int) != EDIT_TEXT) {
     return NULL;
   }
   char *text = reflashed_rich_edit(object);
-  return text && !(TEXT_FLAGS(text) & TEXT_NOT_SELECTABLE) ? text : NULL;
+  return text && !(FIELD(text, TEXT_FLAGS, int) & NOT_SELECTABLE) ? text : NULL;
 }
 
 static void invalidate(void *view, void *arg) {
   (void)arg;
-  void *display_list = view ? VIEW_DISPLAY_LIST(view) : NULL;
+  void *display_list = view ? FIELD(view, VIEW_DISPLAY_LIST, void *) : NULL;
   if (display_list) {
     DisplayList_Invalidate(display_list);
   }

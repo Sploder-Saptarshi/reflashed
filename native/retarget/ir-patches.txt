@@ -333,7 +333,7 @@ geom s/^define (.*)@_Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_\(/define \1@a
 geom $a declare void @_Z20MatrixTransformPointPK6MATRIXPK6SPOINTPS2_(ptr, ptr, ptr)
 geom s/^define (.*)@_Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_\(/define \1@air_orig_MatrixDeltaTransformPoint(/
 geom $a declare void @_Z25MatrixDeltaTransformPointPK6MATRIXPK6SPOINTPS2_(ptr, ptr, ptr)
-# sdisplay: a new level 0 root takes over the window's Stage (native/platform/script/stage_root.c)
+# sdisplay: a new level 0 root takes over the window's Stage (native/platform/script/stage.c)
 sdisplay s/^define (.*)@_ZN11DisplayList10CreateRootEv\(/define \1@air_orig_CreateRoot(/
 sdisplay $a declare void @_ZN11DisplayList10CreateRootEv(ptr)
 # URLStreamGlue: signed Flex libraries (native/platform/system/signed_libraries.c)

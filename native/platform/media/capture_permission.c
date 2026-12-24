@@ -3,29 +3,16 @@
 // Microphone.*) with its outcome. The page keeps the answers (src/settings/record.ts) and asks the browser
 // for the device itself once Flash Player's question is answered.
 #include "capture.h"
+#include "../script/event_names.h"
 
-// CorePlayer
-#define PLAYER_AVM_CORE 60
-#define PLAYER_MAIN_MOVIE 428  // its ScriptPlayer, which begins with its ScriptThread
-#define PLAYER_STACK 768  // ActionScriptStack
-#define PLAYER_CAMERAS 2224  // CameraInstanceManager*
-#define PLAYER_MICROPHONES 2228  // MicrophoneInstanceManager*
 // ActionScriptStack
 #define STACK_COUNT 28
 #define STACK_ATOMS 36
-#define THREAD_OBJECT 152  // ScriptThread: its ThreadScriptObject
-// ScriptObject
-#define OBJECT_CONTEXT 48  // SecurityContext*
-#define OBJECT_TYPE 81  // its native type:
-
-enum { CAMERA_TYPE = 12, MICROPHONE_TYPE = 13 };
 
 #define CAMERA_INSTANCE_OBJECT 56  // CameraInstance: GCWeakRef* of the CameraObject
 #define MICROPHONE_INSTANCE_OBJECT 52  // MicrophoneInstance: its MicrophoneObject
 
 enum { UNDEFINED_ATOM = 2 };  // ScriptAtom
-
-enum { STATUS = 109 };  // PlayerAvmCore's constant for "status"
 
 // What host_av_changed answers, beside CAMERA and MICROPHONE (their permission)
 enum { DEFAULT_CAMERA = 4, DEFAULT_MICROPHONE = 8, MICROPHONE_SETTING = 16 };
@@ -54,7 +41,6 @@ void MicrophoneInstanceManager_DefaultChanged(void *manager);
 void MicrophoneInstanceManager_SettingChanged(void *manager);
 void *GCWeakRef_get(void *reference);
 void *AvmCore_newConstantStringLatin1(void *core, const char *string);
-void *PlayerAvmCore_constant(const void *core, int constant);
 _Bool EventDispatcherObject_DispatchStatusEvent(void *dispatcher, void *type, _Bool bubbles, _Bool cancelable,
                                                 void *code, void *level);
 void ActionScriptStack_CheckCapacity(void *stack, uint32_t count);
@@ -148,7 +134,7 @@ void SettingsManager_DoPrivacyStatus(void *settings, int object, const char *nam
   void *device = as3_device(player, kind, (int *)&atom);
   if (device) {
     void *core = FIELD(player, PLAYER_AVM_CORE, void *);
-    void *status = PlayerAvmCore_constant(core, STATUS);  // listeners are found by the interned string
+    void *status = event_name(player, STATUS);
     void *volatile code_string = AvmCore_newConstantStringLatin1(core, code);
     EventDispatcherObject_DispatchStatusEvent(device, status, 0, 0, code_string, status);
   } else {

@@ -9,7 +9,6 @@
 #include "../../air-names.h"
 #include "../fields.h"
 
-#define SOBJECT_THREAD 144  // SObject: its ScriptThread
 // ContextMenuObject: GCMember<ArrayObject> customItems
 #define MENU_CUSTOM_ITEMS 64
 // ContextMenuItemObject: two bools of its own, and enabled, which we keep in the padding after them

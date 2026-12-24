@@ -4,8 +4,6 @@
 //   <index>\t<flags>\t<caption>\n      flags: bit 0 separatorBefore, bit 1 enabled, bit 2 visible
 #include "context_menu.h"
 
-#define DISPLAY_LIST_SHOW_MENU 481  // DisplayList: Stage.showMenu
-
 enum { MAX_CAPTION = 1024 };
 
 static char text[32768];
@@ -32,7 +30,7 @@ void reflashed_ctxmenu_text_start(void *player, char *display_list, unsigned bui
   length = 0;
   unread = 1;
   put('B');
-  put_number(display_list[DISPLAY_LIST_SHOW_MENU] ? built_in_items : 0);
+  put_number(display_list[DISPLAY_LIST_SHOWS_MENU] ? built_in_items : 0);
   put(' ');
   put_number(CorePlayer_CalcCorePlayerVersion(player));
   put('\n');

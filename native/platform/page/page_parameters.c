@@ -6,13 +6,8 @@
 // FlashSecurity::URLRequestPermitted; the errors #2051, #2060, #2137, #2146), but nothing sets the two.
 #include "page.h"
 
-// CorePlayer
-#define PLAYER_GLOBALS 32  // CoreGlobals*
-#define PLAYER_HAS_BASE 352  // bool
-#define PLAYER_BASE 2216  // char*
 // CoreGlobals: what CorePlayer::DoesExecutionResultFromUserAction looks at
 #define GLOBALS_NEEDS_NO_USER_ACTION 227
-#define DISPLAY_LIST_MENU 481  // DisplayList: Stage.showDefaultContextMenu
 // ScriptPlayer: frames a second, then milliseconds a frame (Stage.frameRate's setter)
 #define MOVIE_FRAME_RATE 528
 
@@ -97,7 +92,7 @@ static void set_look(char *display_list) {
     reflashed_look_set_background(display_list, text);
   }
   if (is_off(MENU)) {
-    display_list[DISPLAY_LIST_MENU] = 0;
+    display_list[DISPLAY_LIST_SHOWS_MENU] = 0;
   }
 }
 

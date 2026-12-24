@@ -3,21 +3,13 @@
 //   page_parameters.c   the parameters of the <object> or <embed>, set before the movie's first frame
 //   page_look.c         scale mode, alignment, background, transparent window
 //   page_addresses.c    the page's address, and addresses relative to it
-//   page_methods.c      the methods scripts call on the movie's element (SetVariable, GotoFrame,
-//   TGetProperty, ...) navigation.c        links
+//   page_methods.c      the methods scripts call on the movie's element (SetVariable, GotoFrame, ...)
+//   navigation.c        links
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
 #include "../fields.h"
-
-// CorePlayer
-#define PLAYER_DISPLAY_LIST 364  // its main window's DisplayList
-#define PLAYER_MAIN_MOVIE 428  // level 0's ScriptPlayer, which begins with its ScriptThread
-// ScriptThread
-#define THREAD_FLAGS 40  // uint16_t:
-
-enum { LOOPS = 1, PLAYS = 2 };
 
 // What the page tells the player, in the order of pageParameters() in src/player/player.ts
 typedef enum {

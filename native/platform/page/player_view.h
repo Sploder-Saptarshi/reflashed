@@ -1,22 +1,14 @@
 /* The stage's coreplayer::View, for code of ours that runs inside the player, and what is found through it.
  */
 #pragma once
-#include <stddef.h>
-#include <stdint.h>
 #include "../../air-names.h"
 #include "../fields.h"
 
-#define VIEW_PLAYER(view) FIELD(view, 32, void *) /* its CorePlayer */
-#define VIEW_DISPLAY_LIST(view) FIELD(view, 36, void *)
+// RichEdit
+#define TEXT_FLAGS 8
+#define TEXT_FIRST_LINE 68  // the first line shown, from 0
 
-#define OBJECT_PARENT(so) FIELD(so, 12, char *) /* SObject: something on the stage */
-#define OBJECT_CHARACTER(so) FIELD(so, 28, char *)
-#define CHARACTER_TYPE(character) FIELD(character, 256, int)
-#define EDIT_TEXT 9
-
-#define TEXT_FLAGS(rich_edit) FIELD(rich_edit, 8, int)
-#define TEXT_NOT_SELECTABLE 4096
-#define TEXT_FIRST_LINE(rich_edit) FIELD(rich_edit, 68, int) /* the first line shown, from 0 */
+enum { NOT_SELECTABLE = 4096 };  // TEXT_FLAGS
 
 /* Runs fn with the player entered, as for an event of its own. view: NULL if there is no stage yet.
    0: there is no player. */

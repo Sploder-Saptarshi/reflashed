@@ -30,8 +30,6 @@ void ScriptAtom_SetScriptObject(int *atom, void *object);
 int ScriptObject_GetLength(void *object);
 void ScriptObject_GetAt(void *object, int index, int *value);
 
-#define THREAD_OBJECT 152  // ScriptThread: its ActionScript object
-
 // ScriptAtom::GetType
 enum { UNDEFINED = -1, STRING = 4, STRING_CONSTANT = 5, OBJECT = 6, BOOLEAN = 0x12 };
 

@@ -2,13 +2,8 @@
 // Ruffle's options forceScale and forceAlign.
 #include "page.h"
 
-// DisplayList: scale mode (0 showAll, 1 noBorder, 2 exactFit, 3 noScale) | alignment
-#define DISPLAY_LIST_SCALE 788
-
+// The word at DISPLAY_LIST_SCALE
 enum { SCALE_BITS = 15, LEFT = 16, RIGHT = 32, TOP = 64, BOTTOM = 128, ALIGN_BITS = 240 };
-
-#define DISPLAY_LIST_TRANSPARENT 4  // DisplayList: bool
-#define VIEW_DISPLAY_LIST 36  // View
 
 enum { TRANSPARENT_WINDOW = 5 };  // View::GetRenderMode
 

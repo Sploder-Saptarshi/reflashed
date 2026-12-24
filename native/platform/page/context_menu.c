@@ -11,9 +11,9 @@
 // the event above finds it, except the main movie's when the mouse is over nothing.
 #include "../utf8_string.h"
 #include "context_menu.h"
+#include "../script/event_names.h"
 
 void *PlayerScriptObject_splayer(void *object);
-int PlayerAvmCore_constant(void *core, int constant);
 _Bool EventDispatcherObject_DispatchMenuEvent(void *dispatcher, void *type, _Bool bubbles, _Bool cancelable,
                                               void *owner, void *target);
 void CorePlayer_SetCustomContextMenuMouseTarget(void *player, void *target);
@@ -28,22 +28,9 @@ void InteractiveObject__setContextMenuOwner(void *interactive_object);
 extern char ContextMenuObject_vtable[];
 #define IS_CONTEXT_MENU(object) (*(char **)(object) == ContextMenuObject_vtable + 8)
 
-// CorePlayer
-#define PLAYER_AVM_CORE 60
-#define PLAYER_MAIN_MOVIE 428  // its ScriptPlayer, which begins with its ScriptThread
-#define PLAYER_MENU_OWNER 1652  // the InteractiveObject whose menu it is
-// ScriptThread
-#define THREAD_SOBJECT 56
-// SObject
-#define SOBJECT_PARENT 12
-#define SOBJECT_CHARACTER 28
-#define SOBJECT_DEPTH 32
 // SCharacter
-#define CHARACTER_TYPE 256
 #define EVENT_TARGET 20  // EventObject
 #define INTERACTIVE_SLOTS 88  // InteractiveObject: its six ActionScript slots, m_contextMenu one of them
-
-enum { MENU_ITEM_SELECT = 40, MENU_SELECT = 41 };  // PlayerAvmCore's constants, for the events' names
 
 enum { INNER_CHARACTER = 14 };  // a character type whose parent is the object that is meant
 
@@ -51,9 +38,8 @@ static void *displayed;  // the ActionScript 3 menu that asked to be shown, unti
 static void *open_menu, *open_player;  // the ActionScript 3 menu that is open
 
 // ContextMenuEvent
-static void dispatch(void *player, void *dispatcher, int type, void *owner, void *target) {
-  void *name = (void *)(uintptr_t)PlayerAvmCore_constant(FIELD(player, PLAYER_AVM_CORE, char *), type);
-  EventDispatcherObject_DispatchMenuEvent(dispatcher, name, 0, 0, owner, target);
+static void dispatch(void *player, void *dispatcher, EventName event, void *owner, void *target) {
+  EventDispatcherObject_DispatchMenuEvent(dispatcher, event_name(player, event), 0, 0, owner, target);
 }
 
 static void dispatch_menu_select(void *player, void *menu, void *owner, void *target) {
@@ -118,7 +104,7 @@ static char *object_under_mouse(char *display_list, int version, int x, int y) {
     }
   }
   char *character = hit ? FIELD(hit, SOBJECT_CHARACTER, char *) : NULL;
-  if (character && *(int *)(character + CHARACTER_TYPE) == INNER_CHARACTER) {
+  if (character && FIELD(character, CHARACTER_TYPE, int) == INNER_CHARACTER) {
     hit = FIELD(hit, SOBJECT_PARENT, char *);
   }
   if (!hit || !FIELD(hit, SOBJECT_THREAD, char *)) {

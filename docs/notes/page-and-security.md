@@ -82,9 +82,7 @@ DiskUsageCallback, the .sol writer); what differed was the movie's address, the 
   `reflashed_so_need` records the bytes needed and free. shared_object_limits.c gives the SharedObject a request id
   (offset 168, the field `SharedObjectList::DiskUsageCallback` matches) and asks the page (`host_storage_request`); the
   answer (`reflashed_storage_answer`) calls Flash Player's DiskUsageCallback, which flushes and sends netStatus
-  `SharedObject.Flush.Success` (status) or `SharedObject.Flush.Failed` (error). Offsets: SharedObject+4 CorePlayer,
-  CorePlayer+2328 SharedObjectList.
-- **The request.** src/settings/ `requestStorage` plays the Settings movie with inputState.Mode 1 (its pop_storage
+  `SharedObject.Flush.Success` (status) or `SharedObject.Flush.Failed` (error). - **The request.** src/settings/ `requestStorage` plays the Settings movie with inputState.Mode 1 (its pop_storage
   frame: "Allow <host> to store information on your computer?"). Allow calls `pop_changeKlimit(-2)` ("what was asked
   for") and Deny only answers 'ok', so 'ok' with klimit -2 is Allow; the movie runs without remembered settings for a
   request (`store: null`). Allow sets the host's limit to the first level that holds the request. Without settings.swf

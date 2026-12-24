@@ -21,13 +21,9 @@ enum { NONE = 0x7ffffff };  // xmin of an empty SRECT
 #define STAGE_VTABLE 12
 #define STAGE_VECTOR 24  // stage3Ds, once it was asked for
 #define VTABLE_CLASSES 104  // where its classes are made
-#define DISPLAY_LIST_VIEW 668
 
 enum { STAGE3D_CLASS = 435, VECTOR_SET = 19 };  // a class's number; a virtual function of the Vector
 
-// View
-#define VIEW_DISPLAY_CONTEXT 44
-#define VIEW_STAGE3D 96  // entry 0
 // Stage3DObject, Context3DObject
 #define STAGE3D_CONTEXT 80
 #define CONTEXT_STAGE 52

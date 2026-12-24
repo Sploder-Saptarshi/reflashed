@@ -36,12 +36,6 @@ typedef struct {
   char *text;  // of a method that answers one
 } Call;
 
-// ScriptThread
-#define THREAD_FRAME 76  // the current one, from 0
-#define THREAD_FRAMES 96  // how many
-#define THREAD_OBJECT 152  // ThreadScriptObject*
-#define OBJECT_CONTEXT 48  // ScriptObject: SecurityContext*
-#define DISPLAY_LIST_VIEW 668
 // URLRequest
 #define REQUEST_URL 32
 #define REQUEST_WINDOW 36

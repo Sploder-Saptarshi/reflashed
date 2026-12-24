@@ -13,14 +13,8 @@
 #include "../../air-names.h"
 #include "../fields.h"
 
-#define RUNTIME_PLAYER 52  // AIRRuntime
 // CorePlayer
-#define PLAYER_DISPLAY_LIST 364  // of the main window
-#define PLAYER_FOCUSED_WINDOW 956
 #define WINDOW_VIEW 28
-#define VIEW_DISPLAY_LIST 36
-#define DISPLAY_LIST_VIEW 668
-#define DISPLAY_LIST_FOCUS 828  // GCWeakRef to an object on the stage
 
 int host_key_down(int code);
 int host_key_toggled(int code);

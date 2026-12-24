@@ -13,9 +13,6 @@ typedef struct {
   double x, y;
 } Point;
 
-// AIRRuntime, CorePlayer
-#define RUNTIME_PLAYER 52
-#define PLAYER_AVM_CORE 60
 // MouseDesktop, PlayerToplevel
 #define MOUSE_TOPLEVEL 8
 #define TOPLEVEL_CLASSES 36

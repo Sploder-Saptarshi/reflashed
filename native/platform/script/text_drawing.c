@@ -17,8 +17,6 @@ typedef struct {
 
 enum { CHARACTER_SIZE = 6, CHARACTER_FORMAT = 2 };
 
-#define DISPLAY_LIST_FOCUS 828  // GCWeakRef to an object on the stage
-
 enum { BLACK = 0xff000000u, GREY = 0xff555555u, WHITE = 0xffffffffu };
 
 // EDevice's virtual function

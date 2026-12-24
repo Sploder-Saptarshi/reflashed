@@ -7,11 +7,7 @@
 
 #define VIDEO_OBJECT 44  // VideoObject: its SObject
 // SObject
-#define OBJECT_CHARACTER 28
-#define OBJECT_EDGES 88
-#define OBJECT_AUXILIARY 148  // bit 0 is a flag
 #define AUXILIARY_BITMAP 8
-#define CHARACTER_FLAGS 13
 
 enum { SMOOTHED = 1 };
 
@@ -34,12 +30,12 @@ void *SBitmapCore_GetBMBaseAddr(void *bitmap);
 _Bool VideoDecompressor_CreateBGRA(void *decoder, void *bitmap);
 
 static uint8_t *character_flags(void *object) {
-  return &FIELD(FIELD(object, OBJECT_CHARACTER, void *), CHARACTER_FLAGS, uint8_t);
+  return &FIELD(FIELD(object, SOBJECT_CHARACTER, void *), CHARACTER_FLAGS, uint8_t);
 }
 
 // The bitmap of a video that is drawn straight from the decoder, which can't be smoothed
 static void *decoders_bitmap(void *object) {
-  void *auxiliary = (void *)(FIELD(object, OBJECT_AUXILIARY, uintptr_t) & ~1u);
+  void *auxiliary = (void *)(FIELD(object, SOBJECT_AUXILIARY, uintptr_t) & ~1u);
   void *bitmap = auxiliary ? FIELD(auxiliary, AUXILIARY_BITMAP, void *) : NULL;
   void *decoder = bitmap ? FIELD(bitmap, BITMAP_DECODER, void *) : NULL;
   _Bool is_direct = decoder && !FIELD(decoder, DECODER_TEXTURE, void *) &&
@@ -64,7 +60,7 @@ static void convert_to_rgb(void *bitmap, _Bool is_drawn) {
 void reflashed_video_smooth(void *object, _Bool on) {
   void *bitmap = on ? decoders_bitmap(object) : NULL;
   if (bitmap) {
-    convert_to_rgb(bitmap, FIELD(object, OBJECT_EDGES, void *) != NULL);
+    convert_to_rgb(bitmap, FIELD(object, SOBJECT_EDGES, void *) != NULL);
   }
   uint8_t *flags = character_flags(object);
   *flags = (*flags & ~SMOOTHED) | (on ? SMOOTHED : 0);

@@ -17,7 +17,6 @@
 #include "../fields.h"
 #include "../utf8_string.h"
 
-#define OBJECT_VTABLE 8  // ScriptObject
 #define VTABLE_TRAITS 20
 #define TRAITS_CORE 4  // AvmCore*
 
