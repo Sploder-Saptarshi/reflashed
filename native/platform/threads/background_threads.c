@@ -12,6 +12,7 @@
 // AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_*
 // (native/retarget/ir-patches.txt).
 #include "../../air-names.h"
+#include "../fields.h"
 #include "../system/sockets.h"
 
 __attribute__((import_module("env"), import_name("host_now"))) double host_now(void);
@@ -45,23 +46,22 @@ void air_orig_TSafeThreadStart(void *thread, void (*start)(void *), void *argume
                                const char *name, unsigned stack_size, void *list);
 extern int reflashed_thread_ok;  // pthreads.c: pthread_create answers 0 (started) instead of EAGAIN
 
-#define FIELD(type, object, offset) (*(type *)((char *)(object) + (offset)))
 // TSafeThread
-#define QUIT(thread) FIELD(_Bool, thread, 132)
-#define RUNNING(thread) FIELD(_Bool, thread, 204)
-#define SUSPENDED(thread) FIELD(int, thread, 292)
-#define LIST(thread) FIELD(void *, thread, 296)
+#define QUIT(thread) FIELD(thread, 132, _Bool)
+#define RUNNING(thread) FIELD(thread, 204, _Bool)
+#define SUSPENDED(thread) FIELD(thread, 292, int)
+#define LIST(thread) FIELD(thread, 296, void *)
 // TThreadWait
-#define KICKED(wait) FIELD(_Bool, wait, 76)
+#define KICKED(wait) FIELD(wait, 76, _Bool)
 // FileReference
-#define SAVEPATH(reference) FIELD(char *, reference, 144)
-#define SAVE(reference) FIELD(_Bool, reference, 1108)  // SetResultFromSaveDialog's
+#define SAVEPATH(reference) FIELD(reference, 144, char *)
+#define SAVE(reference) FIELD(reference, 1108, _Bool)  // SetResultFromSaveDialog's
 // PlatformSocket
-#define HOST(socket) FIELD(char *, socket, 712)
-#define PORT(socket) FIELD(int, socket, 864)
+#define HOST(socket) FIELD(socket, 712, char *)
+#define PORT(socket) FIELD(socket, 864, int)
 // THttpPost
-#define STREAM(post) FIELD(void *, post, 8)
-#define CANCELLED(post) FIELD(_Bool, post, 100)
+#define STREAM(post) FIELD(post, 8, void *)
+#define CANCELLED(post) FIELD(post, 100, _Bool)
 
 typedef struct {
   void *thread;  // the TSafeThread. 0: the slot is free

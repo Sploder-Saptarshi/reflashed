@@ -15,7 +15,7 @@ export interface Menu {
   /** Bits: save, zoom, quality, play, loop, rewind, forward and back, print. */
   builtins: number;
   items: MenuItem[];
-  /** Bits of the commands for the text under the mouse (text_fields.c, reflashed_edit_items). */
+  /** Bits of the commands for the text under the mouse (text_keys.c, reflashed_edit_items). */
   edit: number;
 }
 

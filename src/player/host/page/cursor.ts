@@ -1,4 +1,4 @@
-// The mouse cursor (platform/page/cursor.c), and the movie's own ones (Mouse.registerCursor).
+// The mouse cursor (platform/page/cursor.c), and the movie's own ones (Mouse.registerCursor, movie_cursors.c).
 
 import type { HostContext, HostImports } from '../context';
 

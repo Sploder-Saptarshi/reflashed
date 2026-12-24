@@ -61,13 +61,13 @@ runtime) and Security.sandboxType reads "application".
 AIR runs Flash Player's own SharedObject code (sharedobject module: ResolvePersistentStore, UpdateClient,
 DiskUsageCallback, the .sol writer); what differed was the movie's address, the storage limit and the request.
 
-- **Address.** Every security context gets its URL in `SecurityContextTable::GetContextForURLCore`; platform/ sandbox.c
-  (`ir-patches.txt` rename) changes an app:/ URL in place to the web address it stands for (`host_map_url`). The movie
-  is then a web page's SWF in every respect: realm "remote" (no SecurityDecisionCallout), its site and path, relative
-  URLs and policy files against the real address, loaderInfo.url from the context. The earlier patches (realm 5 named
-  "remote", allowDomain's realm-5 test) now only matter for content that stays app:/: the Settings movie, which
-  src/settings/ starts with `appSandbox: true` (in the remote realm its buttons ignore clicks: its nativeVisibleCheck
-  wants the player-UI context). Ordinary AS2 mouse input works in the remote realm (tested).
+- **Address.** Every security context gets its URL in `SecurityContextTable::GetContextForURLCore`;
+  platform/system/sandbox.c (`ir-patches.txt` rename) changes an app:/ URL in place to the web address it stands for
+  (`host_map_url`). The movie is then a web page's SWF in every respect: realm "remote" (no SecurityDecisionCallout),
+  its site and path, relative URLs and policy files against the real address, loaderInfo.url from the context. The
+  earlier patches (realm 5 named "remote", allowDomain's realm-5 test) now only matter for content that stays app:/: the
+  Settings movie, which src/settings/ starts with `appSandbox: true` (in the remote realm its buttons ignore clicks: its
+  nativeVisibleCheck wants the player-UI context). Ordinary AS2 mouse input works in the remote realm (tested).
 - **Folder.** Flash Player's layout from the real URL: `Documents/#SharedObjects/<random>/<host>/<swf path>/<name>.sol`
   (`#localhost` for localhost, as Flash Player's code does), `localPath` a prefix of the SWF's path ("/" shares a site's
   saves), secure SharedObjects only for https SWFs, bad names / foreign paths / secure on http throw #2134.

@@ -6,44 +6,78 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
+#include "../fields.h"
 
-enum { N = 4 };
+enum { STAGES = 4 };
 
 typedef struct {
   int32_t xmin, xmax, ymin, ymax;
 } SRECT;
 
-#define AT(p, o) (*(void **)((char *)(p) + (o)))
-#define INT(p, o) (*(int *)((char *)(p) + (o)))
-#define BYTE(p, o) (*(uint8_t *)((char *)(p) + (o)))
-#define NONE 0x7ffffff
+enum { NONE = 0x7ffffff };  // xmin of an empty SRECT
 
-static void *obj[N], *plane[N];  // [0] unused: View and OpenGLES2DisplayContext hold those
-static _Bool multi;  // another entry than 0 has or had a context
+// StageNative
+#define STAGE_DISPLAY_LIST 8
+#define STAGE_VTABLE 12
+#define STAGE_VECTOR 24  // stage3Ds, once it was asked for
+#define VTABLE_CLASSES 104  // where its classes are made
+#define DISPLAY_LIST_VIEW 668
+
+enum { STAGE3D_CLASS = 435, VECTOR_SET = 19 };  // a class's number; a virtual function of the Vector
+
+// View
+#define VIEW_DISPLAY_CONTEXT 44
+#define VIEW_STAGE3D 96  // entry 0
+// Stage3DObject, Context3DObject
+#define STAGE3D_CONTEXT 80
+#define CONTEXT_STAGE 52
+#define CONTEXT_BACK_BUFFER 108  // its first word: 0 before configureBackBuffer
+#define RENDER_STAGE_BUFFER 496
+#define BUFFER_SIZE 192
+// OpenGLES2DisplayContext
+#define DIRTY_STATES 460
+
+enum { ALL_STATES = 15 };
+
+#define VIDEO_PLANE 508
+#define PLANE_COUNT 528
+#define PLANE_0 532
+#define TAKES_WHOLE_WINDOW 540  // plane 0 does: then nothing is composited under the display list
+// Context3D::OpenGLES2Context3D
+#define GL_INTERFACE 204  // its IOpenGLContext part, which the thunks are given
+#define GL_RENDER_STAGE 212
+#define GL_DISPLAY_CONTEXT 216
+#define GL_INDEX 220  // of its Stage3D
+#define GL_LOST 224
+
+static void *stage3ds[STAGES], *planes[STAGES];  // [0] unused: View and OpenGLES2DisplayContext hold those
+static _Bool several;  // another entry than 0 has or had a context
 
 // ---- the Vector (coreplayer::StageNative)
-void *air_orig_GetStage3DsImpl(void *sn, void *stage);
+void *air_orig_GetStage3DsImpl(void *stage_native, void *stage);
 void *ClassManifestBase_lazyInitClass(void *, unsigned);
 void *Stage3DClass_createInstanceProc(void *);
-int ClassClosure_construct_native(void *cls, void *(*)(void *), int argc, int *argv);
-void Stage3DObject_SetParentStage(void *s3, void *stage, int i);
-void View_SetStage3D(void *view, int i, void *s3);
+int ClassClosure_construct_native(void *class, void *(*)(void *), int argc, int *argv);
+void Stage3DObject_SetParentStage(void *stage3d, void *stage, int i);
+void View_SetStage3D(void *view, int i, void *stage3d);
 
-void *StageNative_GetStage3DsImpl(void *sn, void *stage) {
+void *StageNative_GetStage3DsImpl(void *stage_native, void *stage) {
   // (its newVector asks for four)
-  _Bool made = !AT(sn, 24);
-  void *v = air_orig_GetStage3DsImpl(sn, stage);
-  if (made && v) {
-    for (int i = 1; i < N; i++) {
-      void *cls = ClassManifestBase_lazyInitClass(AT(AT(sn, 12), 104), 435);
-      int self = (int)cls | 1;
-      int o = ClassClosure_construct_native(cls, Stage3DClass_createInstanceProc, 0, &self) & ~7;
+  _Bool made = !FIELD(stage_native, STAGE_VECTOR, void *);
+  void *vector = air_orig_GetStage3DsImpl(stage_native, stage);
+  if (made && vector) {
+    for (int i = 1; i < STAGES; i++) {
+      void *class = ClassManifestBase_lazyInitClass(
+          FIELD(FIELD(stage_native, STAGE_VTABLE, void *), VTABLE_CLASSES, void *), STAGE3D_CLASS);
+      int self = (int)class | 1;
+      int o = ClassClosure_construct_native(class, Stage3DClass_createInstanceProc, 0, &self) & ~7;
       Stage3DObject_SetParentStage((void *)o, stage, i);
-      ((void (**)(void *, int, int))AT(v, 0))[19](v, i, o | 1);
-      View_SetStage3D(AT(AT(sn, 8), 668), i, (void *)o);
+      ((void (**)(void *, int, int))FIELD(vector, 0, void *))[VECTOR_SET](vector, i, o | 1);
+      View_SetStage3D(FIELD(FIELD(stage_native, STAGE_DISPLAY_LIST, void *), DISPLAY_LIST_VIEW, void *), i,
+                      (void *)o);
     }
   }
-  return v;
+  return vector;
 }
 
 // ---- coreplayer::View. The Vector keeps the objects; a new movie's View takes theirs back (ClearStage3Ds)
@@ -56,222 +90,224 @@ void Context3DObject_dispose(void *, _Bool);
 void Stage3DObject_UpdatePlane(void *);
 void Stage3DObject_DoDispatchPendingStage3DEvent(void *, void *view);
 
-static void dispose(void *s3) {
-  if (s3 && AT(s3, 80)) {
-    Context3DObject_dispose(AT(s3, 80), 1);
+static void dispose_context(void *stage3d) {
+  if (stage3d && FIELD(stage3d, STAGE3D_CONTEXT, void *)) {
+    Context3DObject_dispose(FIELD(stage3d, STAGE3D_CONTEXT, void *), 1);
   }
 }
 
-void *View_GetStage3D(void *v, int i) {
-  return i ? obj[i & 3] : AT(v, 96);
+void *View_GetStage3D(void *view, int i) {
+  return i ? stage3ds[i & 3] : FIELD(view, VIEW_STAGE3D, void *);
 }
 
-void View_SetStage3D(void *v, int i, void *s3) {
+void View_SetStage3D(void *view, int i, void *stage3d) {
   if (!i) {
-    air_orig_SetStage3D(v, 0, s3);
+    air_orig_SetStage3D(view, 0, stage3d);
     return;
   }
-  if (obj[i] != s3) {
-    void *was = obj[i];
-    obj[i] = s3;
-    dispose(was);
+  if (stage3ds[i] != stage3d) {
+    void *was = stage3ds[i];
+    stage3ds[i] = stage3d;
+    dispose_context(was);
   }
 }
 
-void View_ClearStage3Ds(void *v) {
-  multi = 0;
-  for (int i = N - 1; i; i--) {
-    void *was = obj[i];
-    obj[i] = 0;
-    dispose(was);
+void View_ClearStage3Ds(void *view) {
+  several = 0;
+  for (int i = STAGES - 1; i; i--) {
+    void *was = stage3ds[i];
+    stage3ds[i] = 0;
+    dispose_context(was);
   }
-  air_orig_ClearStage3Ds(v);
+  air_orig_ClearStage3Ds(view);
 }
 
-void View_DisposeStage3Ds(void *v) {
-  for (int i = N - 1; i; i--) {
-    dispose(obj[i]);
+void View_DisposeStage3Ds(void *view) {
+  for (int i = STAGES - 1; i; i--) {
+    dispose_context(stage3ds[i]);
   }
-  air_orig_DisposeStage3Ds(v);
+  air_orig_DisposeStage3Ds(view);
 }
 
 // OpenGLES2DisplayContext::ReleaseGLContextResources: asks for Stage3D 0 to dispose of its context
-void *reflashed_stage3d_release(void *v, int i) {
-  for (int k = N - 1; k; k--) {
-    dispose(obj[k]);
+void *reflashed_stage3d_release(void *view, int i) {
+  for (int k = STAGES - 1; k; k--) {
+    dispose_context(stage3ds[k]);
   }
-  return AT(v, 96);
+  return FIELD(view, VIEW_STAGE3D, void *);
 }
 
-void View_UpdateStage3Ds(void *v) {
-  air_orig_UpdateStage3Ds(v);
-  if (AT(v, 44)) {
-    for (int i = 1; i < N; i++) {
-      if (obj[i]) {
-        Stage3DObject_UpdatePlane(obj[i]);
+void View_UpdateStage3Ds(void *view) {
+  air_orig_UpdateStage3Ds(view);
+  if (FIELD(view, VIEW_DISPLAY_CONTEXT, void *)) {
+    for (int i = 1; i < STAGES; i++) {
+      if (stage3ds[i]) {
+        Stage3DObject_UpdatePlane(stage3ds[i]);
       }
     }
   }
 }
 
-void View_DispatchAllStage3DEvents(void *v) {
-  air_orig_DispatchAllStage3DEvents(v);
-  for (int i = 1; i < N; i++) {
-    if (AT(v, 44) && obj[i]) {
-      Stage3DObject_DoDispatchPendingStage3DEvent(obj[i], v);
+void View_DispatchAllStage3DEvents(void *view) {
+  air_orig_DispatchAllStage3DEvents(view);
+  for (int i = 1; i < STAGES; i++) {
+    if (FIELD(view, VIEW_DISPLAY_CONTEXT, void *) && stage3ds[i]) {
+      Stage3DObject_DoDispatchPendingStage3DEvent(stage3ds[i], view);
     }
   }
 }
 
-// CTPlayer::CreateContext3DRenderStage for entry i (platform/graphics/stage3d.c): what entry 0 has configured
-// moves to a texture
+// CTPlayer::CreateContext3DRenderStage for entry i (platform/graphics/stage3d.c): what entry 0 has
+// configured moves to a texture
 void Context3DObject_configureBackBufferInternal(void *);
 
-void reflashed_stage3d_multi(void *v, int i) {
-  if (!i || multi) {
+void reflashed_stage3d_multi(void *view, int i) {
+  if (!i || several) {
     return;
   }
-  multi = 1;
-  void *s3 = AT(v, 96), *c = s3 ? AT(s3, 80) : 0, *dc = AT(v, 44);
-  if (dc) {
-    BYTE(dc, 540) = 0;
+  several = 1;
+  void *stage3d = FIELD(view, VIEW_STAGE3D, void *),
+       *context = stage3d ? FIELD(stage3d, STAGE3D_CONTEXT, void *) : 0,
+       *display_context = FIELD(view, VIEW_DISPLAY_CONTEXT, void *);
+  if (display_context) {
+    FIELD(display_context, TAKES_WHOLE_WINDOW, uint8_t) = 0;
   }
-  if (!c || !AT(c, 52) || !AT(c, 108) || !INT(AT(c, 108), 0)) {
+  if (!context || !FIELD(context, CONTEXT_STAGE, void *) || !FIELD(context, CONTEXT_BACK_BUFFER, void *) ||
+      !FIELD(FIELD(context, CONTEXT_BACK_BUFFER, void *), 0, int)) {
     return;
   }
-  INT(AT(AT(c, 52), 496), 192) = 0;  // RenderStage::SetBackbuffer does nothing for the size it has
-  Context3DObject_configureBackBufferInternal(c);
+  FIELD(FIELD(FIELD(context, CONTEXT_STAGE, void *), RENDER_STAGE_BUFFER, void *), BUFFER_SIZE,
+        int) = 0;  // RenderStage::SetBackbuffer does nothing for the size it has
+  Context3DObject_configureBackBufferInternal(context);
 }
 
-// ---- the display context's planes: 532 is plane 0, 528 how many there are, 540 whether plane 0 takes the
-// whole window (then nothing is composited under the display list)
+// ---- the display context's planes
 _Bool air_orig_SetStage3DPlane(void *, void *, int);
 void air_orig_InvalidatePlanes(void *);
 _Bool air_orig_RenderPlanes(void *);
 _Bool air_orig_NeedsPlaneRender(void *);
 
-void *OpenGLES2DisplayContext_GetStage3DPlane(void *c, int i) {
-  return i ? plane[i & 3] : AT(c, 532);
+void *OpenGLES2DisplayContext_GetStage3DPlane(void *display_context, int i) {
+  return i ? planes[i & 3] : FIELD(display_context, PLANE_0, void *);
 }
 
-_Bool OpenGLES2DisplayContext_SetStage3DPlane(void *c, void *p, int i) {
+_Bool OpenGLES2DisplayContext_SetStage3DPlane(void *display_context, void *new_plane, int i) {
   if (!i) {
-    return air_orig_SetStage3DPlane(c, p, 0);
+    return air_orig_SetStage3DPlane(display_context, new_plane, 0);
   }
-  if (i >= N) {
+  if (i >= STAGES) {
     return 0;
   }
-  INT(c, 528) += !!p - !!plane[i];
-  plane[i] = p;
+  FIELD(display_context, PLANE_COUNT, int) += !!new_plane - !!planes[i];
+  planes[i] = new_plane;
   return 1;
 }
 
-static _Bool extra(void) {
-  return plane[1] || plane[2] || plane[3];
+static _Bool has_more_planes(void) {
+  return planes[1] || planes[2] || planes[3];
 }
 
 // what the original does for plane 0, done for the others: they take its place meanwhile, and the video
 // plane's is empty
-static _Bool each(void *c, _Bool (*f)(void *)) {
-  if (!extra()) {
+static _Bool for_other_planes(void *display_context, _Bool (*function)(void *)) {
+  if (!has_more_planes()) {
     return 0;
   }
-  void *zero = AT(c, 532), *video = AT(c, 508);
-  _Bool r = 0;
-  AT(c, 508) = 0;
-  for (int i = 1; i < N; i++) {
-    if (plane[i]) {
-      AT(c, 532) = plane[i];
-      r |= f(c);
+  void *zero = FIELD(display_context, PLANE_0, void *), *video = FIELD(display_context, VIDEO_PLANE, void *);
+  _Bool result = 0;
+  FIELD(display_context, VIDEO_PLANE, void *) = 0;
+  for (int i = 1; i < STAGES; i++) {
+    if (planes[i]) {
+      FIELD(display_context, PLANE_0, void *) = planes[i];
+      result |= function(display_context);
     }
   }
-  AT(c, 532) = zero;
-  AT(c, 508) = video;
-  return r;
+  FIELD(display_context, PLANE_0, void *) = zero;
+  FIELD(display_context, VIDEO_PLANE, void *) = video;
+  return result;
 }
 
-_Bool OpenGLES2DisplayContext_RenderPlanes(void *c) {
-  _Bool r = air_orig_RenderPlanes(c);
-  return each(c, air_orig_RenderPlanes) | r;
+_Bool OpenGLES2DisplayContext_RenderPlanes(void *display_context) {
+  _Bool result = air_orig_RenderPlanes(display_context);
+  return for_other_planes(display_context, air_orig_RenderPlanes) | result;
 }
 
-_Bool OpenGLES2DisplayContext_NeedsPlaneRender(void *c) {
-  _Bool r = air_orig_NeedsPlaneRender(c);
-  return each(c, air_orig_NeedsPlaneRender) | r;
+_Bool OpenGLES2DisplayContext_NeedsPlaneRender(void *display_context) {
+  _Bool result = air_orig_NeedsPlaneRender(display_context);
+  return for_other_planes(display_context, air_orig_NeedsPlaneRender) | result;
 }
 
-static _Bool invalidate(void *c) {
-  air_orig_InvalidatePlanes(c);
+static _Bool invalidate(void *display_context) {
+  air_orig_InvalidatePlanes(display_context);
   return 0;
 }
 
-void OpenGLES2DisplayContext_InvalidatePlanes(void *c) {
-  air_orig_InvalidatePlanes(c);
-  each(c, invalidate);
+void OpenGLES2DisplayContext_InvalidatePlanes(void *display_context) {
+  air_orig_InvalidatePlanes(display_context);
+  for_other_planes(display_context, invalidate);
 }
 
-// ---- Context3D::OpenGLES2Context3D: 212 its RenderStage, 216 the display context, 220 its index, 224 lost;
-// 204 its IOpenGLContext part
+// ---- Context3D::OpenGLES2Context3D
 void *air_orig_GLContext3D_C2(void *, void *, int);
 void *air_orig_GLContext3D_D2(void *);
 void air_orig_GLContext3D_Detach(void *, void *);
 
-void *Context3D_OpenGLES2Context3D_constructBase(void *t, void *c, int i) {
-  air_orig_GLContext3D_C2(t, c, i);
-  if (i > 0 && i < N) {
-    OpenGLES2DisplayContext_SetStage3DPlane(c, t, i);
+void *Context3D_OpenGLES2Context3D_constructBase(void *context, void *display_context, int i) {
+  air_orig_GLContext3D_C2(context, display_context, i);
+  if (i > 0 && i < STAGES) {
+    OpenGLES2DisplayContext_SetStage3DPlane(display_context, context, i);
   }
-  return t;
+  return context;
 }
 
-void *Context3D_OpenGLES2Context3D_destroyBase(void *t) {
-  int i = INT(t, 220);
-  void *c = AT(t, 216);
-  uint8_t whole = BYTE(c, 540);
-  if (i > 0 && i < N && plane[i] == t) {
-    OpenGLES2DisplayContext_SetStage3DPlane(c, 0, i);
+void *Context3D_OpenGLES2Context3D_destroyBase(void *context) {
+  int i = FIELD(context, GL_INDEX, int);
+  void *display_context = FIELD(context, GL_DISPLAY_CONTEXT, void *);
+  uint8_t whole = FIELD(display_context, TAKES_WHOLE_WINDOW, uint8_t);
+  if (i > 0 && i < STAGES && planes[i] == context) {
+    OpenGLES2DisplayContext_SetStage3DPlane(display_context, 0, i);
   }
-  air_orig_GLContext3D_D2(t);
+  air_orig_GLContext3D_D2(context);
   if (i) {
-    BYTE(c, 540) = whole;
+    FIELD(display_context, TAKES_WHOLE_WINDOW, uint8_t) = whole;
   }
-  return t;
+  return context;
 }
 
-void Context3D_OpenGLES2Context3D_Detach(void *t, void *rs) {
-  int i = INT(t, 220);
-  void *c = AT(t, 216);
-  uint8_t whole = BYTE(c, 540);
-  air_orig_GLContext3D_Detach(t, rs);
+void Context3D_OpenGLES2Context3D_Detach(void *context, void *render_stage) {
+  int i = FIELD(context, GL_INDEX, int);
+  void *display_context = FIELD(context, GL_DISPLAY_CONTEXT, void *);
+  uint8_t whole = FIELD(display_context, TAKES_WHOLE_WINDOW, uint8_t);
+  air_orig_GLContext3D_Detach(context, render_stage);
   if (i) {
-    BYTE(c, 540) = whole;
+    FIELD(display_context, TAKES_WHOLE_WINDOW, uint8_t) = whole;
   }
 }
 
-void Context3D_OpenGLES2Context3D_Detach_thunk(void *t, void *rs) {
-  Context3D_OpenGLES2Context3D_Detach((char *)t - 204, rs);
+void Context3D_OpenGLES2Context3D_Detach_thunk(void *context, void *render_stage) {
+  Context3D_OpenGLES2Context3D_Detach((char *)context - GL_INTERFACE, render_stage);
 }
 
-_Bool Context3D_OpenGLES2Context3D_UsePrimaryDisplayContextFramebuffer(void *t) {
-  return !multi && !INT(t, 220);
+_Bool Context3D_OpenGLES2Context3D_UsePrimaryDisplayContextFramebuffer(void *context) {
+  return !several && !FIELD(context, GL_INDEX, int);
 }
 
-_Bool Context3D_OpenGLES2Context3D_UsePrimaryDisplayContextFramebuffer_thunk(void *t) {
-  return !multi && !INT(t, 16);
+_Bool Context3D_OpenGLES2Context3D_UsePrimaryDisplayContextFramebuffer_thunk(void *context) {
+  return !several && !FIELD(context, GL_INDEX - GL_INTERFACE, int);
 }
 
 _Bool air_orig_StartGLRendering(void *, _Bool);
 
-_Bool Context3D_OpenGLES2Context3D_StartGLRendering(void *t, _Bool dirty) {
+_Bool Context3D_OpenGLES2Context3D_StartGLRendering(void *context, _Bool dirty) {
   // it clears what is around plane 0 in the window
-  if (!multi && !INT(t, 220)) {
-    return air_orig_StartGLRendering(t, dirty);
+  if (!several && !FIELD(context, GL_INDEX, int)) {
+    return air_orig_StartGLRendering(context, dirty);
   }
-  if (BYTE(t, 224) || !AT(t, 212)) {
+  if (FIELD(context, GL_LOST, uint8_t) || !FIELD(context, GL_RENDER_STAGE, void *)) {
     return 0;
   }
   if (dirty) {
-    INT(AT(t, 216), 460) |= 15;
+    FIELD(FIELD(context, GL_DISPLAY_CONTEXT, void *), DIRTY_STATES, int) |= ALL_STATES;
   }
   return 1;
 }
@@ -280,48 +316,47 @@ _Bool Context3D_OpenGLES2Context3D_StartGLRendering(void *t, _Bool dirty) {
 _Bool Stage3DObject_IsEnabled(void *);
 void Stage3DObject_GetTransformedViewPort(SRECT *, void *, void *view);
 
-void *reflashed_stage3d_any(void *v, int i) {
-  for (; i < N; i++) {
-    void *o = View_GetStage3D(v, i);
-    if (o && Stage3DObject_IsEnabled(o)) {
-      return o;
+void *reflashed_stage3d_any(void *view, int i) {
+  for (; i < STAGES; i++) {
+    void *stage3d = View_GetStage3D(view, i);
+    if (stage3d && Stage3DObject_IsEnabled(stage3d)) {
+      return stage3d;
     }
   }
-  return AT(v, 96);
+  return FIELD(view, VIEW_STAGE3D, void *);
 }
 
-void reflashed_stage3d_ports(SRECT *r, void *first, void *view) {
-  Stage3DObject_GetTransformedViewPort(r, first, view);
-  for (int i = 1; i < N; i++) {
-    if (obj[i] && obj[i] != first && Stage3DObject_IsEnabled(obj[i])) {
-      SRECT q;
-      Stage3DObject_GetTransformedViewPort(&q, obj[i], view);
-      if (q.xmin == NONE) {
+void reflashed_stage3d_ports(SRECT *all, void *first, void *view) {
+  Stage3DObject_GetTransformedViewPort(all, first, view);
+  for (int i = 1; i < STAGES; i++) {
+    if (stage3ds[i] && stage3ds[i] != first && Stage3DObject_IsEnabled(stage3ds[i])) {
+      SRECT one;
+      Stage3DObject_GetTransformedViewPort(&one, stage3ds[i], view);
+      if (one.xmin == NONE) {
         continue;
       }
-      if (r->xmin == NONE) {
-        *r = q;
+      if (all->xmin == NONE) {
+        *all = one;
         continue;
       }
-      if (q.xmin < r->xmin) {
-        r->xmin = q.xmin;
+      if (one.xmin < all->xmin) {
+        all->xmin = one.xmin;
       }
-      if (q.xmax > r->xmax) {
-        r->xmax = q.xmax;
+      if (one.xmax > all->xmax) {
+        all->xmax = one.xmax;
       }
-      if (q.ymin < r->ymin) {
-        r->ymin = q.ymin;
+      if (one.ymin < all->ymin) {
+        all->ymin = one.ymin;
       }
-      if (q.ymax > r->ymax) {
-        r->ymax = q.ymax;
+      if (one.ymax > all->ymax) {
+        all->ymax = one.ymax;
       }
     }
   }
 }
 
-/* CorePlayer::IsValidDepthStencil(bool): any enableDepthAndStencil is accepted, as in the browser player (the
-   drawable always has depth and stencil: <depthAndStencil>true</depthAndStencil> in the bundle's descriptor)
- */
+// CorePlayer::IsValidDepthStencil: any enableDepthAndStencil is accepted, as in the browser player (the
+// drawable always has depth and stencil: <depthAndStencil>true</depthAndStencil> in the bundle's descriptor)
 _Bool CorePlayer_IsValidDepthStencil(void *self, _Bool want) {
   (void)self;
   (void)want;

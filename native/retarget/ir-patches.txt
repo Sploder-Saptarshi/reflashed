@@ -92,7 +92,7 @@ sharedobject $a declare i32 @_ZN12SharedObject12UpdateClientEbdb(ptr, i1 zeroext
 sharedobject $a declare void @reflashed_so_need(i32, i32)
 # Runtime / CTContentPlayer: AIR runs the app's main SWF in the player's own domain (ScriptPlayer+1500, its DomainEnv,
 # set to the builtins code context's); Flash Player gives the main movie an application domain of its own, a child of
-# the system domain, which PlayerAvmCore::GetToplevel has already made. native/platform/system/sandbox.c keeps that one.
+# the system domain, which PlayerAvmCore::GetToplevel has already made. native/platform/script/movie_environment.c keeps that one.
 Runtime /i32 1500$/,+3 s/call void @_ZN4MMgc2GC12WriteBarrierEPKvS2_\(/call void @reflashed_root_domainenv(/
 Runtime $a declare void @reflashed_root_domainenv(ptr, ptr)
 CTContentPlayer /i32 1500$/,+3 s/call void @_ZN4MMgc2GC12WriteBarrierEPKvS2_\(/call void @reflashed_root_domainenv(/
@@ -100,7 +100,7 @@ CTContentPlayer $a declare void @reflashed_root_domainenv(ptr, ptr)
 # PlayerAvmCore: the ActionScript API web movies see. AIR's VM runs the AIR series of API versions, where a movie
 # (AIR_3_3 for a SWF 16) also sees every AIR-only name (flash.filesystem.File, NativeApplication, URLRequest.userAgent,
 # ...); Flash Player runs the FP series, where those names are VM_INTERNAL. The core is made with the FP series and
-# getDefaultAPI (renamed; native/platform/system/sandbox.c) gives the FP version Flash Player picks for the movie's SWF version.
+# getDefaultAPI (renamed; native/platform/script/movie_environment.c) gives the FP version Flash Player picks for the movie's SWF version.
 PlayerAvmCore s/call ptr @_ZN7avmplus7AvmCoreC2EPN4MMgc2GCENS_16ApiVersionSeriesE\((ptr %[0-9]+), (ptr %[0-9]+), i32 0\)/call ptr @_ZN7avmplus7AvmCoreC2EPN4MMgc2GCENS_16ApiVersionSeriesE(\1, \2, i32 1)/
 PlayerAvmCore s/^define (.*)@_ZN7avmplus13PlayerAvmCore13getDefaultAPIEv\(/define \1@air_orig_getDefaultAPI(/
 PlayerAvmCore $a declare i32 @_ZN7avmplus13PlayerAvmCore13getDefaultAPIEv(ptr)
@@ -125,7 +125,7 @@ bmpfilters $a declare zeroext i1 @_ZN17ColorMatrixFilter19PerformFilterThreadEP6
 # ColorTransform on a row of pixels as on Intel (native/platform/graphics/color_transform.c)
 raster s/^define (.*)@_Z13ApplyColorMapPK9RColorMapP4RGBIi\(/define \1@air_orig_ApplyColorMap(/
 raster $a declare void @_Z13ApplyColorMapPK9RColorMapP4RGBIi(ptr, ptr, i32)
-# Mouse.registerCursor and custom Mouse.cursor names (native/platform/page/cursor.c)
+# Mouse.registerCursor and custom Mouse.cursor names (native/platform/page/movie_cursors.c)
 MouseProfile s/^define (.*)@_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE\(/define \1@air_orig_SetCursorImpl(/
 MouseProfile $a declare void @_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(ptr, ptr)
 MouseGlue s/^define (.*)@_ZN7avmplus10MouseClass10get_cursorEv\(/define \1@air_orig_get_cursor(/
@@ -225,7 +225,7 @@ ClipboardGlue s/^define (.*)@_ZN7avmplus14ClipboardClass20get_generalClipboardEv
 PlayerAvmCore s/(@_ZN7avmplus14ClipboardClass18createClassClosureEPNS_6VTableE, i32 10, i16 52, i16 28), i16 48, i16 0,/\1, i16 60, i16 48,/
 PlayerAvmCore /^define .*@_ZN7avmplus14ClipboardClass18createInstanceProcEPNS_12ClassClosureE\(/,/^\}/s/(@_ZN4MMgc2GC19OutOfLineAllocExtraEmmii\(ptr %[0-9]+, i32) 48,/\1 60,/
 # View: Ctrl+X/C/V/A reach it as the Windows player's edit keys, so that a focused object that isn't a
-# text field gets its cut, copy, paste and selectAll events (native/platform/script/text_fields.c)
+# text field gets its cut, copy, paste and selectAll events (native/platform/script/text_keys.c)
 View s/^define (.*)@_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi\(/define \1@air_orig_ViewKey(/
 View $a declare zeroext i1 @_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(ptr, ptr, i1 zeroext, ptr)
 # sdisplay: AIR for phones takes a press up to 40 pixels off an object for the object's (ProximalHitInfo); Flash Player has no such thing

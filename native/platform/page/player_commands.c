@@ -14,7 +14,7 @@ void CorePlayer_GotoFrame(void *player, int f);
 int reflashed_ctxmenu_select_item(int index); /* context_menu.c */
 int reflashed_storage_usage(char *player, int check); /* platform/system/shared_object_limits.c */
 void reflashed_fullscreen(void *view, int arg); /* full_screen.c */
-void reflashed_edit_do(void *re, int item); /* platform/script/text_fields.c */
+void reflashed_edit_do(void *re, int item); /* platform/script/text_keys.c */
 
 enum command {
   ZOOM_IN = 1,

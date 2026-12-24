@@ -2,6 +2,7 @@
  * code calls them through CTPlayer::PostMouseEvent for the left button). x, y are view pixels (the canvas's
  * drawing buffer). */
 #include "player_view.h"
+#include "cursor.h"
 
 _Bool View_MouseMove(void *view, int x, int y, _Bool down, _Bool b);
 _Bool View_MouseDown(void *view, int x, int y, int clicks);
@@ -21,8 +22,7 @@ _Bool air_orig_DispatchMouseEvent(void *target, void *type, _Bool bubbles, _Bool
                                   double y, void *related, int delta, int clicks, _Bool *cancelled, _Bool g);
 
 void reflashed_wheel(void *view, int x, int y, int delta); /* mouse_wheel.c */
-void reflashed_cursor_show(int type); /* cursor.c */
-int reflashed_edit_items(void *rich_edit); /* platform/script/text_fields.c */
+int reflashed_edit_items(void *rich_edit); /* platform/script/text_keys.c */
 void reflashed_ctxmenu_open(void *player, char *display_list, int x, int y,
                             void *target); /* context_menu.c */
 

@@ -9,12 +9,8 @@
 // object under the mouse with a menu, going up through its parents, then the main movie's own, even when
 // nothing is under the mouse. ActionScript 2's menus are found here (context_menu_as2.c); in ActionScript 3
 // the event above finds it, except the main movie's when the mouse is over nothing.
+#include "../utf8_string.h"
 #include "context_menu.h"
-
-typedef struct {
-  char *chars;
-  int length;
-} StUTF8String;
 
 void *PlayerScriptObject_splayer(void *object);
 int PlayerAvmCore_constant(void *core, int constant);
@@ -24,8 +20,6 @@ void CorePlayer_SetCustomContextMenuMouseTarget(void *player, void *target);
 void *CorePlayer_GetCustomContextMenuMouseTarget(void *player);
 uint32_t ArrayObject_getLength(void *array);
 int ArrayObject_getUintProperty(void *array, uint32_t index);
-void *StUTF8String_construct(void *utf8, void *string);
-void *StUTF8String_destroy(void *utf8);
 char *DisplayList_HitTest(void *display_list, int *point);
 int DisplayList_HitButton(void *display_list, int *point, _Bool any);
 void *SObject_GetInteractiveObject(void *sobject);
@@ -106,7 +100,7 @@ static void read_menu(void *player, char *display_list, void *menu) {
       StUTF8String_construct(&utf8, caption);
     }
     reflashed_ctxmenu_text_item((int)i, item[ITEM_SEPARATOR_BEFORE], item[ITEM_ENABLED], item[ITEM_VISIBLE],
-                                utf8.chars, utf8.length);
+                                utf8.text, utf8.length);
     if (caption) {
       StUTF8String_destroy(&utf8);
     }

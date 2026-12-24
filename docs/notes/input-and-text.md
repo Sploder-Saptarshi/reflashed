@@ -40,8 +40,8 @@ player.
 Reference: Flash Player 32 projectors, the Linux one on Xvfb and the Windows one under Wine (see HOWTO).
 
 **Text fields** (stick-rpg). AIR for iOS leaves the caret, the selection and the keys to UITextField.
-native/retarget/text_selection.py puts calls to platform/script/text_fields.c into RichEdit::Draw where FP35 draws them;
-the same file gives HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's
+native/retarget/text_selection.py puts calls to platform/script/text_drawing.c into RichEdit::Draw where FP35 draws
+them; the same file gives HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's
 clipboard. Held keys repeat.
 
 **The Edit menu.** AIR's View::RightMouseDown still has the desktop rules: a right press on a selectable field without
@@ -55,7 +55,8 @@ menu gained 100% and Global Settings (opens the same panel). Missing: Print.
 listener takes the click and no menu shows (Run 3).
 
 **Cursors** (SonicSpindrift: uncaught error at start). Mouse.registerCursor and friends are stubs in AIR iOS;
-platform/page/cursor.c keeps the registry and the page shows url() cursors. Mouse.hide() had never hidden the pointer.
+platform/page/movie_cursors.c keeps the registry and the page shows url() cursors. Mouse.hide() had never hidden the
+pointer.
 
 ## Keyboard, focus, mouse, buttons
 

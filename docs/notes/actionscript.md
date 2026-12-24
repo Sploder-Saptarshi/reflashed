@@ -24,7 +24,7 @@ compared with Flash Player's, so that every SWF sees what it would in the browse
   inherited them, and `haxe` overrode a Boot without `init`: #1053, then #1065 for the movie's document class. Found
   with temporary wrappers around Domain::newDomain / DomainEnv::newDomainEnv / DomainMgr::addNamedTraits /
   AvmCore::prepareActionBlock (the main movie's pool had the player pool's domain). Fix: `ir-patches.txt` renames those
-  two writes to `reflashed_root_domainenv` (platform/system/sandbox.c), which keeps the domain
+  two writes to `reflashed_root_domainenv` (platform/script/movie_environment.c), which keeps the domain
   PlayerAvmCore::GetToplevel has already made (the security domain's, a child of the player domain) and gives it to the
   content player. ApplicationDomain.currentDomain now holds the movie's classes (getQualifiedDefinitionNames was empty
   before). currentDomain.parentDomain is still null (AIR's get_parentDomain hides a toplevel's root domain; FP35's code
@@ -35,10 +35,10 @@ compared with Flash Player's, so that every SWF sees what it would in the browse
   (AvmCore(gc, kApiVersionSeries_AIR)) and gives a SWF 16 movie AIR_3_3, which also sees every AIR-only name: a web
   movie could see flash.filesystem.File, SQLConnection, StageWebView, URLRequest.userAgent... Flash Player runs the FP
   series, where AIR-only versions become VM_INTERNAL. `ir-patches.txt` makes PlayerAvmCore's core FP-series and renames
-  `getDefaultAPI`; platform/system/sandbox.c turns AIR's version into its FP twin (kApiVersionSeriesTransfer: SWF_16 for
-  AIR_3_3), as Flash Player's getDefaultAPI picks from the SWF version (FP35: SWF 10 -> 7, 11 -> 10, n -> 2n-12). AIR
-  32's table: 77 versions, latest AIR 75, latest FP 74, 76 VM_INTERNAL. The FP series is 0, 2, 5, 7, 10, then the even
-  versions from 12.
+  `getDefaultAPI`; platform/script/movie_environment.c turns AIR's version into its FP twin (kApiVersionSeriesTransfer:
+  SWF_16 for AIR_3_3), as Flash Player's getDefaultAPI picks from the SWF version (FP35: SWF 10 -> 7, 11 -> 10, n ->
+  2n-12). AIR 32's table: 77 versions, latest AIR 75, latest FP 74, 76 VM_INTERNAL. The FP series is 0, 2, 5, 7, 10,
+  then the even versions from 12.
 - **The diff.** native/as3-api/diff_api.py reads the builtin and avmglue ABC from AIR's IR (AbcData, PlayerAvmCore) and
   from the FP35 Mach-O (symbols avmglue_abc_data / _length) and compares classes, functions, constants and every public
   member (kind, final/override, signature with defaults, slot types, getter/setter) at a SWF version (`--swf 32`).
@@ -74,8 +74,8 @@ BugCompatibility has its first PlayerBugCompatibility bit (SWF 11 and up); Flash
 and 10. AIR's Runtime::initCommon gives the main movie's ScriptPlayer InitBugCompatibility(34), the latest (AIR
 application content); Flash Player derives it from the SWF version (ScriptPlayer::SwfBugCompatibility,
 CalcBugCompatibilityVersion: SWF 9 -> 0, n -> n - 9). `ir-patches.txt` points initCommon's two calls (call or invoke:
-lowerinvoke runs first) at platform/system/sandbox.c's reflashed_init_bugcompat, which leaves it unset, so the lazy path
-uses the SWF's version. The game now plays (Mission Alpha, No Locks).
+lowerinvoke runs first) at platform/script/movie_environment.c's reflashed_init_bugcompat, which leaves it unset, so the
+lazy path uses the SWF's version. The game now plays (Mission Alpha, No Locks).
 
 Debugging: the throw trace (`&jittrace=4`) now also prints the ActionScript methods on the stack (MethodFrame chain,
 innermost first).

@@ -17,7 +17,7 @@ const COMMANDS = {
   /** A movie's own menu item, by its index. */
   item: 10,
   state: 11,
-  /** One of the text commands, by its number (text_fields.c). */
+  /** One of the text commands, by its number (text_keys.c). */
   edit: 12,
   storage: 13,
   showAll: 14,

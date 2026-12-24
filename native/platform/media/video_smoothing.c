@@ -1,43 +1,83 @@
-/* Video.smoothing as on the desktop: AVM1 (callbacks, ir-patches.txt) and AVM2. AIR for iOS never lets a
- * video be smoothed, only unsmoothed. */
+// Video.smoothing as on the desktop: AVM1 (callbacks, ir-patches.txt) and AVM2. AIR for iOS never lets a
+// video be smoothed, only unsmoothed.
+#include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
-#define AT(p, off, type) (*(type *)((char *)(p) + (off)))
-_Bool SBitmapCore_PICreate(void *b, int type, int w, int h, void *colors, _Bool, _Bool);
-void SBitmapCore_LockBits(void *b, _Bool);
-void SBitmapCore_UnlockBits(void *b);
-void *SBitmapCore_GetBMBaseAddr(void *b);
-_Bool VideoDecompressor_CreateBGRA(void *v, void *b);
+#include "../fields.h"
 
-/* VideoObject {SObject 44}, SObject {character 28, edges 88, auxiliary data 148 with a flag in bit 0 {bits
- * 8}}, SBitmapCore {format 32, width 40, height 48, decoder 240}, VideoDecompressor {texture 24} */
-void reflashed_video_smooth(void *o, _Bool on) {
-  void *aux = (void *)(AT(o, 148, uintptr_t) & ~1u), *b = aux ? AT(aux, 8, void *) : 0,
-       *v = b ? AT(b, 240, void *) : 0;
-  if (on && v && !AT(v, 24, void *) && AT(b, 32, int) == 6) {
-    /* drawn straight from the decoder so far, which can't be smoothed: RGB from now on */
-    SBitmapCore_PICreate(b, 5, AT(b, 40, int), AT(b, 48, int), 0, 0, 0);
-    SBitmapCore_LockBits(b, 1);
-    void *p = SBitmapCore_GetBMBaseAddr(b);
-    if (p) {
-      AT(p, 0, uint64_t) = 0;
-    }
-    VideoDecompressor_CreateBGRA(v, b);
-    if (!AT(o, 88, void *)) {
-      SBitmapCore_UnlockBits(b);
-    }
-  }
-  uint8_t *f = &AT(AT(o, 28, void *), 13, uint8_t);
-  *f = (*f & ~1) | on;
+#define VIDEO_OBJECT 44  // VideoObject: its SObject
+// SObject
+#define OBJECT_CHARACTER 28
+#define OBJECT_EDGES 88
+#define OBJECT_AUXILIARY 148  // bit 0 is a flag
+#define AUXILIARY_BITMAP 8
+#define CHARACTER_FLAGS 13
+
+enum { SMOOTHED = 1 };
+
+// SBitmapCore
+#define BITMAP_FORMAT 32
+#define BITMAP_WIDTH 40
+#define BITMAP_HEIGHT 48
+#define BITMAP_DECODER 240
+
+enum { RGB = 5, YUV = 6 };
+
+#define DECODER_TEXTURE 24  // VideoDecompressor
+
+enum { STYLE_NOT_SMOOTHED = 2 };
+
+_Bool SBitmapCore_PICreate(void *bitmap, int format, int width, int height, void *colors, _Bool, _Bool);
+void SBitmapCore_LockBits(void *bitmap, _Bool);
+void SBitmapCore_UnlockBits(void *bitmap);
+void *SBitmapCore_GetBMBaseAddr(void *bitmap);
+_Bool VideoDecompressor_CreateBGRA(void *decoder, void *bitmap);
+
+static uint8_t *character_flags(void *object) {
+  return &FIELD(FIELD(object, OBJECT_CHARACTER, void *), CHARACTER_FLAGS, uint8_t);
 }
 
-void VideoObject_set_smoothing(void *t, _Bool on) {
-  if (AT(t, 44, void *)) {
-    reflashed_video_smooth(AT(t, 44, void *), on);
+// The bitmap of a video that is drawn straight from the decoder, which can't be smoothed
+static void *decoders_bitmap(void *object) {
+  void *auxiliary = (void *)(FIELD(object, OBJECT_AUXILIARY, uintptr_t) & ~1u);
+  void *bitmap = auxiliary ? FIELD(auxiliary, AUXILIARY_BITMAP, void *) : NULL;
+  void *decoder = bitmap ? FIELD(bitmap, BITMAP_DECODER, void *) : NULL;
+  _Bool is_direct = decoder && !FIELD(decoder, DECODER_TEXTURE, void *) &&
+                    FIELD(bitmap, BITMAP_FORMAT, int) == YUV;
+  return is_direct ? bitmap : NULL;
+}
+
+static void convert_to_rgb(void *bitmap, _Bool is_drawn) {
+  SBitmapCore_PICreate(bitmap, RGB, FIELD(bitmap, BITMAP_WIDTH, int), FIELD(bitmap, BITMAP_HEIGHT, int), NULL,
+                       0, 0);
+  SBitmapCore_LockBits(bitmap, 1);
+  void *pixels = SBitmapCore_GetBMBaseAddr(bitmap);
+  if (pixels) {
+    FIELD(pixels, 0, uint64_t) = 0;
+  }
+  VideoDecompressor_CreateBGRA(FIELD(bitmap, BITMAP_DECODER, void *), bitmap);
+  if (!is_drawn) {
+    SBitmapCore_UnlockBits(bitmap);
   }
 }
 
-/* SObject::BuildEdges: the bitmap style of a video; 2 is "not smoothed", which AIR for iOS always sets */
-int16_t reflashed_video_style(void *o, int16_t style) {
-  return AT(AT(o, 28, void *), 13, uint8_t) & 1 ? style : style | 2;
+void reflashed_video_smooth(void *object, _Bool on) {
+  void *bitmap = on ? decoders_bitmap(object) : NULL;
+  if (bitmap) {
+    convert_to_rgb(bitmap, FIELD(object, OBJECT_EDGES, void *) != NULL);
+  }
+  uint8_t *flags = character_flags(object);
+  *flags = (*flags & ~SMOOTHED) | (on ? SMOOTHED : 0);
+}
+
+void VideoObject_set_smoothing(void *video, _Bool on) {
+  void *object = FIELD(video, VIDEO_OBJECT, void *);
+  if (object) {
+    reflashed_video_smooth(object, on);
+  }
+}
+
+// SObject::BuildEdges: the bitmap style of a video. AIR for iOS always sets "not smoothed"
+int16_t reflashed_video_style(void *object, int16_t style) {
+  return *character_flags(object) & SMOOTHED ? style : style | STYLE_NOT_SMOOTHED;
 }

@@ -1,9 +1,9 @@
 # text_selection.py <edittext.ll> <out.ll>: text selection and the caret in text fields.
 # AIR for iOS leaves both to the native UITextField it puts over a focused field, so its RichEdit::Draw has neither.
-# This calls native/platform/script/text_fields.c from RichEdit::Draw where the desktop player draws them: reflashed_text_line before a
+# This calls native/platform/script/text_drawing.c from RichEdit::Draw where the desktop player draws them: reflashed_text_line before a
 # line's text (the selection's background), reflashed_text_out in place of the text runs' EDevice::TextOut (selected
 # characters are white) and reflashed_text_caret after the line's text. Also sends RichEdit::HandleKeyPress through
-# reflashed_text_key (Windows key bindings).
+# text_keys.c (Windows key bindings).
 import re
 import sys
 
