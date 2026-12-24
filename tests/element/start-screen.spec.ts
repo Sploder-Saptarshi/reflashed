@@ -35,6 +35,7 @@ declare global {
   interface Window {
     players: ReflashedPlayer[];
     progress: { message: string; fraction: number; loaded?: number; total?: number }[];
+    levels: number[];
   }
 }
 
@@ -83,7 +84,7 @@ const waitForState = (page: Page, state: ReflashedPlayer['state']) =>
     timeout: 60_000,
   });
 
-/** The button is whole, round and in the middle, and the text beside it. Gives the players that show text. */
+/** The button is whole and round, and in the middle with its text if it has one. Gives the players that show text. */
 async function checkLayout(page: Page): Promise<number[]> {
   const layouts = await page.evaluate(() =>
     window.players.map((player, index) => {
@@ -102,6 +103,14 @@ async function checkLayout(page: Page): Promise<number[]> {
         box.bottom <= outer.bottom + 0.6;
       const hasTextBeside = outer.width >= 200 && outer.height < 140;
 
+      // the button and its text are centred as one
+      const group = {
+        left: text.width ? Math.min(button.left, text.left) : button.left,
+        right: text.width ? Math.max(button.right, text.right) : button.right,
+        top: text.width ? Math.min(button.top, text.top) : button.top,
+        bottom: text.width ? Math.max(button.bottom, text.bottom) : button.bottom,
+      };
+
       return {
         index,
         size: `${outer.width}x${outer.height}`,
@@ -110,7 +119,8 @@ async function checkLayout(page: Page): Promise<number[]> {
           Math.abs(button.width - button.height) < 0.6 && button.width >= Math.min(12, outer.width * 0.7),
         isInside: isInside(button),
         isCentered:
-          Math.abs(button.top + button.bottom - outer.top - outer.bottom) < 1.5 &&
+          Math.abs(group.top + group.bottom - outer.top - outer.bottom) < 1.5 &&
+          Math.abs(group.left + group.right - outer.left - outer.right) < 1.5 &&
           (hasTextBeside || Math.abs(button.left + button.right - outer.left - outer.right) < 1.5),
         textFits: !text.width || (isInside(text) && (text.left >= button.right || text.top >= button.bottom)),
       };
@@ -172,6 +182,16 @@ const addPlayer = (page: Page, url: string, config: Partial<ReflashedConfig>, ba
       player.addEventListener('reflashed-progress', (e) => {
         window.progress.push((e as CustomEvent<(typeof window.progress)[number]>).detail);
       });
+      // how far down the orb's glass the water's surface is, in percent, each time it moves
+      window.levels = [];
+      new MutationObserver((changes) => {
+        for (const { target } of changes) {
+          const element = target as HTMLElement;
+          if (element.className === 'level') {
+            window.levels.push(parseFloat(element.style.transform.slice('translateY('.length)));
+          }
+        }
+      }).observe(player.shadowRoot!, { subtree: true, attributeFilter: ['style'] });
       document.body.append(player);
       player.load(url).catch(() => {});
     },
@@ -186,6 +206,11 @@ test('the progress', async ({ page }) => {
   const progress = await page.evaluate(() => window.progress);
   const fractions = progress.map(({ fraction }) => fraction);
   expect(fractions, 'never goes back').toEqual([...fractions].sort((a, b) => a - b));
+
+  const levels = await page.evaluate(() => window.levels);
+  expect(new Set(levels).size, 'the water rises in steps').toBeGreaterThan(5);
+  expect(levels, 'and never falls').toEqual([...levels].sort((a, b) => b - a));
+  expect(levels.at(-1), 'as high as the progress').toBeCloseTo((1 - fractions.at(-1)!) * 100, 0);
 
   const ofMovie = progress.filter(({ message }) => message.startsWith('Downloading A long'));
   expect(ofMovie.length).toBeGreaterThan(5);

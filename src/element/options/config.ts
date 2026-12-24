@@ -54,7 +54,7 @@ export interface ReflashedConfig {
   wheel: string | null;
   /** A pad's buttons as keys: { south: 32, 'dpad-left': 37 ... }. */
   gamepad: Record<string, number> | null;
-  /** The loading screen. */
+  /** The loading screen. The play button and errors show either way. */
   showLoading: boolean;
   /** The base of the movie's relative addresses (default: the page's). */
   baseUrl: string | null;

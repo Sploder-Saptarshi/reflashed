@@ -17,7 +17,7 @@ const ESBUILD_OPTIONS = {
   format: 'iife',
   target: BROWSERS,
   legalComments: 'inline',
-  loader: { '.css': 'text', '.svg': 'text' },
+  loader: { '.css': 'text', '.svg': 'text', '.webp': 'dataurl' },
   logLevel: 'warning',
 } satisfies esbuild.BuildOptions;
 

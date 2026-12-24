@@ -128,15 +128,26 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 
 ## The start and loading screens
 
-- **One screen** (`SCREEN` and `_overlay` in src/element/) for the play button, loading and errors: a round button whose
-  ring fills. It used to be a 72-pixel circle that a small movie's box squeezed to an oval, and a bar with fixed values.
-  All sizes are now container units (`cqmin`), so the button is whole from 16 x 16 on; the text is beside it in banners,
-  below it in larger movies (the button stays in the middle), and only a tooltip where there is no room.
+- **One screen** (`drawScreen` in src/element/screen/) for the play button, loading and errors. The artwork is Lily
+  (ZesCrew2)'s, in `screen/art/`: a glass orb in a ring, over a dark tint. While loading, what has come in stands in the
+  orb as water, the ring's light turns, and rings of light grow out from behind it: under the tint, and not seen through
+  the orb (a black disc is behind the water). All sizes are container units, so the orb is whole from 16 x 16 on; the
+  text is beside it in banners, below it in larger movies (the two are centred together, and the pulses start from the
+  orb wherever that puts it), and only a tooltip where there is no room. The text is on a card, for when a ring goes by,
+  and while loading its second line is never empty (bytes, else the percentage), so nothing jumps.
+- **The water** rises with a `translateY` and has two waves on it (`art/wave.svg`, twice as wide as the orb, sliding by
+  one of its halves), so it moves while the player's start blocks the page.
+- **The glyphs were moved in the art**: the play triangle 1.6 of 77 to the left (between centring its box and its
+  weight) and the X 0.85 up, so that both look centred in their orbs.
+- **The art is inline SVG** (svgo, with `prefixIds`: they would all use the same ids), so a page's
+  Content-Security-Policy cannot refuse it. Only the tint is a `data:` picture; without it the screen is black. It was a
+  418 KB PNG: the WebP is 49 KB and no channel is more than 3 off, over black.
+- `showLoading: false` takes away the loading screen only. Errors and the play button show.
 - **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a
   browser does not say how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start
-  one after another. The turning light is a CSS transform, which goes on while the start blocks the page. The player's
-  bytes are counted on `response.clone()`: Chrome still fills its cache of compiled code then (6.9 MB, as without). A
-  compressed answer does not tell its real length; scripts/bundle.ts writes it into `WASM_BYTES`.
+  one after another. The turning light and the pulses are CSS transforms, which go on while the start blocks the page.
+  The player's bytes are counted on `response.clone()`: Chrome still fills its cache of compiled code then (6.9 MB, as
+  without). A compressed answer does not tell its real length; scripts/bundle.ts writes it into `WASM_BYTES`.
 - The screen goes without a fade, once the movie has drawn its first frame. A fade begun when the movie starts is cut by
   that first frame, which can block the page for a second (sploder.net/make/plat.php): the screen could show again after
   it.

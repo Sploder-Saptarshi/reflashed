@@ -1,21 +1,35 @@
-// The screen over a movie that does not run yet: the play button, the loading ring or an error.
+// The screen over a movie that does not run yet: the play button, the loading orb or an error. The artwork is Lily
+// (ZesCrew2)'s. From the back: black, the pulses of light (while loading), a tint, and the orb in its ring. The orb is
+// glass: while loading, what has come in shows through it as water.
 
 import type { Download } from '../runtime';
+import errorOrb from './art/orb-error.svg';
+import loadingOrb from './art/orb-loading.svg';
+import playOrb from './art/orb-play.svg';
+import pulse from './art/pulse.svg';
+import ring from './art/ring.svg';
+import spinner from './art/spinner.svg';
+import tint from './art/tint.webp';
+import water from './art/water.svg';
+import wave from './art/wave.svg';
 
 export type ScreenMode = 'play' | 'load' | 'err';
 
 const MARKUP = `
+<i class="tint"></i>
 <div class="scr">
-  <button class="btn" type="button">
-    <svg viewBox="0 0 100 100" aria-hidden="true">
-      <circle class="ring" cx="50" cy="50" r="47"/>
-      <circle class="val" cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
-      <path class="tri" d="M38 33.5v33a2.5 2.5 0 0 0 3.8 2.1l26-16.5a2.5 2.5 0 0 0 0-4.2l-26-16.5a2.5 2.5 0 0 0-3.8 2.1z"/>
-      <path class="bang" d="M45.5 28h9l-1.5 29h-6zM50 63a5 5 0 1 1 0 10a5 5 0 1 1 0-10z"/>
-      <text class="pc" x="50" y="59"></text>
-    </svg>
-    <i class="spin"></i>
-  </button>
+  <div class="spot">
+    <div class="pulses" aria-hidden="true">${`<i>${pulse}</i>`.repeat(3)}</div>
+    <button class="btn" type="button">
+      <i class="hole"></i>
+      <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i></i></i>
+      <i class="orb play">${playOrb}</i>
+      <i class="orb load">${loadingOrb}</i>
+      <i class="orb err">${errorOrb}</i>
+      <i class="ring">${ring}</i>
+      <i class="spin">${spinner}</i>
+    </button>
+  </div>
   <div class="txt"><div class="t"></div><div class="d"></div></div>
 </div>`.replace(/>\s+</g, '><');
 
@@ -45,7 +59,7 @@ export function describeDownload({ loaded, total, startedAt }: Download): string
   return size + (seconds > 0.7 ? ` · ${formatSize(loaded / seconds)}/s` : '');
 }
 
-/** Fills `screen` in; `fraction` (0 to 1) is the loading ring's. */
+/** Fills `screen` in; `fraction` (0 to 1) is how high the water stands while loading. */
 export function drawScreen(
   screen: HTMLElement,
   mode: ScreenMode,
@@ -53,22 +67,27 @@ export function drawScreen(
   detail: string,
   fraction: number,
 ): void {
+  const find = <T extends Element = HTMLElement>(selector: string) => screen.querySelector<T>(selector)!;
+
   if (!screen.firstChild) {
     screen.innerHTML = MARKUP;
+    // set from here: a page's Content-Security-Policy can refuse style attributes
+    find('.tint').style.backgroundImage = `url(${tint})`;
   }
-
-  const find = <T extends Element = HTMLElement>(selector: string) => screen.querySelector<T>(selector)!;
 
   if (!screen.classList.contains(mode) || screen.classList.contains('out')) {
     screen.className = 'ov ' + mode + (mode === 'load' && screen.hidden ? ' first' : '');
   }
 
+  // while loading the second line always says something, so that nothing moves when it does
+  const line = detail || (mode === 'load' ? Math.round(fraction * 100) + '%' : '');
+
   screen.hidden = false;
   find('.t').textContent = title;
-  find('.d').textContent = detail;
+  find('.d').textContent = line;
 
   const button = find<HTMLButtonElement>('.btn');
-  const label = mode === 'play' ? 'Click to play' : title + (detail ? ` (${detail})` : '');
+  const label = mode === 'play' ? 'Click to play' : title + (line ? ` (${line})` : '');
 
   button.disabled = mode !== 'play';
   if (button.title !== label) {
@@ -76,9 +95,17 @@ export function drawScreen(
     button.setAttribute('aria-label', label);
   }
 
+  // the water is the progress bar: say so to those who do not see it
+  const spot = find('.spot');
   if (mode === 'load') {
-    const percent = Math.round(fraction * 100);
-    find('.pc').textContent = percent + '%';
-    find<SVGCircleElement>('.val').style.strokeDashoffset = String(100 - percent);
+    // the surface stands as high in the glass as the start has come
+    find('.level').style.transform = `translateY(${(1 - fraction) * 100}%)`;
+    spot.setAttribute('role', 'progressbar');
+    spot.setAttribute('aria-label', title);
+    spot.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+  } else {
+    for (const name of ['role', 'aria-label', 'aria-valuenow']) {
+      spot.removeAttribute(name);
+    }
   }
 }
