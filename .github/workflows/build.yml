@@ -99,8 +99,9 @@ jobs:
           path: /home/runner/reflashed-build/FlashPlayerDebugger.zip
           key: flash-player-c4612d9c
 
+      # the site again after them: its Downloads page offers the extensions' zips
       - name: Build the extensions and the userscript
-        run: npm run build:extension && npm run build:userscript
+        run: npm run build:extension && npm run build:userscript && npm run build:site
 
       - if: failure()
         uses: actions/upload-artifact@v7

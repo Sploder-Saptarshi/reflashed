@@ -5,8 +5,9 @@ Run
 ---
   cd reflashed-site            (the unzipped folder)
   python3 serve.py 8080
-  open http://localhost:8080/          (viewer: pick or drop a .swf)
-       http://localhost:8080/demo.html (embedding demo: <object>/<embed> markup)
+  open http://localhost:8080/            (the site)
+       http://localhost:8080/viewer.html (viewer: pick or drop a .swf)
+       http://localhost:8080/embed.html (embedding demo: <object>/<embed> markup)
 
 It must be served over http (not file://). serve.py (Python 3 standard library only) sends the .wasm
 with Content-Type application/wasm and the brotli file (assets/reflashed.wasm.br) with
@@ -36,7 +37,7 @@ Known gaps: DRM video; H.264 publishing in browsers without VideoEncoder (Sorens
 
 Embedding (reflashed.js)
 ------------------------
-Add  <script src="reflashed.js"></script>  to a page (see demo.html): every <object>/<embed> Flash element,
+Add  <script src="reflashed.js"></script>  to a page (see embed.html): every <object>/<embed> Flash element,
 also ones added later by script (swfobject), becomes a <reflashed-player>. Optional config before the tag:
 window.Reflashed = { config: { autoplay: 'auto'|'on'|'off', publicPath: 'dir/', storage: 'ask'|'allow'|'deny', ... } }.
 All options and methods: docs/API.md in the project's repository.

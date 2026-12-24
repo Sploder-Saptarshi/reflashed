@@ -115,3 +115,14 @@ installation.
   which is left so: taking a running movie away would lose its state. The extension's scripts run before any of the
   page's.
 - An error in the extension's frame for such pages left the player without a word; it shows now.
+
+## The website
+
+- **Pages** are `site/layout.html` around each file of `site/pages` (`scripts/site-pages.ts`); no generator, so that
+  `npm run build:site` stays the only step. `site/viewer.html` plays a visitor's own file, `site/embed.html` has each
+  kind of Flash markup.
+- **The Downloads page offers the extensions' zips**, which `build:site` copies from `build/extension`: build those
+  first, or build the site again after them, as CI does.
+- **The demo's movie** (`site/assets/algorithmcrew.swf`) is in the repository by the maintainer's decision, who says
+  they have the right to publish it: an exception to the rule against third-party SWFs, not a precedent. It calls
+  `core.mochibot.com` when played. The window takes its shape, and any other movie's, from `loadedmetadata`.

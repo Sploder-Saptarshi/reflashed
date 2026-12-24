@@ -6,9 +6,16 @@ One tag replaces every Flash `<object>` and `<embed>` on the page, also those ad
 <script src="https://example.com/flash/reflashed.js"></script>
 ```
 
-It does nothing where a real Flash Player is installed. The files next to the script (`js/`, `assets/`) come from the
-site zip that `npm run build:site` makes; `publicPath` says where they are if they live elsewhere. Another site's page
-needs CORS headers on them.
+Without hosting anything, take it from the project's site, as one takes Ruffle from unpkg:
+
+```html
+<script src="https://reflashed.pages.dev/reflashed.js"></script>
+```
+
+The player takes its own files from where the script came from. It does nothing where a real Flash Player is installed.
+The files next to the script (`js/`, `assets/`) come from the site zip that `npm run build:site` makes; `publicPath`
+says where they are if they live elsewhere. A page of another site needs CORS headers on them
+(`Access-Control-Allow-Origin: *`, which `serve.py` and Cloudflare Pages send).
 
 ## Configuration
 

@@ -1,0 +1,37 @@
+<!-- title: Demo - Reflashed -->
+<link rel="stylesheet" href="7.scoped.css" />
+<!-- a window of Windows 7 (7.css); its buttons are only there to look at -->
+<div class="demo win7">
+  <div class="window glass active">
+    <div class="title-bar">
+      <div class="title-bar-text">
+        <img src="reflashed.svg" alt="" width="16" height="16" />
+        Reflashed
+      </div>
+      <div class="title-bar-controls" aria-hidden="true">
+        <button type="button" class="is-minimize" tabindex="-1"></button>
+        <button type="button" class="is-maximize" tabindex="-1"></button>
+        <button type="button" class="is-close" tabindex="-1"></button>
+      </div>
+    </div>
+    <div class="window-body">
+      <div class="screen">
+        <embed
+          type="application/x-shockwave-flash"
+          src="assets/algorithmcrew.swf"
+          width="640"
+          height="480"
+          bgcolor="#000000"
+        />
+      </div>
+    </div>
+  </div>
+</div>
+<p>Select play to watch a Flash movie run directly in your browser, with no plug-in required.</p>
+<p class="fine">
+  <a href="viewer.html">Open your own .swf file</a>
+</p>
+<script>
+  window.Reflashed = { config: { autoplay: 'off' } };
+</script>
+<script src="reflashed.js"></script>

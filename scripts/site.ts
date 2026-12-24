@@ -1,4 +1,4 @@
-// build/site: the player, the viewer, a demo page and serve.py, to put on a web server; and the same as a zip.
+// build/site: the player, the site's pages, the viewer and serve.py, to put on a web server; and the same as a zip.
 
 import { existsSync } from 'node:fs';
 import { cp, readFile, writeFile } from 'node:fs/promises';
@@ -7,6 +7,7 @@ import { brotli, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, SITE } from './paths';
 import { buildSettingsPage } from './settings-page';
+import { buildDownloads, buildPages } from './site-pages';
 import { buildUserscript } from './userscript';
 
 /** serve.py sends the brotli copies, as does any server set up for ready .br files; the others use the plain ones. */
@@ -25,12 +26,21 @@ export async function buildSite(): Promise<void> {
   await bundle({
     outDir: SITE,
     minify: true,
-    entries: { ...PLAYER_ENTRIES, viewer: fromRoot('site/viewer.ts') },
+    entries: { ...PLAYER_ENTRIES, viewer: fromRoot('site/viewer.ts'), site: fromRoot('site/site.ts') },
     wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls },
   });
   await copyAssets(SITE);
   await buildSettingsPage(SITE);
-  await cp(fromRoot('site'), SITE, { recursive: true, filter: (file) => !file.endsWith('.ts') });
+  // what is copied as it is: not the sources of scripts and pages
+  const isCopied = (file: string) => !/\.ts$|[\\/]layout\.html$|[\\/]pages$/.test(file);
+  await cp(fromRoot('site'), SITE, { recursive: true, filter: isCopied });
+  await buildPages(SITE);
+  // the demo's window (7.css, MIT)
+  await cp(fromRoot('node_modules/7.css/dist/7.scoped.css'), path.join(SITE, '7.scoped.css'));
+  await cp(fromRoot('node_modules/7.css/LICENSE'), path.join(SITE, '7.css.LICENSE.txt'));
+  // the loading screen's smoke (src/element/screen)
+  await cp(fromRoot('src/element/screen/art/tint.webp'), path.join(SITE, 'img/tint.webp'));
+  await buildDownloads(SITE);
   await cp(fromRoot('extension/icons/reflashed.svg'), path.join(SITE, 'reflashed.svg'));
   for (const movie of DEMO_MOVIES) {
     await cp(fromRoot('tests/movies', movie), path.join(SITE, 'assets', movie));

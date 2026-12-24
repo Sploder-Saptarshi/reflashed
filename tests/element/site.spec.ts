@@ -1,8 +1,11 @@
 // The site as people get it: build/site (`npm run build:site`), served by its own serve.py.
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { createServer, type AddressInfo } from 'node:net';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { fromRoot, SITE } from '../../scripts/paths';
@@ -57,7 +60,7 @@ test('the player is there for a server that knows nothing of .br', async () => {
 });
 
 test('the viewer plays a file, then another, and a movie by its address', async ({ page }) => {
-  await page.goto(address);
+  await page.goto(`${address}/viewer.html`);
   const status = page.locator('#status');
   for (const name of ['st3dtri60.swf', 'hover.swf']) {
     await page.setInputFiles('#pick', fromRoot('tests/movies', name));
@@ -65,15 +68,15 @@ test('the viewer plays a file, then another, and a movie by its address', async 
     await expect(page.locator('reflashed-player')).toHaveCount(1);
   }
 
-  await page.goto(`${address}/?swf=assets/hover.swf`);
+  await page.goto(`${address}/viewer.html?swf=assets/hover.swf`);
   await expect(status).toHaveText('Running hover.swf', { timeout: 30_000 });
 
-  await page.goto(`${address}/?swf=assets/none.swf`);
+  await page.goto(`${address}/viewer.html?swf=assets/none.swf`);
   await expect(status).toHaveText('Cannot fetch assets/none.swf: HTTP 404');
 });
 
-test('the demo page has a player for each kind of markup', async ({ page }) => {
-  await page.goto(`${address}/demo.html`);
+test('the page of markup has a player for each kind of markup', async ({ page }) => {
+  await page.goto(`${address}/embed.html`);
   const players = page.locator('reflashed-player');
   await expect(players).toHaveCount(4);
   await expect
@@ -81,4 +84,72 @@ test('the demo page has a player for each kind of markup', async ({ page }) => {
       timeout: 45_000,
     })
     .toEqual(Array(4).fill('running'));
+});
+
+test('the pages share their header and bar, and the demo plays', async ({ page }) => {
+  // the demo's movie stays off the network
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  for (const [name, link] of [
+    ['', 'Home'],
+    ['downloads.html', 'Downloads'],
+    ['branding.html', 'Branding'],
+    ['demo.html', 'Demo'],
+  ]) {
+    await page.goto(`${address}/${name}`);
+    await expect(page.locator('nav a[aria-current]')).toHaveText(link);
+    await expect(page.locator('header .theme')).toBeVisible();
+  }
+
+  await expect(page.locator('nav a', { hasText: 'Discord' })).toHaveAttribute('target', '_blank');
+
+  // a movie of any size keeps to the window
+  const player = page.locator('reflashed-player');
+  const box = await player.boundingBox();
+  await player.evaluate((one) => {
+    one.setAttribute('width', '1920');
+    one.setAttribute('height', '1080');
+  });
+  expect(await player.boundingBox()).toEqual(box);
+  await player.click();
+  await expect
+    .poll(() => player.evaluate((one) => (one as ReflashedPlayer).state), { timeout: 30_000 })
+    .toBe('running');
+
+  // the window takes a movie's shape, within the column
+  await player.evaluate((one) =>
+    one.dispatchEvent(new CustomEvent('loadedmetadata', { detail: { w: 300, h: 400 } })),
+  );
+  const tall = (await player.boundingBox())!;
+  expect(tall.width / tall.height).toBeCloseTo(0.75, 1);
+  expect(tall.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
+
+test('a page of another site plays with one script tag', async ({ page }) => {
+  // a second server, so another origin: the script, the player and its files all come across. (A real one: Chrome holds
+  // back what a page made up by page.route asks of this machine.)
+  const swf = await readFile(fromRoot('tests/movies/hover.swf'));
+  const theirs = createServer((request, response) => {
+    if (request.url === '/hover.swf') {
+      response.end(swf);
+    } else {
+      response.setHeader('content-type', 'text/html');
+      response.end(`<script src="${address}/reflashed.js"></script>
+        <embed type="application/x-shockwave-flash" src="hover.swf" width="320" height="240">`);
+    }
+  }).listen(0, 'localhost');
+  await once(theirs, 'listening');
+
+  try {
+    const wasm = page.waitForResponse(`${address}/assets/reflashed.wasm*`);
+    await page.goto(`http://localhost:${(theirs.address() as AddressInfo).port}/`);
+    await wasm;
+    await expect
+      .poll(() => page.locator('reflashed-player').evaluate((one) => (one as ReflashedPlayer).state), {
+        timeout: 30_000,
+      })
+      .toBe('running');
+  } finally {
+    theirs.closeAllConnections();
+    theirs.close();
+  }
 });

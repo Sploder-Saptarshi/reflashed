@@ -1,0 +1,361 @@
+/* The site's own shapes over the extension's theme (ui.css), in the glass of the player's loading screen
+   (src/element/player-element.css): panes with a light rim inside a dark one, smoked in the dark and frosted in the light.
+   Behind them in the dark, the loading screen's smoke; in the light, the theme's green. */
+.site {
+  --column: 780px;
+  --ink: #06321a;
+  --head: #0b5a2b;
+  --link: #0a6b30;
+  --pane: #e2f0e6;
+  --card: rgba(255, 255, 255, 0.6);
+  --rim: rgba(255, 255, 255, 0.85);
+  --gloss: linear-gradient(
+    rgba(255, 255, 255, 0.95),
+    rgba(255, 255, 255, 0.72) 49%,
+    rgba(196, 232, 208, 0.78) 50%,
+    rgba(232, 255, 238, 0.9)
+  );
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  font-size: 18px;
+  line-height: 1.55;
+}
+:root[data-theme='dark'] .site {
+  --ink: #e9f7ee;
+  --head: #b4ffcf;
+  --link: #94ffb8;
+  --pane: #0b1910;
+  --card: rgba(255, 255, 255, 0.07);
+  --rim: rgba(255, 255, 255, 0.3);
+  --gloss:
+    linear-gradient(
+      rgba(255, 255, 255, 0.3),
+      rgba(255, 255, 255, 0.12) 49%,
+      rgba(0, 0, 0, 0.12) 50%,
+      rgba(110, 255, 150, 0.14)
+    ),
+    linear-gradient(rgba(12, 34, 22, 0.82), rgba(12, 34, 22, 0.82));
+}
+
+/* in the dark, the loading screen's smoke on black behind everything, still while the page scrolls */
+:root[data-theme='dark'] .site {
+  background: url(img/tint.webp) center / cover fixed #000;
+}
+
+/* the header is the extension's; the bar of pages hangs from it, of the same grey */
+.page.site header {
+  flex: none;
+}
+.site nav,
+.page.site main {
+  width: min(var(--column), 100% - 20px);
+  margin: 0 auto;
+}
+.site nav {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+  padding: 0 4px;
+  background: linear-gradient(#333, #141414);
+}
+.site nav a {
+  color: #fff;
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  font-size: clamp(11px, 2.9vw, 22px);
+  line-height: 57px;
+}
+.site nav a:hover,
+.site nav a[aria-current] {
+  color: var(--lime);
+}
+
+.page.site main {
+  max-width: none;
+  flex: 1;
+  margin-bottom: 24px;
+  padding: 24px 40px 32px;
+  text-align: center;
+  color: var(--ink);
+  border: 1px solid rgba(0, 0, 0, 0.75);
+  border-top: 0;
+  background: var(--pane);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+.site h1 {
+  color: var(--head);
+  font-size: clamp(27px, 5.4vw, 38px);
+  line-height: 1.2;
+  margin: 10px 0 14px;
+  text-wrap: balance;
+}
+.site h2,
+.site h3 {
+  color: var(--head);
+  font-size: 22px;
+  font-weight: 700;
+  margin: 28px 0 10px;
+}
+.site h3 {
+  font-size: 18px;
+  margin: 0 0 6px;
+}
+.site p {
+  max-width: 600px;
+  margin: 14px auto;
+  text-wrap: pretty;
+}
+.site main a {
+  color: var(--link);
+}
+.site img {
+  max-width: 100%;
+  height: auto;
+}
+.site .hero {
+  display: block;
+  margin: 0 auto;
+}
+.site .slogan {
+  font-weight: 700;
+  font-size: 22px;
+}
+.fine {
+  font-size: 15px;
+}
+.site code {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+/* a line to copy, selected whole by one click */
+.site pre {
+  max-width: 600px;
+  margin: 14px auto;
+  padding: 10px 14px;
+  text-align: left;
+  white-space: pre-wrap;
+  font-size: 14px;
+  user-select: all;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+
+/* buttons of glass, joined */
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 8px 0;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.8);
+  border-radius: 4px;
+}
+.site main .actions a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 9px 30px;
+  font-size: clamp(20px, 4.4vw, 28px);
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+  color: #fff;
+  background: linear-gradient(#0d6b31, #1fa651);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.site main .actions a:hover {
+  filter: brightness(1.18);
+}
+.site main .actions a:active {
+  filter: brightness(0.9);
+}
+.actions a + a {
+  border-left: 1px solid rgba(0, 0, 0, 0.7);
+}
+.site .actions small {
+  color: #e2f4e8;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 0;
+}
+
+/* smaller panes inside the big one */
+.site main section {
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: 4px;
+  border-color: rgba(0, 0, 0, 0.45);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+  text-align: left;
+  font-size: 16px;
+}
+.cards ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+/* the icons: each in its own white square in both themes, its year under it in the theme's colour */
+.eras {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 136px));
+  justify-content: center;
+  gap: 14px;
+  margin: 18px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.eras img {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 7px;
+  background: #fff;
+  border: 1px solid #c8c8c8;
+}
+
+.notes {
+  max-width: 600px;
+  margin: 0 auto;
+  text-align: left;
+}
+.notes p img {
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.25em;
+}
+.flash {
+  color: #b80f17;
+}
+.ruffle {
+  color: #2f4c8c;
+}
+.ours {
+  color: #0a8030;
+}
+:root[data-theme='dark'] .flash {
+  color: #ff7a7f;
+}
+:root[data-theme='dark'] .ruffle {
+  color: #9bbaff;
+}
+:root[data-theme='dark'] .ours {
+  color: #5cff8f;
+}
+/* the pure primaries, on purpose */
+.rgb span:nth-child(1) {
+  color: #f00;
+}
+.rgb span:nth-child(2) {
+  color: #0f0;
+}
+.rgb span:nth-child(3) {
+  color: #00f;
+}
+.beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.beside p {
+  flex: 1 1 230px;
+}
+.beside .recycle {
+  width: 100px;
+}
+.beside figure {
+  margin: 0;
+  width: 205px;
+  text-align: right;
+}
+figcaption {
+  font-size: 13px;
+}
+
+/* the movie in a window: whatever size the movie or its markup says, it keeps to a box of this shape, in which the
+   player scales the stage */
+/* The window takes the movie's shape (--ratio, set by site.ts): as wide as the column, unless that would make a tall
+   movie higher than the screen. */
+.demo {
+  --ratio: 4 / 3;
+  width: min(100%, calc(85vh * var(--ratio) + 16px));
+  margin: 6px auto 20px;
+  text-align: left;
+}
+.demo .screen {
+  position: relative;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  background: #000;
+}
+.demo reflashed-player {
+  position: absolute;
+  inset: 0;
+  /* the player takes its markup's size as its style */
+  width: 100% !important;
+  height: 100% !important;
+}
+/* Aero's glass in green */
+.demo.win7 {
+  --w7-w-bg: #2fb45c;
+}
+/* the program's icon before the title, as Windows 7 has it */
+.demo .title-bar-text {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.demo .title-bar-text img {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+/* not the theme's buttons */
+.demo .title-bar-controls button {
+  min-height: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.site .credits {
+  margin-top: 30px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rim);
+  font-size: 14px;
+}
+
+.site .credits p {
+  margin: 4px auto;
+}
+
+@media (max-width: 640px) {
+  .page.site main {
+    padding: 16px 14px 24px;
+  }
+  .eras {
+    grid-template-columns: repeat(2, minmax(0, 136px));
+  }
+}
+/* too narrow for two side by side: one over the other, as wide as each other */
+@media (max-width: 480px) {
+  .actions {
+    flex-direction: column;
+  }
+  .actions a + a {
+    border-left: 0;
+    border-top: 1px solid rgba(0, 0, 0, 0.7);
+  }
+}

@@ -54,7 +54,7 @@ that, run `python3 serve.py` in it and open http://localhost:8080.
 | `src/`                      | what runs in the page, in TypeScript: the player's host, the `<reflashed-player>` element, WebGL, the menu and settings windows     |
 | `native/`                   | the native side, in C, C++ and Objective-C: the bitcode translation, the frameworks, the JIT ([native/README.md](native/README.md)) |
 | `extension/`, `userscript/` | the browser extension, and the userscript made of the same code                                                                     |
-| `site/`                     | the viewer's pages                                                                                                                  |
+| `site/`                     | the website (`layout.html` + `pages/`), the .swf viewer and serve.py                                                                |
 | `scripts/`                  | bundling, packing, the socket proxy                                                                                                 |
 | `tests/`                    | the tests and their movies                                                                                                          |
 | `docs/`                     | the documentation                                                                                                                   |
