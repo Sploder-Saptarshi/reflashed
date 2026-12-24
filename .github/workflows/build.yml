@@ -10,7 +10,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[build]') }}
+  # a build is cancelled by a newer build only, not by a push that builds nothing
+  group: >-
+    build-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' ||
+    contains(github.event.head_commit.message, '[build]') }}
   cancel-in-progress: true
 
 jobs:
