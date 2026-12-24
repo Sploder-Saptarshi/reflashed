@@ -142,8 +142,9 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   i-element: opacity and transform go on while the start blocks the page.
 - **The water** rises with a `translateY` and has two waves on it (`art/wave.svg`, twice as wide as the orb, sliding by
   one of its halves), so it moves while the player's start blocks the page. Asked to be jagged and Aero: the crests are
-  sharp and uneven with a white edge, bubbles come up under them, and the glass thins while loading, or it greys the
-  edge and dims the water.
+  sharp and uneven with a white edge, bubbles come up under them (from the bottom of the glass to the surface: `.deep`
+  moves against `.level`, and `.fizz` clips at the surface), and the glass thins while loading, or it greys the edge and
+  dims the water.
 - **The glyphs were moved in the art**: the play triangle 1.6 of 77 to the left (between centring its box and its
   weight) and the X 0.85 up, so that both look centred in their orbs.
 - **The art is inline SVG** (svgo, with `prefixIds`: they would all use the same ids), so a page's

@@ -24,7 +24,7 @@ const MARKUP = `
     <div class="pulses" aria-hidden="true">${`<i>${pulse}</i>`.repeat(3)}</div>
     <button class="btn" type="button">
       <i class="hole"></i>
-      <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i>${'<i class="bubble"></i>'.repeat(4)}</i></i>
+      <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i><i class="fizz"><i class="deep">${'<i class="bubble"></i>'.repeat(4)}</i></i></i></i>
       <i class="orb glass">${orbGlass}</i>
       <i class="orb mark">${orbMark}</i>
       <i class="orb shine">${orbShine}</i>
@@ -102,7 +102,9 @@ export function drawScreen(
   const spot = find('.spot');
   if (mode === 'load') {
     // the surface stands as high in the glass as the start has come
-    find('.level').style.transform = `translateY(${(1 - fraction) * 100}%)`;
+    const down = (1 - fraction) * 100;
+    find('.level').style.transform = `translateY(${down}%)`;
+    find('.deep').style.transform = `translateY(${-down}%)`; // the bubbles' way stays where the glass is
     spot.setAttribute('role', 'progressbar');
     spot.setAttribute('aria-label', title);
     spot.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
