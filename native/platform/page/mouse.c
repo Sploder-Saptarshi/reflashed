@@ -14,6 +14,7 @@ _Bool View_MiddleMouseDown(void *view, int x, int y, int clicks);
 _Bool View_MiddleMouseUp(void *view, int x, int y, int clicks);
 void View_CancelCapture(void *view, _Bool leave);
 int View_CalculateCursor(void *view);
+void CorePlayer_DoPlay(void *player, _Bool a, _Bool b);
 
 int DisplayList_HitButton(void *display_list, int *point, _Bool b);
 void *SObject_GetDisplayObject(void *object);
@@ -193,9 +194,21 @@ static void handle(void *view, void *arg) {
   reflashed_cursor_show(View_CalculateCursor(view));
 }
 
+/* A frame that is due runs before a press, as the player's timer would have run it in a native event loop.
+ * Here the timer waits for the browser's next frame: otherwise the player runs the frame inside the press, in
+ * the step that follows clip events, and a button that an onMouseDown has just shown is rolled over there and
+ * then clicked by the same press. */
+static void run_due_frame(void *player, void *arg) {
+  (void)arg;
+  CorePlayer_DoPlay(player, 1, 1);
+}
+
 /* Exported. type: enum mouse_event. buttons: those that are held (bit 0 left); for a press or a release
    + its click count << 8 (2 double, 3 triple click); for the wheel the delta in lines (up is positive) */
 int reflashed_mouse(int type, int x, int y, int buttons) {
   struct mouse mouse = {type, x, y, buttons};
+  if (type == LEFT_DOWN) {
+    reflashed_enter_with(run_due_frame, NULL);
+  }
   return reflashed_enter(handle, &mouse);
 }

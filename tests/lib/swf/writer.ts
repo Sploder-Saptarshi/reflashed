@@ -89,6 +89,27 @@ export const frameLabel = (name: string): Tag => tag(43, new Bytes().string(name
 /** ActionScript 1 and 2 of the frame that the next showFrame ends. */
 export const actions = (source: string): Tag => tag(12, new Bytes().append(compile(source)).u8(0).finish());
 
+/** A button (DefineButton2) that shows one character in every state, with the code of its on(press). */
+export function button(id: number, character: number, onPress: string): Tag {
+  const everyState = 0x0f;
+  const overUpToOverDown = 0x0004;
+  // the character's record, with no transform and no colour transform, and the end of the records
+  const records = new Bytes().u8(everyState).u16(character, 1).u8(0).u8(0).u8(0).finish();
+  const onlyOrLast = 0;
+  return tag(
+    34,
+    new Bytes()
+      .u16(id)
+      .u8(0)
+      .u16(records.length + 2)
+      .append(records)
+      .u16(onlyOrLast, overUpToOverDown)
+      .append(compile(onPress))
+      .u8(0)
+      .finish(),
+  );
+}
+
 /** Offers a symbol to attachMovie. */
 export const exportSymbol = (id: number, name: string): Tag =>
   tag(56, new Bytes().u16(1, id).string(name).finish());

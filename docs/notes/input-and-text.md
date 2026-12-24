@@ -53,11 +53,11 @@ native/retarget/text_selection.py puts calls to platform/script/text_drawing.c i
 them; the same file gives HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's
 clipboard. Held keys repeat.
 
-**The caret.** AIR for iOS never blinks it (CTPlayer::BlinkCursor is empty, and nothing calls
-ResetBlinkingCursor), and RichEdit::OnFocus does not redraw the field that loses the focus, so two fields could show a
-caret. platform/script/text_caret.c does what Flash Player 35 does: 600 ms a state (more than 34 ticks of 1/60 s; the
-32 projector measures the same), lit again by a key or a press in the field, and OnFocus ends with SObject::Modify.
-The timer runs only while a field has the focus, whatever the movie's frame rate.
+**The caret.** AIR for iOS never blinks it (CTPlayer::BlinkCursor is empty, and nothing calls ResetBlinkingCursor), and
+RichEdit::OnFocus does not redraw the field that loses the focus, so two fields could show a caret.
+platform/script/text_caret.c does what Flash Player 35 does: 600 ms a state (more than 34 ticks of 1/60 s; the 32
+projector measures the same), lit again by a key or a press in the field, and OnFocus ends with SObject::Modify. The
+timer runs only while a field has the focus, whatever the movie's frame rate.
 
 **The Edit menu.** AIR's View::RightMouseDown still has the desktop rules: a right press on a selectable field without
 the focus gives it the focus and the caret, and no menu shows; on the focused field Flash shows Cut, Copy, Paste,
@@ -90,6 +90,13 @@ focus.
 **Mouse.** AIR for phones takes a press near an object for one on it (ProximalHitInfo in DisplayList::HitButton, 40
 times the display scale). Flash Player has no such thing: the radius is 0 now (`ir-patches.txt`). A click where the
 mouse already is sends no mouseMove.
+
+**A press and a due frame.** A press runs the clip's onMouseDown, then a step of the player (`DoPlay(true, false)`),
+then presses the button under the mouse. If a frame is due in that step, its button update rolls over a button that
+onMouseDown has just shown, and the same press clicks it. Flash Player does this too (4 of 4 runs of such a movie at 120
+fps, none seen at 12): its frame timer fires on time, so a frame is rarely overdue. Ours waits for the browser's next
+frame, so `mouse.c` runs a due frame (`DoPlay(true, true)`, the timer's own call) before a left press. PSA Mission
+conversations answered themselves twice without it (ruffle issues 23342 and 18635).
 
 **Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; `ir-patches.txt` puts
 them back.

@@ -135,6 +135,9 @@
 // CoreGlobals::GetLocalEnforcement()
 #define CoreGlobals_GetLocalEnforcement _ZN11CoreGlobals19GetLocalEnforcementEv
 
+// CorePlayer::DoPlay(bool, bool)
+#define CorePlayer_DoPlay _ZN10CorePlayer6DoPlayEbb
+
 // CorePlayer::AddURLRequest(URLRequest*)
 #define CorePlayer_AddURLRequest _ZN10CorePlayer13AddURLRequestEP10URLRequest
 // CorePlayer::BlinkCursor()
