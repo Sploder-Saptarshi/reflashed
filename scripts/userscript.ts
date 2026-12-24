@@ -23,6 +23,7 @@ const excluded = LEAVE_ALONE.flatMap((pattern) =>
 function header(site: string, version: string, icon: string): string {
   const facts: [name: string, value: string][] = [
     ['name', 'Reflashed'],
+    ['author', 'logicLayer & Lily (ZesCrew2)'],
     ['namespace', site],
     ['version', versionNow(version)],
     ['description', 'Plays Flash movies and games on web pages, in place of Flash Player and Ruffle.'],
