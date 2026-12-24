@@ -1,5 +1,6 @@
 // The extension's options page.
 
+import { proxyProblem } from '../../src/common/proxy-address';
 import { animateSwitches, byId } from './dom';
 import { askForSites, getSettings, isAllowedOnSites, saveSettings, setOption, setSite } from './settings';
 import { themeSwitch } from './theme';
@@ -15,16 +16,6 @@ function parseOption(text: string): unknown {
   }
 
   return /^[\d.]+$/.test(text) ? +text : text;
-}
-
-/** What is wrong with a socket proxy's address, or ''. */
-function proxyProblem(address: string): string {
-  try {
-    const { protocol } = new URL(address.replace(/[{}]/g, ''));
-    return /^wss?:$/.test(protocol) ? '' : 'The address starts with ws:// or wss://';
-  } catch {
-    return 'This is not an address';
-  }
 }
 
 async function listSitesOff(): Promise<void> {

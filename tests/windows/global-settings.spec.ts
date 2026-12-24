@@ -49,6 +49,8 @@ const options = (page: Page) =>
       hwVideo: movie.option('hwVideo'),
       storage: movie.option('storage'),
       camera: movie.option('camera'),
+      showLoading: movie.option('showLoading'),
+      socketProxy: movie.option('socketProxy'),
     };
   });
 
@@ -64,7 +66,11 @@ test("what is chosen goes before the page's options, and stays", async ({ page, 
   await choose(page, 'volume', '25%');
   await choose(page, 'quality', 'high');
   await choose(page, 'hwVideo', 'off');
+  await choose(page, 'showLoading', 'hide');
   await page.getByRole('tab', { name: 'Privacy' }).click();
+  const proxy = page.locator('[data-opt=socketProxy]');
+  await proxy.fill('ws://127.0.0.1:8181/{host}/{port}');
+  await proxy.blur();
   await choose(page, 'storage', 'never');
   await choose(page, 'camera', 'never');
   await dialogs.ok.click();
@@ -72,6 +78,8 @@ test("what is chosen goes before the page's options, and stays", async ({ page, 
 
   dialogs = await open(page, server);
   expect(await options(page)).toEqual({
+    showLoading: false,
+    socketProxy: 'ws://127.0.0.1:8181/{host}/{port}',
     volume: 0.25,
     quality: 'high',
     hwVideo: false,

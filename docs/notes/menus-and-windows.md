@@ -110,6 +110,8 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 
 ## Global Settings; when windows open
 
+- The window has every player option that the extension's settings page has: add one to both. It stays per site, also in
+  the userscript: the window runs among the page's scripts, so a setting for all sites could be written by any page.
 - **Global Settings** used to open macromedia.com's `player_settings_<lang>` (a 404 now). With the extension it opens
   the extension's options page: `options.globalSettings` goes through the page script and the bridge to the background
   script's `openOptionsPage`. The bridge does it only within 5 seconds of a trusted click or key, once each, since

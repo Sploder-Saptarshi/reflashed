@@ -3,6 +3,7 @@
 // instead, for all movies of the site: a page can keep nothing for other sites. Its third tab is Adobe's Website Storage
 // and Website Privacy panels.
 
+import { proxyProblem } from '../common/proxy-address';
 import { build, confirmTwice, fillSelect, initTabs } from '../windows/controls';
 import { canSave, changeDomainSettings, changeOption, readRecord } from './record';
 import { close, isShown, type Owner, showDialog, tellPrivacyChanged } from './shown';
@@ -12,7 +13,7 @@ const WIDTH = 430;
 
 interface Choice {
   /** The player's option (docs/API.md). */
-  option: 'autoplay' | 'volume' | 'quality' | 'hwVideo' | 'storage' | 'camera' | 'openUrl';
+  option: 'autoplay' | 'showLoading' | 'volume' | 'quality' | 'hwVideo' | 'storage' | 'camera' | 'openUrl';
   label: string;
   /** A value of undefined: the page decides. */
   values: [value: unknown, label: string][];
@@ -30,6 +31,11 @@ const PLAYING: Choice[] = [
       ['auto', 'at once when sound may play'],
       ['off', 'when I click'],
     ],
+  },
+  {
+    option: 'showLoading',
+    label: 'Loading screen',
+    values: [SITES_CHOICE, [true, 'show'], [false, 'hide']],
   },
   {
     option: 'volume',
@@ -79,7 +85,10 @@ const CONTENT = `<menu role="tablist" aria-label="Global Settings">
 <button role="tab" aria-controls="fs-g3">Stored Data</button>
 </menu>
 <article role="tabpanel" id="fs-g1">${PLAYING.map(choiceRow).join('')}</article>
-<article role="tabpanel" id="fs-g2" hidden>${PRIVACY.map(choiceRow).join('')}</article>
+<article role="tabpanel" id="fs-g2" hidden>${PRIVACY.map(choiceRow).join('')}<div class="field-row choice">
+<label for="fs-g-socketProxy">Socket proxy</label>
+<input type="text" id="fs-g-socketProxy" data-opt="socketProxy" placeholder="as the site asks" spellcheck="false">
+</div></article>
 <article role="tabpanel" id="fs-g3" hidden>
 <div class="fs-sites"></div>
 <div class="total"><span class="fs-all"></span><button type="button" class="fs-delall">Delete all</button></div>
@@ -136,6 +145,18 @@ function openWindow(player: Owner): void {
       (index) => changeOption(option, values[index][0]),
     );
   }
+
+  const proxy = find<HTMLInputElement>('[data-opt=socketProxy]');
+  proxy.value = String(saved.socketProxy ?? '');
+  proxy.addEventListener('change', () => {
+    const address = proxy.value.trim();
+    const problem = address ? proxyProblem(address) : '';
+    proxy.setCustomValidity(problem);
+    proxy.reportValidity();
+    if (!problem) {
+      changeOption('socketProxy', address || undefined);
+    }
+  });
 
   const onPrivacy = () => tellPrivacyChanged(player);
 
