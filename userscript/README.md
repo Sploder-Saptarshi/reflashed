@@ -15,8 +15,8 @@ to install, and looks for new versions there later.
   off for a site. Tested with a stand-in in Chromium, not in Safari.
 - [Tampermonkey](https://www.tampermonkey.net/) works, with two things to know. It asks before a script's first request
   to another site: say "Always allow", or the movie does not load. On pages with their own Ruffle it often starts the
-  script too late, and Ruffle plays the movie. In Chrome, user scripts have to be allowed for it (`chrome://extensions`,
-  its Details).
+  script too late: the movie then starts in Ruffle and again in Reflashed. In Chrome, user scripts have to be allowed
+  for it (`chrome://extensions`, its Details).
 
 ```bash
 npm run build:userscript                                          # build/reflashed.user.js
