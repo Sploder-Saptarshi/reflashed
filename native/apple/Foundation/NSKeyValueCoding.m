@@ -12,6 +12,33 @@ typedef struct {
 
 FWIvar class_getInstanceVariable(Class c, const char *name);
 
+// The structures that are boxed and unboxed
+static BOOL is_rect(const char *type) {
+  return !strncmp(type, "{CGRect", 7);
+}
+
+static BOOL is_point(const char *type) {
+  return !strncmp(type, "{CGPoint", 8);
+}
+
+static BOOL is_size(const char *type) {
+  return !strncmp(type, "{CGSize", 7);
+}
+
+// prefix + Key + suffix, as accessors are named: "isHidden", "setHidden:"
+static void accessor_name(char *out, size_t size, const char *prefix, const char *key, const char *suffix) {
+  char first = key[0] >= 'a' && key[0] <= 'z' ? key[0] - 32 : key[0];
+  snprintf(out, size, "%s%c%s%s", prefix, first, key + 1, suffix);
+}
+
+// _key, or else key
+static FWIvar instance_variable_for(Class c, const char *key) {
+  char underscored[128];
+  snprintf(underscored, sizeof underscored, "_%s", key);
+  FWIvar found = class_getInstanceVariable(c, underscored);
+  return found ? found : class_getInstanceVariable(c, key);
+}
+
 // k-th type in an encoding ("v12@0:4@8"), skipping offsets and qualifiers
 static const char *argType(const char *t, int k) {
   for (int i = 0; *t; i++) {
@@ -64,13 +91,13 @@ static id box(const char *t, const void *p) {
   case 'f': return [N numberWithFloat:*(const float *)p];
   case 'd': return [N numberWithDouble:*(const double *)p];
   case '{':
-    if (!strncmp(t, "{CGRect", 7)) {
+    if (is_rect(t)) {
       return [V valueWithCGRect:*(const CGRect *)p];
     }
-    if (!strncmp(t, "{CGPoint", 8)) {
+    if (is_point(t)) {
       return [V valueWithCGPoint:*(const CGPoint *)p];
     }
-    if (!strncmp(t, "{CGSize", 7)) {
+    if (is_size(t)) {
       return [V valueWithCGSize:*(const CGSize *)p];
     }
   }
@@ -96,15 +123,15 @@ static int unbox(const char *t, id v, void *p) {
   case 'f': *(float *)p = [v floatValue]; return 4;
   case 'd': *(double *)p = [v doubleValue]; return 8;
   case '{':
-    if (!strncmp(t, "{CGRect", 7)) {
+    if (is_rect(t)) {
       *(CGRect *)p = [v CGRectValue];
       return 16;
     }
-    if (!strncmp(t, "{CGPoint", 8)) {
+    if (is_point(t)) {
       *(CGPoint *)p = [v CGPointValue];
       return 8;
     }
-    if (!strncmp(t, "{CGSize", 7)) {
+    if (is_size(t)) {
       *(CGSize *)p = [v CGSizeValue];
       return 8;
     }
@@ -119,7 +146,7 @@ static int unbox(const char *t, id v, void *p) {
   Class c = object_getClass(self);
   const char *names[3] = {k, 0, 0};
   char isk[128];
-  snprintf(isk, sizeof isk, "is%c%s", k[0] >= 'a' && k[0] <= 'z' ? k[0] - 32 : k[0], k + 1);
+  accessor_name(isk, sizeof isk, "is", k, "");
   names[1] = isk;
   for (int i = 0; names[i]; i++) {
     SEL s = sel_registerName(names[i]);
@@ -160,26 +187,21 @@ static int unbox(const char *t, id v, void *p) {
       return box(r, &x);
     }
     case '{':
-      if (!strncmp(r, "{CGRect", 7)) {
+      if (is_rect(r)) {
         CGRect x = ((CGRect(*)(id, SEL))objc_msg_lookup(self, s))(self, s);
         return box(r, &x);
       }
-      if (!strncmp(r, "{CGPoint", 8)) {
+      if (is_point(r)) {
         CGPoint x = ((CGPoint(*)(id, SEL))objc_msg_lookup(self, s))(self, s);
         return box(r, &x);
       }
-      if (!strncmp(r, "{CGSize", 7)) {
+      if (is_size(r)) {
         CGSize x = ((CGSize(*)(id, SEL))objc_msg_lookup(self, s))(self, s);
         return box(r, &x);
       }
     }
   }
-  char u[128];
-  snprintf(u, sizeof u, "_%s", k);
-  FWIvar v = class_getInstanceVariable(c, u);
-  if (!v) {
-    v = class_getInstanceVariable(c, k);
-  }
+  FWIvar v = instance_variable_for(c, k);
   if (v) {
     return box(v->type, (char *)self + *v->offset);
   }
@@ -190,7 +212,7 @@ static int unbox(const char *t, id v, void *p) {
   const char *k = fw_utf8(key);
   Class c = object_getClass(self);
   char sn[128];
-  snprintf(sn, sizeof sn, "set%c%s:", k[0] >= 'a' && k[0] <= 'z' ? k[0] - 32 : k[0], k + 1);
+  accessor_name(sn, sizeof sn, "set", k, ":");
   SEL s = sel_registerName(sn);
   const char *ty = objc_method_types(c, s);
   if (ty) {
@@ -213,26 +235,21 @@ static int unbox(const char *t, id v, void *p) {
     case 'f': ((void (*)(id, SEL, float))f)(self, s, [val floatValue]); return;
     case 'd': ((void (*)(id, SEL, double))f)(self, s, [val doubleValue]); return;
     case '{':
-      if (!strncmp(a, "{CGRect", 7)) {
+      if (is_rect(a)) {
         ((void (*)(id, SEL, CGRect))f)(self, s, [val CGRectValue]);
         return;
       }
-      if (!strncmp(a, "{CGPoint", 8)) {
+      if (is_point(a)) {
         ((void (*)(id, SEL, CGPoint))f)(self, s, [val CGPointValue]);
         return;
       }
-      if (!strncmp(a, "{CGSize", 7)) {
+      if (is_size(a)) {
         ((void (*)(id, SEL, CGSize))f)(self, s, [val CGSizeValue]);
         return;
       }
     }
   }
-  char u[128];
-  snprintf(u, sizeof u, "_%s", k);
-  FWIvar v = class_getInstanceVariable(c, u);
-  if (!v) {
-    v = class_getInstanceVariable(c, k);
-  }
+  FWIvar v = instance_variable_for(c, k);
   if (v) {
     char *p = (char *)self + *v->offset;
     if (*v->type == '@') {

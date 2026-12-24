@@ -29,7 +29,9 @@ def load_types(folder):
             with open(path) as module:
                 types.load(module.read())
         elif name.endswith('.bc'):
-            types.load(subprocess.run(['llvm-dis-18', path, '-o', '-'], capture_output=True, text=True).stdout)
+            types.load(
+                subprocess.run(['llvm-dis-18', path, '-o', '-'], capture_output=True, text=True).stdout
+            )
     return types
 
 
@@ -70,7 +72,9 @@ def read_dump(path):
 
 
 def definition_of(types, class_name):
-    candidates = (form % class_name for form in ('%%"class.%s"', '%%"struct.%s"', '%%class.%s', '%%struct.%s'))
+    candidates = (
+        form % class_name for form in ('%%"class.%s"', '%%"struct.%s"', '%%class.%s', '%%struct.%s')
+    )
     return next((name for name in candidates if name in types.definitions), None)
 
 
