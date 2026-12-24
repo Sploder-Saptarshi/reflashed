@@ -67,6 +67,16 @@ On GitHub, a commit with `[build]` in its message builds all of this from the so
 tests it and puts the site, the extensions and the userscript on the run's page, under Artifacts. "Run workflow" on the
 Actions page does too.
 
+With "deploy" ticked there (off by default), it also publishes the site, `build/site`, to reflashed.pages.dev after the
+tests pass. The userscript takes its player from that address. This needs:
+
+- a Cloudflare Pages project named `reflashed` that takes direct uploads (not one connected to Git), with `main` as its
+  production branch;
+- the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Account, Cloudflare Pages, Edit) and
+  `CLOUDFLARE_ACCOUNT_ID`.
+
+What is published holds code derived from Adobe's AIR SDK and Flash Player, and Microsoft's `ding.wav`.
+
 Before a commit:
 
 ```bash

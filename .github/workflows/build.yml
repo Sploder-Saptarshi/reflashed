@@ -1,10 +1,16 @@
 # Builds the player and everything that is made of it, when a commit's message has [build] in it, or by hand (Run workflow).
-# The run's page then has the site, the extensions and the userscript as artifacts.
+# The run's page then has the site, the extensions and the userscript as artifacts. Run by hand with "deploy" ticked, it
+# also puts the site on reflashed.pages.dev, once the tests have passed.
 name: Build
 
 on:
   push:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publish the site to reflashed.pages.dev (anyone can then download it)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -127,3 +133,16 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm test -- corpus drawing external-interface
+
+      # off unless ticked: a push never publishes
+      - name: Deploy the site
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID"
+            exit 1
+          fi
+          npx --yes wrangler@4 pages deploy build/site --project-name=reflashed --branch=main
