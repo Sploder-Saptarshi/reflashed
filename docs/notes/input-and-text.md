@@ -96,7 +96,9 @@ then presses the button under the mouse. If a frame is due in that step, its but
 onMouseDown has just shown, and the same press clicks it. Flash Player does this too (4 of 4 runs of such a movie at 120
 fps, none seen at 12): its frame timer fires on time, so a frame is rarely overdue. Ours waits for the browser's next
 frame, so `mouse.c` runs a due frame (`DoPlay(true, true)`, the timer's own call) before a left press. PSA Mission
-conversations answered themselves twice without it (ruffle issues 23342 and 18635).
+conversations answered themselves twice without it (ruffle issues 23342 and 18635). **Not the whole of it:** in
+`tests/player/mouse.spec.ts` the press still clicks the new button about half the time with the page busy for 100 or 300
+ms, and never in 12 runs at 0 or 1000 ms. So the test fails now and then. Not looked into.
 
 **Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; `ir-patches.txt` puts
 them back.
