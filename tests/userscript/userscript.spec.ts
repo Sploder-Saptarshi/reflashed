@@ -74,6 +74,17 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       });
     }
 
+    test("starting after the site's own Ruffle, takes its movie", async () => {
+      // only Userscripts' stand-in can be made to start late
+      test.skip(!noSwitches, 'the stand-in for Userscripts only');
+      const tab = await browser.open(sites.server.url('/ruffle?late-script'));
+      // Ruffle's first, ours then
+      expect(await ruffleWasFirst(tab)).toBe(true);
+      await expect.poll(() => ruffleWasFirst(tab), { timeout: 20_000 }).toBe(false);
+      expect(await movieState(tab)).toBe('running');
+      await tab.close();
+    });
+
     test('the settings page holds for every site', async () => {
       test.skip(!!variable, 'the stand-in only');
       const { context } = browser as PlaywrightBrowser;

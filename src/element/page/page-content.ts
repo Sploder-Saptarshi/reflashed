@@ -184,12 +184,37 @@ function replace(el: HTMLElement): void {
     .catch(logError);
 }
 
+/**
+ * A userscript may start after the site's own Ruffle has put its elements in place of the page's: those become <object>
+ * and <embed> again, with the attributes and children that Ruffle moved over. Its movie starts again in our player.
+ */
+const RUFFLES = 'ruffle-object,ruffle-embed';
+
+function takeBack(root: ParentNode): void {
+  const Player = customElements.get(TAG);
+  for (const theirs of root.querySelectorAll(RUFFLES)) {
+    // ours carry these names too
+    if (Player && theirs instanceof Player) {
+      continue;
+    }
+
+    const original = document.createElement(theirs.localName.slice('ruffle-'.length));
+    for (const { name, value } of theirs.attributes) {
+      original.setAttribute(name, value);
+    }
+
+    original.append(...theirs.childNodes);
+    theirs.replaceWith(original);
+  }
+}
+
 /** Replaces the Flash content that is in the page now. */
 export function scan(root: ParentNode = document): void {
   if (Reflashed.deactivated || config().polyfills === false) {
     return;
   }
 
+  takeBack(root);
   for (const el of root.querySelectorAll<HTMLElement>('object,embed')) {
     if (!el.isConnected || !isFlash(el)) {
       continue;
@@ -205,8 +230,9 @@ export function scan(root: ParentNode = document): void {
 
 /** Replaces what is there, and what scripts add later. */
 export function watchPage(): void {
+  const content = 'object,embed,' + RUFFLES;
   const holdsFlash = (node: Node) =>
-    node instanceof Element && (node.matches('object,embed') || !!node.querySelector('object,embed'));
+    node instanceof Element && (node.matches(content) || !!node.querySelector(content));
 
   let timer = 0;
   const observer = new MutationObserver((changes) => {

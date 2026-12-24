@@ -135,6 +135,11 @@ async function startUserscripts(_server: TestServer, file: string): Promise<Exte
   await context.route('**/__manager__/*', async (route) => {
     const request = route.request();
     const key = request.url().split('/').pop()!;
+    if (key === 'ready' && request.frame().url().endsWith('?late-script')) {
+      // long enough for the page and its own scripts to be done
+      await new Promise((done) => setTimeout(done, 3000));
+    }
+
     if (key === 'send') {
       await route.fulfill({ json: await send(request.postDataJSON() as Sent).catch(() => ({})) });
       return;
