@@ -6,7 +6,23 @@
   /><title>Reflashed Settings</title
   ><link rel="stylesheet" href="ui.css" />
   <body class="page">
-    <header><img src="icons/reflashed.svg" alt="" /><b>Reflashed Settings</b></header>
+    <header>
+      <img src="icons/reflashed.svg" alt="" /><b>Reflashed Settings</b>
+      <label class="theme" title="Dark theme"
+        ><input type="checkbox" id="dark" aria-label="Dark theme" />
+        <svg viewBox="0 0 17 17" aria-hidden="true">
+          <mask id="moon">
+            <rect x="-4" y="-4" width="25" height="25" fill="#fff" />
+            <circle class="bite" cx="11.2" cy="5.8" r="4.6" />
+          </mask>
+          <path
+            class="rays"
+            d="M8.5 2.6v1.2M8.5 13.2v1.2M2.6 8.5h1.2M13.2 8.5h1.2M4.3 4.3l.9.9M11.8 11.8l.9.9M12.7 4.3l-.9.9M5.2 11.8l-.9.9"
+          />
+          <circle class="disc" cx="8.5" cy="8.5" r="3.3" mask="url(#moon)" />
+        </svg>
+      </label>
+    </header>
     <main>
       <div class="warn" id="grant" hidden>
         To play Flash on web pages the extension needs your permission to work on them.

@@ -1,6 +1,7 @@
-/* Light: the green background and the colours of the design; dark: the black background with the same shapes. Pictures in extension/ui. */
+/* Light: the green background and the colours of the design; dark: the black background with the same shapes (theme.ts
+   says which). Pictures in extension/ui. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #125c2b url(ui/greenbg.webp) center top / cover fixed;
   --box: linear-gradient(#fff, #e5e5e5);
   --edge: #ccc;
@@ -16,22 +17,25 @@
   --shade: 0 2px 5px #0006;
   --opt: #fff;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0c0c0c url(ui/blackbg.webp) center top / cover fixed;
-    --box: linear-gradient(#303331, #1d1f1e);
-    --edge: #454a47;
-    --line: #111;
-    --line2: #3d423f;
-    --text: #e8f3ec;
-    --dim: #9db3a5;
-    --field: linear-gradient(#444845, #2a2d2b);
-    --field2: linear-gradient(#4e534f, #333734);
-    --fieldedge: #5a605c;
-    --arrow: url(ui/arrow_down_dark.svg);
-    --shade: 0 2px 6px #000a;
-    --opt: #2a2d2b;
-  }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0c0c0c url(ui/blackbg.webp) center top / cover fixed;
+  --box: linear-gradient(#303331, #1d1f1e);
+  --edge: #454a47;
+  --line: #111;
+  --line2: #3d423f;
+  --dim: #9db3a5;
+  --shade: 0 2px 6px #000a;
+  --opt: #2a2d2b;
+}
+/* the dark theme's controls, and in any theme those on the header, which is always dark */
+:root[data-theme='dark'],
+header {
+  --text: #e8f3ec;
+  --field: linear-gradient(#444845, #2a2d2b);
+  --field2: linear-gradient(#4e534f, #333734);
+  --fieldedge: #5a605c;
+  --arrow: url(ui/arrow_down_dark.svg);
 }
 * {
   box-sizing: border-box;
@@ -57,6 +61,13 @@ header {
   padding: 0 9px;
   background: linear-gradient(#333, #141414);
   color: #fff;
+}
+/* stays at the top while the settings scroll under it */
+.page header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  box-shadow: var(--shade);
 }
 header img {
   width: 38px;
@@ -248,9 +259,64 @@ input[type='checkbox']:checked:enabled:active::after {
 @media (prefers-reduced-motion: reduce) {
   .live input[type='checkbox'],
   .live input[type='checkbox']::before,
-  .live input[type='checkbox']::after {
+  .live input[type='checkbox']::after,
+  .live .theme svg,
+  .live .theme svg * {
     transition: none !important;
   }
+}
+/* The theme switch: a sun on its knob, which the knob carries across and turns into a crescent moon. */
+.theme {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+.theme svg {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  pointer-events: none;
+  fill: #e8930c;
+  stroke: #e8930c;
+}
+.theme .rays {
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transform-origin: 8.5px 8.5px;
+}
+.theme .disc {
+  stroke: none;
+  transform-origin: 8.5px 8.5px;
+}
+.theme .bite {
+  fill: #000;
+  stroke: none;
+  transform: translate(9px, -9px);
+}
+.theme :checked ~ svg {
+  transform: translateX(17px);
+  fill: #2f4a78;
+  stroke: #2f4a78;
+}
+.theme :checked ~ svg .rays {
+  transform: rotate(90deg) scale(0);
+}
+.theme :checked ~ svg .disc {
+  transform: scale(1.6);
+}
+.theme :checked ~ svg .bite {
+  transform: none;
+}
+.live .theme svg {
+  transition:
+    transform 0.34s cubic-bezier(0.45, 0, 0.3, 1.35),
+    fill 0.3s,
+    stroke 0.3s;
+}
+.live .theme svg * {
+  transition: transform 0.34s cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 input:disabled {
   opacity: 0.45;

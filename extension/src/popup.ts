@@ -3,6 +3,7 @@
 import { animateSwitches, byId } from './dom';
 import { CAN_USE_PAGE_WORLD } from './page-world';
 import { askForSites, getSettings, isAllowedOnSites, saveSettings, setSite } from './settings';
+import { followTheme } from './theme';
 
 /** A web page's host; '' for anything else. */
 function hostOf(address: string | undefined): string {
@@ -123,4 +124,5 @@ async function showPopup(): Promise<void> {
   }
 }
 
+followTheme();
 void showPopup();

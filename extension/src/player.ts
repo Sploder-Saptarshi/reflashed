@@ -12,6 +12,7 @@ import { byId } from './dom';
 import { errorText, makeResponse } from './messages';
 import { fetchByRules, type Requester } from './policy';
 import { getSettings } from './settings';
+import { followTheme } from './theme';
 
 /** What the address says when a page's frame shows this. */
 export interface FrameRequest {
@@ -26,6 +27,8 @@ type Movie = Parameters<ReflashedPlayer['load']>[0];
 
 let player: ReflashedPlayer | null = null;
 let originalSize = false;
+
+followTheme();
 
 const elementReady = (async () => {
   const { opts } = await getSettings();

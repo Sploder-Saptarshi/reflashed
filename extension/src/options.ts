@@ -2,6 +2,7 @@
 
 import { animateSwitches, byId } from './dom';
 import { askForSites, getSettings, isAllowedOnSites, saveSettings, setOption, setSite } from './settings';
+import { themeSwitch } from './theme';
 
 /** A field's text as an option: '' (as the site asks), true, false, a number or a text. */
 function parseOption(text: string): unknown {
@@ -85,4 +86,6 @@ async function showOptions(): Promise<void> {
   });
 }
 
+// before the settings have come: the page is never seen in the other theme
+themeSwitch(byId<HTMLInputElement>('dark'));
 void showOptions();

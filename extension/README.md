@@ -24,7 +24,8 @@ Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the 
 
 The toolbar button switches the player off everywhere or on one site and opens a movie from the computer. The settings
 page has sound, quality, stored data, camera, links and the socket proxy (`npm run socket-proxy` or websockify) for
-multiplayer games and RTMP.
+multiplayer games and RTMP. The extension's pages are light or dark as the system is, until the switch in the settings'
+header says otherwise.
 
 ## How it works
 
