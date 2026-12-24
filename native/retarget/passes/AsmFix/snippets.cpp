@@ -11,71 +11,119 @@ std::string assemblyOf(const CallInst *call) {
   return text;
 }
 
-// build a struct return value from its fields
-static Value *pack(IRBuilder<> &B, Type *T, ArrayRef<Value *> F) {
-  Value *R = PoisonValue::get(T);
-  for (unsigned i = 0; i < F.size(); i++) {
-    R = B.CreateInsertValue(R, F[i], i);
+namespace {
+
+// a struct to return, from its fields
+Value *pack(IRBuilder<> &builder, Type *type, ArrayRef<Value *> fields) {
+  Value *packed = PoisonValue::get(type);
+  for (unsigned i = 0; i < fields.size(); i++) {
+    packed = builder.CreateInsertValue(packed, fields[i], i);
   }
-  return R;
+  return packed;
 }
 
-bool replaceSnippet(CallInst *C) {
-  std::string s = assemblyOf(C);
-  IRBuilder<> B(C);
-  Type *I32 = B.getInt32Ty(), *I64 = B.getInt64Ty();
-  Value *R = nullptr;
-  if (s == "ftosis$0,$0fmrs$1,$0") {
-    // VFP float -> int with the default round-to-nearest mode; saturating, NaN -> 0
-    Value *x = C->getArgOperand(0);
-    Value *r = B.CreateIntrinsic(Intrinsic::rint, {x->getType()}, {x});
-    Value *i = B.CreateIntrinsic(Intrinsic::fptosi_sat, {I32, x->getType()}, {r});
-    R = pack(B, C->getType(), {x, i});
-  } else if (s == "smull$0,$1,$2,$3movs$0,$0,lsr#16adc$0,$0,$1,lsl#16") {
-    // 16.16 fixed-point multiply, rounded: ((a*b) >> 16) + bit 15
-    Value *p = B.CreateMul(B.CreateSExt(C->getArgOperand(0), I64), B.CreateSExt(C->getArgOperand(1), I64));
-    Value *r = B.CreateAdd(B.CreateAShr(p, 16), B.CreateAnd(B.CreateLShr(p, 15), 1));
-    R = pack(B, C->getType(), {B.CreateTrunc(r, I32), B.CreateTrunc(B.CreateAShr(p, 32), I32)});
-  } else if (s == "mov$0,sp") {
-    // the stack pointer: on wasm, the shadow stack pointer (where avmplus's stack-overflow limit is
-    // measured)
-    Value *sp = B.CreateIntrinsic(Intrinsic::stacksave, {B.getPtrTy()}, {});
-    R = B.CreatePtrToInt(sp, C->getType());
-  } else if (s == "vmov.f32s0,s0") {
-    C->eraseFromParent();
+Value *byteAt(IRBuilder<> &builder, Value *pointer, unsigned offset) {
+  return builder.CreateConstGEP1_32(builder.getInt8Ty(), pointer, offset);
+}
+
+// VFP float -> int with the default round-to-nearest mode; saturating, NaN -> 0
+Value *roundToInt(IRBuilder<> &builder, CallInst *call) {
+  Value *value = call->getArgOperand(0);
+  Value *rounded = builder.CreateIntrinsic(Intrinsic::rint, {value->getType()}, {value});
+  Value *integer = builder.CreateIntrinsic(Intrinsic::fptosi_sat, {builder.getInt32Ty(), value->getType()},
+                                           {rounded});
+  return pack(builder, call->getType(), {value, integer});
+}
+
+// 16.16 fixed-point multiply, rounded: ((a * b) >> 16) + bit 15
+Value *fixedPointMultiply(IRBuilder<> &builder, CallInst *call) {
+  Type *i32 = builder.getInt32Ty(), *i64 = builder.getInt64Ty();
+  Value *a = builder.CreateSExt(call->getArgOperand(0), i64);
+  Value *b = builder.CreateSExt(call->getArgOperand(1), i64);
+  Value *product = builder.CreateMul(a, b);
+  Value *whole = builder.CreateAShr(product, 16);
+  Value *rounding = builder.CreateAnd(builder.CreateLShr(product, 15), 1);
+  Value *result = builder.CreateAdd(whole, rounding);
+  Value *low = builder.CreateTrunc(result, i32);
+  Value *high = builder.CreateTrunc(builder.CreateAShr(product, 32), i32);
+  return pack(builder, call->getType(), {low, high});
+}
+
+// the stack pointer: on wasm, the shadow stack pointer (where avmplus's stack overflow limit is measured)
+Value *stackPointer(IRBuilder<> &builder, CallInst *call) {
+  Value *pointer = builder.CreateIntrinsic(Intrinsic::stacksave, {builder.getPtrTy()}, {});
+  return builder.CreatePtrToInt(pointer, call->getType());
+}
+
+// A 32-bit pixel b0 b1 b2 b3 becomes two words, b0 | b1 << 16 and b2 | b3 << 16, at the pointer. writesBack:
+// the pointer advances past them ("=r,r,0": pixel, pointer; otherwise "=r,=r,0,1": pointer, pixel)
+Value *expandPixel(IRBuilder<> &builder, CallInst *call, bool writesBack) {
+  Value *pointer = call->getArgOperand(writesBack ? 1 : 0);
+  Value *pixel = call->getArgOperand(writesBack ? 0 : 1);
+  Value *first = builder.CreateAnd(pixel, 0xff);
+  Value *second = builder.CreateShl(builder.CreateAnd(builder.CreateLShr(pixel, 8), 0xff), 16);
+  Value *low = builder.CreateOr(first, second);
+  Value *third = builder.CreateAnd(builder.CreateLShr(pixel, 16), 0xff);
+  Value *fourth = builder.CreateShl(builder.CreateLShr(pixel, 24), 16);
+  Value *high = builder.CreateOr(third, fourth);
+  builder.CreateStore(low, pointer);
+  builder.CreateStore(high, byteAt(builder, pointer, 4));
+  Value *after = writesBack ? byteAt(builder, pointer, 8) : pointer;
+  return call->getType()->isStructTy() ? pack(builder, call->getType(), {after, pixel}) : after;
+}
+
+// the length of the int vector at the pointer: (int)sqrtf(x * x + y * y)
+Value *vectorLength(IRBuilder<> &builder, CallInst *call) {
+  Type *i32 = builder.getInt32Ty(), *floatType = builder.getFloatTy();
+  Value *pointer = call->getArgOperand(0);
+  Value *x = builder.CreateSIToFP(builder.CreateLoad(i32, pointer), floatType);
+  Value *y = builder.CreateSIToFP(builder.CreateLoad(i32, byteAt(builder, pointer, 4)), floatType);
+  Value *xx = builder.CreateFMul(x, x);
+  Value *yy = builder.CreateFMul(y, y);
+  Value *length = builder.CreateIntrinsic(Intrinsic::sqrt, {floatType}, {builder.CreateFAdd(xx, yy)});
+  Value *integer = builder.CreateIntrinsic(Intrinsic::fptosi_sat, {i32, floatType}, {length});
+  return pack(builder, call->getType(), {pointer, integer});
+}
+
+// The assembly, as assemblyOf gives it
+const char *const RoundToInt = "ftosis$0,$0fmrs$1,$0";
+const char *const FixedPointMultiply = "smull$0,$1,$2,$3movs$0,$0,lsr#16adc$0,$0,$1,lsl#16";
+const char *const ReadStackPointer = "mov$0,sp";
+const char *const Nothing = "vmov.f32s0,s0";
+const char *const ExpandPixelAndAdvance =
+    "pkhbtr2,$1,$1,lsl#8pkhtbr3,$1,$1,asr#8uxtb16r2,r2uxtb16r3,r3,ror#8stmia$0!,{r2,r3}";
+const char *const ExpandPixel =
+    "pkhbtr3,$1,$1,lsl#8pkhtbr4,$1,$1,asr#8uxtb16r3,r3uxtb16r4,r4,ror#8stmia$0,{r3,r4}";
+const char *const VectorLength =
+    "fldss0,[$0,#0]fldss1,[$0,#4]fsitoss0,s0fsitoss1,s1fmulss0,s0,s0fmacss0,s1,s1"
+    "fsqrtss0,s0ftosizss0,s0fmrs$1,s0";
+
+}  // namespace
+
+bool replaceSnippet(CallInst *call) {
+  std::string assembly = assemblyOf(call);
+  IRBuilder<> builder(call);
+  Value *result;
+  if (assembly == Nothing) {
+    call->eraseFromParent();
     return true;
-  } else if (s == "pkhbtr2,$1,$1,lsl#8pkhtbr3,$1,$1,asr#8uxtb16r2,r2uxtb16r3,r3,ror#8stmia$0!,{r2,r3}" ||
-             s == "pkhbtr3,$1,$1,lsl#8pkhtbr4,$1,$1,asr#8uxtb16r3,r3uxtb16r4,r4,ror#8stmia$0,{r3,r4}") {
-    // expand a 32-bit pixel b0 b1 b2 b3 into two words (b0 | b1<<16, b2 | b3<<16) at the pointer
-    bool wb = s.find("$0!") != std::string::npos;
-    // "=r,r,0": args (pixel, ptr); "=r,=r,0,1": args (ptr, pixel)
-    Value *ptr = wb ? C->getArgOperand(1) : C->getArgOperand(0),
-          *x = wb ? C->getArgOperand(0) : C->getArgOperand(1);
-    Value *lo = B.CreateOr(B.CreateAnd(x, 0xff), B.CreateShl(B.CreateAnd(B.CreateLShr(x, 8), 0xff), 16));
-    Value *hi = B.CreateOr(B.CreateAnd(B.CreateLShr(x, 16), 0xff), B.CreateShl(B.CreateLShr(x, 24), 16));
-    B.CreateStore(lo, ptr);
-    B.CreateStore(hi, B.CreateConstGEP1_32(B.getInt8Ty(), ptr, 4));
-    Value *np = wb ? B.CreateConstGEP1_32(B.getInt8Ty(), ptr, 8) : ptr;
-    if (C->getType()->isStructTy()) {
-      R = pack(B, C->getType(), {np, x});
-    } else {
-      R = np;
-    }
-  } else if (s == "fldss0,[$0,#0]fldss1,[$0,#4]fsitoss0,s0fsitoss1,s1fmulss0,s0,s0fmacss0,s1,s1fsqrtss0,"
-                  "s0ftosizss0,s0fmrs$1,s0") {
-    // integer length of an int vector at ptr: (int)sqrtf(x*x + y*y), truncated
-    Value *ptr = C->getArgOperand(0);
-    Type *F = B.getFloatTy();
-    Value *x = B.CreateSIToFP(B.CreateLoad(I32, ptr), F),
-          *y = B.CreateSIToFP(B.CreateLoad(I32, B.CreateConstGEP1_32(B.getInt8Ty(), ptr, 4)), F);
-    Value *q = B.CreateIntrinsic(Intrinsic::sqrt, {F},
-                                 {B.CreateFAdd(B.CreateFMul(x, x), B.CreateFMul(y, y))});
-    Value *i = B.CreateIntrinsic(Intrinsic::fptosi_sat, {I32, F}, {q});
-    R = pack(B, C->getType(), {ptr, i});
+  }
+  if (assembly == RoundToInt) {
+    result = roundToInt(builder, call);
+  } else if (assembly == FixedPointMultiply) {
+    result = fixedPointMultiply(builder, call);
+  } else if (assembly == ReadStackPointer) {
+    result = stackPointer(builder, call);
+  } else if (assembly == ExpandPixelAndAdvance) {
+    result = expandPixel(builder, call, true);
+  } else if (assembly == ExpandPixel) {
+    result = expandPixel(builder, call, false);
+  } else if (assembly == VectorLength) {
+    result = vectorLength(builder, call);
   } else {
     return false;
   }
-  C->replaceAllUsesWith(R);
-  C->eraseFromParent();
+  call->replaceAllUsesWith(result);
+  call->eraseFromParent();
   return true;
 }
