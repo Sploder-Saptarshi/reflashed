@@ -253,6 +253,27 @@ class FunctionLifter {
 
   static unsigned bits(Type *T) { return T->isIntegerTy() ? T->getIntegerBitWidth() : 64; }
 
+  void createState(BasicBlock *Entry);
+  std::map<uint64_t, State> findStates(BasicBlock *Entry);
+  void typeBlock(uint64_t A, const State &AtStart);
+  void removeScratchBlocks(BasicBlock *Entry);
+  void emitFunction(const std::map<uint64_t, State> &Ins);
+  void checkObjectSizes();
+  void checkPreservedRegisters(const Insn &In, const std::optional<Memory> &Mem);
+  void branch(const Insn &In);
+  void jumpThroughTable(const Insn &In);
+  void directCall(const Insn &In);
+  void indirectCall();
+  void pageAddress(const Insn &In);
+  void nearAddress(const Insn &In);
+  void moveWide(const Insn &In);
+  void bitfield(const Insn &In);
+  void shiftByRegister(const Insn &In);
+  void conditionalSelect(const Insn &In);
+  bool followAddress(Reg D, Reg N, const Val &VA, int64_t Delta);
+  void setArithmeticFlags(bool Add, bool Arith, Value *A, Value *Y, Value *R);
+  Val indexPointer(const Insn &In, StringRef Op, Value *A, const Val &VA, const Val &VM, Reg M, bool Plain,
+                   Value *&R);
   void enter();
   void alu(const Insn &In);
   void memoryAccess(const Insn &In, const Memory &Mem);
