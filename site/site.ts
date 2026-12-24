@@ -26,7 +26,8 @@ demo?.addEventListener(
   true, // the player's events do not bubble
 );
 // the visitor's own movie plays in the same window
-const player = () => demo?.querySelector<ReflashedPlayer>('reflashed-player');
+// (by its place, not its tag: see site.css)
+const player = () => demo?.querySelector('.screen')?.firstElementChild as ReflashedPlayer | null;
 const pick = document.querySelector<HTMLInputElement>('input[type=file]');
 document.querySelector('.open')?.addEventListener('click', () => pick?.click());
 pick?.addEventListener('change', () => {

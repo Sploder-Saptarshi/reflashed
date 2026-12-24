@@ -237,33 +237,30 @@
   height: 1.2em;
   vertical-align: -0.25em;
 }
-.flash {
+/* R, G and B take the colours of the three names above them */
+.flash,
+.rgb span:nth-child(1) {
   color: #b80f17;
 }
-.ruffle {
+.ruffle,
+.rgb span:nth-child(3) {
   color: #2f4c8c;
 }
-.ours {
+.ours,
+.rgb span:nth-child(2) {
   color: #0a8030;
 }
-:root[data-theme='dark'] .flash {
+:root[data-theme='dark'] .flash,
+:root[data-theme='dark'] .rgb span:nth-child(1) {
   color: #ff7a7f;
 }
-:root[data-theme='dark'] .ruffle {
+:root[data-theme='dark'] .ruffle,
+:root[data-theme='dark'] .rgb span:nth-child(3) {
   color: #9bbaff;
 }
-:root[data-theme='dark'] .ours {
+:root[data-theme='dark'] .ours,
+:root[data-theme='dark'] .rgb span:nth-child(2) {
   color: #5cff8f;
-}
-/* the pure primaries, on purpose */
-.rgb span:nth-child(1) {
-  color: #f00;
-}
-.rgb span:nth-child(2) {
-  color: #0f0;
-}
-.rgb span:nth-child(3) {
-  color: #00f;
 }
 .beside {
   display: flex;
@@ -302,7 +299,8 @@ figcaption {
   overflow: hidden;
   background: #000;
 }
-.demo reflashed-player {
+/* whatever its tag: the extension and the userscript put a ruffle-embed there where the page shows a sign of Ruffle */
+.demo .screen > * {
   position: absolute;
   inset: 0;
   /* the player takes its markup's size as its style */

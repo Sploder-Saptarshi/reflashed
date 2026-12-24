@@ -122,6 +122,17 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
     .poll(() => player.evaluate((one) => (one as ReflashedPlayer).state), { timeout: 30_000 })
     .toBe('running');
 
+  // the extension's and the userscript's player may have another tag, and fills the window all the same
+  const filled = await page.evaluate(() => {
+    const screen = document.querySelector('.demo .screen')!;
+    const other = document.createElement('ruffle-embed');
+    screen.append(other);
+    const sizes = [other.getBoundingClientRect().width, screen.getBoundingClientRect().width];
+    other.remove();
+    return sizes;
+  });
+  expect(filled[0]).toBeCloseTo(filled[1], 0);
+
   // a file of the repository, which its ignored zips are not
   expect(execFileSync('git', ['ls-files', 'site/downloads'], { encoding: 'utf8' })).toContain('branding.zip');
 
