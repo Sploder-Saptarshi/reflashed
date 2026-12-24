@@ -7,7 +7,7 @@ Classes, versions, domains, numbers, time limits, Workers, Pixel Bender: where A
 **APIs.** ContextMenu, ContextMenuItem, ContextMenuBuiltInItems and NativeMenuItem.enabled are AS3 stubs in AIR's
 avmglue ABC: native/as3-api/patch_avmglue.py makes 31 of their methods native (platform/page/context_menu_classes.c),
 with real constructors. Relative URLLoader/Loader paths resolve against app:/ (the bundle): a bundle miss is fetched
-next to the SWF (platform/system/file_system.c -> host_bundle_fetch). Sockets fail as on a machine with no network
+next to the SWF (platform/system/web_files.c -> host_bundle_fetch). Sockets fail as on a machine with no network
 (connect thread run inline: the page has no threads); AVCaptureDevice reports no devices.
 
 ## Application domains, and the API web movies see

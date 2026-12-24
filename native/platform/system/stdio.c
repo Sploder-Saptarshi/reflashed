@@ -1,152 +1,135 @@
 // stdio over the file descriptors. Darwin's FILE is opaque to AIR's code: it calls the functions.
 #include "file_system.h"
 
-typedef struct vfile {
-  int fd, eof, err, ungot;
-} vfile;
+typedef struct {
+  int fd;
+} FILE;
 
-static vfile f_out = {1}, f_errv = {2}, f_in = {0};
-vfile *__stdoutp = &f_out, *__stderrp = &f_errv, *__stdinp = &f_in;
+static FILE standard[] = {{0}, {1}, {2}};
+FILE *__stdinp = &standard[0], *__stdoutp = &standard[1], *__stderrp = &standard[2];
 
-static int mode_flags(const char *m) {
-  int plus = 0;
-  for (const char *q = m; *q; q++) {
-    if (*q == '+') {
-      plus = 1;
-    }
-  }
-  if (m[0] == 'r') {
-    return plus ? O_RDWR : O_RDONLY;
-  }
-  if (m[0] == 'w') {
-    return (plus ? O_RDWR : O_WRONLY) | O_CREAT | O_TRUNC;
-  }
-  return (plus ? O_RDWR : O_WRONLY) | O_CREAT | O_APPEND;
+static _Bool is_standard(const FILE *stream) {
+  return stream->fd <= 2;
 }
 
-vfile *fopen(const char *p, const char *m) {
-  int fd = open(p, mode_flags(m));
+static int flags_of(const char *mode) {
+  _Bool updates = strchr(mode, '+') != NULL;
+  int access = updates ? O_RDWR : O_WRONLY;
+  switch (mode[0]) {
+  case 'r': return updates ? O_RDWR : O_RDONLY;
+  case 'w': return access | O_CREAT | O_TRUNC;
+  default: return access | O_CREAT | O_APPEND;
+  }
+}
+
+FILE *fdopen(int fd, const char *mode) {
+  (void)mode;
+  FILE *stream = calloc(1, sizeof *stream);
+  stream->fd = fd;
+  return stream;
+}
+
+FILE *fopen(const char *path, const char *mode) {
+  int fd = open(path, flags_of(mode));
+  return fd < 0 ? NULL : fdopen(fd, mode);
+}
+
+FILE *_fopen(const char *path, const char *mode) {
+  return fopen(path, mode);
+}
+
+FILE *freopen(const char *path, const char *mode, FILE *stream) {
+  if (stream && !is_standard(stream)) {
+    close(stream->fd);
+  }
+  int fd = open(path, flags_of(mode));
   if (fd < 0) {
-    return 0;
+    return NULL;
   }
-  vfile *f = calloc(1, sizeof *f);
-  f->fd = fd;
-  f->ungot = -1;
-  return f;
-}
-
-vfile *_fopen(const char *p, const char *m) {
-  return fopen(p, m);
-}
-
-vfile *fdopen(int fd, const char *m) {
-  (void)m;
-  vfile *f = calloc(1, sizeof *f);
-  f->fd = fd;
-  f->ungot = -1;
-  return f;
-}
-
-vfile *freopen(const char *p, const char *m, vfile *f) {
-  if (f && f->fd > 2) {
-    close(f->fd);
+  if (!stream) {
+    return fdopen(fd, mode);
   }
-  int fd = open(p, mode_flags(m));
-  if (fd < 0) {
-    return 0;
-  }
-  if (!f) {
-    f = calloc(1, sizeof *f);
-  }
-  f->fd = fd;
-  f->eof = 0;
-  f->ungot = -1;
-  return f;
+  stream->fd = fd;
+  return stream;
 }
 
-vfile *_freopen(const char *p, const char *m, vfile *f) {
-  return freopen(p, m, f);
+FILE *_freopen(const char *path, const char *mode, FILE *stream) {
+  return freopen(path, mode, stream);
 }
 
-int fclose(vfile *f) {
-  if (!f) {
+int fclose(FILE *stream) {
+  if (!stream) {
     return -1;
   }
-  if (f->fd > 2) {
-    close(f->fd);
+  if (!is_standard(stream)) {
+    close(stream->fd);
   }
-  if (f != &f_out && f != &f_errv && f != &f_in) {
-    free(f);
-  }
-  return 0;
-}
-
-size_t fread(void *b, size_t a, size_t c, vfile *f) {
-  if (!f || !a) {
-    return 0;
-  }
-  long n = read(f->fd, b, a * c);
-  if (n <= 0) {
-    f->eof = 1;
-    return 0;
-  }
-  if ((size_t)n < a * c) {
-    f->eof = 1;
-  }
-  return (size_t)n / a;
-}
-
-size_t fwrite(const void *b, size_t a, size_t c, vfile *f) {
-  if (!f) {
-    return 0;
-  }
-  long n = write(f->fd, b, a * c);
-  return n < 0 ? 0 : (size_t)n / (a ? a : 1);
-}
-
-size_t _fwrite(const void *b, size_t a, size_t c, vfile *f) {
-  return fwrite(b, a, c, f);
-}
-
-int fflush(vfile *f) {
-  if (f && f->fd > 2) {
-    fsync(f->fd);
+  _Bool is_ours = stream >= standard && stream < standard + 3;
+  if (!is_ours) {
+    free(stream);
   }
   return 0;
 }
 
-int fputc(int c, vfile *f) {
-  unsigned char ch = (unsigned char)c;
-  return fwrite(&ch, 1, 1, f) == 1 ? c : -1;
+size_t fread(void *to, size_t size, size_t count, FILE *stream) {
+  if (!stream || !size) {
+    return 0;
+  }
+  long length = read(stream->fd, to, size * count);
+  return length <= 0 ? 0 : (size_t)length / size;
 }
 
-int fputs(const char *s, vfile *f) {
-  return fwrite(s, 1, strlen(s), f) ? 0 : -1;
+size_t fwrite(const void *from, size_t size, size_t count, FILE *stream) {
+  if (!stream || !size) {
+    return 0;
+  }
+  long length = write(stream->fd, from, size * count);
+  return length < 0 ? 0 : (size_t)length / size;
 }
 
-int _fputs(const char *s, vfile *f) {
-  return fputs(s, f);
+size_t _fwrite(const void *from, size_t size, size_t count, FILE *stream) {
+  return fwrite(from, size, count, stream);
 }
 
-int vfprintf(vfile *f, const char *fmt, va_list ap) {
-  char b[4096];
-  int n = vsnprintf(b, sizeof b, fmt, ap);
-  fwrite(b, 1, n < (int)sizeof b ? n : (int)sizeof b - 1, f);
-  return n;
+int fflush(FILE *stream) {
+  if (stream && !is_standard(stream)) {
+    fsync(stream->fd);
+  }
+  return 0;
 }
 
-int fprintf(vfile *f, const char *fmt, ...) {
-  va_list ap;
-  va_start(ap, fmt);
-  int n = vfprintf(f, fmt, ap);
-  va_end(ap);
-  return n;
+int fputc(int character, FILE *stream) {
+  unsigned char byte = (unsigned char)character;
+  return fwrite(&byte, 1, 1, stream) == 1 ? character : -1;
 }
 
-int setvbuf(vfile *f, char *b, int m, size_t s) {
-  (void)f;
-  (void)b;
-  (void)m;
-  (void)s;
+int fputs(const char *text, FILE *stream) {
+  return fwrite(text, 1, strlen(text), stream) ? 0 : -1;
+}
+
+int _fputs(const char *text, FILE *stream) {
+  return fputs(text, stream);
+}
+
+int vfprintf(FILE *stream, const char *format, va_list arguments) {
+  char text[4096];
+  int length = vsnprintf(text, sizeof text, format, arguments);
+  fwrite(text, 1, length < (int)sizeof text ? length : (int)sizeof text - 1, stream);
+  return length;
+}
+
+int fprintf(FILE *stream, const char *format, ...) {
+  va_list arguments;
+  va_start(arguments, format);
+  int length = vfprintf(stream, format, arguments);
+  va_end(arguments);
+  return length;
+}
+
+int setvbuf(FILE *stream, char *buffer, int mode, size_t size) {
+  (void)stream;
+  (void)buffer;
+  (void)mode;
+  (void)size;
   return 0;
 }
