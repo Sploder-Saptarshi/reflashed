@@ -57,6 +57,9 @@ const READY_STATES: Record<PlayerState, number> = {
   error: -1,
 };
 
+/** The water goes up in 0.4 s (player-element.css) and stands a moment. */
+const FILL_MS = 500;
+
 export class ReflashedPlayer extends FlashPluginElement {
   state: PlayerState = 'idle';
   /** The running player. */
@@ -357,7 +360,20 @@ export class ReflashedPlayer extends FlashPluginElement {
     if (this.option('showLoading') === false) {
       this._screen.hideAll();
     } else {
-      this._screen.show('load', message, download ? describeDownload(download) : '', load.fraction);
+      // the water is full when the movie is about to start: that takes no time anyone can measure
+      const water = load.stage === 'start' ? 1 : load.fraction;
+      this._screen.show('load', message, download ? describeDownload(download) : '', water);
+    }
+  }
+
+  /**
+   * Waits for the water to be seen at the top. The engine's start can take a few milliseconds where all is at hand (the
+   * extension), and the screen would be gone with the glass half full.
+   */
+  private async _filled(): Promise<void> {
+    const unseen = this.option('showLoading') === false || document.hidden || this.offsetWidth < 16;
+    if (!unseen) {
+      await new Promise((resolve) => setTimeout(resolve, FILL_MS));
     }
   }
 
@@ -585,6 +601,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     const view = this._size.measureForStart();
     const [wasm, sigs] = await Promise.all([loadWasm(), loadGlSignatures(), loadPlayerScript()]);
     this._progress('start');
+    await this._filled();
 
     const player = await window.ReflashedEngine!.start(canvas, {
       swf: bytes,

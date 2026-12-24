@@ -151,6 +151,10 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 - **The art is inline SVG** (svgo, with `prefixIds`: they would all use the same ids), so a page's
   Content-Security-Policy cannot refuse it. Only the tint is a `data:` picture; without it the screen is black. It was a
   418 KB PNG: the WebP is 49 KB and no channel is more than 3 off, over black.
+- At the start stage the water is drawn full, and the start waits 0.5 s (`FILL_MS`): where all is at hand, as in the
+  extension, the screen would else be gone with the glass half full.
+- Where the loading ends on the play button (`.landed`), the water runs out, the triangle springs back and the orb
+  bounces and sends out a ring.
 - `showLoading: false` takes away the loading screen only. Errors and the play button show.
 - **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a
   browser does not say how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start

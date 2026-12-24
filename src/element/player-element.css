@@ -69,7 +69,7 @@ canvas {
 }
 .ov.first .btn,
 .ov.first .txt {
-  animation: in 0.25s 0.12s both;
+  animation: in 0.15s both;
 }
 @keyframes in {
   from {
@@ -105,6 +105,43 @@ canvas {
   }
   to {
     transform: scaleY(1.2);
+  }
+}
+/* The end of the loading: the orb dips, bounces, and sends one ring out. */
+.ov.landed .btn {
+  animation: land 0.6s 0.1s ease-out;
+}
+.ov.landed .btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid #94ffb8;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #46ff9a;
+  pointer-events: none;
+  animation: burst 0.7s 0.3s ease-out both;
+}
+@keyframes land {
+  25% {
+    transform: scale(0.88);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  80% {
+    transform: scale(0.97);
+  }
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
   }
 }
 @keyframes pulse {
@@ -272,11 +309,11 @@ svg {
 }
 .btn .level {
   transform: translateY(100%);
-  transition: transform 0.3s;
+  transition: transform 0.4s ease-in-out;
 }
 .btn .deep {
   transform: translateY(-100%);
-  transition: transform 0.3s;
+  transition: transform 0.4s ease-in-out;
 }
 .btn .fizz {
   overflow: hidden; /* at the surface a bubble is gone */
@@ -343,10 +380,14 @@ svg {
 .btn .mark {
   transition:
     filter 0.15s,
-    opacity 0.25s,
-    transform 0.4s cubic-bezier(0.5, -0.4, 0.7, 1);
+    opacity 0.2s 0.15s,
+    transform 0.55s 0.15s cubic-bezier(0.3, 1.9, 0.5, 1); /* springs back, past its place and then into it */
 }
 .ov.load .btn .mark {
+  transition:
+    filter 0.15s,
+    opacity 0.25s,
+    transform 0.4s cubic-bezier(0.5, -0.4, 0.7, 1);
   opacity: 0;
   transform: rotate(120deg) scale(0);
 }
@@ -429,6 +470,7 @@ svg {
   .ov .scr,
   .btn,
   .btn .mark,
+  .ov.load .btn .mark,
   .btn .water,
   .btn .spin,
   .btn .glass,
@@ -436,7 +478,9 @@ svg {
   .btn .deep,
   .btn .wave,
   .btn .swell,
-  .btn .bubble {
+  .btn .bubble,
+  .ov.landed .btn,
+  .ov.landed .btn::after {
     animation: none !important;
     transition: none;
   }

@@ -138,6 +138,8 @@ export function drawScreen(
   detail: string,
   fraction: number,
 ): void {
+  const fresh = screen.hidden; // nothing of it has been seen
+
   const find = <T extends Element = HTMLElement>(selector: string) => screen.querySelector<T>(selector)!;
 
   if (!screen.firstChild) {
@@ -148,7 +150,13 @@ export function drawScreen(
   }
 
   if (!screen.classList.contains(mode) || screen.classList.contains('out')) {
-    screen.className = 'ov ' + mode + (mode === 'load' && screen.hidden ? ' first' : '');
+    // the play button that the loading ends in arrives with a bounce (player-element.css)
+    const landing = mode === 'play' && !screen.hidden && screen.classList.contains('load');
+    screen.className =
+      'ov ' +
+      mode +
+      (mode === 'load' && (fresh || screen.classList.contains('first')) ? ' first' : '') +
+      (landing ? ' landed' : '');
   }
 
   // while loading the second line always says something, so that nothing moves when it does
@@ -172,12 +180,21 @@ export function drawScreen(
   if (mode === 'load') {
     // the surface stands as high in the glass as the start has come
     const down = (1 - fraction) * 100;
+    if (fresh) {
+      // from an empty glass, also where the movie was at hand: a transition needs a state to start from
+      find('.level').style.transform = 'translateY(100%)';
+      find('.deep').style.transform = 'translateY(-100%)';
+      void find('.level').offsetWidth;
+    }
+
     find('.level').style.transform = `translateY(${down}%)`;
     find('.deep').style.transform = `translateY(${-down}%)`; // the bubbles' way stays where the glass is
     spot.setAttribute('role', 'progressbar');
     spot.setAttribute('aria-label', title);
     spot.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
   } else {
+    find('.level').style.transform = 'translateY(100%)'; // it runs out
+    find('.deep').style.transform = 'translateY(-100%)';
     for (const name of ['role', 'aria-label', 'aria-valuenow']) {
       spot.removeAttribute(name);
     }
