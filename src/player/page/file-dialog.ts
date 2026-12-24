@@ -49,17 +49,22 @@ function toAccept({ filters }: FileQuery): string {
   return extensions.every(Boolean) ? extensions.join(',') : '';
 }
 
+/** Those whose dialog is open: the browser drops an <input> that nothing refers to, and its dialog's answer with it. */
+const openInputs = new Set<HTMLInputElement>();
+
 async function pickFiles(query: FileQuery): Promise<PickedFile[]> {
   const input = document.createElement('input');
   input.type = 'file';
   input.multiple = query.kind === 'multiple';
   input.accept = toAccept(query);
 
+  openInputs.add(input);
   const files = await new Promise<File[]>((resolve) => {
     input.onchange = () => resolve([...input.files!]);
     input.oncancel = () => resolve([]);
     input.click();
   });
+  openInputs.delete(input);
 
   return Promise.all(
     files.map(async (file) => ({

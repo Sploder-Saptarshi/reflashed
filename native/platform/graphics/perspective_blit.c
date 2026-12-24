@@ -1,140 +1,170 @@
 // 3D display objects: the perspective bitmap blit (CRaster::Blt32Perspective) for the case movies use most,
-// smooth (bilinear) and not repeated, four pixels at a time in wasm SIMD128. raster.bc's own
-// function, renamed air_orig_Blt32Perspective by native/retarget/ir-patches.txt, still does the other
-// cases. What it computes, as the original's C path:
-//   per pixel u = rint(x / w), v = rint(y / w) (16.16 source coordinates), clamped to [0, umax] and [0,
-//   vmax]; the 2 x 2 source pixels at (u >> 16, v >> 16) mixed by the fractions fx = (u >> 8) & 255, fy = (v
-//   >> 8) & 255: top = p00 * (256 - fx) + p01 * fx, bottom likewise one row down, out = (top * (256 - fy) +
-//   bottom * fy) >> 16 (each channel, into 16-bit RGBI); the blit stops at the first pixel whose next source
-//   row is not before `end` (after it, for a negative stride); x, y, w step by dx, dy, dw and are stored
-// back. The original steps x, y, w one float add a pixel; here four lanes step by 4 dx (a rounding difference
-// far below a source pixel: the coordinates are 16.16 fixed point). Two pixels whose source pixels are all
-// transparent (0) give 0 without the arithmetic: 3D objects' bitmaps are often mostly empty. The C path ran
-// at about 11 ns a pixel, the NEON path as SIMD128 at about 5.5 and this one at about 3 (less on empty
-// source).
+// smooth (bilinear) and not repeated, four pixels at a time. AIR's own (air_orig_Blt32Perspective,
+// native/retarget/ir-patches.txt) still does the other cases.
+//
+// For each pixel, u = rint(x / w) and v = rint(y / w) are 16.16 coordinates in the source, kept in [0, max_u]
+// and [0, max_v]. The 2 x 2 source pixels from (u >> 16, v >> 16) on are mixed by the next 8 bits of u and v:
+//   top = left * (256 - fraction_u) + right * fraction_u, bottom likewise one row down
+//   output = (top * (256 - fraction_v) + bottom * fraction_v) >> 16, each channel, into an RGBI
+// It stops at the first pixel whose next source row is not before `end` (after it, for a negative stride),
+// and stores where it is.
+//
+// AIR adds dx, dy and dw for every pixel, and this 4 dx for four: a rounding difference far below a source
+// pixel. Two pixels whose source pixels are all transparent give 0 without the arithmetic, as 3D objects'
+// bitmaps are often mostly empty. AIR's C path took about 11 ns a pixel, its NEON path as SIMD128 about 5.5,
+// this one about 3 or less.
+#include <stdint.h>
 #include <wasm_simd128.h>
 #include "../../air-names.h"
 
-// PerspectiveStepperLocal (armv7)
-typedef struct {
-  float x, y, w, pad, dx, dy, dw, pad2;
-  int umax, vmax;
+typedef struct {  // PerspectiveStepperLocal (armv7)
+  float x, y, w, unused_1;
+  float dx, dy, dw, unused_2;
+  int max_u, max_v;
 } Stepper;
 
-void air_orig_Blt32Perspective(Stepper *st, const unsigned char *src, int stride, unsigned n, void *dst,
-                               _Bool smooth, _Bool repeat, const unsigned char *end);
+enum { OUTPUT_SIZE = 8 };  // an RGBI's bytes
 
-static inline v128_t pair(const unsigned char *pa, const unsigned char *pb) {
-  return wasm_v128_load64_lane(pb, wasm_v128_load64_zero(pa), 1);
+void air_orig_Blt32Perspective(Stepper *stepper, const uint8_t *source, int stride, unsigned count,
+                               void *output, _Bool is_smooth, _Bool is_repeated, const uint8_t *end);
+
+// ---- Mixing
+
+// Eight factors: a pixel's four channels on the left (or top), then on the right (or bottom)
+#define FACTORS(near, far, pixel)                                                                    \
+  wasm_i16x8_shuffle(near, far, 2 * (pixel), 2 * (pixel), 2 * (pixel), 2 * (pixel), 2 * (pixel) + 8, \
+                     2 * (pixel) + 8, 2 * (pixel) + 8, 2 * (pixel) + 8)
+
+typedef struct {
+  v128_t horizontal, vertical;
+} Factors;
+
+static inline v128_t load_two(const uint8_t *first, const uint8_t *second) {
+  return wasm_v128_load64_lane(second, wasm_v128_load64_zero(first), 1);
 }
 
-// one pixel pair: rows r0 = [a00 a01 b00 b01], r1 = [a10 a11 b10 b11] (bytes); wx/wy: [256-f x4, f x4] for a
-// and b
-static inline v128_t mix2(v128_t r0, v128_t r1, v128_t wxa, v128_t wxb, v128_t wya, v128_t wyb) {
-  v128_t a0 = wasm_i16x8_mul(wasm_u16x8_extend_low_u8x16(r0), wxa),
-         b0 = wasm_i16x8_mul(wasm_u16x8_extend_high_u8x16(r0), wxb);
-  v128_t a1 = wasm_i16x8_mul(wasm_u16x8_extend_low_u8x16(r1), wxa),
-         b1 = wasm_i16x8_mul(wasm_u16x8_extend_high_u8x16(r1), wxb);
-  // [topA, botA]
-  v128_t ta = wasm_i16x8_add(wasm_i16x8_shuffle(a0, a1, 0, 1, 2, 3, 8, 9, 10, 11),
-                             wasm_i16x8_shuffle(a0, a1, 4, 5, 6, 7, 12, 13, 14, 15));
-  v128_t tb = wasm_i16x8_add(wasm_i16x8_shuffle(b0, b1, 0, 1, 2, 3, 8, 9, 10, 11),
-                             wasm_i16x8_shuffle(b0, b1, 4, 5, 6, 7, 12, 13, 14, 15));
-  v128_t ra = wasm_u32x4_shr(
-      wasm_i32x4_add(wasm_u32x4_extmul_low_u16x8(ta, wya), wasm_u32x4_extmul_high_u16x8(ta, wya)), 16);
-  v128_t rb = wasm_u32x4_shr(
-      wasm_i32x4_add(wasm_u32x4_extmul_low_u16x8(tb, wyb), wasm_u32x4_extmul_high_u16x8(tb, wyb)), 16);
-  return wasm_u16x8_narrow_i32x4(ra, rb);
+// `top` and `bottom`: 16 bits a channel, the left pixel's four and the right's
+static inline v128_t mix(v128_t top, v128_t bottom, Factors by) {
+  top = wasm_i16x8_mul(top, by.horizontal);
+  bottom = wasm_i16x8_mul(bottom, by.horizontal);
+  v128_t rows = wasm_i16x8_add(wasm_i64x2_shuffle(top, bottom, 0, 2), wasm_i64x2_shuffle(top, bottom, 1, 3));
+  v128_t sum = wasm_i32x4_add(wasm_u32x4_extmul_low_u16x8(rows, by.vertical),
+                              wasm_u32x4_extmul_high_u16x8(rows, by.vertical));
+  return wasm_u32x4_shr(sum, 16);
 }
 
-void CRaster_Blt32Perspective(Stepper *st, const unsigned char *src, int stride, unsigned n, void *dst,
-                              _Bool smooth, _Bool repeat, const unsigned char *end) {
-  if (!smooth || repeat) {
-    air_orig_Blt32Perspective(st, src, stride, n, dst, smooth, repeat, end);
+// Two output pixels from the two source pixels that each has in both rows
+static inline v128_t mix_two(v128_t top, v128_t bottom, Factors first, Factors second) {
+  return wasm_u16x8_narrow_i32x4(
+      mix(wasm_u16x8_extend_low_u8x16(top), wasm_u16x8_extend_low_u8x16(bottom), first),
+      mix(wasm_u16x8_extend_high_u8x16(top), wasm_u16x8_extend_high_u8x16(bottom), second));
+}
+
+static inline v128_t mix_two_unless_empty(v128_t top, v128_t bottom, Factors first, Factors second) {
+  if (!wasm_v128_any_true(wasm_v128_or(top, bottom))) {
+    return wasm_i32x4_const_splat(0);
+  }
+  return mix_two(top, bottom, first, second);
+}
+
+// ---- Stepping
+
+typedef struct {
+  v128_t x, y, w;
+} Position;
+
+static inline v128_t four_steps(float from, float step) {
+  return wasm_f32x4_make(from, from + step, from + 2 * step, from + 3 * step);
+}
+
+// 16.16
+static inline v128_t source_coordinate(v128_t position, v128_t inverse_w, v128_t max) {
+  v128_t whole = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(wasm_f32x4_mul(position, inverse_w)));
+  return wasm_i32x4_max(wasm_i32x4_min(whole, max), wasm_i32x4_const_splat(0));
+}
+
+static inline v128_t fraction_of(v128_t coordinate) {
+  return wasm_v128_and(wasm_u32x4_shr(coordinate, 8), wasm_i32x4_const_splat(255));
+}
+
+static inline v128_t rest_of(v128_t fraction) {
+  return wasm_i32x4_sub(wasm_i32x4_const_splat(256), fraction);
+}
+
+static void store_position(Stepper *stepper, const Position *at, unsigned pixel) {
+  float x[4], y[4], w[4];
+  wasm_v128_store(x, at->x);
+  wasm_v128_store(y, at->y);
+  wasm_v128_store(w, at->w);
+  stepper->x = x[pixel];
+  stepper->y = y[pixel];
+  stepper->w = w[pixel];
+}
+
+void CRaster_Blt32Perspective(Stepper *stepper, const uint8_t *source, int stride, unsigned count,
+                              void *output, _Bool is_smooth, _Bool is_repeated, const uint8_t *end) {
+  if (!is_smooth || is_repeated) {
+    air_orig_Blt32Perspective(stepper, source, stride, count, output, is_smooth, is_repeated, end);
     return;
   }
-  const float dx = st->dx, dy = st->dy, dw = st->dw;
-  v128_t X = wasm_f32x4_make(st->x, st->x + dx, st->x + 2 * dx, st->x + 3 * dx),
-         DX = wasm_f32x4_splat(4 * dx);
-  v128_t Y = wasm_f32x4_make(st->y, st->y + dy, st->y + 2 * dy, st->y + 3 * dy),
-         DY = wasm_f32x4_splat(4 * dy);
-  v128_t W = wasm_f32x4_make(st->w, st->w + dw, st->w + 2 * dw, st->w + 3 * dw),
-         DW = wasm_f32x4_splat(4 * dw);
-  const v128_t umax = wasm_i32x4_splat(st->umax), vmax = wasm_i32x4_splat(st->vmax),
-               zero = wasm_i32x4_splat(0), one = wasm_f32x4_splat(1.0f);
-  const v128_t m255 = wasm_i32x4_splat(255), k256 = wasm_i32x4_splat(256), S = wasm_i32x4_splat(stride),
-               m4 = wasm_i32x4_splat(-4);
-  unsigned char *out = dst;
-  unsigned done = 0;
-  while (done < n) {
-    v128_t inv = wasm_f32x4_div(one, W);
-    v128_t U = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(wasm_f32x4_mul(X, inv)));
-    v128_t V = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(wasm_f32x4_mul(Y, inv)));
-    U = wasm_i32x4_max(wasm_i32x4_min(U, umax), zero);
-    V = wasm_i32x4_max(wasm_i32x4_min(V, vmax), zero);
-    v128_t OFF = wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_shr(V, 16), S),
-                                wasm_v128_and(wasm_i32x4_shr(U, 14), m4));
-    const unsigned char *p0 = src + wasm_i32x4_extract_lane(OFF, 0),
-                        *p1 = src + wasm_i32x4_extract_lane(OFF, 1);
-    const unsigned char *p2 = src + wasm_i32x4_extract_lane(OFF, 2),
-                        *p3 = src + wasm_i32x4_extract_lane(OFF, 3);
-    v128_t F = wasm_v128_and(wasm_u32x4_shr(U, 8), m255), G = wasm_i32x4_sub(k256, F);  // fx, 256 - fx
-    v128_t FY = wasm_v128_and(wasm_u32x4_shr(V, 8), m255), GY = wasm_i32x4_sub(k256, FY);
-    const unsigned char *pp[4] = {p0, p1, p2, p3};
-    unsigned k = n - done < 4 ? n - done : 4, ok = k;
-    for (unsigned i = 0; i < k; i++) {
-      const unsigned char *q = pp[i] + stride;
-      if (stride > 0 ? !(q < end) : !(q > end)) {
-        ok = i;
-        break;
-      }
+  Position at = {
+      four_steps(stepper->x, stepper->dx),
+      four_steps(stepper->y, stepper->dy),
+      four_steps(stepper->w, stepper->dw),
+  };
+  const Position step = {
+      wasm_f32x4_splat(4 * stepper->dx),
+      wasm_f32x4_splat(4 * stepper->dy),
+      wasm_f32x4_splat(4 * stepper->dw),
+  };
+  const v128_t max_u = wasm_i32x4_splat(stepper->max_u), max_v = wasm_i32x4_splat(stepper->max_v);
+  const v128_t strides = wasm_i32x4_splat(stride);
+
+  uint8_t *out = output;
+  for (unsigned done = 0; done < count; done += 4) {
+    v128_t inverse_w = wasm_f32x4_div(wasm_f32x4_const_splat(1), at.w);
+    v128_t u = source_coordinate(at.x, inverse_w, max_u), v = source_coordinate(at.y, inverse_w, max_v);
+    v128_t offsets = wasm_i32x4_add(wasm_i32x4_mul(wasm_i32x4_shr(v, 16), strides),
+                                    wasm_i32x4_shl(wasm_i32x4_shr(u, 16), 2));
+    const uint8_t *top[4] = {
+        source + wasm_i32x4_extract_lane(offsets, 0),
+        source + wasm_i32x4_extract_lane(offsets, 1),
+        source + wasm_i32x4_extract_lane(offsets, 2),
+        source + wasm_i32x4_extract_lane(offsets, 3),
+    };
+    v128_t right = fraction_of(u), left = rest_of(right), lower = fraction_of(v), upper = rest_of(lower);
+    const Factors factors[4] = {
+        {FACTORS(left, right, 0), FACTORS(upper, lower, 0)},
+        {FACTORS(left, right, 1), FACTORS(upper, lower, 1)},
+        {FACTORS(left, right, 2), FACTORS(upper, lower, 2)},
+        {FACTORS(left, right, 3), FACTORS(upper, lower, 3)},
+    };
+
+    unsigned drawable = 0, left_over = count - done < 4 ? count - done : 4;
+    while (drawable < left_over &&
+           (stride > 0 ? top[drawable] + stride < end : top[drawable] + stride > end)) {
+      drawable++;
     }
-    // the last pixels, or the source ends: one by one, then x, y, w of the next pixel (lane ok) go back
-    if (ok < 4) {
-      int fx[4], gx[4], fy[4], gy[4];
-      wasm_v128_store(fx, F);
-      wasm_v128_store(gx, G);
-      wasm_v128_store(fy, FY);
-      wasm_v128_store(gy, GY);
-      for (unsigned i = 0; i < ok; i++, out += 8) {
-        v128_t wx = wasm_i16x8_make(gx[i], gx[i], gx[i], gx[i], fx[i], fx[i], fx[i], fx[i]),
-               wy = wasm_i16x8_make(gy[i], gy[i], gy[i], gy[i], fy[i], fy[i], fy[i], fy[i]);
-        wasm_v128_store64_lane(
-            out, mix2(pair(pp[i], pp[i]), pair(pp[i] + stride, pp[i] + stride), wx, wx, wy, wy), 0);
+    if (drawable < 4) {  // the last pixels, or the source ends
+      for (unsigned i = 0; i < drawable; i++) {
+        const uint8_t *bottom = top[i] + stride;
+        v128_t pixel = mix_two(load_two(top[i], top[i]), load_two(bottom, bottom), factors[i], factors[i]);
+        wasm_v128_store64_lane(out + i * OUTPUT_SIZE, pixel, 0);
       }
-      float xs[4], ys[4], ws[4];
-      wasm_v128_store(xs, X);
-      wasm_v128_store(ys, Y);
-      wasm_v128_store(ws, W);
-      st->x = xs[ok];
-      st->y = ys[ok];
-      st->w = ws[ok];
+      store_position(stepper, &at, drawable);
       return;
     }
-    v128_t r0 = pair(p0, p1), r1 = pair(p0 + stride, p1 + stride), r2 = pair(p2, p3),
-           r3 = pair(p2 + stride, p3 + stride);
-    v128_t o01 = zero, o23 = zero;
-    if (wasm_v128_any_true(wasm_v128_or(r0, r1))) {
-      o01 = mix2(r0, r1, wasm_i16x8_shuffle(G, F, 0, 0, 0, 0, 8, 8, 8, 8),
-                 wasm_i16x8_shuffle(G, F, 2, 2, 2, 2, 10, 10, 10, 10),
-                 wasm_i16x8_shuffle(GY, FY, 0, 0, 0, 0, 8, 8, 8, 8),
-                 wasm_i16x8_shuffle(GY, FY, 2, 2, 2, 2, 10, 10, 10, 10));
-    }
-    if (wasm_v128_any_true(wasm_v128_or(r2, r3))) {
-      o23 = mix2(r2, r3, wasm_i16x8_shuffle(G, F, 4, 4, 4, 4, 12, 12, 12, 12),
-                 wasm_i16x8_shuffle(G, F, 6, 6, 6, 6, 14, 14, 14, 14),
-                 wasm_i16x8_shuffle(GY, FY, 4, 4, 4, 4, 12, 12, 12, 12),
-                 wasm_i16x8_shuffle(GY, FY, 6, 6, 6, 6, 14, 14, 14, 14));
-    }
-    wasm_v128_store(out, o01);
-    wasm_v128_store(out + 16, o23);
-    out += 32;
-    done += 4;
-    X = wasm_f32x4_add(X, DX);
-    Y = wasm_f32x4_add(Y, DY);
-    W = wasm_f32x4_add(W, DW);
+
+    v128_t first = mix_two_unless_empty(load_two(top[0], top[1]), load_two(top[0] + stride, top[1] + stride),
+                                        factors[0], factors[1]);
+    v128_t second = mix_two_unless_empty(load_two(top[2], top[3]), load_two(top[2] + stride, top[3] + stride),
+                                         factors[2], factors[3]);
+    wasm_v128_store(out, first);
+    wasm_v128_store(out + 2 * OUTPUT_SIZE, second);
+    out += 4 * OUTPUT_SIZE;
+    at.x = wasm_f32x4_add(at.x, step.x);
+    at.y = wasm_f32x4_add(at.y, step.y);
+    at.w = wasm_f32x4_add(at.w, step.w);
   }
-  st->x = wasm_f32x4_extract_lane(X, 0);
-  st->y = wasm_f32x4_extract_lane(Y, 0);
-  st->w = wasm_f32x4_extract_lane(W, 0);
+  store_position(stepper, &at, 0);
 }

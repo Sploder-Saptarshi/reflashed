@@ -113,7 +113,8 @@ one player each time, the last one running.
 
 **File dialogs** (platform/page/file_dialogs.c, file_system.c). iOS has none. FileReference's browse, load, save,
 download and upload use the page's: `fileDialog` in src/player/ opens a file input or saves a download, and AIR's file
-threads run once it answers.
+threads run once it answers. The input is kept in a set until then: it is not in the page, and a browser that collects it
+drops its dialog with it, so the movie never hears back (seen about once in 60 dialogs).
 
 ## Loading, full screen, sockets
 

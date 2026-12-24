@@ -1,256 +1,253 @@
 // <stdlib.h>: numbers from text, sorting, random numbers, leaving.
 #include "c-library.h"
 
-IMPORT("host_parse_float") double host_parse_float(const char *s);
+IMPORT("host_parse_float") double host_parse_float(const char *text);
 
-long strtol(const char *s, char **end, int base) {
-  while (*s == ' ' || *s == '\t' || *s == '\n') {
-    s++;
+#define ERANGE 34  // iOS's
+
+// ---- Integers
+
+enum { NO_DIGIT = 99 };
+
+static int digit_value(char c) {
+  return is_digit(c) ? c - '0' : lower(c) >= 'a' && lower(c) <= 'z' ? lower(c) - 'a' + 10 : NO_DIGIT;
+}
+
+long strtol(const char *text, char **end, int base) {
+  while (*text == ' ' || *text == '\t' || *text == '\n') {
+    text++;
   }
-  int neg = 0;
-  if (*s == '-') {
-    neg = 1, s++;
-  } else if (*s == '+') {
-    s++;
+  _Bool is_negative = *text == '-';
+  if (*text == '-' || *text == '+') {
+    text++;
   }
-  if ((base == 0 || base == 16) && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-    s += 2;
+  if ((base == 0 || base == 16) && text[0] == '0' && lower(text[1]) == 'x') {
+    text += 2;
     base = 16;
   }
   if (base == 0) {
-    base = (*s == '0') ? 8 : 10;
+    base = *text == '0' ? 8 : 10;
   }
-  long v = 0;
-  for (;; s++) {
-    int d = (*s >= '0' && *s <= '9')   ? *s - '0'
-            : (*s >= 'a' && *s <= 'z') ? *s - 'a' + 10
-            : (*s >= 'A' && *s <= 'Z') ? *s - 'A' + 10
-                                       : 99;
-    if (d >= base) {
-      break;
-    }
-    v = v * base + d;
+  long value = 0;
+  for (int digit; (digit = digit_value(*text)) < base; text++) {
+    value = value * base + digit;
   }
   if (end) {
-    *end = (char *)s;
+    *end = (char *)text;
   }
-  return neg ? -v : v;
+  return is_negative ? -value : value;
 }
 
-int atoi(const char *s) {
-  return (int)strtol(s, 0, 10);
+int atoi(const char *text) {
+  return (int)strtol(text, NULL, 10);
 }
 
-// strtod: find the longest valid prefix (decimal, hex float, inf, nan), let the host convert it exactly
-double strtod(const char *s, char **end) {
-  const char *p = s;
-  while (*p == ' ' || (*p >= '\t' && *p <= '\r')) {
-    p++;
+// ---- Floating point: the longest valid beginning of the text is found here, and the page converts it
+// exactly
+
+typedef struct {
+  const char *digits;  // after the sign
+  const char *end;  // NULL: no number
+  _Bool is_hex, is_infinity;
+} NumberText;
+
+static const char *skip_digits(const char *text, int base) {
+  while (digit_value(*text) < base) {
+    text++;
   }
-  const char *st = p;
-  if (*p == '+' || *p == '-') {
-    p++;
+  return text;
+}
+
+// "nan" may have something in brackets
+static const char *skip_nan(const char *text) {
+  text += 3;
+  if (*text != '(') {
+    return text;
   }
-  const char *num = p;
-  int digits = 0, hex = 0;
-  if (!strncasecmp(p, "inf", 3)) {
-    p += 3;
-    if (!strncasecmp(p, "inity", 5)) {
-      p += 5;
-    }
-    digits = 1;
-  } else if (!strncasecmp(p, "nan", 3)) {
-    p += 3;
-    if (*p == '(') {
-      const char *q = p + 1;
-      while ((*q >= '0' && *q <= '9') || (lower(*q) >= 'a' && lower(*q) <= 'z') || *q == '_') {
-        q++;
-      }
-      if (*q == ')') {
-        p = q + 1;
-      }
-    }
-    digits = 1;
-  } else {
-    if (p[0] == '0' && lower(p[1]) == 'x') {
-      hex = 1;
-      p += 2;
-    }
-    while ((*p >= '0' && *p <= '9') || (hex && lower(*p) >= 'a' && lower(*p) <= 'f')) {
-      p++;
-      digits++;
-    }
-    if (*p == '.') {
-      p++;
-      while ((*p >= '0' && *p <= '9') || (hex && lower(*p) >= 'a' && lower(*p) <= 'f')) {
-        p++;
-        digits++;
-      }
-    }
-    if (digits && lower(*p) == (hex ? 'p' : 'e')) {
-      const char *q = p + 1;
-      if (*q == '+' || *q == '-') {
-        q++;
-      }
-      if (*q >= '0' && *q <= '9') {
-        while (*q >= '0' && *q <= '9') {
-          q++;
-        }
-        p = q;
-      }
-    }
-    // "0x" alone parses as 0
-    if (hex && !digits) {
-      p = num + 1;
-      digits = 1;
-      hex = 0;
-    }
+  const char *at = text + 1;
+  while (digit_value(*at) != NO_DIGIT || *at == '_') {
+    at++;
   }
-  if (!digits) {
-    if (end) {
-      *end = (char *)s;
+  return *at == ')' ? at + 1 : text;
+}
+
+static const char *skip_exponent(const char *text, char letter) {
+  if (lower(*text) != letter) {
+    return text;
+  }
+  const char *digits = text + 1;
+  if (*digits == '+' || *digits == '-') {
+    digits++;
+  }
+  return is_digit(*digits) ? skip_digits(digits, 10) : text;
+}
+
+static NumberText find_number(const char *text) {
+  if (*text == '+' || *text == '-') {
+    text++;
+  }
+  NumberText number = {.digits = text};
+  if (!strncasecmp(text, "inf", 3)) {
+    number.is_infinity = 1;
+    number.end = text + (strncasecmp(text + 3, "inity", 5) ? 3 : 8);
+    return number;
+  }
+  if (!strncasecmp(text, "nan", 3)) {
+    number.end = skip_nan(text);
+    return number;
+  }
+
+  number.is_hex = text[0] == '0' && lower(text[1]) == 'x';
+  int base = number.is_hex ? 16 : 10;
+  const char *whole = number.is_hex ? text + 2 : text;
+  const char *at = skip_digits(whole, base);
+  _Bool has_digits = at > whole;
+  if (*at == '.') {
+    const char *fraction = at + 1;
+    at = skip_digits(fraction, base);
+    has_digits |= at > fraction;
+  }
+  if (has_digits) {
+    number.end = skip_exponent(at, number.is_hex ? 'p' : 'e');
+  } else if (number.is_hex) {  // "0x" alone is a 0
+    number.is_hex = 0;
+    number.end = text + 1;
+  }
+  return number;
+}
+
+// Exact up to 13 digits; beyond that rounded by the scaling
+static double parse_hex(const char *text) {
+  _Bool is_negative = *text == '-';
+  if (*text == '+' || *text == '-') {
+    text++;
+  }
+  double mantissa = 0;
+  int exponent = 0;
+  _Bool is_fraction = 0;
+  for (text += 2; *text && lower(*text) != 'p'; text++) {
+    if (*text == '.') {
+      is_fraction = 1;
+      continue;
     }
+    mantissa = mantissa * 16 + digit_value(*text);
+    exponent -= is_fraction ? 4 : 0;
+  }
+  if (*text) {
+    exponent += atoi(text + 1);
+  }
+  double value = mantissa * m_pow(2, exponent);
+  return is_negative ? -value : value;
+}
+
+double strtod(const char *text, char **end) {
+  const char *start = text;
+  while (*start == ' ' || (*start >= '\t' && *start <= '\r')) {
+    start++;
+  }
+  NumberText number = find_number(start);
+  if (end) {
+    *end = (char *)(number.end ? number.end : text);
+  }
+  if (!number.end) {
     return 0;
   }
-  size_t n = (size_t)(p - st);
-  char buf[128], *b = n < sizeof buf ? buf : malloc(n + 1);
-  memcpy(b, st, n);
-  b[n] = 0;
-  double v;
-  // hex float: mantissa digits times 2^exp, exact for <= 13 hex digits, rounded beyond that by the scaling
-  if (hex) {
-    const char *q = b;
-    int neg = *q == '-';
-    if (*q == '+' || *q == '-') {
-      q++;
-    }
-    q += 2;
-    double m = 0;
-    int e = 0, frac = 0;
-    for (; *q && lower(*q) != 'p'; q++) {
-      if (*q == '.') {
-        frac = 1;
-        continue;
-      }
-      int d = *q <= '9' ? *q - '0' : lower(*q) - 'a' + 10;
-      m = m * 16 + d;
-      if (frac) {
-        e -= 4;
-      }
-    }
-    if (lower(*q) == 'p') {
-      q++;
-      int sg = 1, x = 0;
-      if (*q == '-') {
-        sg = -1;
-        q++;
-      } else if (*q == '+') {
-        q++;
-      }
-      while (*q >= '0' && *q <= '9') {
-        x = x * 10 + (*q++ - '0');
-      }
-      e += sg * x;
-    }
-    v = m * m_pow(2, e);
-    if (neg) {
-      v = -v;
-    }
-  } else {
-    v = host_parse_float(b);
+
+  size_t length = number.end - start;
+  char buffer[128], *copy = length < sizeof buffer ? buffer : malloc(length + 1);
+  memcpy(copy, start, length);
+  copy[length] = 0;
+  double value = number.is_hex ? parse_hex(copy) : host_parse_float(copy);
+  if (copy != buffer) {
+    free(copy);
   }
-  if (b != buf) {
-    free(b);
+  if (__builtin_isinf(value) && !number.is_infinity) {
+    *__error() = ERANGE;
   }
-  if (end) {
-    *end = (char *)p;
-  }
-  // ERANGE
-  if (v == __builtin_inf() || v == -__builtin_inf()) {
-    if (lower(num[0]) != 'i') {
-      *__error() = 34;
-    }
-  }
-  return v;
+  return value;
 }
 
-static void swapb(char *a, char *b, size_t w) {
-  while (w--) {
-    char t = *a;
+// ---- Sorting and searching
+
+typedef int Compare(const void *, const void *);
+
+static void swap(char *a, char *b, size_t size) {
+  while (size--) {
+    char byte = *a;
     *a++ = *b;
-    *b++ = t;
+    *b++ = byte;
   }
 }
 
-void qsort(void *base, size_t n, size_t w,
-           int (*cmp)(const void *, const void *)) { /* insertion sort for small, shell sort otherwise */
-  char *b = base;
-  for (size_t gap = n / 2; gap > 0; gap /= 2) {
-    for (size_t i = gap; i < n; i++) {
-      for (size_t j = i; j >= gap && cmp(b + (j - gap) * w, b + j * w) > 0; j -= gap) {
-        swapb(b + (j - gap) * w, b + j * w, w);
+// Shell sort
+void qsort(void *base, size_t count, size_t size, Compare *compare) {
+  char *items = base;
+  for (size_t gap = count / 2; gap > 0; gap /= 2) {
+    for (size_t i = gap; i < count; i++) {
+      for (size_t j = i; j >= gap; j -= gap) {
+        char *item = items + j * size, *before = item - gap * size;
+        if (compare(before, item) <= 0) {
+          break;
+        }
+        swap(before, item, size);
       }
     }
   }
 }
 
-void *bsearch(const void *key, const void *base, size_t n, size_t w, int (*cmp)(const void *, const void *)) {
-  size_t lo = 0, hi = n;
-  while (lo < hi) {
-    size_t m = (lo + hi) / 2;
-    int c = cmp(key, (const char *)base + m * w);
-    if (!c) {
-      return (char *)base + m * w;
+void *bsearch(const void *key, const void *base, size_t count, size_t size, Compare *compare) {
+  size_t low = 0, high = count;
+  while (low < high) {
+    size_t middle = (low + high) / 2;
+    const char *item = (const char *)base + middle * size;
+    int order = compare(key, item);
+    if (order == 0) {
+      return (char *)item;
     }
-    if (c < 0) {
-      hi = m;
+    if (order < 0) {
+      high = middle;
     } else {
-      lo = m + 1;
+      low = middle + 1;
     }
   }
-  return 0;
+  return NULL;
 }
 
-// ---- rand: the BSD/Darwin linear congruential generator (Park-Miller as used by Darwin's rand)
-static unsigned long rseed = 1;
+// ---- Random numbers: Darwin's, x = 16807 * x mod (2^31 - 1) (Park and Miller), without overflow (Schrage)
 
-void srand(unsigned s) {
-  rseed = s;
+static unsigned long random_state = 1;
+
+void srand(unsigned seed) {
+  random_state = seed;
 }
 
-int rand(void) {  // Darwin libc: x = 16807 * x mod (2^31 - 1), seed 0 treated as 123459876
-  long hi, lo, x = (long)(rseed % 0x7ffffffe) + 1;
-  hi = x / 127773;
-  lo = x % 127773;
-  x = 16807 * lo - 2836 * hi;
+int rand(void) {
+  long x = (long)(random_state % 0x7ffffffe) + 1;
+  x = 16807 * (x % 127773) - 2836 * (x / 127773);
   if (x < 0) {
     x += 0x7fffffff;
   }
-  rseed = (unsigned long)x - 1;
-  return (int)(rseed);
+  random_state = (unsigned long)x - 1;
+  return (int)random_state;
 }
 
-char *getenv(const char *n) {
-  (void)n;
-  return 0;
+// ---- The process
+
+char *getenv(const char *name) {
+  (void)name;
+  return NULL;
 }
 
 void abort(void) {
   host_abort(1);
 }
 
-void exit(int c) {
-  host_abort(100 + c);
+void exit(int code) {
+  host_abort(100 + code);
 }
 
-// ---- exit handlers (run on exit(); the browser tab never exits, so they are kept for completeness)
-static void (*exitfns[64])(void);
-static int nexit;
-
-int atexit(void (*f)(void)) {
-  if (nexit >= 64) {
-    return -1;
-  }
-  exitfns[nexit++] = f;
+// A page never exits
+int atexit(void (*handler)(void)) {
+  (void)handler;
   return 0;
 }

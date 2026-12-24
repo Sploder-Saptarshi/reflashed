@@ -1,133 +1,149 @@
 // Geometry as Flash Player has it.
-// CorePlayer's API version (field 295) is the movie's in AIR, and always the newest in Flash Player, which
-// gives localToGlobal, getBounds and the hit tests one behaviour for every SWF version. ir-patches.txt makes
-// splayer, sobject, telesocket and urlstream read this one instead. 76: AIR 32's kApiVersion_VM_INTERNAL, as
-// CorePlayer's constructor sets it.
 #include "../../air-names.h"
+#include "../fields.h"
 
-int reflashed_newest_api = 76;
+typedef struct SObject SObject;
+
+#define SOBJECT_SURFACE 152
+#define SURFACE_DISPLAY_LIST 8
+
+// ---- API versions. CorePlayer's (field 295) is the movie's in AIR, and always the newest in Flash Player,
+// which gives localToGlobal, getBounds and the hit tests one behaviour for every SWF version.
+// native/retarget/ir-patches.txt makes splayer, sobject, telesocket and urlstream read this one instead
+
+int reflashed_newest_api = 76;  // AIR 32's kApiVersion_VM_INTERNAL, as CorePlayer's constructor sets it
+
+int SObject_CalcSObjectVersion(SObject *object);
+
 // GetBoundingBox and LocalToGlobalBoundingBox ask the version of the object's own movie: up to SWF 10 the
-// bounds come from the objects' matrices as they are now, later ones from what was last laid out.
-int SObject_CalcSObjectVersion(int obj);
-
-int reflashed_bounds_api(int obj) {
-  return SObject_CalcSObjectVersion(obj) > 10 ? reflashed_newest_api : 1;
+// bounds come from the objects' matrices as they are now, later ones from what was last laid out
+int reflashed_bounds_api(SObject *object) {
+  return SObject_CalcSObjectVersion(object) > 10 ? reflashed_newest_api : 1;
 }
 
-// LocalToGlobalBoundingBox (hitTestObject, hitTestPoint without shapeFlag): the raster's antialiasing factor
-// belongs to the bounds of objects under the stage only; those of others are twips already.
-void GetBoundingBox(int obj, int *r, _Bool world, _Bool b, _Bool c);
-void air_orig_LocalToGlobalBoundingBox(void *cp, int obj, int *r, _Bool b);
-int SObject_GetDisplay(int obj);
+// ---- Objects under no stage
 
-void CorePlayer_LocalToGlobalBoundingBox(void *cp, int obj, int *r, _Bool b) {
-  // DisplayList: the root object
-  int d = obj ? SObject_GetDisplay(obj) : 0, root = d ? *(int *)(d + 328) : 0, o = obj;
-  while (o && o != root) {
-    o = *(int *)(o + 12);  // SObject: its parent
+void *SObject_GetCorePlayer(SObject *object);
+void GetBoundingBox(SObject *object, int *bounds, _Bool in_world, _Bool, _Bool);
+void air_orig_LocalToGlobalBoundingBox(void *player, SObject *object, int *bounds, _Bool);
+
+// In Flash Player they belong to the player's first display list; in AIR, which may have several windows, to
+// none, so that off-stage device text measured itself 20 times too small and mouseX and mouseY were always 0
+void *SObject_GetDisplay(SObject *object) {
+  void *surface = FIELD(object, SOBJECT_SURFACE, void *);
+  void *display_list = surface ? FIELD(surface, SURFACE_DISPLAY_LIST, void *) : NULL;
+  return display_list ? display_list : FIELD(SObject_GetCorePlayer(object), PLAYER_DISPLAY_LIST, void *);
+}
+
+void *reflashed_object_core(void *player, SObject *object) {
+  return player || !object ? player : SObject_GetCorePlayer(object);
+}
+
+static _Bool is_under_stage(SObject *object) {
+  void *display_list = SObject_GetDisplay(object);
+  SObject *root = display_list ? FIELD(display_list, DISPLAY_LIST_ROOT, SObject *) : NULL;
+  while (object && object != root) {
+    object = FIELD(object, SOBJECT_PARENT, SObject *);
   }
-  if (obj && !o) {
-    GetBoundingBox(obj, r, 1, 0, 0);
+  return object != NULL;
+}
+
+// For hitTestObject and hitTestPoint without shapeFlag. The raster's antialiasing factor belongs to the
+// bounds of objects under the stage only; those of others are twips already
+void CorePlayer_LocalToGlobalBoundingBox(void *player, SObject *object, int *bounds, _Bool flag) {
+  if (object && !is_under_stage(object)) {
+    GetBoundingBox(object, bounds, 1, 0, 0);
   } else {
-    air_orig_LocalToGlobalBoundingBox(cp, obj, r, b);
+    air_orig_LocalToGlobalBoundingBox(player, object, bounds, flag);
   }
 }
 
-// Floating-point matrices as Adobe's 32-bit player computes them: x87 keeps the intermediate sums and
-// products wide and rounds what it stores, the sum before the conversion to twips too (AIR's ARM code rounds
-// each step to float), so the last twip of a transformed point agrees. The determinant is rounded to float.
-// flags 1: a..d are floats; 0: 16.16
+// ---- Matrices as Adobe's 32-bit player computes them: x87 keeps the intermediate sums and products wide and
+// rounds what it stores, the sum before the conversion to twips too (AIR's ARM code rounds each step to
+// float), so the last twip of a transformed point agrees. The determinant is rounded to float
+
 typedef struct {
   float a, b, c, d;
-  int tx, ty, flags;
-} Mat;
+  int tx, ty;
+  int flags;  // HAS_FLOATS, or a to d are 16.16
+} Matrix;
+
+enum { HAS_FLOATS = 1 };
 
 typedef struct {
   int x, y;
-} Pt;
+} Point;
 
-// out of range: 0x80000000, as x86 (retarget.sh)
-static inline int rnd(float v) {
-  return (int)__builtin_rintf(v);
+void air_orig_MatrixConcat(Matrix *first, Matrix *second, Matrix *result);
+_Bool air_orig_MatrixInvertTest(const Matrix *matrix, Matrix *result, void *core);
+void air_orig_MatrixTransformPoint(const Matrix *matrix, const Point *point, Point *result);
+void air_orig_MatrixDeltaTransformPoint(const Matrix *matrix, const Point *point, Point *result);
+
+// 0x80000000 for what is out of range, as x86 does (native/retarget/retarget.sh)
+static inline int to_twips(float value) {
+  return (int)__builtin_rintf(value);
 }
 
-void air_orig_MatrixConcat(Mat *a, Mat *b, Mat *r);
-_Bool air_orig_MatrixInvertTest(const Mat *m, Mat *r, void *core);
-void air_orig_MatrixTransformPoint(const Mat *m, const Pt *p, Pt *r);
-void air_orig_MatrixDeltaTransformPoint(const Mat *m, const Pt *p, Pt *r);
-
-void MatrixConcat(Mat *p, Mat *q, Mat *r) {
-  // also turns 16.16 into floats
-  if (p->flags != 1 || q->flags != 1) {
-    air_orig_MatrixConcat(p, q, r);
+void MatrixConcat(Matrix *first, Matrix *second, Matrix *result) {
+  if (first->flags != HAS_FLOATS || second->flags != HAS_FLOATS) {  // it also turns 16.16 into floats
+    air_orig_MatrixConcat(first, second, result);
     return;
   }
-  double a = p->a, b = p->b, c = p->c, d = p->d, A = q->a, B = q->b, C = q->c, D = q->d, x = p->tx, y = p->ty;
-  if (b == 0 && c == 0 && B == 0 && C == 0) {
-    r->tx = rnd(x * A) + q->tx;
-    r->ty = rnd(y * D) + q->ty;
-    r->a = a * A;
-    r->b = r->c = 0;
-    r->d = d * D;
+  double a = first->a, b = first->b, c = first->c, d = first->d, tx = first->tx, ty = first->ty;
+  double a2 = second->a, b2 = second->b, c2 = second->c, d2 = second->d;
+  if (b == 0 && c == 0 && b2 == 0 && c2 == 0) {
+    result->tx = to_twips(tx * a2) + second->tx;
+    result->ty = to_twips(ty * d2) + second->ty;
+    result->a = a * a2;
+    result->b = result->c = 0;
+    result->d = d * d2;
   } else {
-    r->tx = rnd(x * A + y * C) + q->tx;
-    r->ty = rnd(y * D + x * B) + q->ty;
-    r->a = a * A + b * C;
-    r->b = a * B + b * D;
-    r->c = c * A + d * C;
-    r->d = d * D + c * B;
+    result->tx = to_twips(tx * a2 + ty * c2) + second->tx;
+    result->ty = to_twips(ty * d2 + tx * b2) + second->ty;
+    result->a = a * a2 + b * c2;
+    result->b = a * b2 + b * d2;
+    result->c = c * a2 + d * c2;
+    result->d = d * d2 + c * b2;
   }
-  r->flags = 1;
+  result->flags = HAS_FLOATS;
 }
 
-_Bool MatrixInvertTest(const Mat *m, Mat *r, void *core) {
-  double a = m->a, b = m->b, c = m->c, d = m->d, x = m->tx, y = m->ty;
-  float det;
-  if (!(m->flags & 1) || (b == 0 && c == 0) || (det = a * d - b * c) == 0) {
-    return air_orig_MatrixInvertTest(m, r, core);
+_Bool MatrixInvertTest(const Matrix *matrix, Matrix *result, void *core) {
+  double a = matrix->a, b = matrix->b, c = matrix->c, d = matrix->d, tx = matrix->tx, ty = matrix->ty;
+  float determinant = a * d - b * c;
+  if (!(matrix->flags & HAS_FLOATS) || (b == 0 && c == 0) || determinant == 0) {
+    return air_orig_MatrixInvertTest(matrix, result, core);
   }
-  float A = d / det, B = -b / det, C = -c / det, D = a / det;
-  r->a = A;
-  r->b = B;
-  r->c = C;
-  r->d = D;
-  r->tx = -rnd((double)A * x + (double)C * y);
-  r->ty = -rnd((double)B * x + (double)D * y);
-  r->flags = 1;
+  Matrix inverse = {.a = d / determinant, .b = -b / determinant, .c = -c / determinant, .d = a / determinant};
+  inverse.tx = -to_twips((double)inverse.a * tx + (double)inverse.c * ty);
+  inverse.ty = -to_twips((double)inverse.b * tx + (double)inverse.d * ty);
+  inverse.flags = HAS_FLOATS;
+  *result = inverse;
   return 1;
 }
 
-void MatrixTransformPoint(const Mat *m, const Pt *p, Pt *r) {
-  if (!(m->flags & 1)) {
-    air_orig_MatrixTransformPoint(m, p, r);
+static inline Point transform_without_offset(const Matrix *matrix, const Point *point) {
+  double x = point->x, y = point->y, a = matrix->a, b = matrix->b, c = matrix->c, d = matrix->d;
+  return (Point){
+      .x = to_twips(c == 0 ? a * x : a * x + c * y),
+      .y = to_twips(b == 0 ? d * y : b * x + d * y),
+  };
+}
+
+void MatrixTransformPoint(const Matrix *matrix, const Point *point, Point *result) {
+  if (!(matrix->flags & HAS_FLOATS)) {
+    air_orig_MatrixTransformPoint(matrix, point, result);
     return;
   }
-  double x = p->x, y = p->y, a = m->a, b = m->b, c = m->c, d = m->d;
-  r->x = rnd(c == 0 ? a * x : a * x + c * y) + m->tx;
-  r->y = rnd(b == 0 ? d * y : b * x + d * y) + m->ty;
+  Point transformed = transform_without_offset(matrix, point);
+  result->x = transformed.x + matrix->tx;
+  result->y = transformed.y + matrix->ty;
 }
 
-void MatrixDeltaTransformPoint(const Mat *m, const Pt *p, Pt *r) {
-  if (!(m->flags & 1)) {
-    air_orig_MatrixDeltaTransformPoint(m, p, r);
+void MatrixDeltaTransformPoint(const Matrix *matrix, const Point *point, Point *result) {
+  if (!(matrix->flags & HAS_FLOATS)) {
+    air_orig_MatrixDeltaTransformPoint(matrix, point, result);
     return;
   }
-  double x = p->x, y = p->y, a = m->a, b = m->b, c = m->c, d = m->d;
-  r->x = rnd(c == 0 ? a * x : a * x + c * y);
-  r->y = rnd(b == 0 ? d * y : b * x + d * y);
-}
-
-// SObject::GetDisplay: an object under no stage belongs to the player's first display list in Flash Player,
-// to none in AIR (which may have several windows), so off-stage device text measured itself 20 times too
-// small and mouseX/mouseY were always 0. SObject: +152 its surface; Surface: +8 the display list; CorePlayer:
-// +364 the main one.
-char *SObject_GetCorePlayer(int o);
-
-int SObject_GetDisplay(int o) {
-  int s = *(int *)(o + 152), d = s ? *(int *)(s + 8) : 0;
-  return d ? d : *(int *)(SObject_GetCorePlayer(o) + 364);
-}
-
-char *reflashed_object_core(char *core, int o) {
-  return core || !o ? core : SObject_GetCorePlayer(o);
+  *result = transform_without_offset(matrix, point);
 }

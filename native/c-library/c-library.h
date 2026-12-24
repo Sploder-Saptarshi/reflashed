@@ -28,8 +28,14 @@ size_t strlen(const char *);
 int strcmp(const char *, const char *);
 int strncmp(const char *, const char *, size_t);
 int strncasecmp(const char *, const char *, size_t);
+char *strchr(const char *, int);
+char *strcpy(char *, const char *);
 long strtol(const char *, char **, int base);
 
 static inline int lower(int c) {
   return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
+static inline _Bool is_digit(int c) {
+  return c >= '0' && c <= '9';
 }

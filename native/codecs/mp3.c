@@ -8,201 +8,263 @@
 #include "libavutil/channel_layout.h"
 #include "libavutil/mem.h"
 #include "../air-names.h"
+#include "../platform/fields.h"
 
-// what the last sync found; SEARCH: no frame yet, MORE: the next one isn't whole
-enum { OK, SEARCH, LOST, MORE, END };
+// What the last sync found
+typedef enum {
+  AT_FRAME,
+  SEARCHING,  // no frame yet
+  LOST,
+  INCOMPLETE,  // the next one isn't whole
+  AT_END,
+} State;
 
-typedef struct {  // in place of AIR's object, which is larger
-  AVCodecContext *cc;
-  AVPacket *pkt;
-  AVFrame *pic;
-  uint8_t *buf;
-  int n, state;
-  _Bool eof;
-  uint32_t sync;
+// In place of AIR's object, which is larger
+typedef struct {
+  AVCodecContext *decoder;
+  AVPacket *packet;
+  AVFrame *picture;
+  uint8_t *input;
+  int size;
+  State state;
+  _Bool is_last_input;
+  uint32_t stream;  // the bits of STREAM_BITS that its headers have
 } Mp3;
 
-#define ROOM 8192
-#define SAME 0xfffe0c00u  // sync, version, layer and rate stay the same throughout a stream
+enum { INPUT_SIZE = 8192, HEADER_SIZE = 4 };
 
-static uint32_t be32(const uint8_t *d) {
-  return (uint32_t)d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3];
+#define STREAM_BITS 0xfffe0c00u  // sync, version, layer and rate stay the same throughout a stream
+
+// ---- Frames
+
+typedef struct {
+  int size;  // bytes; 0: there was no header
+  int samples, rate, channels;
+} Frame;
+
+static uint32_t header_at(const uint8_t *data) {
+  return (uint32_t)data[0] << 24 | data[1] << 16 | data[2] << 8 | data[3];
 }
 
-// bytes in the frame, 0 for no header
-static int frame(uint32_t h, int *samples, int *rate, int *ch) {
-  static const uint16_t kbps[2][15] = {{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320},
-                                       {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160}};
-  static const uint16_t hz[3] = {44100, 48000, 32000};
-  int ver = h >> 19 & 3, b = h >> 12 & 15, r = h >> 10 & 3;
-  if (h >> 21 != 0x7ff || (h >> 17 & 3) != 1 || ver == 1 || !b || b == 15 || r == 3) {
-    return 0;
+static Frame parse_header(uint32_t header) {
+  enum { MPEG_2_5, RESERVED, MPEG_2, MPEG_1 };
+
+  static const uint16_t kilobits[2][15] = {
+      {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320},
+      {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},
+  };
+  static const uint16_t rates[3] = {44100, 48000, 32000};
+
+  int version = header >> 19 & 3, layer = header >> 17 & 3;
+  int bit_rate = header >> 12 & 15, rate = header >> 10 & 3;
+  _Bool has_padding = header >> 9 & 1, is_mono = (header >> 6 & 3) == 3;
+  _Bool is_layer_3 = header >> 21 == 0x7ff && layer == 1;
+  if (!is_layer_3 || version == RESERVED || bit_rate == 0 || bit_rate == 15 || rate == 3) {
+    return (Frame){0};
   }
-  *rate = hz[r] >> (ver == 3 ? 0 : ver == 2 ? 1 : 2);
-  *samples = ver == 3 ? 1152 : 576;
-  *ch = (h >> 6 & 3) == 3 ? 1 : 2;
-  return *samples / 8 * kbps[ver != 3][b] * 1000 / *rate + (h >> 9 & 1);
+  Frame frame = {
+      .samples = version == MPEG_1 ? 1152 : 576,
+      .rate = rates[rate] >> (version == MPEG_1   ? 0
+                              : version == MPEG_2 ? 1
+                                                  : 2),
+      .channels = is_mono ? 1 : 2,
+  };
+  frame.size = frame.samples / 8 * kilobits[version != MPEG_1][bit_rate] * 1000 / frame.rate + has_padding;
+  return frame;
 }
 
-static void drop(Mp3 *t, int n) {
-  memmove(t->buf, t->buf + n, t->n -= n);
+static void drop(Mp3 *mp3, int size) {
+  mp3->size -= size;
+  memmove(mp3->input, mp3->input + size, mp3->size);
 }
 
-static int sync(Mp3 *t) {
-  int len, s, r, c;
-  if (t->state == END) {
-    return END;
+static State next_frame(const Mp3 *mp3) {
+  uint32_t header = header_at(mp3->input);
+  Frame frame = parse_header(header);
+  if ((header & STREAM_BITS) != mp3->stream || !frame.size) {
+    return LOST;
   }
-  _Bool going = t->state == OK || t->state == MORE;
-  if (t->n < 4) {
-    t->state = going ? MORE : SEARCH;
-  } else if (going) {
-    uint32_t h = be32(t->buf);
-    if ((h & SAME) != t->sync || !(len = frame(h, &s, &r, &c))) {
-      t->state = LOST;
-    } else if (t->n - 4 >= len) {
-      t->state = (be32(t->buf + len) & SAME) == t->sync ? OK : LOST;
-    } else {
-      t->state = t->n >= len ? OK : MORE;
+  if (mp3->size - HEADER_SIZE >= frame.size) {
+    uint32_t next = header_at(mp3->input + frame.size);
+    return (next & STREAM_BITS) == mp3->stream ? AT_FRAME : LOST;
+  }
+  return mp3->size >= frame.size ? AT_FRAME : INCOMPLETE;
+}
+
+// A stream starts with two headers a frame apart
+static State first_frame(Mp3 *mp3) {
+  State state = SEARCHING;
+  int at = 0;
+  for (; mp3->size - at >= HEADER_SIZE; at++) {
+    uint32_t header = header_at(mp3->input + at);
+    Frame frame = parse_header(header);
+    if (!frame.size) {
+      continue;
     }
-  } else {  // a stream starts with two headers a frame apart
-    int i = 0;
-    t->state = SEARCH;
-    for (; t->n - i >= 4; i++) {
-      uint32_t h = be32(t->buf + i);
-      if (!(len = frame(h, &s, &r, &c))) {
-        continue;
-      }
-      if (t->n - i - 4 < len) {
-        break;
-      }
-      if (!((h ^ be32(t->buf + i + len)) & SAME)) {
-        t->sync = h & SAME;
-        t->state = OK;
-        break;
-      }
+    if (mp3->size - at - HEADER_SIZE < frame.size) {
+      break;
     }
-    drop(t, i);
-  }
-  if (t->eof && (t->state == SEARCH || t->state == MORE)) {
-    t->state = END;
-  }
-  return t->state;
-}
-
-void PlatformMp3Decoder_Init(Mp3 *t) {
-  t->n = 0;
-  t->eof = 0;
-  t->state = SEARCH;
-  t->sync = 0;
-  if (t->cc) {
-    avcodec_flush_buffers(t->cc);
-  }
-}
-
-Mp3 *PlatformMp3Decoder_construct(Mp3 *t) {
-  memset(t, 0, sizeof *t);
-  t->cc = avcodec_alloc_context3(avcodec_find_decoder_by_name("mp3float"));
-  t->cc->err_recognition = AV_EF_CRCCHECK | AV_EF_EXPLODE;
-  t->cc->thread_count = 1;
-  if (avcodec_open2(t->cc, t->cc->codec, 0) < 0) {
-    avcodec_free_context(&t->cc);
-  }
-  t->pkt = av_packet_alloc();
-  t->pic = av_frame_alloc();
-  t->buf = av_malloc(ROOM);
-  t->state = SEARCH;
-  return t;
-}
-
-Mp3 *PlatformMp3Decoder_destroy(Mp3 *t) {
-  avcodec_free_context(&t->cc);
-  av_packet_free(&t->pkt);
-  av_frame_free(&t->pic);
-  av_freep(&t->buf);
-  return t;
-}
-
-void PlatformMp3Decoder_Finish(Mp3 *t) {
-  (void)t;
-}
-
-int PlatformMp3Decoder_Refill(Mp3 *t, int n, const uint8_t *d) {
-  if (n > ROOM - t->n) {
-    n = ROOM - t->n;
-  }
-  if (n <= 0) {
-    return 0;
-  }
-  memcpy(t->buf + t->n, d, n);
-  t->n += n;
-  return n;
-}
-
-void PlatformMp3Decoder_SourceBufferReallocated(Mp3 *t, const uint8_t *o, int n, uint8_t *d) {
-  (void)t;
-  (void)o;
-  (void)n;
-  (void)d;
-}
-
-_Bool PlatformMp3Decoder_IsSrcBufferInUse(Mp3 *t, const uint8_t *d, unsigned n) {
-  (void)t;
-  (void)d;
-  (void)n;
-  return 0;
-}
-
-// 0: a frame; 1: needs more data; 2: lost the stream; 4: at the end; 3: broken
-int PlatformMp3Decoder_Decode(Mp3 *t, short *out, int room, int *written, int *rate, int *ch) {
-  int samples, r, c, s = sync(t);
-  *written = 0;
-  if (s == SEARCH || s == MORE) {
-    return 1;
-  }
-  if (s != OK) {
-    t->eof = 1;
-    if (s == LOST && t->cc) {
-      avcodec_flush_buffers(t->cc);
+    if (((header ^ header_at(mp3->input + at + frame.size)) & STREAM_BITS) == 0) {
+      mp3->stream = header & STREAM_BITS;
+      state = AT_FRAME;
+      break;
     }
-    return s;
   }
-  int len = frame(be32(t->buf), &samples, &r, &c), size = samples * c * 2;
-  if (room < size || !t->cc) {
-    return 3;
+  drop(mp3, at);
+  return state;
+}
+
+static State synchronize(Mp3 *mp3) {
+  if (mp3->state == AT_END) {
+    return AT_END;
   }
-  _Bool ok = 0;
-  if (!av_new_packet(t->pkt, len)) {
-    memcpy(t->pkt->data, t->buf, len);
-    ok = avcodec_send_packet(t->cc, t->pkt) >= 0 && avcodec_receive_frame(t->cc, t->pic) >= 0 &&
-         t->pic->nb_samples == samples && t->pic->ch_layout.nb_channels == c;
-    av_packet_unref(t->pkt);
-  }
-  float **p = (float **)t->pic->extended_data;
-  // whole numbers already
-  if (ok) {
-    for (int i = 0; i < samples; i++) {
-      for (int k = 0; k < c; k++) {
-        *out++ = (short)(p[k][i] * 32768.f);
-      }
-    }
+  _Bool is_in_stream = mp3->state == AT_FRAME || mp3->state == INCOMPLETE;
+  if (mp3->size < HEADER_SIZE) {
+    mp3->state = is_in_stream ? INCOMPLETE : SEARCHING;
   } else {
-    memset(out, 0, size);
+    mp3->state = is_in_stream ? next_frame(mp3) : first_frame(mp3);
   }
-  av_frame_unref(t->pic);
-  drop(t, len);
-  *written = size;
-  *rate = r;
-  *ch = c;
+  if (mp3->is_last_input && (mp3->state == SEARCHING || mp3->state == INCOMPLETE)) {
+    mp3->state = AT_END;
+  }
+  return mp3->state;
+}
+
+// ---- The class
+
+void PlatformMp3Decoder_Init(Mp3 *mp3) {
+  mp3->size = 0;
+  mp3->is_last_input = 0;
+  mp3->state = SEARCHING;
+  mp3->stream = 0;
+  if (mp3->decoder) {
+    avcodec_flush_buffers(mp3->decoder);
+  }
+}
+
+Mp3 *PlatformMp3Decoder_construct(Mp3 *mp3) {
+  memset(mp3, 0, sizeof *mp3);
+  mp3->decoder = avcodec_alloc_context3(avcodec_find_decoder_by_name("mp3float"));
+  mp3->decoder->err_recognition = AV_EF_CRCCHECK | AV_EF_EXPLODE;
+  mp3->decoder->thread_count = 1;
+  if (avcodec_open2(mp3->decoder, mp3->decoder->codec, NULL) < 0) {
+    avcodec_free_context(&mp3->decoder);
+  }
+  mp3->packet = av_packet_alloc();
+  mp3->picture = av_frame_alloc();
+  mp3->input = av_malloc(INPUT_SIZE);
+  mp3->state = SEARCHING;
+  return mp3;
+}
+
+Mp3 *PlatformMp3Decoder_destroy(Mp3 *mp3) {
+  avcodec_free_context(&mp3->decoder);
+  av_packet_free(&mp3->packet);
+  av_frame_free(&mp3->picture);
+  av_freep(&mp3->input);
+  return mp3;
+}
+
+void PlatformMp3Decoder_Finish(Mp3 *mp3) {
+  (void)mp3;
+}
+
+// How many bytes it took
+int PlatformMp3Decoder_Refill(Mp3 *mp3, int size, const uint8_t *data) {
+  int room = INPUT_SIZE - mp3->size;
+  if (size > room) {
+    size = room;
+  }
+  if (size <= 0) {
+    return 0;
+  }
+  memcpy(mp3->input + mp3->size, data, size);
+  mp3->size += size;
+  return size;
+}
+
+// This one has a copy of the source
+void PlatformMp3Decoder_SourceBufferReallocated(Mp3 *mp3, const uint8_t *before, int size, uint8_t *after) {
+  (void)mp3;
+  (void)before;
+  (void)size;
+  (void)after;
+}
+
+_Bool PlatformMp3Decoder_IsSrcBufferInUse(Mp3 *mp3, const uint8_t *data, unsigned size) {
+  (void)mp3;
+  (void)data;
+  (void)size;
   return 0;
 }
 
-// CMp3Decomp::GetDecompressedData's call to Decode comes through here (native/retarget/ir-patches.txt):
-// Flash Player tops the decoder up before each frame, so that it sees the next header; AIR did so only when
-// the decoder ran dry. CMp3Decomp: offset 296 is the position in the source, 328 the source
-int reflashed_mp3_decode(Mp3 *t, short *out, int room, int *written, int *rate, int *ch, uint8_t *d,
-                         int len) {
-  int *pos = (int *)(d + 296);
-  *pos += PlatformMp3Decoder_Refill(t, len - *pos, *(uint8_t **)(d + 328) + *pos);
-  return PlatformMp3Decoder_Decode(t, out, room, written, rate, ch);
+static _Bool decode(Mp3 *mp3, const Frame *frame, int16_t *output) {
+  if (av_new_packet(mp3->packet, frame->size)) {
+    return 0;
+  }
+  memcpy(mp3->packet->data, mp3->input, frame->size);
+  AVFrame *decoded = mp3->picture;
+  _Bool is_whole = avcodec_send_packet(mp3->decoder, mp3->packet) >= 0 &&
+                   avcodec_receive_frame(mp3->decoder, decoded) >= 0 &&
+                   decoded->nb_samples == frame->samples && decoded->ch_layout.nb_channels == frame->channels;
+  av_packet_unref(mp3->packet);
+  if (is_whole) {
+    float **channels = (float **)decoded->extended_data;
+    for (int i = 0; i < frame->samples; i++) {
+      for (int channel = 0; channel < frame->channels; channel++) {
+        *output++ = (int16_t)(channels[channel][i] * 32768.f);  // whole numbers already
+      }
+    }
+  }
+  av_frame_unref(decoded);
+  return is_whole;
+}
+
+// What Decode answers
+typedef enum { DECODED, NEEDS_DATA, LOST_STREAM, BROKEN, ENDED } Result;
+
+Result PlatformMp3Decoder_Decode(Mp3 *mp3, int16_t *output, int room, int *written, int *rate,
+                                 int *channels) {
+  *written = 0;
+  switch (synchronize(mp3)) {
+  case SEARCHING:
+  case INCOMPLETE: return NEEDS_DATA;
+  case LOST:
+    mp3->is_last_input = 1;
+    if (mp3->decoder) {
+      avcodec_flush_buffers(mp3->decoder);
+    }
+    return LOST_STREAM;
+  case AT_END: mp3->is_last_input = 1; return ENDED;
+  case AT_FRAME: break;
+  }
+
+  Frame frame = parse_header(header_at(mp3->input));
+  int size = frame.samples * frame.channels * (int)sizeof *output;
+  if (room < size || !mp3->decoder) {
+    return BROKEN;
+  }
+  if (!decode(mp3, &frame, output)) {
+    memset(output, 0, size);
+  }
+  drop(mp3, frame.size);
+  *written = size;
+  *rate = frame.rate;
+  *channels = frame.channels;
+  return DECODED;
+}
+
+// CMp3Decomp
+#define SOURCE_POSITION 296
+#define SOURCE 328
+
+// CMp3Decomp::GetDecompressedData's call to Decode comes through here (native/retarget/ir-patches.txt): Flash
+// Player tops the decoder up before each frame, so that it sees the next header; AIR did so only when the
+// decoder ran dry
+Result reflashed_mp3_decode(Mp3 *mp3, int16_t *output, int room, int *written, int *rate, int *channels,
+                            void *sound, int source_size) {
+  int *position = &FIELD(sound, SOURCE_POSITION, int);
+  const uint8_t *source = FIELD(sound, SOURCE, const uint8_t *);
+  *position += PlatformMp3Decoder_Refill(mp3, source_size - *position, source + *position);
+  return PlatformMp3Decoder_Decode(mp3, output, room, written, rate, channels);
 }
