@@ -1,11 +1,13 @@
 // The screen over a movie that does not run yet: the play button, the loading orb or an error. The artwork is Lily
 // (ZesCrew2)'s. From the back: black, the pulses of light (while loading), a tint, and the orb in its ring. The orb is
-// glass: while loading, what has come in shows through it as water.
+// glass: while loading, what has come in shows through it as water. A click on the play button turns the one into the
+// other: the triangle goes, the water and the ring's light come.
 
 import type { Download } from '../runtime';
 import errorOrb from './art/orb-error.svg';
-import loadingOrb from './art/orb-loading.svg';
-import playOrb from './art/orb-play.svg';
+import orbGlass from './art/orb-glass.svg';
+import orbMark from './art/orb-mark.svg';
+import orbShine from './art/orb-shine.svg';
 import pulse from './art/pulse.svg';
 import ring from './art/ring.svg';
 import spinner from './art/spinner.svg';
@@ -23,8 +25,9 @@ const MARKUP = `
     <button class="btn" type="button">
       <i class="hole"></i>
       <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i></i></i>
-      <i class="orb play">${playOrb}</i>
-      <i class="orb load">${loadingOrb}</i>
+      <i class="orb glass">${orbGlass}</i>
+      <i class="orb mark">${orbMark}</i>
+      <i class="orb shine">${orbShine}</i>
       <i class="orb err">${errorOrb}</i>
       <i class="ring">${ring}</i>
       <i class="spin">${spinner}</i>

@@ -270,10 +270,30 @@ svg {
 .ov.load .spin {
   animation: turn 1.4s linear infinite;
 }
-.ov:not(.load) .water,
-.ov:not(.load) .spin,
-.ov:not(.load) .orb.load,
-.ov:not(.play) .orb.play,
+/* From the play button to loading, on the same glass: the triangle turns away and the water and the light come. (Of
+   i-elements, so that the start cannot freeze it half way.) */
+.btn .mark {
+  transition:
+    filter 0.15s,
+    opacity 0.25s,
+    transform 0.4s cubic-bezier(0.5, -0.4, 0.7, 1);
+}
+.ov.load .btn .mark {
+  opacity: 0;
+  transform: rotate(120deg) scale(0);
+}
+.btn .water,
+.btn .spin {
+  opacity: 0;
+  transition: opacity 0.35s 0.15s;
+}
+.ov.load .btn .water,
+.ov.load .btn .spin {
+  opacity: 1;
+}
+.ov.err .glass,
+.ov.err .mark,
+.ov.err .shine,
 .ov:not(.err) .orb.err {
   display: none;
 }
@@ -333,6 +353,9 @@ svg {
   }
   .ov .scr,
   .btn,
+  .btn .mark,
+  .btn .water,
+  .btn .spin,
   .btn .level,
   .btn .wave {
     animation: none !important;

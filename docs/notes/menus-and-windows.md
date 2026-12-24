@@ -137,6 +137,9 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   ring goes by, and while loading its second line is never empty (bytes, else the percentage), so nothing jumps.
 - **No file names** on the screens or in `reflashed-progress` messages: the movie is "Flash movie", and an error's
   leading path is cut (the console and `reflashed-state` keep it).
+- **Play to loading is one orb**: the art is split in glass, triangle and shine (`orb-glass`, `orb-mark`,
+  `orb-shine.svg`), so a click turns the triangle away inside the glass while water and light fade in. Each is an
+  i-element: opacity and transform go on while the start blocks the page.
 - **The water** rises with a `translateY` and has two waves on it (`art/wave.svg`, twice as wide as the orb, sliding by
   one of its halves), so it moves while the player's start blocks the page.
 - **The glyphs were moved in the art**: the play triangle 1.6 of 77 to the left (between centring its box and its
