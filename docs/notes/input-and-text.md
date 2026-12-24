@@ -53,6 +53,12 @@ native/retarget/text_selection.py puts calls to platform/script/text_drawing.c i
 them; the same file gives HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's
 clipboard. Held keys repeat.
 
+**The caret.** AIR for iOS never blinks it (CTPlayer::BlinkCursor is empty, and nothing calls
+ResetBlinkingCursor), and RichEdit::OnFocus does not redraw the field that loses the focus, so two fields could show a
+caret. platform/script/text_caret.c does what Flash Player 35 does: 600 ms a state (more than 34 ticks of 1/60 s; the
+32 projector measures the same), lit again by a key or a press in the field, and OnFocus ends with SObject::Modify.
+The timer runs only while a field has the focus, whatever the movie's frame rate.
+
 **The Edit menu.** AIR's View::RightMouseDown still has the desktop rules: a right press on a selectable field without
 the focus gives it the focus and the caret, and no menu shows; on the focused field Flash shows Cut, Copy, Paste,
 Delete, Select All, Settings, Global Settings, About. Password: no Cut or Copy. Read-only: only Copy and Select All.

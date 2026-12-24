@@ -96,6 +96,7 @@ _Bool RichEdit_HandleKeyPress(void *edit, const FlashKey *pressed) {
   } else if (key.control && !key.alt) {
     return 0;
   }
+  reflashed_caret_show(edit);
   return air_orig_RichEditKey(edit, &key);
 }
 

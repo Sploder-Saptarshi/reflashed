@@ -137,6 +137,8 @@
 
 // CorePlayer::AddURLRequest(URLRequest*)
 #define CorePlayer_AddURLRequest _ZN10CorePlayer13AddURLRequestEP10URLRequest
+// CorePlayer::BlinkCursor()
+#define CorePlayer_BlinkCursor _ZN10CorePlayer11BlinkCursorEv
 // CorePlayer::CalcCorePlayerVersion() const
 #define CorePlayer_CalcCorePlayerVersion _ZNK10CorePlayer21CalcCorePlayerVersionEv
 // CorePlayer::CallFrame(ScriptThread ref, int)
@@ -708,6 +710,8 @@
 // PlayerToplevel::stringToEnum(EnumString*, const char*, String*)
 #define PlayerToplevel_stringToEnum _ZN7avmplus14PlayerToplevel12stringToEnumEPNS_10EnumStringEPKcPNS_6StringE
 
+// DisplayList::SetCursorBlink(bool)
+#define DisplayList_SetCursorBlink _ZN11DisplayList14SetCursorBlinkEb
 // RichEdit::CalcXPos(int, int, int*, bool, int*)
 #define RichEdit_CalcXPos _ZN8RichEdit8CalcXPosEiiPibS0_
 // RichEdit::GetCursorColor(int, int)
@@ -718,6 +722,10 @@
 #define RichEdit_IndexToRowCol _ZNK8RichEdit13IndexToRowColEiRiS0_
 // RichEdit::IsReadOnly()
 #define RichEdit_IsReadOnly _ZN8RichEdit10IsReadOnlyEv
+// RichEdit::OnFocus(bool)
+#define RichEdit_OnFocus _ZN8RichEdit7OnFocusEb
+// RichEdit::handleMouseDown(MouseEvent&)
+#define RichEdit_handleMouseDown _ZN8RichEdit15handleMouseDownER10MouseEvent
 // RichEdit::SetVScrollIndex(int)
 #define RichEdit_SetVScrollIndex _ZN8RichEdit15SetVScrollIndexEi
 

@@ -2,6 +2,7 @@
 // "down <key code> <character code> <KeyLocation> [S: Shift]"; locations: 1 left, 2 right, 3 keypad.
 
 import { readFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
 import { fromRoot } from '../../scripts/paths';
 import { EmbeddedMovie } from '../lib/embed';
 import { expect, test } from '../lib/test';
@@ -123,6 +124,38 @@ test('input methods', async ({ page, context, server }) => {
 
   await movie.expectTrace('back to the field', field, ['focusIn']);
   await movie.expectTrace('out of the movie', () => page.focus('#other'), ['deactivate', 'focusOut']);
+});
+
+test('the caret blinks, and goes with the focus', async ({ page, server }) => {
+  const movie = await EmbeddedMovie.open(page, server, '/movies/caret.swf', { width: 320, height: 160 });
+  const box = (await page.locator('#movie, reflashed-player').first().boundingBox())!;
+
+  // whether there is a caret at the start of a field
+  const caret = async (field: number) => {
+    const clip = { x: box.x + 21, y: box.y + 22 + field * 60, width: 12, height: 36 };
+    const { data } = PNG.sync.read(await page.screenshot({ clip }));
+    return data.some((value, i) => i % 4 === 0 && value < 128);
+  };
+  // the states seen in the fields over a while that holds more than one blink
+  const watch = async (between: () => Promise<unknown> = async () => {}) => {
+    const seen = [new Set<boolean>(), new Set<boolean>()];
+    for (const end = Date.now() + 1500; Date.now() < end; await page.waitForTimeout(50)) {
+      await between();
+      seen[0].add(await caret(0));
+      seen[1].add(await caret(1));
+    }
+
+    return seen.map((states) => [...states].sort());
+  };
+
+  await movie.click(150, 40);
+  expect(await watch()).toEqual([[false, true], [false]]);
+  // lit while the user moves it
+  expect(await watch(() => page.keyboard.press('Home'))).toEqual([[true], [false]]);
+  await movie.click(150, 100);
+  expect(await watch()).toEqual([[false], [false, true]]);
+  await movie.click(310, 150);
+  expect(await watch()).toEqual([[false], [false]]);
 });
 
 test('only what is drawn can be hit', async ({ page, server }) => {

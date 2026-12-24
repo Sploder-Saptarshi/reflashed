@@ -510,3 +510,7 @@ raster s/call fastcc void @_ZL13BlendRGBPixelPK4RGBIPS_iPN7shaders5SSMIRE\(/call
 # a child that goes leaves the container's array of children, which is not thrown away for it (native/platform/script/child_lists.c)
 sdisplay /^define .*@_ZN11DisplayList12RemoveParentE/,/^}/s/^  (%[0-9]+) = or (disjoint )?i32 (%[0-9]+), 2048$/  \1 = call i32 @reflashed_child_gone([1 x i32] %1, i32 \3)/
 sdisplay $a declare i32 @reflashed_child_gone([1 x i32], i32)
+# edittext: a text field's caret blinks and goes with the focus (platform/script/text_caret.c)
+edittext s/^define (.*)@_ZN8RichEdit7OnFocusEb\(/define \1@air_orig_RichEditOnFocus(/
+edittext s/^define (.*)@_ZN8RichEdit15handleMouseDownER10MouseEvent\(/define \1@air_orig_RichEditMouseDown(/
+edittext $a declare zeroext i1 @_ZN8RichEdit15handleMouseDownER10MouseEvent(ptr, ptr)

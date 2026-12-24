@@ -1,5 +1,6 @@
 // Text fields as the desktop player has them; AIR for iOS puts a native UITextField over a focused one.
 //   text_drawing.c   the selection and the caret
+//   text_caret.c     the caret blinks
 //   text_keys.c      the Windows player's keys, and the Edit menu
 //   ../page/clipboard.c
 #pragma once
@@ -30,3 +31,5 @@ static inline _Bool has_selection(void *edit) {
 // The Edit menu's items; text_keys.c, for platform/page
 int reflashed_edit_items(void *edit);
 void reflashed_edit_do(void *edit, int item);
+// text_caret.c
+void reflashed_caret_show(void *edit);
