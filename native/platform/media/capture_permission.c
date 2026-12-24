@@ -66,7 +66,7 @@ int reflashed_enter_with(void (*function)(void *player, void *arg), void *arg); 
 void reflashed_cameras_poll(void);  // cameras.c
 
 static int kind_of(int object) {
-  switch (FIELD(uint8_t, object, OBJECT_TYPE)) {
+  switch (FIELD(object, OBJECT_TYPE, uint8_t)) {
   case CAMERA_TYPE: return CAMERA;
   case MICROPHONE_TYPE: return MICROPHONE;
   default: return CAMERA | MICROPHONE;
@@ -76,10 +76,10 @@ static int kind_of(int object) {
 // The question names the main movie's site: another site's movie gets the devices only when it may script the
 // main one
 static _Bool may_script_main_movie(void *player, int object) {
-  char *main_thread = FIELD(char *, player, PLAYER_MAIN_MOVIE);
-  char *main_object = main_thread ? FIELD(char *, main_thread, THREAD_OBJECT) : NULL;
-  int context = FIELD(int, object, OBJECT_CONTEXT);
-  int main_context = main_object ? FIELD(int, main_object, OBJECT_CONTEXT) : 0;
+  char *main_thread = FIELD(player, PLAYER_MAIN_MOVIE, char *);
+  char *main_object = main_thread ? FIELD(main_thread, THREAD_OBJECT, char *) : NULL;
+  int context = FIELD(object, OBJECT_CONTEXT, int);
+  int main_context = main_object ? FIELD(main_object, OBJECT_CONTEXT, int) : 0;
   if (!context || !main_context || context == main_context) {
     return 1;
   }
@@ -93,7 +93,7 @@ static _Bool may_script_main_movie(void *player, int object) {
 }
 
 _Bool SettingsManager_IsMuted(void *settings, int object, _Bool ask) {
-  if (!object || !may_script_main_movie(FIELD(char *, settings, 0), object)) {
+  if (!object || !may_script_main_movie(FIELD(settings, 0, char *), object)) {
     return 1;
   }
   return host_av_muted(kind_of(object), ask) != 0;
@@ -102,12 +102,12 @@ _Bool SettingsManager_IsMuted(void *settings, int object, _Bool ask) {
 // The Camera or Microphone of ActionScript 3 that `atom` holds, or NULL
 static void *as3_device(void *player, int kind, int *atom) {
   if (kind == CAMERA) {
-    char *camera = CameraInstanceManager_GetCamera(FIELD(void *, player, PLAYER_CAMERAS), atom);
-    void *reference = camera ? FIELD(void *, camera, CAMERA_INSTANCE_OBJECT) : NULL;
+    char *camera = CameraInstanceManager_GetCamera(FIELD(player, PLAYER_CAMERAS, void *), atom);
+    void *reference = camera ? FIELD(camera, CAMERA_INSTANCE_OBJECT, void *) : NULL;
     return reference ? GCWeakRef_get(reference) : NULL;
   }
-  char *microphone = MicrophoneInstanceManager_GetMicrophone(FIELD(void *, player, PLAYER_MICROPHONES), atom);
-  return microphone ? FIELD(void *, microphone, MICROPHONE_INSTANCE_OBJECT) : NULL;
+  char *microphone = MicrophoneInstanceManager_GetMicrophone(FIELD(player, PLAYER_MICROPHONES, void *), atom);
+  return microphone ? FIELD(microphone, MICROPHONE_INSTANCE_OBJECT, void *) : NULL;
 }
 
 // ActionScript 1 and 2: onStatus({code, level})
@@ -119,14 +119,14 @@ static void call_on_status(void *player, int object, const char *code, volatile 
   ScriptObject_SetVariable(info, "code", code);
   ScriptObject_SetVariable(info, "level", "status");
   ActionScriptStack_CheckCapacity(stack, 1);
-  FIELD(int *, stack, STACK_ATOMS)[FIELD(int, stack, STACK_COUNT)++] = *atom;
+  FIELD(stack, STACK_ATOMS, int *)[FIELD(stack, STACK_COUNT, int)++] = *atom;
   if (CorePlayer_DoCallFunction(player, object, 0, "onStatus", 1, 0, 0, 0, 2)) {
     CorePlayer_DoActions(player, 1);
   }
-  int count = FIELD(int, stack, STACK_COUNT);
+  int count = FIELD(stack, STACK_COUNT, int);
   if (count) {
-    FIELD(int, stack, STACK_COUNT) = count - 1;
-    FIELD(int *, stack, STACK_ATOMS)[count - 1] = UNDEFINED_ATOM;
+    FIELD(stack, STACK_COUNT, int) = count - 1;
+    FIELD(stack, STACK_ATOMS, int *)[count - 1] = UNDEFINED_ATOM;
   }
 }
 
@@ -135,7 +135,7 @@ void SettingsManager_DoPrivacyStatus(void *settings, int object, const char *nam
   if (!object) {
     return;
   }
-  char *player = FIELD(char *, settings, 0);
+  char *player = FIELD(settings, 0, char *);
   int kind = kind_of(object);
   _Bool muted = SettingsManager_IsMuted(settings, object, 0);
   const char *code = kind == CAMERA ? (muted ? "Camera.Muted" : "Camera.Unmuted")
@@ -147,7 +147,7 @@ void SettingsManager_DoPrivacyStatus(void *settings, int object, const char *nam
   ScriptAtom_SetScriptObject((int *)&atom, object);
   void *device = as3_device(player, kind, (int *)&atom);
   if (device) {
-    void *core = FIELD(void *, player, PLAYER_AVM_CORE);
+    void *core = FIELD(player, PLAYER_AVM_CORE, void *);
     void *status = PlayerAvmCore_constant(core, STATUS);  // listeners are found by the interned string
     void *volatile code_string = AvmCore_newConstantStringLatin1(core, code);
     EventDispatcherObject_DispatchStatusEvent(device, status, 0, 0, code_string, status);
@@ -159,8 +159,8 @@ void SettingsManager_DoPrivacyStatus(void *settings, int object, const char *nam
 
 static void tell_managers(void *player, void *arg) {
   int kinds = *(int *)arg;
-  void *cameras = FIELD(void *, player, PLAYER_CAMERAS),
-       *microphones = FIELD(void *, player, PLAYER_MICROPHONES);
+  void *cameras = FIELD(player, PLAYER_CAMERAS, void *),
+       *microphones = FIELD(player, PLAYER_MICROPHONES, void *);
   if ((kinds & CAMERA) && cameras) {
     CameraInstanceManager_PrivacyChanged(cameras);
   }

@@ -58,7 +58,7 @@ static void *open_menu, *open_player;  // the ActionScript 3 menu that is open
 
 // ContextMenuEvent
 static void dispatch(void *player, void *dispatcher, int type, void *owner, void *target) {
-  void *name = (void *)(uintptr_t)PlayerAvmCore_constant(POINTER_AT(player, PLAYER_AVM_CORE), type);
+  void *name = (void *)(uintptr_t)PlayerAvmCore_constant(FIELD(player, PLAYER_AVM_CORE, char *), type);
   EventDispatcherObject_DispatchMenuEvent(dispatcher, name, 0, 0, owner, target);
 }
 
@@ -71,8 +71,8 @@ static void dispatch_menu_select(void *player, void *menu, void *owner, void *ta
 
 void reflashed_ctxmenu_dispatch_select(void *menu, void *event) {
   void *player = PlayerScriptObject_splayer(menu);
-  void *target = event ? POINTER_AT(event, EVENT_TARGET) : NULL;
-  dispatch_menu_select(player, menu, POINTER_AT(player, PLAYER_MENU_OWNER), target);
+  void *target = event ? FIELD(event, EVENT_TARGET, char *) : NULL;
+  dispatch_menu_select(player, menu, FIELD(player, PLAYER_MENU_OWNER, char *), target);
 }
 
 void reflashed_ctxmenu_display(void *menu) {
@@ -93,7 +93,7 @@ static void read_menu(void *player, char *display_list, void *menu) {
   unsigned built_in = reflashed_ctxmenu_builtins(ContextMenuObject_get_builtInItems(menu));
   reflashed_ctxmenu_text_start(player, display_list, built_in);
 
-  void *custom_items = POINTER_AT(menu, MENU_CUSTOM_ITEMS);
+  void *custom_items = FIELD(menu, MENU_CUSTOM_ITEMS, char *);
   uint32_t length = custom_items ? ArrayObject_getLength(custom_items) : 0;
   for (uint32_t i = 0; i < length && i < MAX_ITEMS; i++) {
     char *item = item_at(custom_items, i);
@@ -123,11 +123,11 @@ static char *object_under_mouse(char *display_list, int version, int x, int y) {
       hit = button;
     }
   }
-  char *character = hit ? POINTER_AT(hit, SOBJECT_CHARACTER) : NULL;
+  char *character = hit ? FIELD(hit, SOBJECT_CHARACTER, char *) : NULL;
   if (character && *(int *)(character + CHARACTER_TYPE) == INNER_CHARACTER) {
-    hit = POINTER_AT(hit, SOBJECT_PARENT);
+    hit = FIELD(hit, SOBJECT_PARENT, char *);
   }
-  if (!hit || !POINTER_AT(hit, SOBJECT_THREAD)) {
+  if (!hit || !FIELD(hit, SOBJECT_THREAD, char *)) {
     hit = (char *)(uintptr_t)DisplayList_HitButton(display_list, button_point, 1);
   }
   return hit;
@@ -141,8 +141,8 @@ static void *find_as2_menu(void *player, char *display_list, char *main_movie, i
     return NULL;
   }
   char *under_mouse = object_under_mouse(display_list, version, x, y);
-  for (char *object = under_mouse; object; object = POINTER_AT(object, SOBJECT_PARENT)) {
-    if (displayed && SObject_GetInteractiveObject(object) == POINTER_AT(player, PLAYER_MENU_OWNER)) {
+  for (char *object = under_mouse; object; object = FIELD(object, SOBJECT_PARENT, char *)) {
+    if (displayed && SObject_GetInteractiveObject(object) == FIELD(player, PLAYER_MENU_OWNER, char *)) {
       break;
     }
     *clip = reflashed_ctxmenu_as2_clip(object);
@@ -162,7 +162,7 @@ static void *find_as2_menu(void *player, char *display_list, char *main_movie, i
 static void *main_movie_menu(void *player, char *main_movie, void *target) {
   char *movie = main_movie ? SObject_GetInteractiveObject(main_movie) : NULL;
   for (int i = 0; movie && i < 6; i++) {
-    char *slot = POINTER_AT(movie, INTERACTIVE_SLOTS + 4 * i);
+    char *slot = FIELD(movie, INTERACTIVE_SLOTS + 4 * i, char *);
     if (slot && IS_CONTEXT_MENU(slot)) {
       InteractiveObject__setContextMenuOwner(movie);
       dispatch_menu_select(player, slot, movie, target);
@@ -178,8 +178,8 @@ void reflashed_ctxmenu_open(void *player, char *display_list, int x, int y, void
   open_menu = NULL;
   reflashed_ctxmenu_as2_forget();
 
-  char *main_thread = POINTER_AT(player, PLAYER_MAIN_MOVIE);
-  char *main_movie = main_thread ? POINTER_AT(main_thread, THREAD_SOBJECT) : NULL;
+  char *main_thread = FIELD(player, PLAYER_MAIN_MOVIE, char *);
+  char *main_movie = main_thread ? FIELD(main_thread, THREAD_SOBJECT, char *) : NULL;
   void *clip = NULL;
   void *menu = find_as2_menu(player, display_list, main_movie, x, y, &clip);
   if (menu) {
@@ -206,12 +206,12 @@ int reflashed_ctxmenu_select_item(int index) {
   if (!open_menu || !open_player) {
     return 0;
   }
-  void *custom_items = POINTER_AT(open_menu, MENU_CUSTOM_ITEMS);
+  void *custom_items = FIELD(open_menu, MENU_CUSTOM_ITEMS, char *);
   if (!custom_items || index < 0 || (uint32_t)index >= ArrayObject_getLength(custom_items)) {
     return 0;
   }
   char *item = item_at(custom_items, index);
-  void *owner = POINTER_AT(open_player, PLAYER_MENU_OWNER);
+  void *owner = FIELD(open_player, PLAYER_MENU_OWNER, char *);
   void *target = CorePlayer_GetCustomContextMenuMouseTarget(open_player);
   if (!item || !item[ITEM_ENABLED] || !owner || !target) {
     return 0;

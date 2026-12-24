@@ -42,7 +42,7 @@ void reflashed_main_deadlock(void) {
 uint32_t GetProcessTime();
 extern "C" bool
 reflashed_timeout_off(AvmCore *) __asm__("_ZN7avmplus13PlayerAvmCore23IsScriptTimeoutDisabledEv");
-// milliseconds more than usual (platform/page/page_api.c)
+// milliseconds more than usual (platform/page/page_parameters.c)
 extern "C" int reflashed_script_extra;
 int reflashed_script_extra;
 

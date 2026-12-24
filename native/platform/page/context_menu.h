@@ -7,9 +7,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "../../air-names.h"
-
-// A pointer field of one of the player's objects
-#define POINTER_AT(object, offset) (*(char **)((char *)(object) + (offset)))
+#include "../fields.h"
 
 #define SOBJECT_THREAD 144  // SObject: its ScriptThread
 // ContextMenuObject: GCMember<ArrayObject> customItems

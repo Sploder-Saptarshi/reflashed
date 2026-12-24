@@ -9,11 +9,10 @@ void DisplayList_Home(void *);
 void PlayerDebugger_OnTogglePlay(void *);
 void PlayerDebugger_OnToggleLoop(void *);
 void PlayerDebugger_OnRewind(void *);
-void CorePlayer_SetQualityStr(void *cp, const char *q);
-void CorePlayer_GotoFrame(void *cp, int f);
+void CorePlayer_SetQualityStr(void *player, const char *q);
+void CorePlayer_GotoFrame(void *player, int f);
 int reflashed_ctxmenu_select_item(int index); /* context_menu.c */
-int reflashed_storage_usage(char *cp, int check); /* platform/page/player_commands.c
-platform/system/shared_object_limits.c */
+int reflashed_storage_usage(char *player, int check); /* platform/system/shared_object_limits.c */
 void reflashed_fullscreen(void *view, int arg); /* full_screen.c */
 void reflashed_edit_do(void *re, int item); /* platform/script/text_fields.c */
 

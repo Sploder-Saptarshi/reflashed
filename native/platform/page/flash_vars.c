@@ -5,15 +5,15 @@
 #include "../../air-names.h"
 
 const char *air_orig_GetFlashVarsString(const void *player);
-int host_flashvars(char *buf, int n);
-void reflashed_page_params(void *player);  // navigation.c
+int host_flashvars(char *text, int size);
+void reflashed_page_params(void *player);  // page_parameters.c
 
 const char *CTPlayer_GetFlashVarsString(const void *player) {
-  static char buf[65536];
-  static int n = -1;
-  if (n < 0) {
-    n = host_flashvars(buf, sizeof buf);
+  static char text[65536];
+  static int length = -1;
+  if (length < 0) {
+    length = host_flashvars(text, sizeof text);
     reflashed_page_params((void *)player);
   }
-  return n > 0 ? buf : air_orig_GetFlashVarsString(player);
+  return length > 0 ? text : air_orig_GetFlashVarsString(player);
 }

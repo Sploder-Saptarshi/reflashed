@@ -14,12 +14,12 @@ int strncasecmp(const char *, const char *, __SIZE_TYPE__);
 void View_SetFullScreen(void *view, _Bool on, _Bool interactive);
 _Bool View_IsFullScreenInteractive(const void *view);
 void View_DispatchFullScreenInteractiveAcceptedEvent(void *view);
-_Bool CTPlayer_PlatformFSCommand(void *cp, const char *cmd, const char *args, _Bool fromScript);
+_Bool CTPlayer_PlatformFSCommand(void *player, const char *cmd, const char *args, _Bool fromScript);
 void host_fscommand(const char *name, const char *args, int projector);
-extern int reflashed_projector;
+extern int reflashed_projector; /* page_parameters.c */
 
-void CTPlayer_SetFullScreen(void *cp, _Bool on, void *view) {
-  (void)cp;
+void CTPlayer_SetFullScreen(void *player, _Bool on, void *view) {
+  (void)player;
   if (view) {
     View_SetFullScreen(view, on, 0);
   }
@@ -37,12 +37,12 @@ void reflashed_fullscreen(void *view, int arg) {
 }
 
 /* a request for "FSCommand:name": 1 when it was one */
-int reflashed_fscommand(void *cp, const char *url, const char *args) {
+_Bool reflashed_fscommand(void *player, const char *url, const char *args) {
   if (strncasecmp(url, "FSCommand:", 10)) {
     return 0;
   }
   if (reflashed_projector) {
-    CTPlayer_PlatformFSCommand(cp, url, args ? args : "", 1);
+    CTPlayer_PlatformFSCommand(player, url, args ? args : "", 1);
   }
   host_fscommand(url + 10, args ? args : "", reflashed_projector);
   return 1;

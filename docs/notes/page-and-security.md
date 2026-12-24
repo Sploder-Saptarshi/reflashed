@@ -133,8 +133,8 @@ first; that answers "reachable".
 
 ## HTML parameters and the plug-in's JavaScript methods
 
-**HTML parameters** (platform/page/page_api.c, `reflashed_page_look`): scale, salign, bgcolor, menu, wmode, quality,
-base, play and loop are set before the movie's first frame. A page's bgcolor has a higher priority than the movie's
+**HTML parameters** (platform/page/page_parameters.c): scale, salign, bgcolor, menu, wmode, quality, base, play and loop
+are set before the movie's first frame. A page's bgcolor has a higher priority than the movie's
 (DisplayList::SetBackgroundColor).
 
 - wmode=transparent: DisplayList byte 4 makes the rasterizer leave the background out, but the GL framebuffer is still

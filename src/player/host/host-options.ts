@@ -65,7 +65,7 @@ export interface HostOptions extends FromPlayer {
   fontTables: FontTables;
   textWidth(font: string, size: number, text: string): number;
 
-  /** An HTML parameter or the like, by its number in native/platform/page/navigation.c. */
+  /** An HTML parameter or the like, by its number in native/platform/page/page.h. */
   pageParam(which: number): string;
   openURL: OpenUrl;
   fullscreen(on: boolean): void;

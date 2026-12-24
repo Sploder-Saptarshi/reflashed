@@ -35,7 +35,7 @@ export interface PlayState {
   at100: boolean;
 }
 
-/** Arguments of a method in platform/page/page_api.c, which has the methods' numbers. */
+/** Arguments of a method in platform/page/page_methods.c, which has the methods' numbers. */
 export interface PageCall {
   a?: string | null;
   b?: string | null;

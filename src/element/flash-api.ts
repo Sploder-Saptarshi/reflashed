@@ -3,7 +3,7 @@
 
 import type { PageCall } from '../player/host/page/commands';
 
-/** The numbers of the calls in native/platform/page/page_api.c. */
+/** The numbers of the calls in native/platform/page/page_methods.c. */
 const Op = {
   GetVariable: 1,
   SetVariable: 2,

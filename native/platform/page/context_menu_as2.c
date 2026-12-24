@@ -97,8 +97,8 @@ static void call_on_select(void *player, void *on_select, void *clip, void *menu
 }
 
 void *reflashed_ctxmenu_as2_clip(void *sobject) {
-  void *thread = sobject ? POINTER_AT(sobject, SOBJECT_THREAD) : NULL;
-  return thread ? POINTER_AT(thread, THREAD_OBJECT) : NULL;
+  void *thread = sobject ? FIELD(sobject, SOBJECT_THREAD, char *) : NULL;
+  return thread ? FIELD(thread, THREAD_OBJECT, char *) : NULL;
 }
 
 void *reflashed_ctxmenu_as2_find(void *player, void *clip) {

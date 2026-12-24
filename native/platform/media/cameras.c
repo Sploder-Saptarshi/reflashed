@@ -45,7 +45,7 @@ _Bool CoreCamera_QueueFrame(void *core, _Bool flag);
 static void *running[MAX_CAMERAS];
 
 static int index_of(void *camera) {
-  const char *digit = FIELD(const char *, FIELD(char *, camera, CAMERA_CORE), CORE_INDEX);
+  const char *digit = FIELD(FIELD(camera, CAMERA_CORE, char *), CORE_INDEX, const char *);
   int index = 0;
   for (; digit && *digit >= '0' && *digit <= '9'; digit++) {
     index = index * 10 + *digit - '0';
@@ -70,17 +70,17 @@ static char *create_camera(void *globals, int index) {
 
 // Called before each look at the list: cameras plugged in since are added at its end
 void PlatformCameraManager_LazyInitialize(void *cameras, const char *unused) {
-  char **end = &FIELD(char *, cameras, CAMERAS_FIRST);
+  char **end = &FIELD(cameras, CAMERAS_FIRST, char *);
   while (*end) {
-    end = &FIELD(char *, *end, CAMERA_NEXT);
+    end = &FIELD(*end, CAMERA_NEXT, char *);
   }
   int count = host_cap_count(CAMERA);
-  for (int i = FIELD(int, cameras, CAMERAS_COUNT); i < count && i < MAX_CAMERAS; i++) {
-    char *camera = create_camera(FIELD(void *, cameras, CAMERAS_GLOBALS), i);
+  for (int i = FIELD(cameras, CAMERAS_COUNT, int); i < count && i < MAX_CAMERAS; i++) {
+    char *camera = create_camera(FIELD(cameras, CAMERAS_GLOBALS, void *), i);
     *end = camera;
-    end = &FIELD(char *, camera, CAMERA_NEXT);
-    CoreCamera_Initialize(FIELD(char *, camera, CAMERA_CORE), camera);
-    FIELD(int, cameras, CAMERAS_COUNT)++;
+    end = &FIELD(camera, CAMERA_NEXT, char *);
+    CoreCamera_Initialize(FIELD(camera, CAMERA_CORE, char *), camera);
+    FIELD(cameras, CAMERAS_COUNT, int)++;
   }
 }
 
@@ -91,7 +91,7 @@ void PlatformCamera_GetName(void *camera, void *player, int *atom) {
 }
 
 static void add_mode(void *camera, int width, int height, int rate) {
-  CameraMode *mode = FIELD(CameraMode *, FIELD(char *, camera, CAMERA_CORE), CORE_MODES);
+  CameraMode *mode = FIELD(FIELD(camera, CAMERA_CORE, char *), CORE_MODES, CameraMode *);
   for (; mode; mode = mode->next) {
     if (mode->width == width && mode->height == height) {
       mode->rate = rate;
@@ -116,20 +116,20 @@ void PlatformCamera_InitializeModes(void *camera, const CameraMode *wanted) {
 }
 
 void PlatformCamera_StartCapture(void *camera) {
-  if (FIELD(uint8_t, camera, CAMERA_CAPTURING) || FIELD(uint8_t, camera, CAMERA_PAUSED)) {
+  if (FIELD(camera, CAMERA_CAPTURING, uint8_t) || FIELD(camera, CAMERA_PAUSED, uint8_t)) {
     return;
   }
-  char *core = FIELD(char *, camera, CAMERA_CORE);
+  char *core = FIELD(camera, CAMERA_CORE, char *);
   int index = index_of(camera);
-  FIELD(uint8_t, camera, CAMERA_CAPTURING) = 1;
+  FIELD(camera, CAMERA_CAPTURING, uint8_t) = 1;
   running[index] = camera;
-  host_cam_start(index, FIELD(int, core, CORE_WIDTH), FIELD(int, core, CORE_HEIGHT),
-                 FIELD(double, core, CORE_RATE));
+  host_cam_start(index, FIELD(core, CORE_WIDTH, int), FIELD(core, CORE_HEIGHT, int),
+                 FIELD(core, CORE_RATE, double));
 }
 
 static void stop(void *camera) {
   int index = index_of(camera);
-  FIELD(uint8_t, camera, CAMERA_CAPTURING) = 0;
+  FIELD(camera, CAMERA_CAPTURING, uint8_t) = 0;
   if (running[index] == camera) {
     running[index] = NULL;
   }
@@ -137,24 +137,24 @@ static void stop(void *camera) {
 }
 
 void PlatformCamera_StopCapture(void *camera, _Bool flag) {
-  FIELD(uint8_t, camera, CAMERA_PAUSED) = 0;
-  if (FIELD(uint8_t, camera, CAMERA_CAPTURING)) {
+  FIELD(camera, CAMERA_PAUSED, uint8_t) = 0;
+  if (FIELD(camera, CAMERA_CAPTURING, uint8_t)) {
     stop(camera);
   }
 }
 
 void PlatformCamera_PauseCapture(void *camera) {
-  if (FIELD(uint8_t, camera, CAMERA_CAPTURING) && !FIELD(uint8_t, camera, CAMERA_PAUSED)) {
+  if (FIELD(camera, CAMERA_CAPTURING, uint8_t) && !FIELD(camera, CAMERA_PAUSED, uint8_t)) {
     stop(camera);
-    FIELD(uint8_t, camera, CAMERA_PAUSED) = 1;
+    FIELD(camera, CAMERA_PAUSED, uint8_t) = 1;
   }
 }
 
 // BGRA, the bottom row first
 void PlatformCamera_PullFrame(void *camera, uint32_t *pixels) {
-  char *core = FIELD(char *, camera, CAMERA_CORE);
-  int width = FIELD(int, core, CORE_WIDTH), height = FIELD(int, core, CORE_HEIGHT);
-  FIELD(int, core, CORE_BYTES_PER_PIXEL) = 4;
+  char *core = FIELD(camera, CAMERA_CORE, char *);
+  int width = FIELD(core, CORE_WIDTH, int), height = FIELD(core, CORE_HEIGHT, int);
+  FIELD(core, CORE_BYTES_PER_PIXEL, int) = 4;
   if (!host_cam_pull(index_of(camera), pixels, width, height)) {
     return;
   }
@@ -167,7 +167,7 @@ void PlatformCamera_PullFrame(void *camera, uint32_t *pixels) {
 void reflashed_cameras_poll(void) {
   for (int i = 0; i < MAX_CAMERAS; i++) {
     if (running[i] && host_cam_fresh(i)) {
-      CoreCamera_QueueFrame(FIELD(void *, running[i], CAMERA_CORE), 1);
+      CoreCamera_QueueFrame(FIELD(running[i], CAMERA_CORE, void *), 1);
     }
   }
 }

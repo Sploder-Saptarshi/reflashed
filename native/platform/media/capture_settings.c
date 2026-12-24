@@ -2,7 +2,7 @@
 #include "capture.h"
 
 // SettingsManager {CorePlayer*, SettingsAccess}
-#define PLAYER_OF(settings) FIELD(void *, settings, 0)
+#define PLAYER_OF(settings) FIELD(settings, 0, void *)
 #define SETTINGS_ACCESS 4
 
 enum { UNDEFINED_ATOM = 2 };  // ScriptAtom

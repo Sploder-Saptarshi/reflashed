@@ -1,11 +1,10 @@
-/* The stage's coreplayer::View, for code of ours that runs inside the player, and what is found through it:
- * AIR's structures have no headers here, so their fields are read by offset (armv7 layout). */
+/* The stage's coreplayer::View, for code of ours that runs inside the player, and what is found through it.
+ */
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 #include "../../air-names.h"
-
-#define FIELD(object, offset, type) (*(type *)((char *)(object) + (offset)))
+#include "../fields.h"
 
 #define VIEW_PLAYER(view) FIELD(view, 32, void *) /* its CorePlayer */
 #define VIEW_DISPLAY_LIST(view) FIELD(view, 36, void *)

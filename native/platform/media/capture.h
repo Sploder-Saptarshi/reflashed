@@ -11,8 +11,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "../../air-names.h"
-
-#define FIELD(type, object, offset) (*(type *)((char *)(object) + (offset)))
+#include "../fields.h"
 
 enum { CAMERA = 1, MICROPHONE = 2 };
 
