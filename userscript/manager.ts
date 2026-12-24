@@ -24,10 +24,10 @@ export function managerFetch(url: string, { method = 'GET', headers, body }: Req
       binary: !!body,
       anonymous: true,
       responseType: 'arraybuffer',
-      onload: ({ status, finalUrl, responseHeaders, response }) =>
+      onload: ({ status, finalUrl, responseURL, responseHeaders, response }) =>
         resolve(
           makeResponse(
-            { status, url: finalUrl || url, headers: parseHeaders(responseHeaders) },
+            { status, url: finalUrl || responseURL || url, headers: parseHeaders(responseHeaders) },
             response ?? new ArrayBuffer(0),
             method,
           ),

@@ -24,7 +24,7 @@ async function ruffleWasFirst(tab: Tab): Promise<boolean> {
   return (await element()) === "Ruffle's";
 }
 
-for (const { name, variable, start, allowOtherSites } of MANAGERS) {
+for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
   test.describe(name, () => {
     // one browser for them all
     test.describe.configure({ mode: 'default' });
@@ -98,15 +98,18 @@ for (const { name, variable, start, allowOtherSites } of MANAGERS) {
       await expect(page.locator('[data-only="extension"]')).toHaveCount(0);
       await page.selectOption('[data-opt="volume"]', '0.25');
       expect(await movie()).toBe('0.25');
-      await page.click('#enabled');
-      expect(await movie()).toBe('left alone');
-      await page.click('#enabled');
+      if (!noSwitches) {
+        await page.click('#enabled');
+        expect(await movie()).toBe('left alone');
+        await page.click('#enabled');
+      }
+
       await page.selectOption('[data-opt="volume"]', '');
       await page.close();
     });
 
     test('a page that forbids WebAssembly says what would play there', async () => {
-      test.skip(!!variable, 'nothing shows there with the real managers in Firefox');
+      test.skip(!!variable || !!noSwitches, 'nothing shows where the script cannot run code in the page');
       const tab = await browser.open(sites.server.url('/csp'));
       expect(await movieState(tab)).toMatch(/^error[^]*browser extension/);
       await tab.close();

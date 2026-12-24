@@ -11,7 +11,8 @@ It comes in four forms:
 - **a script** that replaces the Flash content of a web page: [docs/API.md](docs/API.md)
 - **a site** with a viewer, to put on a server or run locally
 - **a browser extension**: [extension/README.md](extension/README.md)
-- **a userscript** for Tampermonkey, Violentmonkey and Greasemonkey: [userscript/README.md](userscript/README.md)
+- **a userscript** for Tampermonkey, Violentmonkey, Greasemonkey and Userscripts (Safari):
+  [userscript/README.md](userscript/README.md)
 
 Chrome and Edge 95, Firefox 100 and Safari 16.4 are the oldest browsers that run it (the extension: Chrome 95, Firefox
 115).

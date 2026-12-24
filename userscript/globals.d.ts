@@ -29,8 +29,9 @@ interface GMRequest {
 
 interface GMResponse {
   status: number;
-  /** After redirects. */
-  finalUrl: string;
+  /** After redirects. Userscripts for Safari has the second name. */
+  finalUrl?: string;
+  responseURL?: string;
   /** Lines of "name: value". */
   responseHeaders: string;
   response: ArrayBuffer | null;
@@ -44,6 +45,9 @@ declare const GM: {
   setValue(key: string, value: string): Promise<void>;
   openInTab(url: string, inBackground: boolean): unknown;
 };
+
+/** Violentmonkey says here which world the script is in. */
+declare const GM_info: { injectInto?: string } | undefined;
 
 /** The manager's storage, menu and tabs. Greasemonkey has only GM's, which answer later. */
 declare const GM_getValue: ((key: string) => unknown) | undefined;

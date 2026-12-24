@@ -3,6 +3,7 @@
 
 import { defaultSettings, type Settings } from '../extension/src/settings';
 import { type Ask, ASK, type Tell, TELL } from './settings-events';
+import { pageWindow } from './world';
 
 const KEY = 'settings';
 export const SETTINGS_PAGE = SITE + 'settings.html';
@@ -39,7 +40,7 @@ export const openSettings = () =>
 export const onSettingsPage = () =>
   // Cloudflare Pages sends settings.html on to /settings
   location.href.split(/[?#]/)[0].replace(/\.html$/, '') + '.html' === SETTINGS_PAGE &&
-  unsafeWindow.top === unsafeWindow.self;
+  pageWindow.top === pageWindow.self;
 
 /** Answers the settings page. */
 export function serveSettings(): void {
@@ -53,7 +54,7 @@ export function serveSettings(): void {
 
 /** The manager's menu: the settings, and the switch for this site. */
 export function addMenu(): void {
-  if (typeof GM_registerMenuCommand !== 'function' || unsafeWindow.top !== unsafeWindow.self) {
+  if (typeof GM_registerMenuCommand !== 'function' || pageWindow.top !== pageWindow.self) {
     return;
   }
 

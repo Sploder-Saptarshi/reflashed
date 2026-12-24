@@ -8,6 +8,11 @@ to install, and looks for new versions there later.
 
 - [Violentmonkey](https://violentmonkey.github.io/) works as it is.
 - [Greasemonkey](https://www.greasespot.net/) works as it is.
+- [Userscripts](https://github.com/quoid/userscripts) for Safari (macOS and iOS): save the file into its folder, or open
+  the address and install it from the extension's menu. It asks its background page for the scripts before it runs them,
+  so a site's own Ruffle can be there first. It runs this one apart from the page, which the script enters with a
+  `<script>` element: a page whose Content-Security-Policy forbids inline scripts gets no player. There is no switching
+  off for a site. Tested with a stand-in in Chromium, not in Safari.
 - [Tampermonkey](https://www.tampermonkey.net/) works, with two things to know. It asks before a script's first request
   to another site: say "Always allow", or the movie does not load. On pages with their own Ruffle it often starts the
   script too late, and Ruffle plays the movie. In Chrome, user scripts have to be allowed for it (`chrome://extensions`,
@@ -26,8 +31,8 @@ REFLASHED_SITE=https://flash.example/ npm run build:userscript    # with the pla
 - Pages whose Content-Security-Policy forbids WebAssembly: a userscript has no way around it.
 - `.swf` addresses opened by themselves: managers run scripts on web pages only.
 - Its settings are on the site (`settings.html`; **Global Settings...** opens it): the extension's options page, but for
-  opening `.swf` addresses. They hold for every site, and only that page changes them. In Greasemonkey there is no
-  switching off there: it cannot read the settings before a page runs.
+  opening `.swf` addresses. They hold for every site, and only that page changes them. In Greasemonkey and Userscripts
+  there is no switching off there: they cannot read the settings before a page runs.
 - Safety: the script runs among the page's own, so a malicious page could get around the rules for loading across sites.
   It never gets the visitor's cookies for them.
 

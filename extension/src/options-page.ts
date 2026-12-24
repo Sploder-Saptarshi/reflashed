@@ -19,6 +19,11 @@ function parseOption(text: string): unknown {
 }
 
 async function listSitesOff(): Promise<void> {
+  // the settings page of a userscript whose manager cannot switch it off (site/settings.ts) has no list
+  if (!document.getElementById('off')) {
+    return;
+  }
+
   const hosts = Object.keys((await getSettings()).off).sort();
   byId('none').hidden = hosts.length > 0;
   byId('off').replaceChildren(

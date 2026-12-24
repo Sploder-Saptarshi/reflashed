@@ -11,6 +11,7 @@ import { toBase64 } from '../src/common/base64';
 import { fetchBytesSync } from '../src/common/fetch-sync';
 import { managerFetch } from './manager';
 import { addMenu, onSettingsPage, openSettings, readSettings, serveSettings, settingsNow } from './settings';
+import { apart, pageWindow, runInPageWorld } from './world';
 
 async function download(file: string): Promise<Response> {
   const response = await managerFetch(SITE + file);
@@ -50,7 +51,7 @@ function start(): void {
       settings: async () => (await readSettings()).opts,
       player: async () => {
         // a page that forbids this forbids WebAssembly too
-        unsafeWindow.eval(await (await download('js/player.js')).text());
+        runInPageWorld(await (await download('js/player.js')).text());
       },
       asset: ({ name }) => fetchAsset(name),
       module: async ({ name }) => WebAssembly.compile(await fetchAsset(name)),
@@ -69,8 +70,9 @@ function start(): void {
     },
   );
 
-  if (window.wrappedJSObject) {
-    window.eval(`(${runInPage})(window, window, window)`);
+  if (apart) {
+    // the page's Reflashed cannot be seen from here: the check below is made there instead
+    runInPageWorld(`if (!window.Reflashed) (${runInPage})(window, window, window)`);
   } else {
     runInPage(unsafeWindow, unsafeWindow, unsafeWindow);
   }
@@ -82,7 +84,7 @@ if (onSettingsPage()) {
   addMenu();
   const { enabled, off } = settingsNow();
   // a site with this player, or the extension, is served already
-  if (enabled && !off[location.hostname] && !unsafeWindow.Reflashed) {
+  if (enabled && !off[location.hostname] && !pageWindow.Reflashed) {
     start();
   }
 }

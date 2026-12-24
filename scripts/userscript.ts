@@ -35,8 +35,9 @@ function header(site: string, version: string, icon: string): string {
     ['match', 'https://*/*'],
     ...excluded.map((pattern): [string, string] => ['exclude', pattern]),
     ['run-at', 'document-start'],
-    // in the page's own world: Violentmonkey's word for it, and Tampermonkey's
-    ['inject-into', 'page'],
+    // in the page's own world where that can be: Violentmonkey's word for it, and Tampermonkey's. Userscripts for Safari
+    // takes every GM function away with `page`, and puts an `auto` script that has them in a world of its own
+    ['inject-into', 'auto'],
     ['sandbox', 'raw'],
     ['grant', 'unsafeWindow'],
     ['grant', 'GM_xmlhttpRequest'],

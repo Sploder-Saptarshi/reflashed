@@ -3,7 +3,7 @@
 //   npm run build               build/web: the player and the test page, as the tests serve them
 //   npm run build:site          build/site and build/reflashed-site.zip: to put on a web server
 //   npm run build:extension     build/extension: Chrome and Firefox extensions, unpacked and zipped
-//   npm run build:userscript    build/reflashed.user.js: for Tampermonkey, Violentmonkey and Greasemonkey
+//   npm run build:userscript    build/reflashed.user.js: for Tampermonkey, Violentmonkey, Greasemonkey and Userscripts
 //
 // W (or REFLASHED_WASM) says where the native build is: see paths.ts.
 

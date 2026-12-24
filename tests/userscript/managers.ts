@@ -1,4 +1,4 @@
-// Browsers that run a userscript: Chromium with a stand-in for a manager, and Firefox with the managers themselves, whose
+// Browsers that run a userscript: Chromium with stand-ins for a manager, and Firefox with the managers themselves, whose
 // .xpi files (from addons.mozilla.org) VIOLENTMONKEY, TAMPERMONKEY and GREASEMONKEY name.
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -97,6 +97,66 @@ async function startStandIn(_server: TestServer, file: string): Promise<Extensio
   return browser;
 }
 
+// ---- the stand-in for Userscripts (Safari): the script in a world of its own, with that manager's GM functions
+
+/** Userscripts has no unsafeWindow and no GM_getValue, and names the address after redirects responseURL. */
+const asUserscriptsDoes = (script: string) => `(async (GM, GM_info, GM_xmlhttpRequest) => {
+  // Userscripts asks its background page for the scripts first, so one never runs before the document has begun
+  await fetch('/__manager__/ready');
+${script}
+})(
+  {
+    getValue: async (key) => (await (await fetch('/__manager__/' + key)).text()) || undefined,
+    setValue: async (key, value) => void (await fetch('/__manager__/' + key, { method: 'POST', body: value })),
+    openInTab: async (url) => void window.open(url),
+  },
+  { scriptHandler: 'Userscripts' },
+  async ({ method, url, headers, data, onload, onerror }) => {
+    const body = data ? btoa(String.fromCharCode(...new Uint8Array(await data.arrayBuffer()))) : null;
+    const sent = await fetch('/__manager__/send', {
+      method: 'POST',
+      body: JSON.stringify({ method, url, headers, body }),
+    });
+    const { base64, finalUrl, ...answer } = await sent.json();
+    if (base64 === undefined) {
+      onerror({ error: 'the request failed' });
+    } else {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      onload({ ...answer, responseURL: finalUrl, response: bytes.buffer });
+    }
+  },
+);`;
+
+async function startUserscripts(_server: TestServer, file: string): Promise<ExtensionBrowser> {
+  const browser = await PlaywrightBrowser.start();
+  const source = asUserscriptsDoes(await readFile(file, 'utf8'));
+  const { context } = browser;
+  const values = new Map<string, string>();
+  await context.route('**/__manager__/*', async (route) => {
+    const request = route.request();
+    const key = request.url().split('/').pop()!;
+    if (key === 'send') {
+      await route.fulfill({ json: await send(request.postDataJSON() as Sent).catch(() => ({})) });
+      return;
+    }
+
+    if (request.method() === 'POST') {
+      values.set(key, request.postData() ?? '');
+    }
+
+    await route.fulfill({ body: values.get(key) ?? '' });
+  });
+  const newPage = context.newPage.bind(context);
+  context.newPage = async () => {
+    const page = await newPage();
+    const session = await context.newCDPSession(page);
+    await session.send('Page.enable');
+    await session.send('Page.addScriptToEvaluateOnNewDocument', { source, worldName: 'userscripts' });
+    return page;
+  };
+  return browser;
+}
+
 // ---- the managers
 
 /** Presses a button of the manager's, in whichever tab it comes. */
@@ -134,6 +194,8 @@ export interface Manager {
   /** What to set to test with it. */
   variable?: string;
   start: ((server: TestServer, file: string) => Promise<ExtensionBrowser>) | null;
+  /** Whether the settings page can switch the player off: the manager can read settings before a page runs. */
+  noSwitches?: boolean;
   /** Says yes to what it asks before a script's first request to another site. */
   allowOtherSites?: (browser: ExtensionBrowser) => Promise<void>;
 }
@@ -149,6 +211,11 @@ const manager = (name: string, variable: string, button: By): Manager => {
 
 export const MANAGERS: Manager[] = [
   { name: 'a stand-in', start: startStandIn },
+  {
+    name: 'a stand-in for Userscripts (Safari)',
+    start: startUserscripts,
+    noSwitches: true,
+  },
   manager('Violentmonkey', 'VIOLENTMONKEY', By.id('confirm')),
   {
     ...manager('Tampermonkey', 'TAMPERMONKEY', By.css('input[value="Install"]')),
