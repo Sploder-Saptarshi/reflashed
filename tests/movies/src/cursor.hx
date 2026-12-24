@@ -20,14 +20,14 @@ class Main {
     d.data = v;
     d.hotSpot = new Point(8, 6);
     d.frameRate = 2;
-    haxe.Log.trace("native " + Mouse.supportsNativeCursor);
+    flash.Lib.trace("native " + Mouse.supportsNativeCursor);
     Mouse.registerCursor("mine", d);
     Mouse.cursor = "mine";
-    haxe.Log.trace("cursor " + Mouse.cursor);
+    flash.Lib.trace("cursor " + Mouse.cursor);
     try {
       Mouse.cursor = "nobody";
     } catch (e:flash.errors.ArgumentError) {
-      haxe.Log.trace("error " + e.errorID + " cursor " + Mouse.cursor);
+      flash.Lib.trace("error " + e.errorID + " cursor " + Mouse.cursor);
     }
     var s = flash.Lib.current.stage, n = 0;
     s.addEventListener("click", function(_) {
@@ -36,7 +36,7 @@ class Main {
       else if (n == 2) Mouse.show();
       else {
         Mouse.unregisterCursor("mine");
-        haxe.Log.trace("after " + Mouse.cursor);
+        flash.Lib.trace("after " + Mouse.cursor);
       }
     });
   }
