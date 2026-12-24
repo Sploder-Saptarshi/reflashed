@@ -8,211 +8,249 @@
 //     pointer.
 //   - The module's class / category lists (normally found through Mach-O sections) are handed to
 //     objc_register_module() from a global constructor.
-#include "llvm/IR/PassManager.h"
-#include "llvm/IR/IRBuilder.h"
-#include "llvm/IR/Module.h"
-#include "llvm/IR/Instructions.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/IR/Constants.h"
-#include "llvm/Passes/PassPlugin.h"
+#include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/InstIterator.h"
+#include "llvm/IR/Instructions.h"
+#include "llvm/IR/Module.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Passes/PassBuilder.h"
-#include "llvm/Transforms/Utils/ModuleUtils.h"
+#include "llvm/Passes/PassPlugin.h"
 #include "llvm/Support/raw_ostream.h"
-#include <map>
+#include "llvm/Transforms/Utils/ModuleUtils.h"
+#include <string>
+#include <vector>
 using namespace llvm;
 
 namespace {
 
-// selectors of Foundation's variadic methods -> number of fixed arguments after self and _cmd
-static unsigned variadicFixed(Value *sel) {
-  auto *L = dyn_cast<LoadInst>(sel);
-  if (!L) {
-    return 0;
+const char *const SelectorPrefix = "objc.sel.";
+
+// The name that a selector operand stands for; empty: unknown
+StringRef selectorName(Value *selector) {
+  const StringRef prefix = SelectorPrefix;
+  auto *load = dyn_cast<LoadInst>(selector);
+  auto *reference = load ? dyn_cast<GlobalVariable>(load->getPointerOperand()->stripPointerCasts()) : nullptr;
+  if (!reference || !reference->hasInitializer()) {
+    return "";
   }
-  auto *G = dyn_cast<GlobalVariable>(L->getPointerOperand()->stripPointerCasts());
-  if (!G || !G->hasInitializer()) {
-    return 0;
-  }
-  auto *N = dyn_cast<GlobalVariable>(G->getInitializer()->stripPointerCasts());
-  if (!N || !N->getName().starts_with("objc.sel.")) {
-    return 0;
-  }
-  StringRef s = N->getName().drop_front(9);
-  static const std::pair<const char *, unsigned> V[] = {{"stringWithFormat:", 1},
-                                                        {"initWithFormat:", 1},
-                                                        {"appendFormat:", 1},
-                                                        {"stringByAppendingFormat:", 1},
-                                                        {"localizedStringWithFormat:", 1},
-                                                        {"initWithFormat:locale:", 2},
-                                                        {"arrayWithObjects:", 1},
-                                                        {"initWithObjects:", 1},
-                                                        {"dictionaryWithObjectsAndKeys:", 1},
-                                                        {"initWithObjectsAndKeys:", 1},
-                                                        {"setWithObjects:", 1},
-                                                        {"raise:format:", 2},
-                                                        {"predicateWithFormat:", 1},
-                                                        {"orderedSetWithObjects:", 1},
-                                                        {"logWithFormat:", 1}};
-  for (auto &v : V) {
-    if (s == v.first) {
-      return v.second;
-    }
-  }
-  return 0;
+  auto *name = dyn_cast<GlobalVariable>(reference->getInitializer()->stripPointerCasts());
+  return name && name->getName().starts_with(prefix) ? name->getName().drop_front(prefix.size()) : "";
 }
 
-struct ObjcLower : PassInfoMixin<ObjcLower> {
-  std::map<FunctionType *, Function *> nilFns;
+// How many arguments Foundation's variadic methods have after self and _cmd before the variable ones;
+// 0: isn't one
+unsigned countFixedArguments(StringRef selector) {
+  return StringSwitch<unsigned>(selector)
+      .Cases("stringWithFormat:", "initWithFormat:", "appendFormat:", "stringByAppendingFormat:", 1)
+      .Cases("localizedStringWithFormat:", "predicateWithFormat:", "logWithFormat:", 1)
+      .Cases("arrayWithObjects:", "initWithObjects:", "setWithObjects:", "orderedSetWithObjects:", 1)
+      .Cases("dictionaryWithObjectsAndKeys:", "initWithObjectsAndKeys:", 1)
+      .Cases("initWithFormat:locale:", "raise:format:", 2)
+      .Default(0);
+}
 
-  Function *nilFn(Module &M, FunctionType *FT) {
-    auto it = nilFns.find(FT);
-    if (it != nilFns.end()) {
-      return it->second;
+class Lowering {
+public:
+  explicit Lowering(Module &module) : module(module), context(module.getContext()) {}
+
+  void run() {
+    unsigned selectorCount = shareSelectors();
+    std::vector<CallBase *> sends = findSends();
+    for (CallBase *send : sends) {
+      lowerSend(send);
     }
-    std::string name = "objc.nil." + std::to_string(nilFns.size());
-    Function *F = Function::Create(FT, GlobalValue::InternalLinkage, name, &M);
-    IRBuilder<> B(BasicBlock::Create(M.getContext(), "", F));
-    Type *R = FT->getReturnType();
-    if (R->isVoidTy()) {
-      B.CreateRetVoid();
-    } else {
-      B.CreateRet(Constant::getNullValue(R));
+    MetadataList classes = findList("OBJC_LABEL_CLASS_$"), categories = findList("OBJC_LABEL_CATEGORY_$");
+    bool isRegistered = classes.size || categories.size;
+    if (isRegistered) {
+      registerModule({classes, categories, findList("OBJC_LABEL_NONLAZY_CLASS_$"),
+                      findList("OBJC_LABEL_NONLAZY_CATEGORY_$")});
     }
-    nilFns[FT] = F;
-    return F;
+    if (!sends.empty() || selectorCount || isRegistered) {
+      errs() << "objc-lower: sends=" << sends.size() << " selectors=" << selectorCount
+             << " variadic-fixed=" << variadicCount << " classes=" << classes.size
+             << " categories=" << categories.size << "\n";
+    }
   }
 
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
-    LLVMContext &C = M.getContext();
-    Type *P = PointerType::getUnqual(C), *I32 = Type::getInt32Ty(C);
-    unsigned nsend = 0, nsel = 0, nvar = 0;
+private:
+  struct MetadataList {
+    Constant *items;
+    unsigned size;
+  };
 
-    // 1. selector strings
+  unsigned shareSelectors() {
     std::vector<GlobalVariable *> names;
-    for (GlobalVariable &G : M.globals()) {
-      if (G.getName().starts_with("OBJC_METH_VAR_NAME_") && G.hasInitializer()) {
-        names.push_back(&G);
+    for (GlobalVariable &global : module.globals()) {
+      if (global.getName().starts_with("OBJC_METH_VAR_NAME_") && global.hasInitializer()) {
+        names.push_back(&global);
       }
     }
-    for (GlobalVariable *G : names) {
-      auto *CDA = dyn_cast<ConstantDataArray>(G->getInitializer());
-      if (!CDA || !CDA->isCString()) {
+    unsigned count = 0;
+    for (GlobalVariable *name : names) {
+      auto *text = dyn_cast<ConstantDataArray>(name->getInitializer());
+      if (!text || !text->isCString()) {
         continue;
       }
-      std::string nm = "objc.sel." + CDA->getAsCString().str();
-      GlobalVariable *U = M.getGlobalVariable(nm, true);
-      if (!U) {
-        U = new GlobalVariable(M, CDA->getType(), true, GlobalValue::LinkOnceODRLinkage, CDA, nm);
-        U->setAlignment(Align(1));
+      std::string sharedName = SelectorPrefix + text->getAsCString().str();
+      GlobalVariable *shared = module.getGlobalVariable(sharedName, /*AllowInternal=*/true);
+      if (!shared) {
+        shared = new GlobalVariable(module, text->getType(), /*isConstant=*/true,
+                                    GlobalValue::LinkOnceODRLinkage, text, sharedName);
+        shared->setAlignment(Align(1));
       }
-      G->replaceAllUsesWith(U);
-      G->eraseFromParent();
-      nsel++;
+      name->replaceAllUsesWith(shared);
+      name->eraseFromParent();
+      count++;
     }
+    return count;
+  }
 
-    // 2. message sends
-    FunctionCallee Look = M.getOrInsertFunction("objc_msg_lookup", P, P, P);
-    FunctionCallee LookS = M.getOrInsertFunction("objc_msg_lookup_super2", P, P, P);
+  std::vector<CallBase *> findSends() {
     std::vector<CallBase *> sends;
-    for (Function &F : M) {
-      for (BasicBlock &BB : F) {
-        for (Instruction &I : BB) {
-          if (auto *CB = dyn_cast<CallBase>(&I)) {
-            if (auto *T = dyn_cast<Function>(CB->getCalledOperand())) {
-              StringRef n = T->getName();
-              if (n == "objc_msgSend" || n == "objc_msgSend_stret" || n == "objc_msgSendSuper2" ||
-                  n == "objc_msgSendSuper2_stret") {
-                sends.push_back(CB);
-              }
-            }
-          }
+    for (Function &function : module) {
+      for (Instruction &instruction : instructions(function)) {
+        auto *call = dyn_cast<CallBase>(&instruction);
+        auto *callee = call ? dyn_cast<Function>(call->getCalledOperand()) : nullptr;
+        if (callee && StringSwitch<bool>(callee->getName())
+                          .Cases("objc_msgSend", "objc_msgSend_stret", true)
+                          .Cases("objc_msgSendSuper2", "objc_msgSendSuper2_stret", true)
+                          .Default(false)) {
+          sends.push_back(call);
         }
       }
     }
-    for (CallBase *CB : sends) {
-      StringRef n = cast<Function>(CB->getCalledOperand())->getName();
-      bool stret = n.ends_with("_stret"), super = n.contains("Super2");
-      unsigned ri = stret ? 1 : 0;  // receiver (or objc_super*) argument, selector follows it
-      IRBuilder<> B(CB);
-      Value *recv = CB->getArgOperand(ri), *sel = CB->getArgOperand(ri + 1);
-      Value *imp;
-      FunctionType *VT = nullptr;  // variadic type to re-make the call with (see below)
-      if (!CB->getFunctionType()->isVarArg()) {
-        if (unsigned fixed = variadicFixed(sel)) {
-          FunctionType *OT = CB->getFunctionType();
-          unsigned nf = ri + 2 + fixed;
-          if (OT->getNumParams() > nf) {
-            VT = FunctionType::get(OT->getReturnType(),
-                                   ArrayRef<Type *>(OT->param_begin(), OT->param_begin() + nf), true);
-          }
-        }
-      }
-      if (super) {
-        imp = B.CreateCall(LookS, {recv, sel});
-        CB->setArgOperand(ri, B.CreateLoad(P, recv));  // objc_super { receiver, class }
-      } else {
-        Value *found = B.CreateCall(Look, {recv, sel});
-        imp = B.CreateSelect(B.CreateIsNull(recv), nilFn(M, VT ? VT : CB->getFunctionType()), found);
-      }
-      CB->setCalledOperand(imp);
-      nsend++;
-      // a variadic method sent where its declaration was not visible: armv7 passes the extra arguments as
-      // plain ones, wasm needs them in the vararg buffer, so the call is re-made with the method's variadic
-      // type
-      if (VT) {
-        std::vector<Value *> args(CB->arg_begin(), CB->arg_end());
-        CallBase *N;
-        if (auto *II = dyn_cast<InvokeInst>(CB)) {
-          N = InvokeInst::Create(VT, imp, II->getNormalDest(), II->getUnwindDest(), args, "", CB);
-        } else {
-          N = CallInst::Create(VT, imp, args, "", CB);
-        }
-        N->setCallingConv(CB->getCallingConv());
-        CB->replaceAllUsesWith(N);
-        N->takeName(CB);
-        CB->eraseFromParent();
-        nvar++;
-      }
-    }
+    return sends;
+  }
 
-    // 3. registration of classes and categories
-    auto list = [&](const char *name) -> std::pair<Constant *, unsigned> {
-      GlobalVariable *G = M.getGlobalVariable(name, true);
-      if (!G || !G->hasInitializer()) {
-        return {ConstantPointerNull::get(cast<PointerType>(P)), 0};
+  void lowerSend(CallBase *send) {
+    StringRef sender = cast<Function>(send->getCalledOperand())->getName();
+    // the address for a returned structure comes first; the selector follows the receiver
+    // (or the objc_super*)
+    unsigned receiverIndex = sender.ends_with("_stret") ? 1 : 0;
+    Value *receiver = send->getArgOperand(receiverIndex), *selector = send->getArgOperand(receiverIndex + 1);
+    FunctionType *variadicType = findVariadicType(send, selector, receiverIndex + 2);
+
+    IRBuilder<> builder(send);
+    Value *method;
+    if (sender.contains("Super2")) {
+      method = builder.CreateCall(lookUpSuper, {receiver, selector});
+      send->setArgOperand(receiverIndex,
+                          builder.CreateLoad(pointerType, receiver));  // objc_super { receiver, class }
+    } else {
+      Value *found = builder.CreateCall(lookUp, {receiver, selector});
+      Function *forNil = nilFunction(variadicType ? variadicType : send->getFunctionType());
+      method = builder.CreateSelect(builder.CreateIsNull(receiver), forNil, found);
+    }
+    send->setCalledOperand(method);
+    if (variadicType) {
+      remakeAsVariadic(send, variadicType, method);
+      variadicCount++;
+    }
+  }
+
+  // Of a variadic method that is sent where its declaration wasn't visible: armv7 passes the variable
+  // arguments as plain ones, but wasm needs them in the vararg buffer. Null: isn't one
+  static FunctionType *findVariadicType(const CallBase *send, Value *selector, unsigned hiddenCount) {
+    FunctionType *type = send->getFunctionType();
+    unsigned fixedCount = type->isVarArg() ? 0 : countFixedArguments(selectorName(selector));
+    if (!fixedCount || type->getNumParams() <= hiddenCount + fixedCount) {
+      return nullptr;
+    }
+    return FunctionType::get(type->getReturnType(), type->params().take_front(hiddenCount + fixedCount),
+                             true);
+  }
+
+  static void remakeAsVariadic(CallBase *send, FunctionType *type, Value *method) {
+    std::vector<Value *> arguments(send->arg_begin(), send->arg_end());
+    CallBase *remade;
+    if (auto *invoke = dyn_cast<InvokeInst>(send)) {
+      remade = InvokeInst::Create(type, method, invoke->getNormalDest(), invoke->getUnwindDest(), arguments,
+                                  "", send);
+    } else {
+      remade = CallInst::Create(type, method, arguments, "", send);
+    }
+    remade->setCallingConv(send->getCallingConv());
+    send->replaceAllUsesWith(remade);
+    remade->takeName(send);
+    send->eraseFromParent();
+  }
+
+  // Returns zero, as a message to nil does
+  Function *nilFunction(FunctionType *type) {
+    Function *&function = nilFunctions[type];
+    if (!function) {
+      std::string name = "objc.nil." + std::to_string(nilFunctions.size() - 1);
+      function = Function::Create(type, GlobalValue::InternalLinkage, name, &module);
+      IRBuilder<> builder(BasicBlock::Create(context, "", function));
+      Type *result = type->getReturnType();
+      if (result->isVoidTy()) {
+        builder.CreateRetVoid();
+      } else {
+        builder.CreateRet(Constant::getNullValue(result));
       }
-      return {G, (unsigned)cast<ArrayType>(G->getValueType())->getNumElements()};
-    };
-    auto cl = list("OBJC_LABEL_CLASS_$"), ca = list("OBJC_LABEL_CATEGORY_$"),
-         nl = list("OBJC_LABEL_NONLAZY_CLASS_$"), nc = list("OBJC_LABEL_NONLAZY_CATEGORY_$");
-    if (cl.second || ca.second) {
-      FunctionCallee Reg = M.getOrInsertFunction("objc_register_module", Type::getVoidTy(C), P, I32, P, I32,
-                                                 P, I32, P, I32);
-      Function *Init = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
-                                        GlobalValue::InternalLinkage, "objc.module.init", &M);
-      IRBuilder<> B(BasicBlock::Create(C, "", Init));
-      B.CreateCall(Reg, {cl.first, B.getInt32(cl.second), ca.first, B.getInt32(ca.second), nl.first,
-                         B.getInt32(nl.second), nc.first, B.getInt32(nc.second)});
-      B.CreateRetVoid();
-      appendToGlobalCtors(M, Init, 101);
     }
-    if (nsend || nsel || cl.second || ca.second) {
-      errs() << "objc-lower: sends=" << nsend << " selectors=" << nsel << " variadic-fixed=" << nvar
-             << " classes=" << cl.second << " categories=" << ca.second << "\n";
+    return function;
+  }
+
+  MetadataList findList(StringRef name) {
+    GlobalVariable *list = module.getGlobalVariable(name, /*AllowInternal=*/true);
+    if (!list || !list->hasInitializer()) {
+      return {ConstantPointerNull::get(pointerType), 0};
     }
+    return {list, unsigned(cast<ArrayType>(list->getValueType())->getNumElements())};
+  }
+
+  void registerModule(ArrayRef<MetadataList> lists) {
+    FunctionType *constructorType = FunctionType::get(Type::getVoidTy(context), false);
+    SmallVector<Type *, 8> types;
+    SmallVector<Value *, 8> arguments;
+    for (const MetadataList &list : lists) {
+      types.append({pointerType, Type::getInt32Ty(context)});
+      arguments.append({list.items, ConstantInt::get(Type::getInt32Ty(context), list.size)});
+    }
+    FunctionCallee callee = module.getOrInsertFunction(
+        "objc_register_module", FunctionType::get(Type::getVoidTy(context), types, false));
+    Function *constructor = Function::Create(constructorType, GlobalValue::InternalLinkage,
+                                             "objc.module.init", &module);
+    IRBuilder<> builder(BasicBlock::Create(context, "", constructor));
+    builder.CreateCall(callee, arguments);
+    builder.CreateRetVoid();
+    const int priority = 101;  // before the module's own constructors
+    appendToGlobalCtors(module, constructor, priority);
+  }
+
+  Module &module;
+  LLVMContext &context;
+  PointerType *const pointerType = PointerType::getUnqual(context);
+  const FunctionCallee lookUp = module.getOrInsertFunction("objc_msg_lookup", pointerType, pointerType,
+                                                           pointerType);
+  const FunctionCallee lookUpSuper = module.getOrInsertFunction("objc_msg_lookup_super2", pointerType,
+                                                                pointerType, pointerType);
+  DenseMap<FunctionType *, Function *> nilFunctions;
+  unsigned variadicCount = 0;
+};
+
+struct ObjcLower : PassInfoMixin<ObjcLower> {
+  PreservedAnalyses run(Module &module, ModuleAnalysisManager &) {
+    Lowering(module).run();
     return PreservedAnalyses::none();
   }
 };
+
 }  // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "ObjcLower", "0.1", [](PassBuilder &PB) {
-            PB.registerPipelineParsingCallback(
-                [](StringRef N, ModulePassManager &MPM, ArrayRef<PassBuilder::PipelineElement>) {
-                  if (N == "objc-lower") {
-                    MPM.addPass(ObjcLower());
-                    return true;
+  return {LLVM_PLUGIN_API_VERSION, "ObjcLower", "0.1", [](PassBuilder &builder) {
+            builder.registerPipelineParsingCallback(
+                [](StringRef name, ModulePassManager &manager, ArrayRef<PassBuilder::PipelineElement>) {
+                  if (name != "objc-lower") {
+                    return false;
                   }
-                  return false;
+                  manager.addPass(ObjcLower());
+                  return true;
                 });
           }};
 }

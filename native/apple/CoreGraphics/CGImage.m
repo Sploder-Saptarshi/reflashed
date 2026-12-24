@@ -1,105 +1,105 @@
 // Images, their data providers and colour spaces. The page decodes and encodes them.
 #include "CoreGraphics.h"
 
-// returns an image id, size in wh; 0 on failure
-int host_image_decode(const void *bytes, int n, int *wh);
+// returns an image id, its size in `size`; 0 on failure
+int host_image_decode(const void *bytes, int length, int size[2]);
 // premultiplied RGBA, then releases the id
-void host_image_pixels(int img, void *rgba);
-// malloc'ed PNG in *out, length returned
-int host_png_encode(const void *rgba, int w, int h, void **out);
+void host_image_pixels(int image, void *rgba);
+// malloc'ed PNG in *png, length returned
+int host_png_encode(const void *rgba, int width, int height, void **png);
 
-void *CGImageRetain(cgimage *i) {
-  if (i) {
-    i->rc++;
+void *CGImageRetain(Image *image) {
+  if (image) {
+    image->references++;
   }
-  return i;
+  return image;
 }
 
-void CGImageRelease(cgimage *i) {
-  if (i && --i->rc == 0) {
-    if (i->ownsPx) {
-      free(i->px);
+void CGImageRelease(Image *image) {
+  if (image && --image->references == 0) {
+    if (image->owns_pixels) {
+      free(image->pixels);
     }
-    [i->provider release];
-    free(i);
+    [image->provider release];
+    free(image);
   }
 }
 
-size_t CGImageGetWidth(cgimage *i) {
-  return i ? i->w : 0;
+size_t CGImageGetWidth(Image *image) {
+  return image ? image->width : 0;
 }
 
-size_t CGImageGetHeight(cgimage *i) {
-  return i ? i->h : 0;
+size_t CGImageGetHeight(Image *image) {
+  return image ? image->height : 0;
 }
 
-unsigned CGImageGetAlphaInfo(cgimage *i) {
-  return i ? i->bitmapInfo & 31 : 0;
+unsigned CGImageGetAlphaInfo(Image *image) {
+  return image ? image->info & ALPHA_INFO : 0;
 }
 
-// providers wrap NSData
-id CGDataProviderCreateWithCFData(id d) {
-  return [d retain];
+// Providers are NSData
+id CGDataProviderCreateWithCFData(id data) {
+  return [data retain];
 }
 
-void CGDataProviderRelease(id p) {
-  [p release];
+void CGDataProviderRelease(id provider) {
+  [provider release];
 }
 
-cgimage *CGImageCreate(size_t w, size_t h, size_t bpc, size_t bpp, size_t stride, void *cs, unsigned info,
-                       id provider, const CGFloat *decode, BOOL interp, int intent) {
-  (void)cs;
+Image *CGImageCreate(size_t width, size_t height, size_t bits_per_component, size_t bits_per_pixel,
+                     size_t stride, void *color_space, unsigned info, id provider, const CGFloat *decode,
+                     BOOL interpolates, int intent) {
+  (void)bits_per_component;
+  (void)color_space;
   (void)decode;
-  (void)interp;
+  (void)interpolates;
   (void)intent;
-  cgimage *i = calloc(1, sizeof *i);
-  i->rc = 1;
-  i->w = (int)w;
-  i->h = (int)h;
-  i->bpc = (int)bpc;
-  i->bpp = (int)bpp;
-  i->stride = (int)stride;
-  i->bitmapInfo = info;
-  i->provider = [provider retain];
-  i->px = (unsigned char *)[provider bytes];
-  return i;
+  Image *image = calloc(1, sizeof *image);
+  image->references = 1;
+  image->width = (int)width;
+  image->height = (int)height;
+  image->stride = (int)stride;
+  image->bits_per_pixel = (int)bits_per_pixel;
+  image->info = info;
+  image->provider = [provider retain];
+  image->pixels = (unsigned char *)[provider bytes];
+  return image;
 }
 
-void *fw_cgimage_decode(const void *b, unsigned n) {
-  int wh[2];
-  int id_ = host_image_decode(b, (int)n, wh);
-  if (!id_) {
+void *fw_cgimage_decode(const void *bytes, unsigned length) {
+  int size[2];
+  int decoded = host_image_decode(bytes, (int)length, size);
+  if (!decoded) {
     return 0;
   }
-  cgimage *i = calloc(1, sizeof *i);
-  i->rc = 1;
-  i->w = wh[0];
-  i->h = wh[1];
-  i->bpc = 8;
-  i->bpp = 32;
-  i->stride = wh[0] * 4;
-  i->bitmapInfo = 1;  // kCGImageAlphaPremultipliedLast, RGBA bytes
-  i->px = malloc((size_t)wh[0] * wh[1] * 4);
-  i->ownsPx = 1;
-  host_image_pixels(id_, i->px);
-  return i;
+  Image *image = calloc(1, sizeof *image);
+  image->references = 1;
+  image->width = size[0];
+  image->height = size[1];
+  image->stride = size[0] * 4;
+  image->bits_per_pixel = 32;
+  image->info = ALPHA_LAST_PREMULTIPLIED;
+  image->pixels = malloc((size_t)image->stride * image->height);
+  image->owns_pixels = YES;
+  host_image_pixels(decoded, image->pixels);
+  return image;
 }
 
-id fw_cgimage_png(cgimage *i) {
-  if (!i) {
+id fw_cgimage_png(Image *image) {
+  if (!image) {
     return nil;
   }
-  void *out = 0;
-  int n = host_png_encode(i->px, i->w, i->h, &out);
-  return n > 0 ? [NSData dataWithBytesNoCopy:out length:n freeWhenDone:YES] : nil;
+  void *png = 0;
+  int length = host_png_encode(image->pixels, image->width, image->height, &png);
+  return length > 0 ? [NSData dataWithBytesNoCopy:png length:length freeWhenDone:YES] : nil;
 }
 
-static char rgbspace[4];
+static char rgb_space[4];
 
 void *CGColorSpaceCreateDeviceRGB(void) {
-  return rgbspace;
+  return rgb_space;
 }
 
-void CGColorSpaceRelease(void *c) {
-  (void)c;
+void CGColorSpaceRelease(void *color_space) {
+  (void)color_space;
 }

@@ -1,375 +1,374 @@
-// Pass plugin "gc-spill": make every 32-bit value (pointer or integer, so Atoms too) that is live across a
-// call visible to MMgc's conservative stack scan.
+// Makes every 32-bit value (pointer or integer, so Atoms too) that is live across a call visible to MMgc's
+// conservative stack scan.
 //
-// In wasm, values a function keeps in locals are not in linear memory, so a collection triggered inside a
-// call cannot see them and may free objects the caller still uses (found with greedy GC: AvmCore's own
-// constructor crashed). Before each call we store (volatile) every such live value into a spill area in the
-// function's linear-memory frame; slots are shared between values never live at the same call.
+// In wasm, values that a function keeps in locals are not in linear memory, so a collection inside a call
+// can't see them and may free objects that the caller still uses (found with greedy GC: AvmCore's own
+// constructor crashed). Each such value is stored (volatile) once, right after its definition, into a slot of
+// the function's frame in linear memory that it owns for as long as it lives. That is cheaper than storing
+// before every call: in AIR's interpreter loop most of them are set up once outside the loop. Values that
+// never live at the same time share slots.
 //
 //   opt -load-pass-plugin=./GcSpill.so -passes=gc-spill in.ll -o out.ll     (wasm32 IR, before llc)
-#include "llvm/IR/PassManager.h"
-#include "llvm/IR/IRBuilder.h"
-#include "llvm/IR/Module.h"
-#include "llvm/IR/Instructions.h"
-#include "llvm/IR/IntrinsicInst.h"
-#include "llvm/IR/CFG.h"
+//
+// GCSPILL_SAFE=<file>: functions that can never collect (native/retarget/gc_graph.py); calls to them need no
+// spills.
+//
+// GCSPILL_SKIP=<file>: functions left alone altogether (native/retarget/no-spill.txt).
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/Passes/PassPlugin.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringSet.h"
+#include "llvm/IR/CFG.h"
+#include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/Module.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Passes/PassBuilder.h"
+#include "llvm/Passes/PassPlugin.h"
 #include "llvm/Support/raw_ostream.h"
-#include <vector>
 #include <fstream>
 #include <string>
-#include <set>
+#include <vector>
 using namespace llvm;
-// GCSPILL_SAFE=<file>: functions that can never collect (native/retarget/gc_graph.py); calls to them need
-// no spills. GCSPILL_SKIP=<file>: functions left alone altogether (native/retarget/no-spill.txt).
-static std::set<std::string> *gSafe, *gSkip;
-
-static void loadSafe() {
-  if (gSafe) {
-    return;
-  }
-  gSafe = new std::set<std::string>();
-  gSkip = new std::set<std::string>();
-  if (const char *p = getenv("GCSPILL_SKIP")) {
-    std::ifstream f(p);
-    std::string l;
-    while (std::getline(f, l)) {
-      if (!l.empty()) {
-        gSkip->insert(l);
-      }
-    }
-  }
-  if (const char *p = getenv("GCSPILL_SAFE")) {
-    std::ifstream f(p);
-    std::string l;
-    while (std::getline(f, l)) {
-      if (!l.empty()) {
-        gSafe->insert(l);
-      }
-    }
-  }
-}
 
 namespace {
-static bool isCand(Value *V) {
-  if (isa<AllocaInst>(V)) {
-    return false;
+
+StringSet<> readNames(const char *setting) {
+  StringSet<> names;
+  if (const char *path = getenv(setting)) {
+    std::ifstream file(path);
+    for (std::string line; std::getline(file, line);) {
+      if (!line.empty()) {
+        names.insert(line);
+      }
+    }
   }
-  if (!isa<Instruction>(V) && !isa<Argument>(V)) {
-    return false;
-  }
-  Type *T = V->getType();
-  return T->isPointerTy() || T->isIntegerTy(32);
+  return names;
 }
 
-static bool isSpillCall(Instruction &I) {
-  auto *CB = dyn_cast<CallBase>(&I);
-  if (!CB || CB->isInlineAsm()) {
+bool canHoldObject(const Value *value) {
+  if (isa<AllocaInst>(value) || !(isa<Instruction>(value) || isa<Argument>(value))) {
     return false;
   }
-  if (isa<IntrinsicInst>(CB)) {
-    return false;
-  }
-  if (Function *F = CB->getCalledFunction()) {
-    StringRef N = F->getName();
-    if (N.starts_with("llvm.") || N == "memcpy" || N == "memset" || N == "memmove" || N == "setjmp" ||
-        N == "saveSetjmp" || N == "testSetjmp" || N == "getTempRet0" || N == "setTempRet0" ||
-        N == "__wasm_longjmp" || N == "longjmp" || N.starts_with("m_") || N == "strlen" || N == "memcmp") {
-      return false;
-    }
-    if (gSafe->count(N.str())) {
-      return false;
-    }
-  }
-  return true;
+  return value->getType()->isPointerTy() || value->getType()->isIntegerTy(32);
 }
 
-struct GcSpill : PassInfoMixin<GcSpill> {
-  unsigned nFuncs = 0, nCalls = 0, nStores = 0, maxSlots = 0;
+bool isRuntimeFunction(StringRef name) {
+  static const StringSet<> names = {"memcpy",      "memset",      "memmove",    "memcmp",
+                                    "strlen",      "setjmp",      "saveSetjmp", "testSetjmp",
+                                    "getTempRet0", "setTempRet0", "longjmp",    "__wasm_longjmp"};
+  return names.contains(name) || name.starts_with("llvm.") || name.starts_with("m_");
+}
 
-  void runOn(Function &F) {
-    if (gSkip->count(F.getName().str())) {
-      return;
+bool canCollect(const Instruction &instruction, const StringSet<> &safeFunctions) {
+  auto *call = dyn_cast<CallBase>(&instruction);
+  if (!call || call->isInlineAsm() || isa<IntrinsicInst>(call)) {
+    return false;
+  }
+  const Function *callee = call->getCalledFunction();
+  return !callee || !(isRuntimeFunction(callee->getName()) || safeFunctions.contains(callee->getName()));
+}
+
+// Which of a function's values are live where. The values are numbered: those that can hold an object
+class Liveness {
+public:
+  explicit Liveness(Function &function) {
+    for (Argument &argument : function.args()) {
+      number(&argument);
     }
-    std::vector<CallBase *> calls;
-    for (BasicBlock &B : F) {
-      for (Instruction &I : B) {
-        if (isSpillCall(I)) {
-          calls.push_back(cast<CallBase>(&I));
+    for (BasicBlock &block : function) {
+      blockNumbers[&block] = blocks.size();
+      blocks.push_back({&block});
+      for (Instruction &instruction : block) {
+        number(&instruction);
+      }
+    }
+    for (Block &block : blocks) {
+      for (BitVector *set : {&block.used, &block.defined, &block.definedByPhis, &block.usedByNextPhis,
+                             &block.liveIn, &block.liveOut}) {
+        set->resize(values.size());
+      }
+    }
+    for (Block &block : blocks) {
+      findUses(block);
+    }
+    findLiveSets();
+  }
+
+  std::vector<Value *> values;
+
+  // -1: it isn't one of them
+  int numberOf(const Value *value) const {
+    auto found = numbers.find(value);
+    return found == numbers.end() ? -1 : int(found->second);
+  }
+
+  unsigned blockCount() const { return blocks.size(); }
+
+  BasicBlock *blockAt(unsigned index) const { return blocks[index].block; }
+
+  // From the block's end to its beginning. `visit` gets what is live after each instruction, without its own
+  // result. Returns what is live at the beginning, after the phis' definitions
+  BitVector walkBackwards(unsigned index, function_ref<void(Instruction &, const BitVector &)> visit) const {
+    BitVector live = blocks[index].liveOut;
+    for (Instruction &instruction : reverse(*blocks[index].block)) {
+      int own = numberOf(&instruction);
+      if (own >= 0) {
+        live.reset(own);
+      }
+      visit(instruction, live);
+      if (isa<PHINode>(instruction)) {
+        continue;
+      }
+      for (Value *operand : instruction.operands()) {
+        int used = numberOf(operand);
+        if (used >= 0) {
+          live.set(used);
         }
       }
     }
-    if (calls.empty()) {
-      return;
+    return live;
+  }
+
+private:
+  struct Block {
+    BasicBlock *block;
+    BitVector used = {}, defined = {}, definedByPhis = {};
+    BitVector usedByNextPhis = {};  // by phis of the blocks after it, along the edge from here
+    BitVector liveIn = {}, liveOut = {};
+  };
+
+  void number(Value *value) {
+    if (canHoldObject(value)) {
+      numbers[value] = values.size();
+      values.push_back(value);
     }
-    // number candidate values
-    DenseMap<Value *, unsigned> num;
-    std::vector<Value *> vals;
-    for (Argument &A : F.args()) {
-      if (isCand(&A)) {
-        num[&A] = vals.size();
-        vals.push_back(&A);
+  }
+
+  void findUses(Block &block) {
+    if (&block == &blocks.front()) {
+      for (Argument &argument : block.block->getParent()->args()) {
+        define(block.defined, &argument);
       }
     }
-    for (BasicBlock &B : F) {
-      for (Instruction &I : B) {
-        if (isCand(&I)) {
-          num[&I] = vals.size();
-          vals.push_back(&I);
+    for (Instruction &instruction : *block.block) {
+      if (auto *phi = dyn_cast<PHINode>(&instruction)) {
+        for (unsigned i = 0; i < phi->getNumIncomingValues(); i++) {
+          define(blocks[blockNumbers[phi->getIncomingBlock(i)]].usedByNextPhis, phi->getIncomingValue(i));
         }
-      }
-    }
-    unsigned N = vals.size();
-    if (!N) {
-      return;
-    }
-    // block indices
-    DenseMap<BasicBlock *, unsigned> bi;
-    std::vector<BasicBlock *> blocks;
-    for (BasicBlock &B : F) {
-      bi[&B] = blocks.size();
-      blocks.push_back(&B);
-    }
-    unsigned NB = blocks.size();
-    std::vector<BitVector> use(NB, BitVector(N)), def(NB, BitVector(N)), phiDef(NB, BitVector(N)),
-        liveIn(NB, BitVector(N)), liveOut(NB, BitVector(N));
-    // phiUse[b] : values used by phis in successors along edge from b
-    std::vector<BitVector> phiUse(NB, BitVector(N));
-    for (unsigned b = 0; b < NB; b++) {
-      BasicBlock *B = blocks[b];
-      if (b == 0) {
-        for (Argument &A : F.args()) {
-          if (isCand(&A)) {
-            def[b].set(num[&A]);
+        define(block.definedByPhis, phi);
+      } else {
+        for (Value *operand : instruction.operands()) {
+          int used = numberOf(operand);
+          if (used >= 0 && !block.defined.test(used)) {
+            block.used.set(used);
           }
         }
       }
-      for (Instruction &I : *B) {
-        if (auto *P = dyn_cast<PHINode>(&I)) {
-          for (unsigned k = 0; k < P->getNumIncomingValues(); k++) {
-            Value *V = P->getIncomingValue(k);
-            auto It = num.find(V);
-            if (It != num.end()) {
-              phiUse[bi[P->getIncomingBlock(k)]].set(It->second);
-            }
-          }
-          if (isCand(P)) {
-            phiDef[b].set(num[P]);
-            def[b].set(num[P]);
-          }
-          continue;
-        }
-        for (Value *Op : I.operands()) {
-          auto It = num.find(Op);
-          if (It != num.end() && !def[b].test(It->second)) {
-            use[b].set(It->second);
-          }
-        }
-        if (isCand(&I)) {
-          def[b].set(num[&I]);
-        }
-      }
+      define(block.defined, &instruction);
     }
-    // backward dataflow
-    bool changed = true;
-    while (changed) {
-      changed = false;
-      for (int b = NB - 1; b >= 0; b--) {
-        BitVector out = phiUse[b];
-        for (BasicBlock *S : successors(blocks[b])) {
-          BitVector t = liveIn[bi[S]];
-          t.reset(phiDef[bi[S]]);
-          out |= t;
+  }
+
+  void define(BitVector &set, const Value *value) const {
+    int index = numberOf(value);
+    if (index >= 0) {
+      set.set(index);
+    }
+  }
+
+  void findLiveSets() {
+    for (bool isChanged = true; isChanged;) {
+      isChanged = false;
+      for (Block &block : reverse(blocks)) {
+        BitVector out = block.usedByNextPhis;
+        for (BasicBlock *successor : successors(block.block)) {
+          const Block &next = blocks[blockNumbers[successor]];
+          BitVector needed = next.liveIn;
+          needed.reset(next.definedByPhis);
+          out |= needed;
         }
         BitVector in = out;
-        in.reset(def[b]);
-        in |= use[b];
-        in |= phiDef[b];
-        if (out != liveOut[b] || in != liveIn[b]) {
-          liveOut[b] = out;
-          liveIn[b] = in;
-          changed = true;
+        in.reset(block.defined);
+        in |= block.used;
+        in |= block.definedByPhis;
+        if (out != block.liveOut || in != block.liveIn) {
+          block.liveOut = out;
+          block.liveIn = in;
+          isChanged = true;
         }
       }
-    }
-    // live sets at calls
-    std::vector<std::pair<CallBase *, std::vector<unsigned>>> at;
-    for (unsigned b = 0; b < NB; b++) {
-      BitVector live = liveOut[b];
-      BasicBlock *B = blocks[b];
-      for (auto It = B->rbegin(); It != B->rend(); ++It) {
-        Instruction &I = *It;
-        if (isCand(&I)) {
-          live.reset(num[&I]);
-        }
-        if (isa<PHINode>(&I)) {
-          continue;
-        }
-        if (isSpillCall(I)) {
-          std::vector<unsigned> s;
-          for (int v = live.find_first(); v >= 0; v = live.find_next(v)) {
-            s.push_back(v);
-          }
-          if (!s.empty()) {
-            at.push_back({cast<CallBase>(&I), s});
-          }
-        }
-        for (Value *Op : I.operands()) {
-          auto J = num.find(Op);
-          if (J != num.end()) {
-            live.set(J->second);
-          }
-        }
-      }
-    }
-    if (at.empty()) {
-      return;
-    }
-    // Values live across at least one call are stored once, right after their definition, into a slot
-    // they own for their whole live range (cheaper than storing before every call: in AIR's interpreter
-    // loop most of them are set up once outside the loop). Slots are shared by non-interfering values.
-    std::vector<int> sidx(N, -1);
-    std::vector<unsigned> spilled;
-    for (auto &P : at) {
-      for (unsigned v : P.second) {
-        if (sidx[v] < 0) {
-          sidx[v] = spilled.size();
-          spilled.push_back(v);
-        }
-      }
-    }
-    unsigned S = spilled.size();
-    std::vector<BitVector> inter(S, BitVector(S));
-    auto interfereWithLive = [&](unsigned v, const BitVector &live) {
-      int a = sidx[v];
-      if (a < 0) {
-        return;
-      }
-      for (int w = live.find_first(); w >= 0; w = live.find_next(w)) {
-        int b = sidx[w];
-        if (b < 0 || b == a) {
-          continue;
-        }
-        inter[a].set(b);
-        inter[b].set(a);
-      }
-    };
-    for (unsigned b = 0; b < NB; b++) {
-      BitVector live = liveOut[b];
-      BasicBlock *B = blocks[b];
-      for (auto It = B->rbegin(); It != B->rend(); ++It) {
-        Instruction &I = *It;
-        if (isCand(&I)) {
-          live.reset(num[&I]);
-          interfereWithLive(num[&I], live);
-        }
-        if (isa<PHINode>(&I)) {
-          continue;
-        }
-        for (Value *Op : I.operands()) {
-          auto J = num.find(Op);
-          if (J != num.end()) {
-            live.set(J->second);
-          }
-        }
-      }
-      // phis (and, in the entry block, the arguments) are all defined at the block top: each interferes
-      // with everything live there and with the others
-      BitVector top = live;
-      for (PHINode &P : B->phis()) {
-        if (isCand(&P)) {
-          top.set(num[&P]);
-        }
-      }
-      if (b == 0) {
-        for (Argument &A : F.args()) {
-          if (isCand(&A)) {
-            top.set(num[&A]);
-          }
-        }
-      }
-      for (PHINode &P : B->phis()) {
-        if (isCand(&P)) {
-          interfereWithLive(num[&P], top);
-        }
-      }
-      if (b == 0) {
-        for (Argument &A : F.args()) {
-          if (isCand(&A)) {
-            interfereWithLive(num[&A], top);
-          }
-        }
-      }
-    }
-    std::vector<int> color(S, -1);
-    unsigned nslots = 0;
-    for (unsigned k = 0; k < S; k++) {
-      BitVector used(nslots + 1);
-      for (int w = inter[k].find_first(); w >= 0; w = inter[k].find_next(w)) {
-        if (color[w] >= 0) {
-          used.set(color[w]);
-        }
-      }
-      int c = used.find_first_unset();
-      color[k] = c;
-      if ((unsigned)c + 1 > nslots) {
-        nslots = c + 1;
-      }
-    }
-    IRBuilder<> EB(&*F.getEntryBlock().getFirstInsertionPt());
-    Type *I32 = EB.getInt32Ty();
-    AllocaInst *Area = EB.CreateAlloca(ArrayType::get(I32, nslots), nullptr, "gcspill");
-    // start clean: stale words from earlier frames would otherwise keep dead objects alive (and get traced)
-    Instruction *Clear = EB.CreateMemSet(Area, EB.getInt8(0), nslots * 4, MaybeAlign(4), /*volatile*/ true);
-    for (unsigned k = 0; k < S; k++) {
-      Value *V = vals[spilled[k]];
-      Instruction *Pos;
-      if (auto *A = dyn_cast<Argument>(V)) {
-        (void)A;
-        Pos = Clear->getNextNode();
-      } else if (auto *P = dyn_cast<PHINode>(V)) {
-        Pos = &*P->getParent()->getFirstInsertionPt();
-      } else {
-        Pos = cast<Instruction>(V)->getNextNode();
-      }
-      IRBuilder<> B(Pos);
-      B.CreateStore(V, B.CreateConstInBoundsGEP2_32(Area->getAllocatedType(), Area, 0, color[k]),
-                    /*volatile*/ true);
-      nStores++;
-    }
-    nCalls += at.size();
-    nFuncs++;
-    if (nslots > maxSlots) {
-      maxSlots = nslots;
     }
   }
 
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
-    loadSafe();
-    for (Function &F : M) {
-      if (!F.isDeclaration()) {
-        runOn(F);
+  DenseMap<const Value *, unsigned> numbers;
+  DenseMap<const BasicBlock *, unsigned> blockNumbers;
+  std::vector<Block> blocks;
+};
+
+class Spiller {
+public:
+  Spiller(Function &function, const StringSet<> &safeFunctions)
+      : function(function), safeFunctions(safeFunctions), liveness(function) {}
+
+  void run() {
+    findSpilled();
+    if (spilled.empty()) {
+      return;
+    }
+    findConflicts();
+    chooseSlots();
+    storeSpilled();
+  }
+
+  unsigned callCount = 0;  // with something live
+  unsigned slotCount = 0;
+  std::vector<unsigned> spilled;  // numbers of values
+
+private:
+  void findSpilled() {
+    spilledIndexes.assign(liveness.values.size(), -1);
+    for (unsigned block = 0; block < liveness.blockCount(); block++) {
+      liveness.walkBackwards(block, [&](Instruction &instruction, const BitVector &live) {
+        if (!canCollect(instruction, safeFunctions) || live.none()) {
+          return;
+        }
+        callCount++;
+        for (unsigned value : live.set_bits()) {
+          if (spilledIndexes[value] < 0) {
+            spilledIndexes[value] = spilled.size();
+            spilled.push_back(value);
+          }
+        }
+      });
+    }
+  }
+
+  void addConflicts(const Value *value, const BitVector &live) {
+    int number = liveness.numberOf(value);
+    int own = number < 0 ? -1 : spilledIndexes[number];
+    if (own < 0) {
+      return;
+    }
+    for (unsigned other : live.set_bits()) {
+      int index = spilledIndexes[other];
+      if (index >= 0 && index != own) {
+        conflicts[own].set(index);
+        conflicts[index].set(own);
       }
     }
-    errs() << "gc-spill: functions=" << nFuncs << " calls=" << nCalls << " stores=" << nStores
-           << " max-slots=" << maxSlots << "\n";
+  }
+
+  void findConflicts() {
+    conflicts.assign(spilled.size(), BitVector(spilled.size()));
+    for (unsigned index = 0; index < liveness.blockCount(); index++) {
+      BitVector top = liveness.walkBackwards(
+          index, [&](Instruction &instruction, const BitVector &live) { addConflicts(&instruction, live); });
+      // phis (and, in the first block, the arguments) are all defined at the top of the block: each conflicts
+      // with everything live there and with the others
+      std::vector<const Value *> definedAtTop;
+      for (const PHINode &phi : liveness.blockAt(index)->phis()) {
+        definedAtTop.push_back(&phi);
+      }
+      if (index == 0) {
+        for (const Argument &argument : function.args()) {
+          definedAtTop.push_back(&argument);
+        }
+      }
+      for (const Value *value : definedAtTop) {
+        if (int number = liveness.numberOf(value); number >= 0) {
+          top.set(number);
+        }
+      }
+      for (const Value *value : definedAtTop) {
+        addConflicts(value, top);
+      }
+    }
+  }
+
+  void chooseSlots() {
+    slots.assign(spilled.size(), -1);
+    for (unsigned i = 0; i < spilled.size(); i++) {
+      BitVector taken(slotCount + 1);
+      for (unsigned other : conflicts[i].set_bits()) {
+        if (slots[other] >= 0) {
+          taken.set(slots[other]);
+        }
+      }
+      slots[i] = taken.find_first_unset();
+      slotCount = std::max(slotCount, unsigned(slots[i]) + 1);
+    }
+  }
+
+  static Instruction *afterDefinition(Value *value, Instruction *afterArguments) {
+    if (isa<Argument>(value)) {
+      return afterArguments;
+    }
+    if (auto *phi = dyn_cast<PHINode>(value)) {
+      return &*phi->getParent()->getFirstInsertionPt();
+    }
+    return cast<Instruction>(value)->getNextNode();
+  }
+
+  void storeSpilled() {
+    IRBuilder<> builder(&*function.getEntryBlock().getFirstInsertionPt());
+    ArrayType *areaType = ArrayType::get(builder.getInt32Ty(), slotCount);
+    AllocaInst *area = builder.CreateAlloca(areaType, nullptr, "gcspill");
+    // stale words of earlier frames would keep dead objects alive
+    Instruction *clearing = builder.CreateMemSet(area, builder.getInt8(0), slotCount * 4, MaybeAlign(4),
+                                                 /*isVolatile=*/true);
+    for (unsigned i = 0; i < spilled.size(); i++) {
+      Value *value = liveness.values[spilled[i]];
+      builder.SetInsertPoint(afterDefinition(value, clearing->getNextNode()));
+      Value *slot = builder.CreateConstInBoundsGEP2_32(areaType, area, 0, slots[i]);
+      builder.CreateStore(value, slot, /*isVolatile=*/true);
+    }
+  }
+
+  Function &function;
+  const StringSet<> &safeFunctions;
+  Liveness liveness;
+  std::vector<int> spilledIndexes;  // of each value, in `spilled`; -1: isn't
+  std::vector<BitVector> conflicts;  // of each spilled value: those that need another slot
+  std::vector<int> slots;
+};
+
+struct GcSpill : PassInfoMixin<GcSpill> {
+  PreservedAnalyses run(Module &module, ModuleAnalysisManager &) {
+    const StringSet<> safeFunctions = readNames("GCSPILL_SAFE"), skippedFunctions = readNames("GCSPILL_SKIP");
+    unsigned functionCount = 0, callCount = 0, storeCount = 0, mostSlots = 0;
+    for (Function &function : module) {
+      bool hasCalls = any_of(function, [&](const BasicBlock &block) {
+        return any_of(block,
+                      [&](const Instruction &instruction) { return canCollect(instruction, safeFunctions); });
+      });
+      if (!hasCalls || skippedFunctions.contains(function.getName())) {
+        continue;
+      }
+      Spiller spiller(function, safeFunctions);
+      spiller.run();
+      functionCount += !spiller.spilled.empty();
+      callCount += spiller.callCount;
+      storeCount += spiller.spilled.size();
+      mostSlots = std::max(mostSlots, spiller.slotCount);
+    }
+    errs() << "gc-spill: functions=" << functionCount << " calls=" << callCount << " stores=" << storeCount
+           << " max-slots=" << mostSlots << "\n";
     return PreservedAnalyses::none();
   }
 };
+
 }  // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "GcSpill", "0.1", [](PassBuilder &PB) {
-            PB.registerPipelineParsingCallback(
-                [](StringRef N, ModulePassManager &MPM, ArrayRef<PassBuilder::PipelineElement>) {
-                  if (N == "gc-spill") {
-                    MPM.addPass(GcSpill());
-                    return true;
+  return {LLVM_PLUGIN_API_VERSION, "GcSpill", "0.1", [](PassBuilder &builder) {
+            builder.registerPipelineParsingCallback(
+                [](StringRef name, ModulePassManager &manager, ArrayRef<PassBuilder::PipelineElement>) {
+                  if (name != "gc-spill") {
+                    return false;
                   }
-                  return false;
+                  manager.addPass(GcSpill());
+                  return true;
                 });
           }};
 }

@@ -25,36 +25,55 @@ BOOL CGRectContainsPoint(CGRect r, CGPoint p);
 BOOL CGRectIntersectsRect(CGRect a, CGRect b);
 CGRect CGRectMake(CGFloat x, CGFloat y, CGFloat w, CGFloat h);
 
-// 32-bit pixels in memory
-typedef struct cgimage {
-  int rc;
-  int w, h, bpc, bpp, stride;
-  unsigned bitmapInfo;
-  unsigned char *px;
-  id provider;
-  int ownsPx;
-} cgimage;
+// CGBitmapInfo
+enum {
+  ALPHA_INFO = 31,
+  NO_ALPHA = 0,
+  ALPHA_LAST_PREMULTIPLIED = 1,
+  ALPHA_FIRST_PREMULTIPLIED = 2,
+  ALPHA_FIRST = 4,
+  UNUSED_LAST = 5,
+  UNUSED_FIRST = 6,
+  BYTE_ORDER = 0x7000,
+  LITTLE_ENDIAN_32 = 0x2000,  // blue first in memory
+};
 
 typedef struct {
-  CGAffineTransform ctm;
-  CGRect clip;
-  float fill[4], stroke[4];
-  float fontSize, charSpacing;
-  id font;
-  CGAffineTransform textMatrix;
-  CGPoint textPos;
-  int textMode;
-} gstate;
-
-typedef struct cgctx {
-  int rc;
-  unsigned char *px;
-  int w, h, stride, owns;
+  int references;
+  int width, height, stride;
+  int bits_per_pixel;
   unsigned info;
-  gstate g, stack[16];
-  int sp;
-  float lineWidth;
-} cgctx;
+  unsigned char *pixels;
+  BOOL owns_pixels;
+  id provider;  // of the pixels, if it doesn't own them
+} Image;
+
+typedef struct {
+  float red, green, blue, alpha;
+} Color;
+
+typedef struct {
+  CGAffineTransform transform;
+  CGRect clip;
+  Color fill, stroke;
+  id font;
+  float font_size, character_spacing;
+  CGAffineTransform text_matrix;
+  CGPoint text_position;
+} GraphicsState;
+
+enum { MAX_SAVED_STATES = 16 };
+
+typedef struct {
+  int references;
+  int width, height, stride;
+  unsigned info;
+  unsigned char *pixels;
+  BOOL owns_pixels;
+  GraphicsState state;
+  GraphicsState saved[MAX_SAVED_STATES];
+  int saved_count;
+} Context;
 
 // a name, for the page to draw glyphs with and to give the TrueType tables of
 @interface FWCGFont : NSObject {
