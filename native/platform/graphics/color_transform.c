@@ -1,28 +1,25 @@
-/* ColorTransform on a row of premultiplied pixels: BitmapData.colorTransform, draw with a transform, and
- * MovieClip / alpha and tint on bitmaps. AIR's ARM code goes through 8-bit tables; Flash Player on Intel does
- * rows of 16 pixels or more in single floats, four pixels at a time, dividing by alpha with rcpps, and only
- * the last n % 4 pixels (or a short row) by table. Translucent pixels show the difference (up to 36 levels),
- * opaque ones by 1. Read from Flash Player 35's x86_64 code and the same in the Windows projector;
- * tests/movies/adobe/src/colortransform compares them. native/retarget/ir-patches.txt renames AIR's. */
-#include <wasm_simd128.h>
-#include <stdint.h>
+// ColorTransform on a row of premultiplied pixels: BitmapData.colorTransform, draw with a transform, and
+// MovieClip alpha and tint on bitmaps. AIR's ARM code goes through 8-bit tables; Flash Player on Intel does
+// rows of 16 pixels or more in single floats, four pixels at a time, dividing by alpha with rcpps, and only
+// the last count % 4 pixels (or a short row) by table. Translucent pixels show the difference (up to 36
+// levels), opaque ones by 1. Read from Flash Player 35's x86_64 code and the same in the Windows projector;
+// tests/movies/adobe/src/colortransform compares them. native/retarget/ir-patches.txt renames AIR's.
 #include "../../air-names.h"
+#include "pixels.h"
+
+enum { OPAQUE = 0, ALPHA_MULTIPLIER_ALONE = 3 };  // types
 
 typedef struct {
-  uint8_t r[256], g[256], b[256], a[256], type;
-  _Alignas(4) int16_t mul[4], add[4];
-} RColorMap; /* mul, add: B G R A */
+  uint8_t red[256], green[256], blue[256], alpha[256], type;
+  _Alignas(4) int16_t multipliers[4], offsets[4];  // blue, green, red, alpha
+} RColorMap;
 
-_Static_assert(__builtin_offsetof(RColorMap, mul) == 1028, "RColorMap");
+_Static_assert(__builtin_offsetof(RColorMap, multipliers) == 1028, "RColorMap");
 
-typedef struct {
-  uint16_t b, g, r, a;
-} RGBI;
+enum { SHORT_ROW = 16 };
 
-extern const uint32_t unmultiplyTable[256];
-
-/* what rcpps gives on Intel (12 bits) for a / 255 + 1.5318628e-5, a = 0..255 */
-static const uint32_t rcp[256] = {
+// The bits of what rcpps gives on Intel (12 bits) for alpha / 255 + 1.5318628e-5
+static const uint32_t reciprocals[256] = {
     0x477ef000, 0x437df800, 0x42fe7000, 0x42a9c000, 0x427eb000, 0x424bd000, 0x4229e000, 0x4211a000,
     0x41fed000, 0x41e28800, 0x41cbe000, 0x41b95800, 0x41a9e800, 0x419cd800, 0x4191a800, 0x4187f000,
     0x417ef000, 0x416fe800, 0x4162a000, 0x4156a800, 0x414bf800, 0x41423800, 0x41397000, 0x41315800,
@@ -56,88 +53,140 @@ static const uint32_t rcp[256] = {
     0x3f880000, 0x3f877000, 0x3f86e000, 0x3f865000, 0x3f85c000, 0x3f853800, 0x3f84b000, 0x3f842800,
     0x3f83a000, 0x3f831800, 0x3f829000, 0x3f821000, 0x3f818800, 0x3f810800, 0x3f808000, 0x3f7ff000,
 };
-/* one x86 instruction each: the numbers are 0..65535 and never NaN, so the signed conversion and minps/maxps
- * do */
-#define F(v) wasm_f32x4_convert_i32x4(v)
 
-static inline v128_t clamp255(v128_t v) {
-  return wasm_f32x4_pmax(wasm_f32x4_const_splat(0), wasm_f32x4_pmin(wasm_f32x4_const_splat(255), v));
+// ---- With tables
+
+static inline RGBI map_channels(const RColorMap *map, uint8_t red, uint8_t green, uint8_t blue) {
+  return (RGBI){.red = map->red[red], .green = map->green[green], .blue = map->blue[blue]};
 }
 
-/* 0 <= v <= 255 truncated: the low bits of 2^23 + floor(v) */
-static inline v128_t whole(v128_t v) {
-  return wasm_v128_and(wasm_f32x4_add(wasm_f32x4_floor(v), wasm_f32x4_const_splat(8388608.f)),
+static void map_opaque(const RColorMap *map, RGBI *pixels, int count) {
+  for (int i = 0; i < count; i++) {
+    RGBI pixel = pixels[i];
+    pixels[i] = map_channels(map, pixel.red, pixel.green, pixel.blue);
+    pixels[i].alpha = map->alpha[(uint8_t)pixel.alpha];
+  }
+}
+
+static void map_translucent(const RColorMap *map, RGBI *pixels, int count) {
+  for (int i = 0; i < count; i++) {
+    RGBI pixel = pixels[i];
+    uint32_t alpha = map->alpha[(uint8_t)pixel.alpha];
+    if (!alpha) {
+      pixels[i] = (RGBI){0};
+      continue;
+    }
+    if (pixel.alpha < 255) {
+      uint32_t factor = unmultiplyTable[pixel.alpha];
+      pixel.red = pixel.red * factor >> 8;
+      pixel.green = pixel.green * factor >> 8;
+      pixel.blue = pixel.blue * factor >> 8;
+    }
+    RGBI mapped = map_channels(map, pixel.red, pixel.green, pixel.blue);
+    pixels[i] = (RGBI){
+        .red = mapped.red * (alpha + 1) >> 8,
+        .green = mapped.green * (alpha + 1) >> 8,
+        .blue = mapped.blue * (alpha + 1) >> 8,
+        .alpha = alpha,
+    };
+  }
+}
+
+// ---- With vectors
+
+static void multiply_all(RGBI *pixels, int count, int16_t factor) {
+  const v128_t factors = wasm_i16x8_splat(factor);
+  for (; count >= 2; count -= 2, pixels += 2) {
+    wasm_v128_store(pixels, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load(pixels), factors), 8));
+  }
+  if (count) {
+    v128_t last = wasm_v128_load64_zero(pixels);
+    wasm_v128_store64_lane(pixels, wasm_u16x8_shr(wasm_i16x8_mul(last, factors), 8), 0);
+  }
+}
+
+// One x86 instruction each: the numbers are 0..65535 and never NaN, so the signed conversion and minps and
+// maxps do
+
+static inline v128_t to_floats(v128_t whole) {
+  return wasm_f32x4_convert_i32x4(whole);
+}
+
+static inline v128_t clamp(v128_t values) {
+  return wasm_f32x4_pmax(wasm_f32x4_const_splat(0), wasm_f32x4_pmin(wasm_f32x4_const_splat(255), values));
+}
+
+// Of 0..255: the low bits of 2^23 + floor(value)
+static inline v128_t truncate(v128_t values) {
+  return wasm_v128_and(wasm_f32x4_add(wasm_f32x4_floor(values), wasm_f32x4_const_splat(8388608.f)),
                        wasm_i32x4_const_splat(255));
 }
 
-void ApplyColorMap(const RColorMap *m, RGBI *p, int n) {
-  if (n < 1) {
+typedef struct {
+  v128_t multipliers, offsets;  // of one pixel's channels
+} Transform;
+
+static inline v128_t transform(v128_t values, v128_t multipliers, v128_t offsets) {
+  return clamp(wasm_f32x4_add(wasm_f32x4_mul(values, multipliers), offsets));
+}
+
+// `alpha` is the new one, in 255ths and as a share of 1
+static inline v128_t transform_pixel(v128_t channels, uint16_t old_alpha, const Transform *by, v128_t alpha,
+                                     v128_t alpha_share) {
+  v128_t reciprocal = wasm_v128_load32_splat(&reciprocals[old_alpha < 255 ? old_alpha : 255]);
+  v128_t color = wasm_f32x4_mul(to_floats(channels), reciprocal);
+  color = wasm_f32x4_mul(transform(color, by->multipliers, by->offsets), alpha_share);
+  return truncate(wasm_i32x4_shuffle(color, alpha, 0, 1, 2, 4));
+}
+
+#define SPLAT_LANE(vector, lane) wasm_i32x4_shuffle(vector, vector, lane, lane, lane, lane)
+
+static inline void transform_four(const Transform *by, v128_t alpha_multiplier, v128_t alpha_offset,
+                                  RGBI *pixels) {
+  const v128_t zero = wasm_i32x4_const_splat(0);
+  v128_t first = wasm_v128_load(pixels), second = wasm_v128_load(pixels + 2);
+  v128_t old_alphas = to_floats(wasm_u32x4_shr(wasm_i32x4_shuffle(first, second, 1, 3, 5, 7), 16));
+  v128_t alphas = transform(old_alphas, alpha_multiplier, alpha_offset);
+  alphas = wasm_v128_and(alphas, wasm_f32x4_ne(old_alphas, zero));
+  if (!wasm_v128_any_true(alphas)) {
+    wasm_v128_store(pixels, zero);
+    wasm_v128_store(pixels + 2, zero);
     return;
   }
-  if (m->type == 0) { /* opaque */
-    for (; n; n--, p++) {
-      p->r = m->r[(uint8_t)p->r];
-      p->g = m->g[(uint8_t)p->g];
-      p->b = m->b[(uint8_t)p->b];
-      p->a = m->a[(uint8_t)p->a];
-    }
+  v128_t shares = wasm_f32x4_mul(alphas, wasm_f32x4_const_splat(1 / 255.f));
+#define TRANSFORM(index, channels) \
+  transform_pixel(channels, pixels[index].alpha, by, SPLAT_LANE(alphas, index), SPLAT_LANE(shares, index))
+  v128_t pixel_0 = TRANSFORM(0, wasm_u32x4_extend_low_u16x8(first));
+  v128_t pixel_1 = TRANSFORM(1, wasm_u32x4_extend_high_u16x8(first));
+  v128_t pixel_2 = TRANSFORM(2, wasm_u32x4_extend_low_u16x8(second));
+  v128_t pixel_3 = TRANSFORM(3, wasm_u32x4_extend_high_u16x8(second));
+#undef TRANSFORM
+  wasm_v128_store(pixels, wasm_i16x8_narrow_i32x4(pixel_0, pixel_1));
+  wasm_v128_store(pixels + 2, wasm_i16x8_narrow_i32x4(pixel_2, pixel_3));
+}
+
+void ApplyColorMap(const RColorMap *map, RGBI *pixels, int count) {
+  if (count < 1) {
     return;
   }
-  if (m->type == 3) { /* alpha multiplier alone */
-    v128_t k = wasm_i16x8_splat(m->mul[3]);
-    for (; n >= 2; n -= 2, p += 2) {
-      wasm_v128_store(p, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load(p), k), 8));
-    }
-    if (n) {
-      wasm_v128_store64_lane(p, wasm_u16x8_shr(wasm_i16x8_mul(wasm_v128_load64_zero(p), k), 8), 0);
-    }
+  if (map->type == OPAQUE) {
+    map_opaque(map, pixels, count);
     return;
   }
-  if (n >= 16) {
-    v128_t mul = wasm_f32x4_mul(wasm_f32x4_convert_i32x4(wasm_i32x4_load16x4(m->mul)),
-                                wasm_f32x4_const_splat(1 / 256.f));
-    v128_t add = wasm_f32x4_convert_i32x4(wasm_i32x4_load16x4(m->add)), zero = wasm_i32x4_const_splat(0);
-    float ka = wasm_f32x4_extract_lane(mul, 3), oa = wasm_f32x4_extract_lane(add, 3);
-    for (; n >= 4; n -= 4, p += 4) {
-      v128_t in[2] = {wasm_v128_load(p), wasm_v128_load(p + 2)};
-      v128_t sa = F(wasm_u32x4_shr(wasm_i32x4_shuffle(in[0], in[1], 1, 3, 5, 7), 16));
-      v128_t a = clamp255(wasm_f32x4_add(wasm_f32x4_mul(sa, wasm_f32x4_splat(ka)), wasm_f32x4_splat(oa)));
-      a = wasm_v128_and(a, wasm_f32x4_ne(sa, zero));
-      if (!wasm_v128_any_true(a)) {
-        wasm_v128_store(p, zero);
-        wasm_v128_store(p + 2, zero);
-        continue;
-      }
-      v128_t q = wasm_f32x4_mul(a, wasm_f32x4_const_splat(1 / 255.f)), o[4];
-#define PIX(i, half, lo)                                                                   \
-  {                                                                                        \
-    v128_t c = wasm_f32x4_mul(F(wasm_u32x4_extend_##lo##_u16x8(in[half])),                 \
-                              wasm_v128_load32_splat(&rcp[p[i].a < 255 ? p[i].a : 255]));  \
-    c = wasm_f32x4_mul(clamp255(wasm_f32x4_add(wasm_f32x4_mul(c, mul), add)),              \
-                       wasm_i32x4_shuffle(q, q, i, i, i, i));                              \
-    o[i] = whole(wasm_i32x4_shuffle(c, wasm_i32x4_shuffle(a, a, i, i, i, i), 0, 1, 2, 4)); \
+  if (map->type == ALPHA_MULTIPLIER_ALONE) {
+    multiply_all(pixels, count, map->multipliers[3]);
+    return;
   }
-      PIX(0, 0, low)
-      PIX(1, 0, high) PIX(2, 1, low) PIX(3, 1, high) wasm_v128_store(p, wasm_i16x8_narrow_i32x4(o[0], o[1]));
-      wasm_v128_store(p + 2, wasm_i16x8_narrow_i32x4(o[2], o[3]));
+  if (count >= SHORT_ROW) {
+    const Transform by = {
+        .multipliers = wasm_f32x4_mul(to_floats(wasm_i32x4_load16x4(map->multipliers)),
+                                      wasm_f32x4_const_splat(1 / 256.f)),
+        .offsets = to_floats(wasm_i32x4_load16x4(map->offsets)),
+    };
+    const v128_t alpha_multiplier = SPLAT_LANE(by.multipliers, 3), alpha_offset = SPLAT_LANE(by.offsets, 3);
+    for (; count >= 4; count -= 4, pixels += 4) {
+      transform_four(&by, alpha_multiplier, alpha_offset, pixels);
     }
   }
-  for (; n; n--, p++) {
-    uint32_t a = m->a[(uint8_t)p->a], k = a + 1;
-    if (!a) {
-      *p = (RGBI){0};
-      continue;
-    }
-    if (p->a >= 255) {
-      p->r = m->r[(uint8_t)p->r] * k >> 8;
-      p->g = m->g[(uint8_t)p->g] * k >> 8;
-      p->b = m->b[(uint8_t)p->b] * k >> 8;
-    } else {
-      uint32_t u = unmultiplyTable[p->a];
-      p->r = m->r[(uint8_t)(p->r * u >> 8)] * k >> 8;
-      p->g = m->g[(uint8_t)(p->g * u >> 8)] * k >> 8;
-      p->b = m->b[(uint8_t)(p->b * u >> 8)] * k >> 8;
-    }
-    p->a = a;
-  }
+  map_translucent(map, pixels, count);
 }

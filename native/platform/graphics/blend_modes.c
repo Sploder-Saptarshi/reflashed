@@ -1,162 +1,238 @@
-/* The rasteriser's blend modes and source-over on rows of premultiplied 16-bit pixels (B G R A), two pixels
- * at a time. Same results as AIR's own code (air_orig_*, NEON for some modes, plain C for the others), which
- * still does pixels that aren't premultiplied and shader blends. tests/native/blend.spec.ts compares them for
- * every mode. native/retarget/ir-patches.txt renames AIR's. */
-#include <wasm_simd128.h>
+// The rasteriser's blend modes and source-over on rows of premultiplied 16-bit pixels, two pixels at a time.
+// Same results as AIR's own code (air_orig_*, NEON for some modes, plain C for the others), which still does
+// pixels that aren't premultiplied and shader blends. tests/native/blend.spec.ts compares them for every
+// mode. native/retarget/ir-patches.txt renames AIR's.
 #include <stdint.h>
+#include <wasm_simd128.h>
 
 typedef struct {
-  uint16_t b, g, r, a;
+  uint16_t blue, green, red, alpha;
 } RGBI;
 
-void air_orig_BlendRGB(const RGBI *s, RGBI *d, int n, int mode, int solid, void *shader);
+typedef enum {
+  MULTIPLY = 3,
+  SCREEN,
+  LIGHTEN,
+  DARKEN,
+  DIFFERENCE,
+  ADD,
+  SUBTRACT,
+  INVERT,
+  ALPHA,
+  ERASE,
+  OVERLAY,
+  HARD_LIGHT,
+  SHADER,
+} BlendMode;
 
-#define K(v) wasm_i16x8_const_splat(v)
-#define ALPHAS(v) wasm_i16x8_shuffle(v, v, 3, 3, 3, 3, 7, 7, 7, 7)
-#define MUL wasm_i16x8_mul
-#define ADD wasm_i16x8_add
-#define SUB wasm_i16x8_sub
-#define SRCOVER(s, sa, d) wasm_v128_and(ADD(s, wasm_u16x8_shr(MUL(d, SUB(K(256), sa)), 8)), K(255))
-#define DIV(t) div255(t)
+void air_orig_BlendRGB(const RGBI *source, RGBI *output, int count, int mode, int is_solid, void *shader);
 
-static inline v128_t div255(v128_t t) {
-  return wasm_u16x8_shr(ADD(ADD(t, K(1)), wasm_u16x8_shr(t, 8)), 8);
+// ---- Arithmetic on eight channels, 1 being 255
+
+#define CONSTANT(value) wasm_i16x8_const_splat(value)
+
+static inline v128_t add(v128_t a, v128_t b) {
+  return wasm_i16x8_add(a, b);
 }
 
-/* 0 <= colour <= alpha <= 255 in both, so that nothing below leaves 16 bits */
-static inline v128_t wrong(v128_t s, v128_t sa, v128_t d, v128_t da) {
-  return wasm_v128_or(wasm_v128_or(wasm_u16x8_sub_sat(s, sa), wasm_u16x8_sub_sat(d, da)),
-                      wasm_v128_andnot(wasm_v128_or(sa, da), K(255)));
+static inline v128_t subtract(v128_t a, v128_t b) {
+  return wasm_i16x8_sub(a, b);
 }
 
-static inline int proper(v128_t s, v128_t sa, v128_t d, v128_t da) {
-  return !wasm_v128_any_true(wrong(s, sa, d, da));
+// Of channels up to 255: the product is in 65025ths, as sums of such products are
+static inline v128_t multiply(v128_t a, v128_t b) {
+  return wasm_i16x8_mul(a, b);
 }
 
-/* not a bitselect: Firefox 100 to 128 at least (right in 140) swaps its two sides when the mask is a constant
- * of whole lanes */
-static inline v128_t withAlpha(v128_t c, v128_t a) {
-  return wasm_i16x8_shuffle(c, a, 0, 1, 2, 11, 4, 5, 6, 15);
+static inline v128_t twice(v128_t a) {
+  return wasm_i16x8_shl(a, 1);
 }
 
-static inline v128_t over(v128_t x, v128_t ix, v128_t y) {
-  return ADD(x, DIV(MUL(ix, y)));
-} /* x + (1 - xa) y */
-
-/* overlay / hard light: c is the pixel that decides, m its alpha */
-static inline v128_t light(v128_t s, v128_t sa, v128_t d, v128_t da, v128_t isa, v128_t ida, v128_t c,
-                           v128_t ca) {
-  v128_t dark = DIV(ADD(MUL(ADD(ida, wasm_i16x8_shl(d, 1)), s), MUL(isa, d)));
-  v128_t t = ADD(MUL(SUB(wasm_i16x8_shl(s, 1), sa), d), MUL(SUB(sa, s), da));
-  v128_t lit = SUB(SUB(ADD(s, d), wasm_u16x8_shr(ADD(t, wasm_u16x8_shr(ADD(t, K(255)), 8)), 8)), K(1));
-  return wasm_v128_bitselect(lit, dark, wasm_i16x8_lt(wasm_u16x8_shr(ca, 1), c));
+static inline v128_t rest_of(v128_t a) {
+  return wasm_v128_xor(a, CONSTANT(255));
 }
 
-static __attribute__((always_inline)) inline v128_t blend(int mode, v128_t s, v128_t sa, v128_t d,
-                                                          v128_t da) {
-  v128_t isa = wasm_v128_xor(sa, K(255)), ida = wasm_v128_xor(da, K(255)), c;
+static inline v128_t divide_by_255(v128_t a) {
+  return wasm_u16x8_shr(add(add(a, CONSTANT(1)), wasm_u16x8_shr(a, 8)), 8);
+}
+
+static inline v128_t at_most_255(v128_t a) {
+  return wasm_i16x8_min(a, CONSTANT(255));
+}
+
+// ---- Two pixels, and each one's alpha in its four channels
+
+typedef struct {
+  v128_t color, alpha;
+} Pixels;
+
+static inline Pixels with_alphas(v128_t pixels) {
+  return (Pixels){pixels, wasm_i16x8_shuffle(pixels, pixels, 3, 3, 3, 3, 7, 7, 7, 7)};
+}
+
+// Not a bitselect: Firefox 100 to 128 at least (right in 140) swaps its two sides when the mask is a constant
+// of whole lanes
+static inline v128_t replace_alpha(v128_t color, v128_t alpha) {
+  return wasm_i16x8_shuffle(color, alpha, 0, 1, 2, 11, 4, 5, 6, 15);
+}
+
+// Not 0 where 0 <= colour <= alpha <= 255 doesn't hold in both. With it, nothing below leaves 16 bits
+static inline v128_t find_malformed(Pixels a, Pixels b) {
+  v128_t is_above_alpha = wasm_v128_or(wasm_u16x8_sub_sat(a.color, a.alpha),
+                                       wasm_u16x8_sub_sat(b.color, b.alpha));
+  v128_t is_above_255 = wasm_v128_andnot(wasm_v128_or(a.alpha, b.alpha), CONSTANT(255));
+  return wasm_v128_or(is_above_alpha, is_above_255);
+}
+
+// ---- The modes, on premultiplied colours
+
+// top + (1 - top's alpha) * bottom
+static inline v128_t put_over(v128_t top, v128_t rest_of_top, v128_t bottom) {
+  return add(top, divide_by_255(multiply(rest_of_top, bottom)));
+}
+
+// Overlay and hard light: `decides` is the one whose brightness chooses between multiplying and screening
+static inline v128_t light(Pixels source, Pixels below, Pixels decides) {
+  v128_t dark = divide_by_255(add(multiply(add(rest_of(below.alpha), twice(below.color)), source.color),
+                                  multiply(rest_of(source.alpha), below.color)));
+  v128_t product = add(multiply(subtract(twice(source.color), source.alpha), below.color),
+                       multiply(subtract(source.alpha, source.color), below.alpha));
+  v128_t quotient = wasm_u16x8_shr(add(product, wasm_u16x8_shr(add(product, CONSTANT(255)), 8)), 8);
+  v128_t bright = subtract(subtract(add(source.color, below.color), quotient), CONSTANT(1));
+  v128_t is_bright = wasm_i16x8_lt(wasm_u16x8_shr(decides.alpha, 1), decides.color);
+  return wasm_v128_bitselect(bright, dark, is_bright);
+}
+
+#define ALWAYS_INLINE __attribute__((always_inline)) inline
+
+static ALWAYS_INLINE v128_t blend(BlendMode mode, Pixels source, Pixels below) {
+  v128_t s = source.color, b = below.color;
+  v128_t rest_of_source = rest_of(source.alpha), rest_of_below = rest_of(below.alpha);
+  v128_t color;
   switch (mode) {
-  /* the formulas of 3 to 6 give the right alpha by themselves */
-  case 3: return DIV(ADD(MUL(isa, d), MUL(ADD(ida, d), s)));
-  case 4: return DIV(SUB(MUL(ADD(s, d), K(255)), MUL(s, d)));
-  case 5: return wasm_u16x8_max(over(s, isa, d), over(d, ida, s));
-  case 6: return wasm_u16x8_min(over(s, isa, d), over(d, ida, s));
-  case 7:
-    c = DIV(SUB(MUL(ADD(s, d), K(255)), wasm_i16x8_shl(wasm_u16x8_min(MUL(s, da), MUL(d, sa)), 1)));
+  // the formulas of some give the right alpha by themselves
+  case MULTIPLY: return divide_by_255(add(multiply(rest_of_source, b), multiply(add(rest_of_below, b), s)));
+  case SCREEN: return divide_by_255(subtract(multiply(add(s, b), CONSTANT(255)), multiply(s, b)));
+  case LIGHTEN: return wasm_u16x8_max(put_over(s, rest_of_source, b), put_over(b, rest_of_below, s));
+  case DARKEN: return wasm_u16x8_min(put_over(s, rest_of_source, b), put_over(b, rest_of_below, s));
+  case ADD: return at_most_255(add(s, b));
+  case SUBTRACT: return replace_alpha(wasm_u16x8_sub_sat(b, s), at_most_255(add(source.alpha, below.alpha)));
+  case ALPHA: return divide_by_255(multiply(b, source.alpha));
+  case ERASE: return divide_by_255(multiply(b, rest_of_source));
+
+  case DIFFERENCE: {
+    v128_t common = wasm_u16x8_min(multiply(s, below.alpha), multiply(b, source.alpha));
+    color = divide_by_255(subtract(multiply(add(s, b), CONSTANT(255)), twice(common)));
     break;
-  case 8: return wasm_i16x8_min(ADD(s, d), K(255));
-  case 9: return withAlpha(wasm_u16x8_sub_sat(d, s), wasm_i16x8_min(ADD(sa, da), K(255)));
-  case 10: c = DIV(SUB(MUL(ADD(d, sa), K(255)), wasm_i16x8_shl(MUL(sa, d), 1))); break;
-  case 11: return DIV(MUL(d, sa));
-  case 12: return DIV(MUL(d, isa));
-  case 13: c = light(s, sa, d, da, isa, ida, d, da); break;
-  case 14: c = light(s, sa, d, da, isa, ida, s, sa); break;
+  }
+  case INVERT: {
+    v128_t covered = multiply(source.alpha, b);
+    color = divide_by_255(subtract(multiply(add(b, source.alpha), CONSTANT(255)), twice(covered)));
+    break;
+  }
+  case OVERLAY: color = light(source, below, below); break;
+  case HARD_LIGHT: color = light(source, below, source); break;
   default: __builtin_unreachable();
   }
-  return withAlpha(c, over(sa, isa, da));
+  return replace_alpha(color, put_over(source.alpha, rest_of_source, below.alpha));
 }
 
-static __attribute__((always_inline)) inline void row(int mode, const RGBI *s, RGBI *d, int n, int solid) {
-  v128_t vs = wasm_v128_load64_splat(s), sa = ALPHAS(vs);
-  for (; n >= 4; n -= 4, d += 4) {
-    v128_t d0 = wasm_v128_load(d), d1 = wasm_v128_load(d + 2), a0 = ALPHAS(d0), a1 = ALPHAS(d1), v1 = vs,
-           sa1 = sa;
-    if (!solid) {
-      vs = wasm_v128_load(s);
-      sa = ALPHAS(vs);
-      v1 = wasm_v128_load(s + 2);
-      sa1 = ALPHAS(v1);
+// ---- Rows. A solid source is one pixel for all
+
+static ALWAYS_INLINE void blend_row(BlendMode mode, const RGBI *source, RGBI *output, int count,
+                                    _Bool is_solid) {
+  const int step = is_solid ? 0 : 1;
+  Pixels from = with_alphas(wasm_v128_load64_splat(source));
+  for (; count >= 4; count -= 4, output += 4, source += 4 * step) {
+    Pixels from_2 = from;
+    if (!is_solid) {
+      from = with_alphas(wasm_v128_load(source));
+      from_2 = with_alphas(wasm_v128_load(source + 2));
     }
-    if (__builtin_expect(wasm_v128_any_true(wasm_v128_or(wrong(vs, sa, d0, a0), wrong(v1, sa1, d1, a1))),
-                         0)) {
+    Pixels below = with_alphas(wasm_v128_load(output)), below_2 = with_alphas(wasm_v128_load(output + 2));
+    v128_t malformed = wasm_v128_or(find_malformed(from, below), find_malformed(from_2, below_2));
+    if (__builtin_expect(wasm_v128_any_true(malformed), 0)) {
       break;
     }
-    wasm_v128_store(d, blend(mode, vs, sa, d0, a0));
-    wasm_v128_store(d + 2, blend(mode, v1, sa1, d1, a1));
-    if (!solid) {
-      s += 4;
-    }
+    wasm_v128_store(output, blend(mode, from, below));
+    wasm_v128_store(output + 2, blend(mode, from_2, below_2));
   }
-  for (; n >= 2; n -= 2, d += 2) {
-    v128_t vd = wasm_v128_load(d), da = ALPHAS(vd);
-    if (!solid) {
-      vs = wasm_v128_load(s);
-      sa = ALPHAS(vs);
+  for (; count >= 2; count -= 2, output += 2, source += 2 * step) {
+    if (!is_solid) {
+      from = with_alphas(wasm_v128_load(source));
     }
-    if (__builtin_expect(proper(vs, sa, vd, da), 1)) {
-      wasm_v128_store(d, blend(mode, vs, sa, vd, da));
+    Pixels below = with_alphas(wasm_v128_load(output));
+    if (__builtin_expect(wasm_v128_any_true(find_malformed(from, below)), 0)) {
+      air_orig_BlendRGB(source, output, 1, mode, 0, 0);
+      air_orig_BlendRGB(source + step, output + 1, 1, mode, 0, 0);
     } else {
-      air_orig_BlendRGB(s, d, 1, mode, 0, 0);
-      air_orig_BlendRGB(solid ? s : s + 1, d + 1, 1, mode, 0, 0);
-    }
-    if (!solid) {
-      s += 2;
+      wasm_v128_store(output, blend(mode, from, below));
     }
   }
-  if (n) {
-    v128_t vd = wasm_v128_load64_zero(d), da = ALPHAS(vd);
-    vs = wasm_v128_load64_zero(s);
-    sa = ALPHAS(vs);
-    if (proper(vs, sa, vd, da)) {
-      wasm_v128_store64_lane(d, blend(mode, vs, sa, vd, da), 0);
+  if (count) {
+    from = with_alphas(wasm_v128_load64_zero(source));
+    Pixels below = with_alphas(wasm_v128_load64_zero(output));
+    if (wasm_v128_any_true(find_malformed(from, below))) {
+      air_orig_BlendRGB(source, output, 1, mode, 0, 0);
     } else {
-      air_orig_BlendRGB(s, d, 1, mode, 0, 0);
+      wasm_v128_store64_lane(output, blend(mode, from, below), 0);
     }
   }
 }
 
-/* source-over keeps the low byte, so malformed pixels need no other code */
-static __attribute__((always_inline)) inline void over_row(const RGBI *s, RGBI *d, int n, int step) {
-  for (; n >= 2; n -= 2, d += 2, s += 2 * step) {
-    v128_t v = step ? wasm_v128_load(s) : wasm_v128_load64_splat(s);
-    wasm_v128_store(d, SRCOVER(v, ALPHAS(v), wasm_v128_load(d)));
+// It keeps the low byte, so malformed pixels need no other code
+static inline v128_t composite(Pixels source, v128_t below) {
+  v128_t shown = wasm_u16x8_shr(multiply(below, subtract(CONSTANT(256), source.alpha)), 8);
+  return wasm_v128_and(add(source.color, shown), CONSTANT(255));
+}
+
+static ALWAYS_INLINE void composite_row(const RGBI *source, RGBI *output, int count, _Bool is_solid) {
+  for (; count >= 2; count -= 2, output += 2) {
+    Pixels from = with_alphas(is_solid ? wasm_v128_load64_splat(source) : wasm_v128_load(source));
+    wasm_v128_store(output, composite(from, wasm_v128_load(output)));
+    source += is_solid ? 0 : 2;
   }
-  if (n > 0) {
-    v128_t v = wasm_v128_load64_zero(s);
-    wasm_v128_store64_lane(d, SRCOVER(v, ALPHAS(v), wasm_v128_load64_zero(d)), 0);
+  if (count > 0) {
+    Pixels from = with_alphas(wasm_v128_load64_zero(source));
+    wasm_v128_store64_lane(output, composite(from, wasm_v128_load64_zero(output)), 0);
   }
 }
 
-void reflashed_composite_rgb(const RGBI *s, RGBI *d, int n) {
-  over_row(s, d, n, 1);
+// ---- What the rasteriser calls
+
+void reflashed_composite_rgb(const RGBI *source, RGBI *output, int count) {
+  composite_row(source, output, count, 0);
 }
 
-void reflashed_composite_solid(const RGBI *s, RGBI *d, int n) {
-  over_row(s, d, n, 0);
+void reflashed_composite_solid(const RGBI *source, RGBI *output, int count) {
+  composite_row(source, output, count, 1);
 }
 
-void reflashed_blend_rgb(const RGBI *s, RGBI *d, int n, int mode, int solid, void *shader) {
-  if (n < 1) {
+void reflashed_blend_rgb(const RGBI *source, RGBI *output, int count, int mode, int is_solid, void *shader) {
+  if (count < 1) {
     return;
   }
+  // a loop of its own for each
+#define ROW_OF(mode) \
+  case mode: blend_row(mode, source, output, count, is_solid); return;
   switch (mode) {
-#define M(k) \
-  case k: row(k, s, d, n, solid); return;
-  M(3) M(4) M(5) M(6) M(7) M(8) M(9) M(10) M(11) M(12) M(13) M(14) case 15:
+    ROW_OF(MULTIPLY)
+    ROW_OF(SCREEN)
+    ROW_OF(LIGHTEN)
+    ROW_OF(DARKEN)
+    ROW_OF(DIFFERENCE)
+    ROW_OF(ADD)
+    ROW_OF(SUBTRACT)
+    ROW_OF(INVERT)
+    ROW_OF(ALPHA)
+    ROW_OF(ERASE)
+    ROW_OF(OVERLAY)
+    ROW_OF(HARD_LIGHT)
+  case SHADER:
     if (shader) {
-      air_orig_BlendRGB(s, d, n, mode, solid, shader);
+      air_orig_BlendRGB(source, output, count, mode, is_solid, shader);
       return;
     }
   }
-  over_row(s, d, n, !solid);
+  composite_row(source, output, count, is_solid);
 }
