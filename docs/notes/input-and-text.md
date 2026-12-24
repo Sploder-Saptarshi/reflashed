@@ -11,7 +11,9 @@ after each mouse event and the page sets the CSS cursor (hand, I-beam). Resize: 
 DisplayList::Invalidate after a resize (noScale stages redraw). Wheel: AIR has no View::MouseWheel; mouse_wheel.c does
 Flash Player's part: MouseEvent.MOUSE_WHEEL to the object under the mouse (HitButton, else the root), AS2 `Mouse`
 listeners' onMouseWheel through CorePlayer::InvokeListenerScripts, and TextField scrolling. TextField.mouseWheelEnabled
-is a stub (false) in AIR: kept in mouse_wheel.c (on unless turned off).
+is a stub (false) in AIR: kept in mouse_wheel.c (on unless turned off). A notch is 3 lines and 100 px in Chrome:
+input/pointer.ts keeps what is left over of a line, so the factor has to be exact (3 / 100), or a turn back starts with
+2 lines.
 
 **Text.** Device text draws through CGContextShowGlyphsWithAdvances: `glyphs.ts` renders TrueType outlines from the
 Liberation fonts (`src/assets/fonts`, SIL OFL; Arial/Times/Courier metrics) into wasm memory. CGFontCopyTableTags must

@@ -51,7 +51,7 @@ eight in software (CPUVideoPlane), also for old SWF versions. AIR iOS has one GP
 ColorConverter_t 16 bytes longer than the converter's own, so it compared the wrong fields (`ir-patches.txt`, View). Two
 planes match the projector to the pixel. On the desktop GPU planes appear only in fullscreen; we stay in software there.
 
-**Sound:**
+**Sound** (`tests/player/sound-formats.spec.ts` plays AAC and MP3 of several rates and channels):
 
 - The AudioQueue (apple/AudioToolbox/AudioQueue.m) calls back when a buffer has been heard, not when it was handed over:
   8 buffers (186 ms) in flight, opened with one full and seven 32-frame silent ones. NetStream.time follows from this.

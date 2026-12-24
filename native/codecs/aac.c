@@ -1,5 +1,6 @@
 // AAC for AIR's sound, decoded by FFmpeg (native/build/ffmpeg.sh): a CSoundDecomp, next to AIR's own for MP3
-// (see h264.c).
+// (see h264.c). What it does with the decoded frames is what FP35's CAACDecomp does, with FFmpeg in
+// CAADecoder's place.
 #include <stdint.h>
 #include <string.h>
 #include "libavcodec/avcodec.h"
@@ -7,314 +8,388 @@
 #include "libavutil/mem.h"
 #include "../air-names.h"
 
-void *SystemNew(unsigned long n, int opts);  // opts 1: zeroed
-void SystemDelete(void *p);
-#define SysNew(n) SystemNew(n, 1)
-#define SysDelete SystemDelete
+enum { ZEROED = 1 };
 
-// CSound {descriptor 0, ?, sample count 8, samples 12, data length 16, delay 20, ...}
+void *SystemNew(unsigned long size, int options);
+void SystemDelete(void *memory);
+
 typedef struct {
-  int desc, f4, count;
-  uint8_t *samples;
-  int len, delay;
+  int descriptor, f4;
+  int count;  // of samples it gives
+  uint8_t *data;
+  int size;
+  int delay;  // samples to leave out at the start
 } CSound;
 
-// CSoundDecomp: `hist` is the last 32 stereo samples, `pos` where the output is between the newest two, in
-// units of the two rates. The rest and the four functions below are FP35's CAACDecomp with FFmpeg in
-// CAADecoder's place
-typedef struct {
-  int rate, ch, n;
-} Info;
+enum { OUTPUT_RATE = 44100, FULL_SCALE = 32768 };
 
-enum { ROOM = 0x60000 / 4 };
+enum { MAX_FRAMES = 16, MAX_DECODED = 0x60000 / sizeof(float), MAX_CHANNELS = 8 };
+
+enum { HISTORY = 32 };  // stereo samples the resampling filter looks at
 
 typedef struct {
-  void **vt;
-  double pos __attribute__((packed, aligned(4)));
-  int idx;
-  float hist[64];
+  int rate, channels, count;
+} Frame;
+
+typedef struct {
+  void **vtable;
+  // Where the output is between the newest two samples, in units of the two rates
+  double position __attribute__((packed, aligned(4)));
+  int index;
+  float history[HISTORY * 2];
   void *data;
-  CSound *snd;
-  float *bank;
+  CSound *sound;
+  float *filters;
   void *player;
-  AVCodecContext *cc;
-  AVPacket *pkt;
-  AVFrame *pic;
+  // ours
+  AVCodecContext *decoder;
+  AVPacket *packet;
+  AVFrame *picture;
   uint8_t *config;
-  int nconfig;
-  _Bool ready, first;
-  int delay, bankRate, ninfo;
-  Info info[16];
-  int used;
-  float *buf;
-} Aac;
+  int config_size;
+  _Bool is_ready, is_first_frame;
+  int delay, filters_rate;
+  Frame frames[MAX_FRAMES];  // those in `decoded`
+  int frame_count;
+  float *decoded;  // one or two channels, interleaved
+  int decoded_count;
+} AacSound;
 
-_Static_assert(__builtin_offsetof(Aac, hist) == 16 && __builtin_offsetof(Aac, player) == 284, "CSoundDecomp");
+_Static_assert(offsetof(AacSound, history) == 16 && offsetof(AacSound, player) == 284, "CSoundDecomp");
+
 extern void *CSoundDecomp_vtable[];
-void *CSoundDecomp_destroyBase(void *t);
-int CSoundDecomp_GetResamplePhase(void *t, int rate);
-void CSoundDecomp_createFilter(void *t, double out, double in, int phases);
-void CSoundDecomp_filter(void *t, const float *bank, float *l, float *r);
+void *CSoundDecomp_destroyBase(void *sound);
+int CSoundDecomp_GetResamplePhase(void *sound, int rate);
+void CSoundDecomp_createFilter(void *sound, double to, double from, int phases);
+void CSoundDecomp_filter(void *sound, const float *filter, float *left, float *right);
 
-static void *aac_d1(Aac *t) {
-  avcodec_free_context(&t->cc);
-  av_packet_free(&t->pkt);
-  av_frame_free(&t->pic);
-  av_freep(&t->config);
-  av_freep(&t->buf);
-  return CSoundDecomp_destroyBase(t);
-}
+// ---- Decoding
 
-static void aac_d0(Aac *t) {
-  aac_d1(t);
-  SysDelete(t);
-}
-
-static int aac_frame(Aac *t, const uint8_t *d, int n) {
-  if (n <= 0 || av_new_packet(t->pkt, n)) {
-    return 0;
-  }
-  memcpy(t->pkt->data, d, n);
-  int r = avcodec_send_packet(t->cc, t->pkt);
-  av_packet_unref(t->pkt);
-  int sum = 0;
-  while (r >= 0 && avcodec_receive_frame(t->cc, t->pic) >= 0) {
-    AVFrame *f = t->pic;
-    int ch = f->ch_layout.nb_channels, out = ch > 2 ? 2 : ch, k = f->nb_samples;
-    if (t->ninfo < 16 && ch > 0 && t->used + k * out <= ROOM) {
-      float **p = (float **)f->extended_data, *o = t->buf + t->used;
-      // Adobe's decoder has no half window yet
-      if (t->first) {
-        for (int c = 0; c < ch; c++) {
-          memset(p[c], 0, k * sizeof(float));
-        }
-      }
-      t->first = 0;
-      if (ch <= 2) {
-        for (int i = 0; i < k; i++) {
-          for (int c = 0; c < ch; c++) {
-            *o++ = p[c][i] * 32768.f;
-          }
-        }
-      } else {
-        // Flash's fold-down, measured on the projector: the channels count as centre, front pair, surrounds
-        // (4: one at the back), LFE (6 and 8) in the order they're coded, whatever layout the file declares;
-        // scaled so it can't clip
-        float g[2][8] = {0}, sum = 0;
-        if (ch > 8) {
-          ch = 8;
-        }
-        for (int c = 0; c < ch; c++) {
-          float v = !c ? .70710678f : c < 3 ? 1 : c == ch - 1 && (ch == 6 || ch == 8) ? .35355339f : .5f;
-          _Bool both = !c || c == ch - 1 && !(ch & 1);
-          if (both || c & 1) {
-            g[0][c] = v;
-          }
-          if (both || !(c & 1)) {
-            g[1][c] = v;
-          }
-          sum += g[0][c];
-        }
-        for (int i = 0; i < k; i++) {
-          for (int s = 0; s < 2; s++) {
-            float v = 0;
-            for (int c = 0; c < ch; c++) {
-              v += p[c][i] * g[s][c];
-            }
-            *o++ = v / sum * 32768.f;
-          }
-        }
-      }
-      t->used += k * out;
-      t->info[t->ninfo++] = (Info){f->sample_rate, out, k};
-    }
-    av_frame_unref(f);
-  }
-  if (!t->ninfo) {
-    return 0;
-  }
-  for (int i = 0; i < t->ninfo; i++) {
-    sum += t->info[i].n;
-  }
-  int rate = t->info[0].rate;
-  if (rate != t->bankRate) {
-    t->bankRate = rate;
-    int ph = CSoundDecomp_GetResamplePhase(t, rate);
-    if (ph > 0) {
-      CSoundDecomp_createFilter(t, 44100, rate, ph);
+static void copy_channels(float *to, const AVFrame *frame, int channels) {
+  float **from = (float **)frame->extended_data;
+  for (int i = 0; i < frame->nb_samples; i++) {
+    for (int channel = 0; channel < channels; channel++) {
+      *to++ = from[channel][i] * FULL_SCALE;
     }
   }
-  return sum;
 }
 
-static void aac_setup(Aac *t, CSound *s, _Bool reset, _Bool b) {
-  if (reset) {
-    t->used = t->ninfo = 0;
-    memset(t->hist, 0, sizeof t->hist);
-    t->idx = 0;
-    t->pos = 0;
+typedef struct {
+  float gains[2][MAX_CHANNELS];
+  float sum;  // of the left side's
+} Mix;
+
+// Flash's fold-down, measured on the projector: the channels count as centre, front pair, surrounds (4: one
+// at the back), LFE (6 and 8) in the order they're coded, whatever layout the file declares; scaled so it
+// can't clip
+static Mix fold_down(int channels) {
+  Mix mix = {0};
+  for (int channel = 0; channel < channels; channel++) {
+    _Bool is_centre = channel == 0, is_front = channel < 3, is_last = channel == channels - 1;
+    _Bool is_low_frequency = is_last && (channels == 6 || channels == 8);
+    float gain = is_centre ? .70710678f : is_front ? 1 : is_low_frequency ? .35355339f : .5f;
+    _Bool is_on_both = is_centre || (is_last && channels % 2 == 0);
+    _Bool is_left = channel % 2;
+    mix.gains[0][channel] = is_on_both || is_left ? gain : 0;
+    mix.gains[1][channel] = is_on_both || !is_left ? gain : 0;
+    mix.sum += mix.gains[0][channel];
   }
-  uint8_t *d = s->samples;
-  int n = s->len;
-  if (!d) {
+  return mix;
+}
+
+static void mix_channels(float *to, const AVFrame *frame, int channels) {
+  float **from = (float **)frame->extended_data;
+  Mix mix = fold_down(channels);
+  for (int i = 0; i < frame->nb_samples; i++) {
+    for (int side = 0; side < 2; side++) {
+      float sum = 0;
+      for (int channel = 0; channel < channels; channel++) {
+        sum += from[channel][i] * mix.gains[side][channel];
+      }
+      *to++ = sum / mix.sum * FULL_SCALE;
+    }
+  }
+}
+
+static void silence(AVFrame *frame, int channels) {
+  for (int channel = 0; channel < channels; channel++) {
+    memset(frame->extended_data[channel], 0, frame->nb_samples * sizeof(float));
+  }
+}
+
+static void keep_frame(AacSound *sound, AVFrame *frame) {
+  int channels = frame->ch_layout.nb_channels;
+  int kept_channels = channels > 2 ? 2 : channels;
+  int count = frame->nb_samples * kept_channels;
+  if (sound->frame_count == MAX_FRAMES || channels <= 0 || sound->decoded_count + count > (int)MAX_DECODED) {
     return;
   }
-  if (d[0] == 0) {  // AudioSpecificConfig
-    s->count = 1;
-    if (t->ready && t->nconfig == n && !memcmp(d, t->config, n)) {
-      return;
-    }
-    t->ready = 0;
-    t->bankRate = 0;
-    if (t->bank) {
-      SysDelete(t->bank);
-      t->bank = 0;
-    }
-    av_freep(&t->config);
-    t->config = av_malloc(n);
-    memcpy(t->config, d, t->nconfig = n);
-    avcodec_free_context(&t->cc);
-    t->cc = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_AAC));
-    t->cc->extradata = av_mallocz(n + AV_INPUT_BUFFER_PADDING_SIZE);
-    memcpy(t->cc->extradata, d + 1, t->cc->extradata_size = n - 1);
-    AVDictionary *o = 0;
-    av_dict_set(&o, "channel_order", "coded", 0);
-    int e = avcodec_open2(t->cc, t->cc->codec, &o);
-    av_dict_free(&o);
-    if (e < 0) {
-      avcodec_free_context(&t->cc);
-      return;
-    }
-    t->delay = s->delay;
-    t->ready = t->first = 1;
-  } else if (d[0] == 1) {  // a raw frame
-    if (!t->ready) {
-      s->count = 1;
-      return;
-    }
-    int k = aac_frame(t, d + 1, n - 1);
-    if (k) {
-      s->count = (int)((long long)k * 44100 / t->info[t->ninfo - 1].rate);
-    }
+  // Adobe's decoder has no half window yet
+  if (sound->is_first_frame) {
+    silence(frame, channels);
+    sound->is_first_frame = 0;
+  }
+  float *to = sound->decoded + sound->decoded_count;
+  if (channels > 2) {
+    mix_channels(to, frame, channels < MAX_CHANNELS ? channels : MAX_CHANNELS);
+  } else {
+    copy_channels(to, frame, channels);
+  }
+  sound->decoded_count += count;
+  sound->frames[sound->frame_count++] = (Frame){frame->sample_rate, kept_channels, frame->nb_samples};
+}
+
+static void make_filters(AacSound *sound, int rate) {
+  if (rate == sound->filters_rate) {
+    return;
+  }
+  sound->filters_rate = rate;
+  int phases = CSoundDecomp_GetResamplePhase(sound, rate);
+  if (phases > 0) {
+    CSoundDecomp_createFilter(sound, OUTPUT_RATE, rate, phases);
   }
 }
 
-static int clamp16(float v) {
-  long r = __builtin_lrintf(v);
-  return r < -32768 ? -32768 : r > 32767 ? 32767 : (int)r;
-}
-
-static int aac_read(Aac *t, short *out, int want) {
-  if (!t->ready) {
+// How many samples wait now
+static int decode(AacSound *sound, const uint8_t *data, int size) {
+  if (size <= 0 || av_new_packet(sound->packet, size)) {
     return 0;
   }
-  float *d = t->buf;
-  int left = want;
-  double rate = t->info[0].rate,
-         scale = 2.2675736961451248e-05 * CSoundDecomp_GetResamplePhase(t, t->info[0].rate);
-  while (t->ninfo > 0 && left > 0) {
-    int ch = t->info[0].ch, n = t->info[0].n;
-    while (n > 0 && left > 0) {
-      while (n > 0 && t->pos >= 0) {
-        t->pos -= 44100;
-        int i = (t->idx++ & 31) * 2;
-        t->hist[i] = d[0];
-        t->hist[i + 1] = d[ch - 1];
-        d += ch;
-        n--;
+  memcpy(sound->packet->data, data, size);
+  int error = avcodec_send_packet(sound->decoder, sound->packet);
+  av_packet_unref(sound->packet);
+  while (error >= 0 && avcodec_receive_frame(sound->decoder, sound->picture) >= 0) {
+    keep_frame(sound, sound->picture);
+    av_frame_unref(sound->picture);
+  }
+  if (!sound->frame_count) {
+    return 0;
+  }
+  make_filters(sound, sound->frames[0].rate);
+  int count = 0;
+  for (int i = 0; i < sound->frame_count; i++) {
+    count += sound->frames[i].count;
+  }
+  return count;
+}
+
+// config: a 0, then the AudioSpecificConfig
+static void open_decoder(AacSound *sound, const uint8_t *config, int size, int delay) {
+  if (sound->is_ready && sound->config_size == size && !memcmp(config, sound->config, size)) {
+    return;
+  }
+  sound->is_ready = 0;
+  sound->filters_rate = 0;
+  if (sound->filters) {
+    SystemDelete(sound->filters);
+    sound->filters = NULL;
+  }
+  av_freep(&sound->config);
+  sound->config = av_memdup(config, size);
+  sound->config_size = size;
+
+  avcodec_free_context(&sound->decoder);
+  sound->decoder = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_AAC));
+  sound->decoder->extradata = av_mallocz(size + AV_INPUT_BUFFER_PADDING_SIZE);
+  sound->decoder->extradata_size = size - 1;
+  memcpy(sound->decoder->extradata, config + 1, size - 1);
+  AVDictionary *options = NULL;
+  av_dict_set(&options, "channel_order", "coded", 0);
+  int error = avcodec_open2(sound->decoder, sound->decoder->codec, &options);
+  av_dict_free(&options);
+  if (error < 0) {
+    avcodec_free_context(&sound->decoder);
+    return;
+  }
+  sound->delay = delay;
+  sound->is_ready = sound->is_first_frame = 1;
+}
+
+enum { CONFIG = 0, RAW_FRAME = 1 };  // the first byte, as in an FLV file
+
+static void setup(AacSound *sound, CSound *input, _Bool is_reset, _Bool b) {
+  (void)b;
+  if (is_reset) {
+    sound->decoded_count = sound->frame_count = 0;
+    memset(sound->history, 0, sizeof sound->history);
+    sound->index = 0;
+    sound->position = 0;
+  }
+  const uint8_t *data = input->data;
+  if (!data) {
+    return;
+  }
+  if (data[0] == CONFIG) {
+    input->count = 1;
+    open_decoder(sound, data, input->size, input->delay);
+  } else if (data[0] == RAW_FRAME && !sound->is_ready) {
+    input->count = 1;
+  } else if (data[0] == RAW_FRAME) {
+    int count = decode(sound, data + 1, input->size - 1);
+    if (count) {
+      int rate = sound->frames[sound->frame_count - 1].rate;
+      input->count = (int)((long long)count * OUTPUT_RATE / rate);
+    }
+  }
+}
+
+// ---- Resampling to 44100 Hz
+
+static int16_t to_16_bits(float value) {
+  long rounded = __builtin_lrintf(value);
+  return (int16_t)(rounded < INT16_MIN ? INT16_MIN : rounded > INT16_MAX ? INT16_MAX : rounded);
+}
+
+static void remember(AacSound *sound, float left, float right) {
+  int i = (sound->index++ & (HISTORY - 1)) * 2;
+  sound->history[i] = left;
+  sound->history[i + 1] = right;
+}
+
+// phases: how many `position` counts for one filter
+static void next_output(AacSound *sound, double phases, float *left, float *right) {
+  if (phases != 0 && sound->filters) {
+    long phase = __builtin_lrint((sound->position + OUTPUT_RATE) * phases);
+    CSoundDecomp_filter(sound, sound->filters + HISTORY * phase, left, right);
+    return;
+  }
+  int i = (sound->index & (HISTORY - 1)) * 2;
+  *left = sound->history[i];
+  *right = sound->history[i + 1];
+}
+
+static void drop_decoded(AacSound *sound, const float *end) {
+  sound->decoded_count -= (int)(end - sound->decoded);
+  if (sound->decoded_count < 0) {
+    sound->decoded_count = 0;
+  }
+  memmove(sound->decoded, end, sound->decoded_count * sizeof *end);
+}
+
+// Up to `wanted` stereo samples; NULL: they are left out. Answers how many
+static int take(AacSound *sound, int16_t *output, int wanted) {
+  if (!sound->is_ready) {
+    return 0;
+  }
+  Frame *frame = &sound->frames[0];
+  const float *input = sound->decoded;
+  double rate = frame->rate;
+  double phases = 2.2675736961451248e-05 * CSoundDecomp_GetResamplePhase(sound, frame->rate);  // 1 / 44100
+  int left_to_do = wanted;
+  while (sound->frame_count > 0 && left_to_do > 0) {
+    while (frame->count > 0 && left_to_do > 0) {
+      while (frame->count > 0 && sound->position >= 0) {
+        sound->position -= OUTPUT_RATE;
+        remember(sound, input[0], input[frame->channels - 1]);
+        input += frame->channels;
+        frame->count--;
       }
-      if (!(t->pos < 0)) {
+      if (!(sound->position < 0)) {
         continue;
       }
-      float l, r;
-      if (scale != 0 && t->bank) {
-        CSoundDecomp_filter(t, t->bank + 32 * __builtin_lrint((t->pos + 44100) * scale), &l, &r);
-      } else {
-        int i = (t->idx & 31) * 2;
-        l = t->hist[i];
-        r = t->hist[i + 1];
+      float left, right;
+      next_output(sound, phases, &left, &right);
+      if (output) {
+        *output++ = to_16_bits(left);
+        *output++ = to_16_bits(right);
       }
-      if (out) {
-        *out++ = (short)clamp16(l);
-        *out++ = (short)clamp16(r);
-      }
-      left--;
-      t->pos += rate;
+      left_to_do--;
+      sound->position += rate;
     }
-    if (n) {
-      t->info[0].n = n;
-    } else {
-      memmove(t->info, t->info + 1, --t->ninfo * sizeof *t->info);
+    if (!frame->count) {
+      memmove(frame, frame + 1, --sound->frame_count * sizeof *frame);
     }
   }
-  t->used -= d - t->buf;
-  if (t->used < 0) {
-    t->used = 0;
-  }
-  memmove(t->buf, d, t->used * sizeof *d);
-  return want - left;
+  drop_decoded(sound, input);
+  return wanted - left_to_do;
 }
 
-static int aac_decompress(Aac *t, short *out, int n, int *ts) {
-  if (n < 0) {
-    n = 0;
+static int decompress(AacSound *sound, int16_t *output, int count, int *timestamp) {
+  (void)timestamp;
+  if (count < 0) {
+    count = 0;
   }
-  if (!out) {
-    t->delay += n;
-    return n;
+  if (!output) {
+    sound->delay += count;
+    return count;
   }
-  if (t->delay) {
-    t->delay -= aac_read(t, 0, t->delay);
+  if (sound->delay) {
+    sound->delay -= take(sound, NULL, sound->delay);
   }
-  if (t->delay > 0) {
+  if (sound->delay > 0) {
     return 0;
   }
-  int r = aac_read(t, out, n);
-  t->delay = 0;
-  return r;
+  int taken = take(sound, output, count);
+  sound->delay = 0;
+  return taken;
 }
 
-static void *aac_vt[15];
+// ---- The class
 
-static void *aac_new(void) {
-  if (!aac_vt[0]) {
-    memcpy(aac_vt, CSoundDecomp_vtable + 2, sizeof aac_vt);
-    aac_vt[0] = aac_setup;
-    aac_vt[2] = aac_decompress;
-    aac_vt[9] = aac_d1;
-    aac_vt[10] = aac_d0;
+static void *destroy(AacSound *sound) {
+  avcodec_free_context(&sound->decoder);
+  av_packet_free(&sound->packet);
+  av_frame_free(&sound->picture);
+  av_freep(&sound->config);
+  av_freep(&sound->decoded);
+  return CSoundDecomp_destroyBase(sound);
+}
+
+static void delete(AacSound *sound) {
+  destroy(sound);
+  SystemDelete(sound);
+}
+
+enum { SETUP = 0, DECOMPRESS = 2, DESTROY = 9, DELETE = 10, FUNCTIONS = 15 };
+
+static void *vtable[FUNCTIONS];
+
+static AacSound *new_sound(void) {
+  if (!vtable[0]) {
+    memcpy(vtable, CSoundDecomp_vtable + 2, sizeof vtable);
+    vtable[SETUP] = setup;
+    vtable[DECOMPRESS] = decompress;
+    vtable[DESTROY] = destroy;
+    vtable[DELETE] = delete;
     av_log_set_level(AV_LOG_QUIET);
   }
-  Aac *t = SysNew(sizeof *t);
-  t->vt = aac_vt;
-  t->pkt = av_packet_alloc();
-  t->pic = av_frame_alloc();
-  t->buf = av_mallocz(ROOM * 4 + 64);
-  return t;
+  AacSound *sound = SystemNew(sizeof *sound, ZEROED);
+  sound->vtable = vtable;
+  sound->packet = av_packet_alloc();
+  sound->picture = av_frame_alloc();
+  sound->decoded = av_mallocz(MAX_DECODED * sizeof(float) + AV_INPUT_BUFFER_PADDING_SIZE);
+  return sound;
 }
 
-void *air_orig_CreateCoreSoundDecompressor(int fmt);
+enum { AAC = 10, SPEEX = 11 };  // the format's upper four bits, as in an FLV file
 
-void *CreateCoreSoundDecompressor(int fmt) {
-  return fmt >> 4 == 10 ? aac_new() : air_orig_CreateCoreSoundDecompressor(fmt);
+void *air_orig_CreateCoreSoundDecompressor(int format);
+
+void *CreateCoreSoundDecompressor(int format) {
+  return format >> 4 == AAC ? new_sound() : air_orig_CreateCoreSoundDecompressor(format);
 }
 
-// DecompressorList {CorePlayer*, one decoder per format}: AAC shares Speex's place, since a stream has one or
-// the other
-void *air_orig_DecompressorSelect(void **list, int fmt, _Bool create);
+// DecompressorList: its CorePlayer, then one decoder per format. AAC shares Speex's place, since a stream has
+// one or the other
+enum { SPEEX_PLACE = 5 };
 
-void *DecompressorList_Select(void **list, int fmt, _Bool create) {
-  int f = fmt >> 4;
-  Aac *d = list[5];
-  if (d && create && (f == 10 ? d->vt != aac_vt : f == 11 && d->vt == aac_vt)) {
-    ((void (*)(void *))d->vt[10])(d);
-    list[5] = d = 0;
+void *air_orig_DecompressorSelect(void **list, int format, _Bool create);
+
+void *DecompressorList_Select(void **list, int format, _Bool create) {
+  int codec = format >> 4;
+  AacSound *sound = list[SPEEX_PLACE];
+  if (sound && create) {
+    _Bool is_aac = sound->vtable == vtable;
+    if ((codec == AAC && !is_aac) || (codec == SPEEX && is_aac)) {
+      ((void (*)(void *))sound->vtable[DELETE])(sound);
+      list[SPEEX_PLACE] = sound = NULL;
+    }
   }
-  if (f != 10) {
-    return air_orig_DecompressorSelect(list, fmt, create);
+  if (codec != AAC) {
+    return air_orig_DecompressorSelect(list, format, create);
   }
-  if (!d && create) {
-    list[5] = d = aac_new();
+  if (!sound && create) {
+    list[SPEEX_PLACE] = sound = new_sound();
   }
-  return d;
+  return sound;
 }
