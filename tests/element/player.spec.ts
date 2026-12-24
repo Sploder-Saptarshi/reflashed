@@ -158,3 +158,23 @@ test('a size that changes while the player starts reaches the stage', async ({ p
     )
     .toEqual([400, 300, 400, 300]);
 });
+
+// homestarrunner.com: an <embed> of 750 x 545 that a class of the page stretches over its box
+test("the page's style sheets beat the width and height attributes", async ({ page, server }) => {
+  await openPage(page, server);
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<style>.fill { position: absolute; width: 100%; height: 100% }</style>
+      <div style="position: relative; width: 600px; height: 450px">
+        <embed class="fill" src="/movies/hover.swf" width="320" height="240">
+      </div>
+      <embed id="plain" src="/movies/hover.swf" width="320" height="240">`,
+    );
+  });
+
+  const size = (selector: string) =>
+    page.locator(selector).evaluate((one) => [one.clientWidth, one.clientHeight]);
+  await expect.poll(() => size('reflashed-player.fill')).toEqual([600, 450]);
+  await expect.poll(() => size('reflashed-player#plain')).toEqual([320, 240]);
+});

@@ -5,12 +5,12 @@ import path from 'node:path';
 import { bundleText } from './bundle';
 import { fromRoot } from './paths';
 
-export async function buildSettingsPage(outDir: string): Promise<void> {
+export async function buildSettingsPage(outDir: string, { minify = false } = {}): Promise<void> {
   const html = await readFile(fromRoot('extension/src/options.html'), 'utf8');
   await mkdir(path.join(outDir, 'icons'), { recursive: true });
   await Promise.all([
     writeFile(path.join(outDir, 'settings.html'), html.replace('src="options.js"', 'src="settings.js"')),
-    bundleText(fromRoot('site/settings.ts')).then((text) =>
+    bundleText(fromRoot('site/settings.ts'), {}, { minify }).then((text) =>
       writeFile(path.join(outDir, 'settings.js'), text),
     ),
     cp(fromRoot('extension/src/ui.css'), path.join(outDir, 'ui.css')),

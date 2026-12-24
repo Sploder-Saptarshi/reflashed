@@ -28,7 +28,7 @@ export const PLAYER_ENTRIES = {
 
 export interface BundleOptions {
   outDir: string;
-  /** For the web: smaller, with source maps. The extensions' stores want to read the code. */
+  /** For the web: smaller, and no source maps: a site hands out what is in it. The extensions' stores want to read the code. */
   minify?: boolean;
   /** Which players the build has. */
   wasm: { withTailCalls?: string; withoutTailCalls?: string };
@@ -61,7 +61,6 @@ export async function bundle({
     entryPoints: entries,
     outdir: outDir,
     minify,
-    sourcemap: minify,
     define: {
       WASM_BYTES: JSON.stringify(sizes),
       ONLY_NO_TAIL_CALLS: String(!wasm.withTailCalls),
@@ -70,11 +69,16 @@ export async function bundle({
 }
 
 /** One file's bundle as text, for a script that takes the player from a site. */
-export async function bundleText(entry: string, define: Record<string, string> = {}): Promise<string> {
+export async function bundleText(
+  entry: string,
+  define: Record<string, string> = {},
+  { minify = false } = {},
+): Promise<string> {
   const { outputFiles } = await esbuild.build({
     ...ESBUILD_OPTIONS,
     entryPoints: [entry],
     write: false,
+    minify,
     define: { WASM_BYTES: '{}', ONLY_NO_TAIL_CALLS: 'false', ...define },
   });
   return outputFiles[0].text;

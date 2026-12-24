@@ -146,12 +146,13 @@ function replace(el: HTMLElement): void {
   const box = el.getBoundingClientRect();
   const playerWidth = pageSize(width, el.style.width, box.width, DEFAULT_WIDTH);
   const playerHeight = pageSize(height, el.style.height, box.height, DEFAULT_HEIGHT);
-  if (playerWidth) {
-    player.style.width = playerWidth;
+  // as attributes, which the page's style sheets beat as they do an <embed>'s
+  if (playerWidth && !player.hasAttribute('width')) {
+    player.setAttribute('width', playerWidth);
   }
 
-  if (playerHeight) {
-    player.style.height = playerHeight;
+  if (playerHeight && !player.hasAttribute('height')) {
+    player.setAttribute('height', playerHeight);
   }
 
   const color = given.bgcolor?.trim() ?? '';

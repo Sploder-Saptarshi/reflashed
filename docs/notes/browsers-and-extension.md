@@ -134,6 +134,9 @@ beside it. The element therefore resizes once after the start if its size change
   they have the right to publish it: an exception to the rule against third-party SWFs, not a precedent. It calls
   `core.mochibot.com` when played. The window takes its shape, and any other movie's, from `loadedmetadata`.
 
+The site's scripts are minified and have no source maps: a map holds the sources, and the site would serve it. The
+extensions and the userscript stay readable, which their stores ask for.
+
 For a website of one's own the build puts `downloads/reflashed-selfhost.zip` beside the extensions (`scripts/site.ts`):
 the player without the site's pages and movies, and of the brotli copies the players' only, to stay under the 25 MiB a
 file that Cloudflare Pages takes.

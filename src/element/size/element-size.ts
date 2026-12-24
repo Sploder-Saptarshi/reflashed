@@ -24,6 +24,10 @@ export class ElementSize {
 
   /** The size we gave the element; 0: the page's. */
   private _own: Size = { width: 0, height: 0 };
+  /** From the page's width and height attributes; '': none. */
+  private _page = { width: '', height: '' };
+  /** The inline height we gave where the page's came to nothing. */
+  private _fallback = '';
   private _openWidth = false;
   private _openHeight = false;
   /** The height follows the width, in the SWF's shape. */
@@ -45,17 +49,27 @@ export class ElementSize {
   /** The element came into the page: what has no size (attribute, style or CSS) takes the SWF's once its header is read. */
   open(): void {
     const element = this._element;
-    this._openWidth = !element.style.width && !element.hasAttribute('width') && !element.clientWidth;
-    this._openHeight = !element.style.height && !element.hasAttribute('height') && !element.clientHeight;
+    const isOpen = (axis: 'width' | 'height') =>
+      !element.style[axis] && !element.hasAttribute(axis) && !this._page[axis];
+    this._openWidth = isOpen('width') && !element.clientWidth;
+    this._openHeight = isOpen('height') && !element.clientHeight;
     this._setOwn(this._openWidth ? PLACEHOLDER.width : 0, this._openHeight ? PLACEHOLDER.height : 0);
   }
 
-  /** The page changed its width or height attribute. */
+  /**
+   * The page's width or height attribute. As those of an <embed>, any rule of the page's style sheets beats it: hence a
+   * :host rule and not the element's own style.
+   */
   setByPage(axis: 'width' | 'height', size: string): void {
-    this._element.style[axis] = size;
+    this._page[axis] = size;
     if (axis === 'height') {
       this._keepsRatio = false;
+      if (this._element.style.height === this._fallback) {
+        this._element.style.height = '';
+      }
     }
+
+    this._setOwn();
   }
 
   /** The SWF's header is read (null: it could not be): the axes the page left open take its size; the height alone, its shape. */
@@ -112,11 +126,11 @@ export class ElementSize {
   private _setOwn(width = 0, height = 0) {
     this._own = { width: width || this._own.width, height: height || this._own.height };
 
-    const rules = [
-      this._own.width && `width:${this._own.width}px`,
-      this._own.height && `height:${this._own.height}px`,
-      !this._hasBackground && 'background:none',
-    ];
+    const rule = (axis: 'width' | 'height') => {
+      const size = this._page[axis] || (this._own[axis] && `${this._own[axis]}px`);
+      return size && `${axis}:${size}`;
+    };
+    const rules = [rule('width'), rule('height'), !this._hasBackground && 'background:none'];
 
     this._setStyles ??= addStyles(this._element.shadowRoot!, '');
     this._setStyles(`:host{${rules.filter(Boolean).join(';')}}`);
@@ -149,7 +163,7 @@ export class ElementSize {
     if (height < 8) {
       height = fitting;
       if (element.style.height !== height + 'px') {
-        element.style.height = height + 'px';
+        element.style.height = this._fallback = height + 'px';
       }
     }
 

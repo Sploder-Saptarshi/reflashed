@@ -166,7 +166,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   attributeChangedCallback(name: string, before: string | null, value: string | null) {
-    if (!this._connected || before === value || value === null) {
+    if (before === value || value === null) {
       return;
     }
 
@@ -175,7 +175,7 @@ export class ReflashedPlayer extends FlashPluginElement {
       if (size) {
         this._size.setByPage(name, size);
       }
-    } else if (this.original) {
+    } else if (this._connected && this.original) {
       void this._reload(value);
     }
   }

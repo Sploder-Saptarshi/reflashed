@@ -30,7 +30,7 @@ export async function buildSite(): Promise<void> {
     wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls },
   });
   await copyAssets(SITE);
-  await buildSettingsPage(SITE);
+  await buildSettingsPage(SITE, { minify: true });
   // what is copied as it is: not the sources of scripts and pages
   const isCopied = (file: string) => !/\.ts$|[\\/]layout\.html$|[\\/]pages$/.test(file);
   await cp(fromRoot('site'), SITE, { recursive: true, filter: isCopied });

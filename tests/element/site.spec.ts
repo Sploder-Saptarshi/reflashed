@@ -1,10 +1,9 @@
 // The site as people get it: build/site (`npm run build:site`), served by its own serve.py.
 
-import { execFileSync } from 'node:child_process';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -45,6 +44,13 @@ test('serve.py sends brotli copies, and 304 to who has them', async () => {
 
   const again = { 'accept-encoding': 'br', 'if-none-match': response.headers.get('etag')! };
   expect((await fetch(wasm, { headers: again })).status).toBe(304);
+});
+
+test('no source maps and no sources are handed out', async () => {
+  const files = await readdir(SITE, { recursive: true });
+  expect(files.filter((file) => /\.(map|ts)(\.br)?$/.test(file))).toEqual([]);
+  const script = await readFile(path.join(SITE, 'reflashed.js'), 'utf8');
+  expect(script).not.toContain('sourceMappingURL');
 });
 
 test('the player is there for a server that knows nothing of .br', async () => {
