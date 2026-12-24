@@ -80,10 +80,13 @@ function movieFetch(address?: string): Fetch {
   };
 }
 
+/** The movie's own size, or all of the stage. A movie that is larger than the stage is scaled down into it. */
 function fitPlayer(): void {
   const size = player?.metadata;
   if (player && size) {
-    player.style.cssText = originalSize ? `width:${size.w}px;height:${size.h}px` : '';
+    const stage = byId('stage');
+    const scale = Math.min(1, stage.clientWidth / size.w, stage.clientHeight / size.h);
+    player.style.cssText = originalSize ? `width:${size.w * scale}px;height:${size.h * scale}px` : '';
     byId('size').textContent = originalSize ? 'Fit the window' : 'Original size';
   }
 }
@@ -192,6 +195,7 @@ byId('size').onclick = () => {
   fitPlayer();
 };
 byId('full').onclick = () => player?.requestFullscreen();
+new ResizeObserver(fitPlayer).observe(byId('stage')); // the window changes its size
 
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {

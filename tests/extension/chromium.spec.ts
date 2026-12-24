@@ -285,6 +285,32 @@ test('a file from the computer is trusted', async () => {
   await page.close();
 });
 
+test('a movie at its original size stays inside a smaller window', async () => {
+  const { page } = await browser.open(browser.page('player.html'));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#pick')]);
+  await chooser.setFiles(movieFile('ruffleopt.swf'));
+  await page.click('#size', { timeout: 45_000 });
+  const boxes = () =>
+    page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const stage = box('#stage');
+      const player = box('reflashed-player');
+      const inside =
+        player.top >= stage.top - 1 &&
+        player.left >= stage.left - 1 &&
+        player.right <= stage.right + 1 &&
+        player.bottom <= stage.bottom + 1;
+      return { inside, width: player.width, ratio: player.width / player.height };
+    });
+  const whole = await boxes();
+  await page.setViewportSize({ width: whole.width / 2, height: 600 });
+  await expect.poll(async () => (await boxes()).width).toBeLessThanOrEqual(whole.width / 2);
+  const small = await boxes();
+  expect(small.inside, 'not over the header or out at the sides').toBe(true);
+  expect(small.ratio, 'the same shape').toBeCloseTo(whole.ratio, 1);
+  await page.close();
+});
+
 test('Global Settings opens only by a click', async () => {
   const page = await openMovie('/plain');
   await page.waitForTimeout(5200);
