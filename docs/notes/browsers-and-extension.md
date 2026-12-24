@@ -104,9 +104,12 @@ installation.
   with the page's window as `window`, `self` and `globalThis`, since managers give scripts one of their own;
   Greasemonkey's scripts are in another world, so there it goes in as text. Files come from the site and not as
   `@resource`, which Violentmonkey would copy into every page. In Firefox, Violentmonkey 2.50 and Greasemonkey 4.14 pass
-  all the tests but the strict policy's page, where nothing showed (skipped there; not looked into). **Open,
-  Tampermonkey 5.5.1:** a movie of another site brings up its question, and after "Always allow all domains" the test
-  still timed out; the page with its own Ruffle timed out twice and played once. No manager was tried in Chromium.
+  all the tests but the strict policy's page, where nothing showed (skipped there; not looked into). No manager was
+  tried in Chromium.
+- **Tampermonkey 5.5.1** asks before the first request to another site. "Always allow all domains" opens a `confirm()`
+  of its own, which WebDriver dismisses, and Tampermonkey then takes the request as refused: the test presses "Always
+  allow". On the page with its own Ruffle it starts the script too late so often that 4 of 15 runs lost all six tries
+  (below), so that test fails there now and then.
 - **A manager may start the script too late.** Violentmonkey did once in Firefox, on a busy machine: the page's own
   Ruffle had already put its elements in, and `RufflePlayer.invoked` comes too late then. Ruffle then plays the movie,
   which is left so: taking a running movie away would lose its state. The extension's scripts run before any of the

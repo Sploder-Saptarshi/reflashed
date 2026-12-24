@@ -130,7 +130,7 @@ export const MANAGERS: Manager[] = [
   {
     ...manager('Tampermonkey', 'TAMPERMONKEY', By.css('input[value="Install"]')),
     allowOtherSites: (browser) =>
-      press((browser as WebDriverBrowser).driver, By.xpath('//*[text()="Always allow all domains"]')),
+      press((browser as WebDriverBrowser).driver, By.xpath('//*[text()="Always allow"]')),
   },
   manager('Greasemonkey', 'GREASEMONKEY', By.id('btn-install')),
 ];
