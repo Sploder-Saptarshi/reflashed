@@ -2,4 +2,4 @@
 
 import { startPage } from '../extension/src/page/start';
 
-startPage();
+startPage({ remote: true });

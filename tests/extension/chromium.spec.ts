@@ -304,10 +304,11 @@ test('a movie at its original size stays inside a smaller window', async () => {
     });
   const whole = await boxes();
   await page.setViewportSize({ width: whole.width / 2, height: 600 });
-  await expect.poll(async () => (await boxes()).width).toBeLessThanOrEqual(whole.width / 2);
+  // the width is cut at once, the height follows when the page has seen the resize
+  await expect.poll(async () => (await boxes()).ratio, 'the same shape').toBeCloseTo(whole.ratio, 1);
   const small = await boxes();
+  expect(small.width).toBeLessThanOrEqual(whole.width / 2);
   expect(small.inside, 'not over the header or out at the sides').toBe(true);
-  expect(small.ratio, 'the same shape').toBeCloseTo(whole.ratio, 1);
   await page.close();
 });
 

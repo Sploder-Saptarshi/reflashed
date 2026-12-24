@@ -1,6 +1,6 @@
 // How far the start of a movie is, and what the loading screen says about it.
 
-import { type Download, newDownload, wasmDownload } from '../runtime';
+import { type Download, isPlayerLocal, newDownload, wasmDownload } from '../runtime';
 import { downloadedPart } from './start-screen';
 
 /** What the screens call a movie: never by its file's name. */
@@ -20,8 +20,12 @@ export const newLoading = (): Loading => ({ fraction: 0, movie: newDownload(), s
 /** Brings `fraction` up to date. */
 export function advance(load: Loading): void {
   const { movie, stage } = load;
-  const fraction =
-    stage === 'start' ? 0.9 : 0.3 * downloadedPart(movie) + 0.55 * downloadedPart(wasmDownload);
+  // with the player at hand the movie's download is all there is; else the player is the larger one
+  const fraction = isPlayerLocal()
+    ? downloadedPart(movie)
+    : stage === 'start'
+      ? 0.9
+      : 0.3 * downloadedPart(movie) + 0.55 * downloadedPart(wasmDownload);
   load.fraction = Math.max(load.fraction, fraction);
 }
 
@@ -39,7 +43,8 @@ export function describeLoading({ stage, movie }: Loading): [string, Download?] 
     return ['Downloading ' + MOVIE_LABEL, movie];
   }
 
-  if (!wasmDownload.done && wasmDownload.loaded && downloadedPart(wasmDownload) < 1) {
+  const player = !isPlayerLocal() && !wasmDownload.done && wasmDownload.loaded;
+  if (player && downloadedPart(wasmDownload) < 1) {
     return ['Downloading the player', wasmDownload];
   }
 

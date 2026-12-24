@@ -24,6 +24,9 @@ function publicPath(): string {
 
 export const assetUrl = (name: string) => publicPath() + 'assets/' + name;
 
+/** Whether the player's own files are on disk, in an extension, so only the movie is downloaded. */
+export const isPlayerLocal = () => (extension ? !extension.remote : /^[a-z-]*extension:/.test(assetUrl('')));
+
 // each of these is loaded once; again after a failure
 const pending = new Map<string, Promise<unknown>>();
 

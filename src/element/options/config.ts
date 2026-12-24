@@ -74,6 +74,8 @@ export type UrlRewrite = [from: string | RegExp, to: string];
  * and help on pages with a CSP.
  */
 export interface ExtensionHost {
+  /** The player comes over the network (a userscript): an extension has it on disk. */
+  remote?: boolean;
   /** The visitor's own settings, filled in once `ready`. */
   user: Partial<ReflashedConfig>;
   ready: Promise<void>;

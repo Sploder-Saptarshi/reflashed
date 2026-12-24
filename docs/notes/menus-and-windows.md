@@ -156,6 +156,8 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 - Where the loading ends on the play button (`.landed`), the water runs out, the triangle springs back and the orb
   bounces and sends out a ring.
 - `showLoading: false` takes away the loading screen only. Errors and the play button show.
+- In the extension the player is on disk (`isPlayerLocal`): the water is the movie's download alone, empty to full. The
+  userscript downloads the player as a website does (`ExtensionHost.remote`).
 - **The numbers are real**: bytes of the movie (30%), bytes of the player (55%), then its start (15%, no finer steps: a
   browser does not say how far it is with compiling). Name, size, speed; "Waiting for another movie" when players start
   one after another. The turning light and the pulses are CSS transforms, which go on while the start blocks the page.
