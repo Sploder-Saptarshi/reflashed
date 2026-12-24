@@ -4,6 +4,13 @@ Keyboard, mouse, cursors, focus, text fields, fonts.
 
 ## Mouse, wheel, stage size, device text
 
+**Dense displays.** "high" resolution alone makes the stage as many pixels wide as the drawing buffer, as an iPad app's
+is, so a noScale movie showed at 1/devicePixelRatio of its size in the top left corner (sploder's game creators on a
+phone). Flash Player in a browser keeps the stage in CSS pixels and draws it with all of the display's. The core has
+that in `CorePlayer::SetContentsScaleFactor` (`DisplayList::UpdateMovieLayout` divides by it), which AIR for iOS never
+calls: platform/page calls it before the movie's first frame and after a resize. `Stage.contentsScaleFactor` is then
+devicePixelRatio, as in Flash. A movie may first see its own size, then the element's in Event.RESIZE.
+
 **Input and stage.** `reflashed_mouse(type, x, y, buttons)` (platform/page/mouse.c) drives coreplayer::View's
 Mouse*/RightMouse*/ MiddleMouse* entry points; coordinates are drawing-buffer pixels (the bundle asks for AIR's "high"
 display resolution when devicePixelRatio > 1, as a Retina iPad). Cursor: AIR never asks, so View::CalculateCursor runs

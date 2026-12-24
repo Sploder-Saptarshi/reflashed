@@ -105,6 +105,7 @@ void reflashed_page_params(char *player) {
     FIELD(player, PLAYER_GLOBALS, char *)[GLOBALS_NEEDS_NO_USER_ACTION] = 1;
   }
   set_permissions(player);
+  reflashed_look_set_density(player);
 
   char *display_list = FIELD(player, PLAYER_DISPLAY_LIST, char *);
   if (!display_list) {

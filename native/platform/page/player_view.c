@@ -1,4 +1,5 @@
 /* Runs our code inside the player, with the stage's View at hand (player_view.h) */
+#include "page.h"
 #include "player_view.h"
 
 /* native/retarget/keyboard_events.py: with mode 4 it calls reflashed_entered_cb in place of sending a key */
@@ -72,6 +73,7 @@ static void invalidate(void *view, void *arg) {
   (void)arg;
   void *display_list = view ? FIELD(view, VIEW_DISPLAY_LIST, void *) : NULL;
   if (display_list) {
+    reflashed_look_set_density(FIELD(view, VIEW_PLAYER, void *));  // the page's zoom, or another screen
     DisplayList_Invalidate(display_list);
   }
 }

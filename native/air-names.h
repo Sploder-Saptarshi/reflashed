@@ -211,6 +211,8 @@
 #define CorePlayer_SetOutboundScriptAccess _ZN10CorePlayer23SetOutboundScriptAccessEPKc
 // CorePlayer::SetPropertyStr(ScriptThread ref, int, char*)
 #define CorePlayer_SetPropertyStr _ZN10CorePlayer14SetPropertyStrEN4MMgc5GCAPI5GCRefI12ScriptThreadEEiPc
+// CorePlayer::SetContentsScaleFactor(float)
+#define CorePlayer_SetContentsScaleFactor _ZN10CorePlayer22SetContentsScaleFactorEf
 // CorePlayer::SetQualityStr(const char*)
 #define CorePlayer_SetQualityStr _ZN10CorePlayer13SetQualityStrEPKc
 // CorePlayer::SetVariable(ScriptThread ref, char*, char*)

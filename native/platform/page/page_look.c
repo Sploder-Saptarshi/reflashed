@@ -10,6 +10,9 @@ enum { TRANSPARENT_WINDOW = 5 };  // View::GetRenderMode
 // A page's background colour goes before the movie's own
 enum { MOVIES_PRIORITY = 1, PAGES_PRIORITY = 2 };
 
+// apple/UIKit/UIDevice.m: the element's size in CSS pixels, and the display's pixels in one
+extern float fw_screen_size[3];
+void CorePlayer_SetContentsScaleFactor(void *player, float factor);
 void DisplayList_SetBackgroundColor(void *display_list, uint32_t argb, int priority);
 void DisplayList_SetCamera(void *display_list, int quality);
 void air_orig_SetCamera(void *display_list, int quality);
@@ -121,6 +124,14 @@ int reflashed_view_mode(char *view) {
   char *display_list = FIELD(view, VIEW_DISPLAY_LIST, char *);
   return display_list && display_list[DISPLAY_LIST_TRANSPARENT] ? TRANSPARENT_WINDOW
                                                                 : View_GetRenderMode(view);
+}
+
+// On a dense display the player draws into all of its pixels (AIR's "high" resolution), where an iPad app's
+// stage is that many pixels wide. Flash Player in a browser keeps the stage in CSS pixels and draws it dense:
+// its contents scale factor, which AIR for iOS never sets. Without it a noScale movie shows small in a corner
+void reflashed_look_set_density(void *player) {
+  float density = fw_screen_size[2];
+  CorePlayer_SetContentsScaleFactor(player, density > 1 ? density : 1);
 }
 
 // The word at DISPLAY_LIST_SCALE: black bars (letterbox) are the page's

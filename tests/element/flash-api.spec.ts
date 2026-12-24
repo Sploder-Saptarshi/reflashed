@@ -166,3 +166,26 @@ test('an ActionScript 3 movie has some of them', async ({ page }) => {
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.movie.isPlaying)).toBe(true);
 });
+
+test.describe('a dense display', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  // resize.swf is noScale: it reports the stage's size and where it is clicked, and marks the bottom right corner
+  test('the stage is in CSS pixels, drawn with all of the pixels', async ({ page, server }) => {
+    const reports: string[] = [];
+    server.on('/site/report', (request, response) => {
+      reports.push(new URL(request.url!, server.url('/')).searchParams.get('m')!);
+      response.end();
+    });
+
+    await addPlayer(page, '/movies/resize.swf', { width: 400, height: 300 });
+    await expect.poll(() => reports).toContain('RESIZE 400x300');
+    await expect.poll(() => colorAt(page, 790, 590)).toEqual([255, 0, 255, 255]);
+
+    await page.mouse.click(100, 50);
+    await expect.poll(() => reports).toContain('DOWN 100,50');
+
+    await page.evaluate(() => Object.assign(window.movie.style, { width: '300px', height: '200px' }));
+    await expect.poll(() => reports).toContain('RESIZE 300x200');
+  });
+});

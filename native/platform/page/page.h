@@ -49,6 +49,7 @@ void reflashed_look_set_align(char *display_list, const char *salign);
 _Bool reflashed_look_set_background(char *display_list, const char *color);
 void reflashed_look_force(char *display_list, _Bool scale, _Bool align);
 int reflashed_look_scale_word(const char *display_list);
+void reflashed_look_set_density(void *player);
 
 // page_parameters.c
 extern int reflashed_projector;  // Adobe's projector rather than its plug-in (tests)
