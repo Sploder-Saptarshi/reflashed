@@ -1,104 +1,129 @@
-/* BlurFilter::DoSimpleBlur: both passes, by way of a turned picture as big as the whole. For big pictures (a
- * blurred background can have 40 million pixels) that one is made a band of columns at a time: the blur of a
- * column needs no more than its neighbours within reach, and the sums are whole numbers, so the pixels are
- * the same. reflashed_blur_temp gives the filter a token block in place of the big one, the call across is
- * only noted, and the call down does the work of both. */
+// BlurFilter::DoSimpleBlur: both passes, by way of a turned picture as big as the whole. For big pictures (a
+// blurred background can have 40 million pixels) that one is made a band of columns at a time: the blur of a
+// column needs no more than its neighbours within reach, and the sums are whole numbers, so the pixels are
+// the same. reflashed_blur_temp gives the filter a token block in place of the big one, the call across is
+// only noted, and the call down does the work of both.
 #include "box_blur.h"
 
-#define BIG_TEMP (8u << 20)
-void *FixedMalloc_OutOfLineAlloc(void *heap, unsigned long n, int opts);
+enum { BIG_TURNED_PICTURE = 8 << 20, TOKEN_SIZE = 16, LEAST_BAND = 1024 };
 
-/* what the call across was given */
+void *FixedMalloc_OutOfLineAlloc(void *heap, unsigned long size, int options);
+
+// What the call across was given
 static struct {
-  uint8_t *src;
+  uint8_t *source;
   int stride;
   double blur;
   int quality;
   void *token;
 } across;
 
-void *reflashed_blur_temp(void *heap, unsigned long n, int opts) {
-  void *p = FixedMalloc_OutOfLineAlloc(heap, n > BIG_TEMP ? 16 : n, opts);
-  across.token = n > BIG_TEMP ? p : 0;
-  return p;
+void *reflashed_blur_temp(void *heap, unsigned long size, int options) {
+  _Bool is_big = size > BIG_TURNED_PICTURE;
+  void *turned = FixedMalloc_OutOfLineAlloc(heap, is_big ? TOKEN_SIZE : size, options);
+  across.token = is_big ? turned : NULL;
+  return turned;
 }
 
-static void blur_down(uint8_t *dst, int dst_stride, uint32_t h, uint32_t w, double blur, int quality);
+static inline uint32_t smaller(uint32_t a, uint32_t b) {
+  return a < b ? a : b;
+}
 
-/* both of its calls: across from the picture into the turned one, and from there down into the result */
-void reflashed_blur_pass(uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, uint32_t w, uint32_t h,
-                         double blur, int quality) {
-  if (across.token && dst == across.token) {
-    across.src = src;
-    across.stride = src_stride;
-    across.blur = blur;
-    across.quality = quality;
-  } else if (across.token && src == across.token) {
-    blur_down(dst, dst_stride, w, h, blur, quality);
-  } else {
-    BoxBlurPass(src, src_stride, dst, dst_stride, w, h, blur, quality);
+// ---- Reading a band of a picture that is being overwritten: from a copy, which keeps the columns that the
+// band before it has overwritten
+
+typedef struct {
+  uint8_t *pixels;
+  int stride;
+  uint32_t left, right;  // the columns it holds
+} BandCopy;
+
+static void copy_band(BandCopy *copy, const uint8_t *source, int stride, uint32_t height, uint32_t left,
+                      uint32_t right) {
+  const uint32_t kept_right = copy->right > left ? copy->right : left;
+  for (uint32_t y = 0; y < height; y++) {
+    uint8_t *row = copy->pixels + (size_t)y * copy->stride;
+    if (kept_right > left) {
+      __builtin_memmove(row, row + 4 * (size_t)(left - copy->left), 4 * (size_t)(kept_right - left));
+    }
+    __builtin_memcpy(row + 4 * (size_t)(kept_right - left),
+                     source + (size_t)y * stride + 4 * (size_t)kept_right, 4 * (size_t)(right - kept_right));
   }
+  copy->left = left;
+  copy->right = right;
 }
 
-static void blur_down(uint8_t *dst, int dst_stride, uint32_t h, uint32_t w, double blur, int quality) {
-  uint8_t *src = across.src;
-  int src_stride = across.stride;
-  across.token = 0;
-  if (!w || !h || quality <= 0 || across.quality <= 0) {
+// ---- Both passes
+
+static void blur_down(uint8_t *output, int output_stride, uint32_t height, uint32_t width, double blur,
+                      int quality) {
+  const uint8_t *source = across.source;
+  const int source_stride = across.stride;
+  across.token = NULL;
+  if (!width || !height || quality <= 0 || across.quality <= 0) {
     return;
   }
-  BlurParams p;
-  _Bool on = getBlurParams(across.blur, (int)w, &p);
-  uint32_t reach = on ? p.radius * (uint32_t)quality : 0, band = reach * 4 > 1024 ? reach * 4 : 1024;
-  _Bool whole = (on && (!p.radius || p.middle != w - 2 * p.radius)) || band >= w,
-        overlap = src < dst + (size_t)dst_stride * h && dst < src + (size_t)src_stride * h;
-  /* onto itself (the usual case): a band is read from a copy, which keeps the columns that the band before
-   * it has overwritten */
-  _Bool in_place = overlap && src == dst && src_stride == dst_stride;
-  if (overlap && !in_place) {
-    whole = 1;
+  BlurParams params;
+  const _Bool blurs = getBlurParams(across.blur, (int)width, &params);
+  const uint32_t reach = blurs ? params.radius * (uint32_t)quality : 0;
+  uint32_t band = reach * 4 > LEAST_BAND ? reach * 4 : LEAST_BAND;
+
+  const _Bool overlaps = source < output + (size_t)output_stride * height &&
+                         output < source + (size_t)source_stride * height;
+  const _Bool is_in_place = overlaps && source == output && source_stride == output_stride;  // the usual case
+  const _Bool has_short_rows = blurs && (!params.radius || params.middle != width - 2 * params.radius);
+  const _Bool at_once = has_short_rows || band >= width || (overlaps && !is_in_place);
+  if (at_once) {
+    band = width;
   }
-  if (whole) {
-    band = w;
-    in_place = 0;
-  }
-  uint32_t widest = (band + 2 * reach < w ? band + 2 * reach : w) + 16, copy_left = 0,
-           copy_right = 0; /* the copy holds columns copy_left to copy_right */
-  uint8_t *turned = malloc((size_t)widest * 4 * h * (in_place ? 2 : 1)),
-          *copy = turned + (size_t)widest * 4 * h;
+  const _Bool needs_copy = is_in_place && !at_once;
+
+  const uint32_t widest = smaller(band + 2 * reach, width) + 16;
+  const size_t picture_size = (size_t)widest * 4 * height;
+  uint8_t *turned = malloc(needs_copy ? 2 * picture_size : picture_size);
   if (!turned) {
     return;
   }
-  for (uint32_t x = 0; x < w; x += band) {
-    uint32_t end = w - x > band ? x + band : w, left = !whole && x > reach ? (x - reach) & ~3u : 0,
-             right = w - end > reach ? end + reach : w;
-    if (!whole && on && right - left < 2 * p.radius + 8) {
-      left = right - 2 * p.radius - 8; /* the window must fit (band >= w otherwise) */
+  const int turned_stride = (int)(4 * height);
+  BandCopy copy = {.pixels = turned + picture_size, .stride = (int)(4 * widest)};
+  for (uint32_t x = 0; x < width; x += band) {
+    const uint32_t end = x + smaller(band, width - x);
+    const uint32_t right = end + smaller(reach, width - end);
+    uint32_t left = !at_once && x > reach ? (x - reach) & ~3u : 0;
+    if (!at_once && blurs && right - left < 2 * params.radius + 8) {
+      left = right - 2 * params.radius - 8;  // the window has to fit (or the band were the whole width)
     }
-    BlurParams cropped = p;
-    if (on) {
-      cropped.middle = p.middle - (w - (right - left));
+    const uint8_t *from = source + 4 * (size_t)left;
+    int from_stride = source_stride;
+    if (needs_copy) {
+      copy_band(&copy, source, source_stride, height, left, right);
+      from = copy.pixels;
+      from_stride = copy.stride;
     }
-    const uint8_t *from = src + 4 * (size_t)left;
-    int from_stride = src_stride;
-    if (in_place) {
-      from_stride = (int)(4 * widest);
-      uint32_t kept = copy_right > left ? copy_right : left; /* up to here the copy has the columns */
-      for (uint32_t y = 0; y < h; y++) {
-        uint8_t *row = copy + (size_t)y * from_stride;
-        if (kept > left) {
-          __builtin_memmove(row, row + 4 * (size_t)(left - copy_left), 4 * (size_t)(kept - left));
-        }
-        __builtin_memcpy(row + 4 * (size_t)(kept - left), src + (size_t)y * src_stride + 4 * (size_t)kept,
-                         4 * (size_t)(right - kept));
-      }
-      copy_left = left;
-      copy_right = right;
-      from = copy;
+    BlurParams cropped;
+    if (blurs) {
+      cropped = params;
+      cropped.middle -= width - (right - left);
     }
-    reflashed_box_blur(from, from_stride, turned, (int)(4 * h), right - left, h, cropped, on, quality);
-    BoxBlurPass(turned + (size_t)(x - left) * 4 * h, (int)(4 * h), dst + 4 * (size_t)x, dst_stride, h,
-                end - x, blur, quality);
+    reflashed_box_blur(from, from_stride, turned, turned_stride, right - left, height,
+                       blurs ? &cropped : NULL, quality);
+    BoxBlurPass(turned + (size_t)(x - left) * turned_stride, turned_stride, output + 4 * (size_t)x,
+                output_stride, height, end - x, blur, quality);
   }
   free(turned);
+}
+
+// Both of its calls: across from the picture into the turned one, and from there down into the result
+void reflashed_blur_pass(uint8_t *source, int source_stride, uint8_t *output, int output_stride,
+                         uint32_t width, uint32_t height, double blur, int quality) {
+  if (across.token && output == across.token) {
+    across.source = source;
+    across.stride = source_stride;
+    across.blur = blur;
+    across.quality = quality;
+  } else if (across.token && source == across.token) {
+    blur_down(output, output_stride, width, height, blur, quality);
+  } else {
+    BoxBlurPass(source, source_stride, output, output_stride, width, height, blur, quality);
+  }
 }

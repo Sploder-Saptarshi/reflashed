@@ -1,257 +1,213 @@
-/* The box blur pass on colours, four rows at a time (box_blur.h). */
-#include "box_blur.h"
+// The box blur pass on colours, four rows at a time (box_blur.h).
+//
+// A blurred layer is often mostly transparent, and can be thousands of pixels wide: then the output is
+// cleared a row at a time, and only what the blur can reach from each strip's pixels is worked out.
+#include "box_blur_strip.h"
 
-/* four pixels of four rows <-> one vector per column */
-#define TRANSPOSE4(a, b, c, d)                                                                   \
-  do {                                                                                           \
-    v128_t t0 = wasm_i32x4_shuffle(a, b, 0, 4, 1, 5), t1 = wasm_i32x4_shuffle(c, d, 0, 4, 1, 5), \
-           t2 = wasm_i32x4_shuffle(a, b, 2, 6, 3, 7), t3 = wasm_i32x4_shuffle(c, d, 2, 6, 3, 7); \
-    a = wasm_i64x2_shuffle(t0, t1, 0, 2);                                                        \
-    b = wasm_i64x2_shuffle(t0, t1, 1, 3);                                                        \
-    c = wasm_i64x2_shuffle(t2, t3, 0, 2);                                                        \
-    d = wasm_i64x2_shuffle(t2, t3, 1, 3);                                                        \
-  } while (0)
+enum {
+  ROWS = 4,  // of a strip
+  GROUP = 4,  // strips written together: 64 bytes, a cache line, of each output row
+  GROUP_ROWS = ROWS * GROUP,
+};
 
-static inline void put(uint8_t *d, v128_t v, int rows) {
-  if (rows == 4) {
-    wasm_v128_store(d, v);
-    return;
-  }
-  uint32_t t[4];
-  wasm_v128_store(t, v);
-  for (int r = 0; r < rows; r++) {
-    ((uint32_t *)d)[r] = t[r];
-  }
+typedef struct {
+  uint32_t left, right;  // right is after the last; 0: nothing
+} Columns;
+
+typedef struct {
+  const uint8_t *row[ROWS];
+} Strip;
+
+static inline uint32_t smaller(uint32_t a, uint32_t b) {
+  return a < b ? a : b;
 }
 
-/* The sums of a pixel are 16 bits per channel: lo has those of rows 0 and 1, hi those of rows 2 and 3.
- * This divides them by the total weight; a pixel whose alpha comes out below 1 is 0, as in AIR. */
-static inline __attribute__((always_inline)) v128_t divide(v128_t lo, v128_t hi, v128_t mul, uint32_t shift) {
-  v128_t alpha = wasm_i16x8_shuffle(lo, hi, 3, 3, 7, 7, 11, 11, 15, 15), px;
-  if (shift) {
-    v128_t m = wasm_i16x8_const_splat(255);
-    px = wasm_u8x16_narrow_i16x8(wasm_v128_and(wasm_u16x8_shr(lo, shift), m),
-                                 wasm_v128_and(wasm_u16x8_shr(hi, shift), m));
-  } else {
-    v128_t a = wasm_u32x4_shr(wasm_i32x4_mul(wasm_u32x4_extend_low_u16x8(lo), mul), 24),
-           b = wasm_u32x4_shr(wasm_i32x4_mul(wasm_u32x4_extend_high_u16x8(lo), mul), 24);
-    v128_t c = wasm_u32x4_shr(wasm_i32x4_mul(wasm_u32x4_extend_low_u16x8(hi), mul), 24),
-           d = wasm_u32x4_shr(wasm_i32x4_mul(wasm_u32x4_extend_high_u16x8(hi), mul), 24);
-    px = wasm_u8x16_narrow_i16x8(wasm_i16x8_narrow_i32x4(a, b), wasm_i16x8_narrow_i32x4(c, d));
+// Rows below the picture repeat the strip's first
+static inline Strip strip_at(const uint8_t *source, int stride, uint32_t y, uint32_t height) {
+  Strip strip;
+  for (uint32_t i = 0; i < ROWS; i++) {
+    strip.row[i] = source + (size_t)(y + i < height ? y + i : y) * stride;
   }
-  return wasm_v128_andnot(px, wasm_i32x4_eq(alpha, wasm_i32x4_const_splat(0)));
+  return strip;
 }
 
-static inline __attribute__((always_inline)) void blur_strip(const v128_t *src, uint8_t *dst, int step,
-                                                             int rows, uint32_t w, const BlurParams *p,
-                                                             const uint32_t shift) {
-  const v128_t mul = wasm_i32x4_splat((int)p->mul), weight_in = wasm_i16x8_splat((short)p->weight_in),
-               weight_out = wasm_i16x8_splat((short)p->weight_out);
-  const uint32_t n = p->radius, sum_shift = p->sum_shift;
-  v128_t first_lo = LO(src[0]), first_hi = HI(src[0]), start = wasm_i16x8_splat((short)p->start);
-  v128_t sum_lo = wasm_i16x8_mul(first_lo, start), sum_hi = wasm_i16x8_mul(first_hi, start);
-  for (uint32_t i = 0; i < n; i++) {
-    sum_lo = wasm_i16x8_add(sum_lo, wasm_i16x8_shl(wasm_i16x8_sub(LO(src[i]), first_lo), sum_shift));
-    sum_hi = wasm_i16x8_add(sum_hi, wasm_i16x8_shl(wasm_i16x8_sub(HI(src[i]), first_hi), sum_shift));
-  }
-#define STEP(IN, OUT)                                                                   \
-  do {                                                                                  \
-    v128_t in = (IN), ou = (OUT), il = LO(in), ih = HI(in), ol = LO(ou), oh = HI(ou);   \
-    put(dst,                                                                            \
-        divide(wasm_i16x8_sub(wasm_i16x8_add(sum_lo, wasm_i16x8_mul(il, weight_in)),    \
-                              wasm_i16x8_mul(ol, weight_out)),                          \
-               wasm_i16x8_sub(wasm_i16x8_add(sum_hi, wasm_i16x8_mul(ih, weight_in)),    \
-                              wasm_i16x8_mul(oh, weight_out)),                          \
-               mul, shift),                                                             \
-        rows);                                                                          \
-    sum_lo = wasm_i16x8_add(sum_lo, wasm_i16x8_shl(wasm_i16x8_sub(il, ol), sum_shift)); \
-    sum_hi = wasm_i16x8_add(sum_hi, wasm_i16x8_shl(wasm_i16x8_sub(ih, oh), sum_shift)); \
-    dst += step;                                                                        \
-  } while (0)
-  for (uint32_t i = 0; i < n; i++) {
-    STEP(src[i + n], src[0]);
-  }
-  for (uint32_t i = 0; i < p->middle; i++) {
-    STEP(src[i + p->span], src[i]);
-  }
-  for (uint32_t i = w - 2 * n; i < w - n; i++) {
-    STEP(src[w - 1], src[i]);
-  }
+// ---- What is not transparent
+
+static inline _Bool has_pixels(const Strip *strip, uint32_t x) {
+  v128_t upper = wasm_v128_or(wasm_v128_load(strip->row[0] + 4 * x), wasm_v128_load(strip->row[1] + 4 * x));
+  v128_t lower = wasm_v128_or(wasm_v128_load(strip->row[2] + 4 * x), wasm_v128_load(strip->row[3] + 4 * x));
+  return wasm_v128_any_true(wasm_v128_or(upper, lower));
 }
 
-/* The pixels of a strip that are not 0 (transparent black), as a range of columns: [*lo, *hi). */
-static void extent(const uint8_t *r0, const uint8_t *r1, const uint8_t *r2, const uint8_t *r3, uint32_t w,
-                   uint32_t *lo, uint32_t *hi) {
-#define ANY(x)                                                                                              \
-  wasm_v128_any_true(wasm_v128_or(wasm_v128_or(wasm_v128_load(r0 + 4 * (x)), wasm_v128_load(r1 + 4 * (x))), \
-                                  wasm_v128_or(wasm_v128_load(r2 + 4 * (x)), wasm_v128_load(r3 + 4 * (x)))))
-  uint32_t a = 0, b = w;
-  if (w >= 4) {
-    while (a + 4 <= w && !ANY(a)) {
-      a += 4;
-    }
-    if (a + 4 > w) {
-      if (a >= w || !ANY(w - 4)) {
-        *lo = *hi = 0;
-        return;
-      }
-    } else {
-      while (b >= a + 8 && !ANY(b - 4)) {
-        b -= 4;
-      }
+// To four columns or so
+static Columns visible_columns(const Strip *strip, uint32_t width) {
+  Columns columns = {0, width};
+  if (width < 4) {
+    return columns;
+  }
+  while (columns.left + 4 <= width && !has_pixels(strip, columns.left)) {
+    columns.left += 4;
+  }
+  if (columns.left + 4 > width) {
+    _Bool has_last = columns.left < width && has_pixels(strip, width - 4);
+    return has_last ? columns : (Columns){0, 0};
+  }
+  while (columns.right >= columns.left + 8 && !has_pixels(strip, columns.right - 4)) {
+    columns.right -= 4;
+  }
+  return columns;
+}
+
+// What a blur of them changes; the window has to fit
+static Columns reached_columns(Columns columns, uint32_t width, const BlurParams *params, int quality) {
+  if (!columns.right) {
+    return columns;
+  }
+  uint32_t reach = params ? params->radius * (uint32_t)quality : 0;
+  columns.left = columns.left > reach ? (columns.left - reach) & ~3u : 0;
+  columns.right = smaller(columns.right + reach, width);
+  uint32_t least = params ? 2 * params->radius + 8 : 0;
+  if (columns.right - columns.left < least) {
+    columns.right = columns.left + least;
+    if (columns.right > width) {
+      columns = (Columns){0, width};
     }
   }
-  *lo = a;
-  *hi = b;
+  return columns;
 }
 
-#define LINES 4 /* strips written together: 64 bytes, a cache line, of each output row */
-
-void reflashed_box_blur(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, uint32_t w,
-                        uint32_t h, const BlurParams p, const _Bool on, int quality) {
-  uint32_t cols = (w + 3) & ~3u, strips = (h + 3) / 4;
-  char *buf = malloc((size_t)cols * 16 * (2 + LINES) + strips * 8 + 64);
-  if (!buf) {
+static void clear(uint8_t *output, int stride, uint32_t width, uint32_t height) {
+  if (stride == (int)(4 * height)) {
+    memset(output, 0, (size_t)width * 4 * height);
     return;
   }
-  v128_t *a = (v128_t *)(((uintptr_t)buf + 63) & ~63u), *b = a + cols, *out = b + cols;
+  for (uint32_t x = 0; x < width; x++) {
+    memset(output + (size_t)x * stride, 0, 4 * height);
+  }
+}
 
-  struct {
-    uint32_t lo, hi;
-  } *ext = (void *)(out + (size_t)cols * LINES);
+static Columns columns_of_group(const Columns *strips, uint32_t count) {
+  Columns all = {UINT32_MAX, 0};
+  for (uint32_t i = 0; i < count; i++) {
+    if (strips[i].right) {
+      all.left = smaller(all.left, strips[i].left);
+      all.right = strips[i].right > all.right ? strips[i].right : all.right;
+    }
+  }
+  return all;
+}
 
-  /* a blurred layer is often mostly transparent (and can be thousands of pixels wide): the output is cleared
-     a row at a time, and then only what the blur can reach from each strip's pixels is worked out */
-  int sparse = !on || (p.radius && p.middle == w - 2 * p.radius);
-  uint32_t reach = on ? p.radius * (uint32_t)quality : 0;
-  if (sparse) {
+// ---- Strips
+
+static inline void read_strip(const Strip *strip, Columns columns, v128_t *output) {
+  const uint32_t width = columns.right - columns.left;
+  const uint8_t *row_0 = strip->row[0] + 4 * (size_t)columns.left;
+  const uint8_t *row_1 = strip->row[1] + 4 * (size_t)columns.left;
+  const uint8_t *row_2 = strip->row[2] + 4 * (size_t)columns.left;
+  const uint8_t *row_3 = strip->row[3] + 4 * (size_t)columns.left;
+  uint32_t x = 0;
+  for (; x + 4 <= width; x += 4) {
+    v128_t a = wasm_v128_load(row_0 + 4 * x), b = wasm_v128_load(row_1 + 4 * x);
+    v128_t c = wasm_v128_load(row_2 + 4 * x), d = wasm_v128_load(row_3 + 4 * x);
+    v128_t ab_low = wasm_i32x4_shuffle(a, b, 0, 4, 1, 5), ab_high = wasm_i32x4_shuffle(a, b, 2, 6, 3, 7);
+    v128_t cd_low = wasm_i32x4_shuffle(c, d, 0, 4, 1, 5), cd_high = wasm_i32x4_shuffle(c, d, 2, 6, 3, 7);
+    output[x] = wasm_i64x2_shuffle(ab_low, cd_low, 0, 2);
+    output[x + 1] = wasm_i64x2_shuffle(ab_low, cd_low, 1, 3);
+    output[x + 2] = wasm_i64x2_shuffle(ab_high, cd_high, 0, 2);
+    output[x + 3] = wasm_i64x2_shuffle(ab_high, cd_high, 1, 3);
+  }
+  for (; x < width; x++) {
+    output[x] = wasm_i32x4_make(((const int *)row_0)[x], ((const int *)row_1)[x], ((const int *)row_2)[x],
+                                ((const int *)row_3)[x]);
+  }
+}
+
+static inline void write_strip(v128_t *strip, v128_t *spare, uint8_t *output, int step, int bytes,
+                               uint32_t width, const BlurParams *params, int quality) {
+  if (params) {
+    blur_strip(strip, spare, output, step, bytes, width, params, quality, COLORS);
+    return;
+  }
+  for (uint32_t x = 0; x < width; x++) {
+    store_column(output + (size_t)x * step, strip[x], bytes);
+  }
+}
+
+// ---- The picture
+
+void reflashed_box_blur(const uint8_t *source, int source_stride, uint8_t *output, int output_stride,
+                        uint32_t width, uint32_t height, const BlurParams *params, int quality) {
+  const uint32_t strip_count = (height + ROWS - 1) / ROWS, buffer_width = (width + 3) & ~3u;
+  char *memory = malloc((size_t)buffer_width * sizeof(v128_t) * (2 + GROUP) + strip_count * sizeof(Columns) +
+                        64);
+  if (!memory) {
+    return;
+  }
+  v128_t *strip_columns = (v128_t *)(((uintptr_t)memory + 63) & ~63u);
+  v128_t *spare = strip_columns + buffer_width, *group = spare + buffer_width;
+  Columns *reached = (Columns *)(group + (size_t)buffer_width * GROUP);
+
+  _Bool is_sparse = !params || (params->radius && params->middle == width - 2 * params->radius);
+  if (is_sparse) {
     double work = 0;
-    for (uint32_t k = 0; k < strips; k++) {
-      uint32_t y = 4 * k, lo, hi, rows = h - y < 4 ? h - y : 4;
-      const uint8_t *r0 = src + (size_t)y * src_stride, *r1 = rows > 1 ? r0 + src_stride : r0,
-                    *r2 = rows > 2 ? r1 + src_stride : r0, *r3 = rows > 3 ? r2 + src_stride : r0;
-      extent(r0, r1, r2, r3, w, &lo, &hi);
-      if (hi) {
-        lo = lo > reach ? (lo - reach) & ~3u : 0;
-        hi = hi + reach < w ? hi + reach : w;
-        if (on && hi - lo < 2 * p.radius + 8) {
-          hi = lo + 2 * p.radius + 8;
-          if (hi > w) {
-            hi = w;
-            lo = 0;
-          }
-        } /* the window must fit */
-      }
-      ext[k].lo = lo;
-      ext[k].hi = hi;
-      work += hi - lo;
+    for (uint32_t i = 0; i < strip_count; i++) {
+      Strip strip = strip_at(source, source_stride, i * ROWS, height);
+      reached[i] = reached_columns(visible_columns(&strip, width), width, params, quality);
+      work += reached[i].right - reached[i].left;
     }
-    sparse = work < 0.85 * w * strips;
-    if (sparse) {
-      if (dst_stride == (int)(4 * h)) {
-        memset(dst, 0, (size_t)w * 4 * h);
-      } else {
-        for (uint32_t x = 0; x < w; x++) {
-          memset(dst + (size_t)x * dst_stride, 0, 4 * h);
+    is_sparse = work < 0.85 * width * strip_count;
+  }
+  if (is_sparse) {
+    clear(output, output_stride, width, height);
+  }
+
+  for (uint32_t top = 0; top < height; top += GROUP_ROWS) {
+    const uint32_t first = top / ROWS, count = smaller(strip_count - first, GROUP);
+    const Columns columns = is_sparse ? columns_of_group(reached + first, count) : (Columns){0, width};
+    if (!columns.right) {
+      continue;
+    }
+    const uint32_t used_width = columns.right - columns.left;
+    BlurParams cropped;
+    if (params) {
+      cropped = *params;
+      cropped.middle -= width - used_width;
+    }
+    uint8_t *corner = output + (size_t)columns.left * output_stride + 4 * (size_t)top;
+    const _Bool is_whole = height - top >= GROUP_ROWS;  // then by way of `group`
+    for (uint32_t i = 0; i < count; i++) {
+      if (is_sparse && !reached[first + i].right) {
+        for (uint32_t x = 0; is_whole && x < used_width; x++) {
+          group[x * GROUP + i] = wasm_i32x4_const_splat(0);
         }
+        continue;
+      }
+      const uint32_t y = top + i * ROWS;
+      const Strip strip = strip_at(source, source_stride, y, height);
+      read_strip(&strip, columns, strip_columns);
+      uint8_t *to = is_whole ? (uint8_t *)(group + i) : corner + i * STRIP_BYTES;
+      int step = is_whole ? GROUP * STRIP_BYTES : output_stride;
+      int bytes = 4 * (int)smaller(height - y, ROWS);
+      write_strip(strip_columns, spare, to, step, bytes, used_width, params ? &cropped : NULL, quality);
+    }
+    for (uint32_t x = 0; is_whole && x < used_width; x++) {
+      for (int i = 0; i < GROUP; i++) {
+        wasm_v128_store(corner + (size_t)x * output_stride + i * STRIP_BYTES, group[x * GROUP + i]);
       }
     }
   }
-  for (uint32_t y = 0; y < h; y += 4 * LINES, dst += 16 * LINES) {
-    uint32_t L = 0, R = w;
-    int full = h - y >= 4 * LINES;
-    if (sparse) {
-      L = w;
-      R = 0;
-      for (uint32_t k = y / 4; k < y / 4 + LINES && k < strips; k++) {
-        if (ext[k].hi) {
-          if (ext[k].lo < L) {
-            L = ext[k].lo;
-          }
-          if (ext[k].hi > R) {
-            R = ext[k].hi;
-          }
-        }
-      }
-      if (R <= L) {
-        continue;
-      }
-    }
-    uint32_t n = R - L;
-    for (uint32_t g = 0; g < LINES && y + 4 * g < h; g++) {
-      uint32_t yy = y + 4 * g, x = 0;
-      int rows = h - yy < 4 ? (int)(h - yy) : 4;
-      uint8_t *d0 = full ? (uint8_t *)(out + g) : dst + (size_t)L * dst_stride + 16 * g;
-      int ds = full ? 16 * LINES : dst_stride;
-      const uint8_t *r0 = src + (size_t)yy * src_stride + 4 * L, *r1 = rows > 1 ? r0 + src_stride : r0,
-                    *r2 = rows > 2 ? r1 + src_stride : r0, *r3 = rows > 3 ? r2 + src_stride : r0;
-      if (sparse && !ext[yy / 4].hi) {
-        if (full) {
-          for (; x < n; x++) {
-            out[x * LINES + g] = wasm_i32x4_const_splat(0);
-          }
-        }
-        continue;
-      }
-      for (; x + 4 <= n; x += 4) {
-        v128_t c0 = wasm_v128_load(r0 + 4 * x), c1 = wasm_v128_load(r1 + 4 * x),
-               c2 = wasm_v128_load(r2 + 4 * x), c3 = wasm_v128_load(r3 + 4 * x);
-        TRANSPOSE4(c0, c1, c2, c3);
-        a[x] = c0;
-        a[x + 1] = c1;
-        a[x + 2] = c2;
-        a[x + 3] = c3;
-      }
-      for (; x < n; x++) {
-        a[x] = wasm_i32x4_make(((const int *)r0)[x], ((const int *)r1)[x], ((const int *)r2)[x],
-                               ((const int *)r3)[x]);
-      }
-      if (!on) {
-        for (x = 0; x < n; x++, d0 += ds) {
-          put(d0, a[x], rows);
-        }
-        continue;
-      } /* too small to blur: copied */
-      BlurParams cropped = p;
-      cropped.middle = p.middle - (w - n);
-      v128_t *s = a, *t = b;
-      for (int q = 0; q < quality; q++) {
-        int last = q == quality - 1;
-        uint8_t *d = last ? d0 : (uint8_t *)t;
-        int step = last ? ds : 16, rr = last ? rows : 4;
-        if (p.shift) {
-          blur_strip(s, d, step, rr, n, &cropped, p.shift);
-        } else if (rr == 4) {
-          blur_strip(s, d, step, 4, n, &cropped, 0);
-        } else {
-          blur_strip(s, d, step, rr, n, &cropped, 0);
-        }
-        v128_t *z = s;
-        s = t;
-        t = z;
-      }
-    }
-    if (full) {
-      uint8_t *d = dst + (size_t)L * dst_stride;
-      const v128_t *o = out;
-      for (uint32_t x = 0; x < n; x++, d += dst_stride, o += LINES) {
-        for (int g = 0; g < LINES; g++) {
-          wasm_v128_store(d + 16 * g, o[g]);
-        }
-      }
-    }
-  }
-  free(buf);
+  free(memory);
 }
 
-void BoxBlurPass(uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, uint32_t w, uint32_t h,
-                 double blur, int quality) {
-  if (!w || !h) {
+void BoxBlurPass(uint8_t *source, int source_stride, uint8_t *output, int output_stride, uint32_t width,
+                 uint32_t height, double blur, int quality) {
+  if (!width || !height) {
     return;
   }
-  BlurParams p;
-  _Bool on = getBlurParams(blur, (int)w, &p);
-  if (!on || quality > 0) {
-    reflashed_box_blur(src, src_stride, dst, dst_stride, w, h, p, on, quality);
+  BlurParams params;
+  _Bool blurs = getBlurParams(blur, (int)width, &params);
+  if (!blurs || quality > 0) {
+    reflashed_box_blur(source, source_stride, output, output_stride, width, height, blurs ? &params : NULL,
+                       quality);
   }
 }
