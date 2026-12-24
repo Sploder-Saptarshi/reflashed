@@ -279,6 +279,17 @@ class FunctionLifter {
   void memoryAccess(const Insn &In, const Memory &Mem);
   void floating(const Insn &In);
   void call(const std::string &Name, Value *Target);
+  Value *loadArgument(const std::string &Name, const Callee &Callee, unsigned I, Loc At, Val &Kind);
+  void checkArgument(const std::string &Name, const Callee &Callee, unsigned I, const Val &Kind);
+  void noteFrameObject(const Callee &Callee, unsigned I, const Val &Kind);
+  void setResult(const std::string &Name, const Callee &Callee, CallInst *CI);
+  void clobber();
+  void loadImportAddress(const Memory &Mem, const Val &Base);
+  void loadImportedVariable(const Memory &Mem, const Val &Base);
+  void loadVirtualFunction(const Memory &Mem, const Val &Base);
+  Value *loadFrom(const Place &From, Type *Bits);
+  void storeTo(const Place &To, const Memory &Mem, unsigned K, const Val &Base);
+  void writeBack(const Memory &Mem, const Val &Base);
   void returnFrom();
   void instruction(const Insn &In);
 

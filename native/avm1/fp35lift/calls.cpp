@@ -41,38 +41,17 @@ void FunctionLifter::enter() {
 void FunctionLifter::call(const std::string &Name, Value *Target) {
   std::string Problem;
   const Callee *Callee = L.callee(Name, Problem);
-  auto Clobber = [&] {
-    for (unsigned I = 0; I <= LR; ++I) {
-      if (I < 19 || I == LR) {
-        S.X[I] = Val();
-      }
-    }
-    S.Fp = 0;
-    S.Flags = false;
-    // A callee may hold the address of a slot: what survives is the type C++ gives its content, not the
-    // value.
-    dropIf(S.Slots, [&](auto &E) {
-      Val &V = E.second;
-      std::string Type = V.K == Val::Frame                           ? object(V.Off).second
-                         : V.K == Val::Data && L.Img.isString(V.Off) ? "char"
-                                                                     : "";
-      if (V.K != Val::Obj && !Type.empty()) {
-        V = obj(Type);
-      }
-      return V.K != Val::Obj;
-    });
-  };
   if (!Callee) {
-    return error(Problem), Clobber();
+    return error(Problem), clobber();
   }
   if (Callee->K == Callee::Probe) {
     return;
   }
   if (Callee->K == Callee::Nop) {
-    return Clobber();
+    return clobber();
   }
   if (Callee->K == Callee::Zero) {
-    return Clobber(), set({0, 64}, ConstantInt::get(I64, 0), {Val::Imm});
+    return clobber(), set({0, 64}, ConstantInt::get(I64, 0), {Val::Imm});
   }
   if (Callee->K == Callee::Trap) {
     B.CreateIntrinsic(Intrinsic::trap, {}, {});
@@ -82,51 +61,14 @@ void FunctionLifter::call(const std::string &Name, Value *Target) {
   FunctionType *FT = Callee->F->getFunctionType();
   SmallVector<Value *, 8> Args;
   walk(*Callee, [&](unsigned I, Loc At) {
-    Type *T = Callee->Fp35->getParamType(I), *Here = FT->getParamType(I);
-    bool Fp = T->isFloatTy() || T->isDoubleTy();
     Val Kind{Val::Any};
-    Value *V;
-    if (At.In == Loc::Stack) {
-      if (S.X[SP].K != Val::Frame) {
-        return error("stack argument with sp outside the frame");
-      }
-      int64_t Off = S.X[SP].Off + At.N;
-      if (auto It = S.Slots.find(Off); It != S.Slots.end()) {
-        Kind = It->second;
-      }
-      V = B.CreateAlignedLoad(Fp ? T : B.getIntNTy(bits(T)), frame(Off), Align(1), /*isVolatile=*/true);
-    } else if (At.In == Loc::V) {
-      V = getFp({(unsigned)At.N, T->isDoubleTy() ? 64u : 32u, true});
-    } else {
-      Reg R{(unsigned)At.N, bits(T) == 64 ? 64u : 32u};
-      Kind = kind(R);
-      // A value written whole is 64 bits of the source's; a 32-bit parameter would drop half of it.
-      if (R.Bits == 32 && Kind.wide()) {
-        error("passes 64 bits in x" + Twine(R.Idx) + " to " + Name + ", whose parameter " + Twine(I) +
-              " has 32");
-      }
-      V = B.CreateTrunc(get(R), B.getIntNTy(bits(T)));
+    Value *V = loadArgument(Name, *Callee, I, At, Kind);
+    if (!V) {
+      return;
     }
-    if (auto It = Callee->Only.find(I); It != Callee->Only.end() && !(Kind == Val{Val::Imm, It->second})) {
-      error("passes other than the constant " + Twine(It->second) + " to " + Name + ", whose parameter " +
-            Twine(I) + " takes only that");
-    }
-    StringRef C = Callee->C[I];
-    if (Kind.K == Val::Obj && C.ends_with("*") && !L.fits(Kind.Type, C.drop_back())) {
-      error("passes a pointer to " + Kind.Type + " to " + Name + ", whose parameter " + Twine(I) + " is a " +
-            C);
-    } else if (Witness && Kind.K == Val::Obj && C.ends_with("*") && Kind.Type != C.drop_back()) {
-      Witness->Fields.insert(fieldKey(Kind.Type, 0));  // a base class is used as one
-    }
-    // A pointer to bytes may be the end of a buffer, which is where the next object of the frame starts.
-    if (StringRef Type = C.drop_back(C.ends_with("*")); Kind.K == Val::Frame && Type != C && Type != "void") {
-      std::string &Known = Objects.try_emplace(Kind.Off, Type.str()).first->second;
-      if (scalar(Known) == 1) {
-        Known = Type.str();
-      } else if (Known != Type && scalar(Type) != 1) {
-        error("the frame object at " + Twine(Kind.Off) + " is passed as " + Known + " and as " + Type);
-      }
-    }
+    checkArgument(Name, *Callee, I, Kind);
+    noteFrameObject(*Callee, I, Kind);
+    Type *Here = FT->getParamType(I);
     Args.push_back(Here->isPointerTy() ? pointer(V)
                    : Here->isArrayTy() ? B.CreateInsertValue(PoisonValue::get(Here), B.CreateTrunc(V, I32), 0)
                    : Here->isIntegerTy() ? B.CreateTrunc(V, Here)
@@ -136,7 +78,7 @@ void FunctionLifter::call(const std::string &Name, Value *Target) {
     error("calls the variadic " + Name);
   }
   if (Args.size() < FT->getNumParams()) {
-    return Clobber();
+    return clobber();
   }
   // A site row: this one call (the function's name and the call's offset in it) goes to another function of
   // the same type.
@@ -148,9 +90,77 @@ void FunctionLifter::call(const std::string &Name, Value *Target) {
   }
   CallInst *CI = Target ? B.CreateCall(FT, pointer(Target), Args) : B.CreateCall(FT, To, Args);
   CI->setAttributes(Callee->F->getAttributes());
-  Clobber();
-  Type *RT = FT->getReturnType(), *Fp35 = Callee->Fp35->getReturnType();
-  Val Result = !L.T.find("lift", Name) ? Callee->Result : Witness ? L.facts(Name).Result : L.returns(Name);
+  clobber();
+  setResult(Name, *Callee, CI);
+}
+
+// AIR's argument I of a call, from where FP35 passes it; Kind gets what is known of it. Null: it can't be
+// read
+Value *FunctionLifter::loadArgument(const std::string &Name, const Callee &Callee, unsigned I, Loc At,
+                                    Val &Kind) {
+  Type *T = Callee.Fp35->getParamType(I);
+  bool Fp = T->isFloatTy() || T->isDoubleTy();
+  Value *V;
+  if (At.In == Loc::Stack) {
+    if (S.X[SP].K != Val::Frame) {
+      error("stack argument with sp outside the frame");
+      return nullptr;
+    }
+    int64_t Off = S.X[SP].Off + At.N;
+    if (auto It = S.Slots.find(Off); It != S.Slots.end()) {
+      Kind = It->second;
+    }
+    V = B.CreateAlignedLoad(Fp ? T : B.getIntNTy(bits(T)), frame(Off), Align(1), /*isVolatile=*/true);
+  } else if (At.In == Loc::V) {
+    V = getFp({(unsigned)At.N, T->isDoubleTy() ? 64u : 32u, true});
+  } else {
+    Reg R{(unsigned)At.N, bits(T) == 64 ? 64u : 32u};
+    Kind = kind(R);
+    // A value written whole is 64 bits of the source's; a 32-bit parameter would drop half of it.
+    if (R.Bits == 32 && Kind.wide()) {
+      error("passes 64 bits in x" + Twine(R.Idx) + " to " + Name + ", whose parameter " + Twine(I) +
+            " has 32");
+    }
+    V = B.CreateTrunc(get(R), B.getIntNTy(bits(T)));
+  }
+  return V;
+}
+
+// What a row or the parameter's C type says about an argument
+void FunctionLifter::checkArgument(const std::string &Name, const Callee &Callee, unsigned I,
+                                   const Val &Kind) {
+  if (auto It = Callee.Only.find(I); It != Callee.Only.end() && !(Kind == Val{Val::Imm, It->second})) {
+    error("passes other than the constant " + Twine(It->second) + " to " + Name + ", whose parameter " +
+          Twine(I) + " takes only that");
+  }
+  StringRef C = Callee.C[I];
+  if (Kind.K == Val::Obj && C.ends_with("*") && !L.fits(Kind.Type, C.drop_back())) {
+    error("passes a pointer to " + Kind.Type + " to " + Name + ", whose parameter " + Twine(I) + " is a " +
+          C);
+  } else if (Witness && Kind.K == Val::Obj && C.ends_with("*") && Kind.Type != C.drop_back()) {
+    Witness->Fields.insert(fieldKey(Kind.Type, 0));  // a base class is used as one
+  }
+}
+
+// A frame address that is passed on: the object there has the parameter's type
+void FunctionLifter::noteFrameObject(const Callee &Callee, unsigned I, const Val &Kind) {
+  StringRef C = Callee.C[I];
+  // A pointer to bytes may be the end of a buffer, which is where the next object of the frame starts.
+  if (StringRef Type = C.drop_back(C.ends_with("*")); Kind.K == Val::Frame && Type != C && Type != "void") {
+    std::string &Known = Objects.try_emplace(Kind.Off, Type.str()).first->second;
+    if (scalar(Known) == 1) {
+      Known = Type.str();
+    } else if (Known != Type && scalar(Type) != 1) {
+      error("the frame object at " + Twine(Kind.Off) + " is passed as " + Known + " and as " + Type);
+    }
+  }
+}
+
+// Sets x0 or d0 to what the call gave, as FP35 expects it
+void FunctionLifter::setResult(const std::string &Name, const Callee &Callee, CallInst *CI) {
+  FunctionType *FT = Callee.F->getFunctionType();
+  Type *RT = FT->getReturnType(), *Fp35 = Callee.Fp35->getReturnType();
+  Val Result = !L.T.find("lift", Name) ? Callee.Result : Witness ? L.facts(Name).Result : L.returns(Name);
   if (RT->isFloatTy() || RT->isDoubleTy()) {
     setFp({0, RT->isDoubleTy() ? 64u : 32u, true}, CI);
   } else if (RT->isPointerTy()) {
@@ -161,16 +171,39 @@ void FunctionLifter::call(const std::string &Name, Value *Target) {
     set({0, 64}, B.CreateSExt(CI, I64));
   }
   // a one-pointer object by value
-  else if (RT->isIntegerTy(32) && Callee->Result.K == Val::Obj) {
+  else if (RT->isIntegerTy(32) && Callee.Result.K == Val::Obj) {
     set({0, 64}, B.CreateZExt(CI, I64), Result);
   } else if (RT->isIntegerTy()) {
-    set({0, 64}, B.CreateZExt(Callee->F->getAttributes().hasRetAttr(Attribute::SExt) ? B.CreateSExt(CI, I32)
-                                                                                     : B.CreateZExt(CI, I32),
+    set({0, 64}, B.CreateZExt(Callee.F->getAttributes().hasRetAttr(Attribute::SExt) ? B.CreateSExt(CI, I32)
+                                                                                    : B.CreateZExt(CI, I32),
                               I64));
     S.X[0] = {Val::Low};
   } else if (!RT->isVoidTy()) {
     error(Name + " returns a type no rule passes");
   }
+}
+
+// What a callee may leave changed
+void FunctionLifter::clobber() {
+  for (unsigned I = 0; I <= LR; ++I) {
+    if (I < 19 || I == LR) {
+      S.X[I] = Val();
+    }
+  }
+  S.Fp = 0;
+  S.Flags = false;
+  // A callee may hold the address of a slot: what survives is the type C++ gives its content, not the
+  // value.
+  dropIf(S.Slots, [&](auto &E) {
+    Val &V = E.second;
+    std::string Type = V.K == Val::Frame                           ? object(V.Off).second
+                       : V.K == Val::Data && L.Img.isString(V.Off) ? "char"
+                                                                   : "";
+    if (V.K != Val::Obj && !Type.empty()) {
+      V = obj(Type);
+    }
+    return V.K != Val::Obj;
+  });
 }
 
 void FunctionLifter::returnFrom() {
