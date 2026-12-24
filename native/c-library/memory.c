@@ -1,191 +1,226 @@
 // malloc, and memcpy and its relatives.
 #include "c-library.h"
 
-static uintptr_t brk_cur;
-extern unsigned char __heap_base;
+// ---- The end of the heap: wasm memory, which only grows
 
-static void *sbrk_(size_t n) {
-  if (!brk_cur) {
-    brk_cur = ((uintptr_t)&__heap_base + 15) & ~15u;
+enum {
+  WASM_PAGE = 65536,
+  HEADER_SIZE = 16,  // before each block
+  LARGE_UNIT = 4096,  // large blocks are multiples of it, header included
+  LARGEST_SMALL = 1 << 18,  // header included
+  LARGE_CLASS = 99,  // in the header's size_class
+};
+
+#define LARGEST_REQUEST 0xffff0000u  // the sizes worked out from a larger one would wrap
+
+extern unsigned char __heap_base;
+static uintptr_t heap_end;
+
+// NULL if wasm memory can't grow that far
+static void *extend_heap(size_t size) {
+  if (!heap_end) {
+    heap_end = ((uintptr_t)&__heap_base + 15) & ~15u;
   }
-  uintptr_t p = brk_cur, e = p + n;
-  if (e < p) {
+  uintptr_t start = heap_end, end = start + size;
+  if (end < start) {
     return 0;
   }
-  uintptr_t have = __builtin_wasm_memory_size(0) * 65536u;
-  if (e > have) {
-    size_t pages = (e - have + 65535) / 65536;
+  uintptr_t memory_end = __builtin_wasm_memory_size(0) * (uintptr_t)WASM_PAGE;
+  if (end > memory_end) {
+    size_t pages = (end - memory_end + WASM_PAGE - 1) / WASM_PAGE;
     if (__builtin_wasm_memory_grow(0, pages) == (size_t)-1) {
       return 0;
     }
   }
-  brk_cur = e;
-  return (void *)p;
+  heap_end = end;
+  return (void *)start;
 }
 
-/* Allocator: a 16-byte header before each block holds its size and its class. Blocks up to 256 KB come from
- * free lists per power-of-two class. Larger ones (bitmaps, ByteArrays, MMgc's regions, whole SWFs) are cut
- * from a list of free spans kept in address order: best fit, the rest of a span stays free, neighbours merge
- * when freed and a free span at the end of memory grows instead of being left behind. wasm memory never
- * shrinks, so without splitting and merging a freed 500 MB block could be lost to a 2 MB request. */
-typedef struct FreeBlk {
-  struct FreeBlk *next;
-} FreeBlk;
+// ---- The allocator
+//
+// A header before each block holds its size and its class. Small blocks come from free lists, one per power
+// of two. Large ones (bitmaps, ByteArrays, MMgc's regions, whole SWFs) are cut from a list of free spans kept
+// in address order: best fit, the rest of a span stays free, neighbours merge when freed, and a free span at
+// the end of the heap grows instead of being left behind. wasm memory never shrinks, so without splitting and
+// merging a freed 500 MB block could be lost to a 2 MB request.
 
+typedef struct {
+  size_t size;  // header included
+  size_t size_class;  // log2 of the size, or LARGE_CLASS
+} Header;
+
+// a free large block
 typedef struct Span {
-  size_t size, cls;
+  size_t size, size_class;  // as in Header
   struct Span *next;
-  size_t pad;
-} Span; /* cls, size: the header of a block in use */
+} Span;
 
-#define SMALL_MAX (1u << 18)
-#define BIG 99
-static FreeBlk *bins[32];
-static Span *spans; /* free, by address, never two adjacent */
+// a free small block, at the address that malloc had returned
+typedef struct FreeBlock {
+  struct FreeBlock *next;
+} FreeBlock;
 
-static unsigned cls_of(size_t n) {
-  unsigned c = 4;
-  while (((size_t)1 << c) < n) {
-    c++;
-  }
-  return c;
+static FreeBlock *free_blocks[32];  // by class
+static Span *free_spans;  // by address, never two adjacent
+
+static Header *header_of(const void *block) {
+  return (Header *)((unsigned char *)block - HEADER_SIZE);
 }
 
-static void span_free(Span *b) {
-  Span *prev = 0, *n = spans;
-  while (n && n < b) {
-    prev = n;
-    n = n->next;
+static void *block_of(void *header) {
+  return (unsigned char *)header + HEADER_SIZE;
+}
+
+static uintptr_t end_of(const Span *span) {
+  return (uintptr_t)span + span->size;
+}
+
+static size_t large_size(size_t request) {
+  return (request + HEADER_SIZE + LARGE_UNIT - 1) & ~(size_t)(LARGE_UNIT - 1);
+}
+
+static unsigned class_of(size_t size) {
+  unsigned size_class = 4;
+  while (((size_t)1 << size_class) < size) {
+    size_class++;
   }
-  if (n && (unsigned char *)b + b->size == (unsigned char *)n) {
-    b->size += n->size;
-    n = n->next;
+  return size_class;
+}
+
+static void release_span(Span *freed) {
+  Span *before = 0, *after = free_spans;
+  while (after && after < freed) {
+    before = after;
+    after = after->next;
   }
-  b->next = n;
-  if (prev && (unsigned char *)prev + prev->size == (unsigned char *)b) {
-    prev->size += b->size;
-    prev->next = n;
-  } else if (prev) {
-    prev->next = b;
+  if (after && end_of(freed) == (uintptr_t)after) {
+    freed->size += after->size;
+    after = after->next;
+  }
+  freed->next = after;
+  if (before && end_of(before) == (uintptr_t)freed) {
+    before->size += freed->size;
+    before->next = after;
+  } else if (before) {
+    before->next = freed;
   } else {
-    spans = b;
+    free_spans = freed;
   }
 }
 
-/* cut `need` bytes off the front of free span *pp */
-static Span *span_take(Span **pp, size_t need) {
-  Span *b = *pp;
-  if (b->size > need) {
-    Span *r = (Span *)((unsigned char *)b + need);
-    r->size = b->size - need;
-    r->next = b->next;
-    *pp = r;
-    b->size = need;
+// Cuts `size` bytes off the front of the free span that `link` points to
+static Span *take_from_span(Span **link, size_t size) {
+  Span *span = *link;
+  if (span->size > size) {
+    Span *rest = (Span *)((unsigned char *)span + size);
+    rest->size = span->size - size;
+    rest->next = span->next;
+    *link = rest;
+    span->size = size;
   } else {
-    *pp = b->next;
+    *link = span->next;
   }
-  b->cls = BIG;
-  return b;
+  span->size_class = LARGE_CLASS;
+  return span;
 }
 
-static void *big_alloc(size_t need) {
-  Span **best = 0, **pp = &spans, **last = 0;
-  for (; *pp; pp = &(*pp)->next) {
-    if ((*pp)->size >= need && (!best || (*pp)->size < (*best)->size)) {
-      best = pp;
+static void *allocate_large(size_t size) {
+  Span **best = 0, **link = &free_spans, **last = 0;
+  for (; *link; link = &(*link)->next) {
+    if ((*link)->size >= size && (!best || (*link)->size < (*best)->size)) {
+      best = link;
     }
-    last = pp;
+    last = link;
   }
-  if (!best && last &&
-      (uintptr_t)*last + (*last)->size == brk_cur) { /* the last span reaches the end of memory: grow it */
-    size_t more = need - (*last)->size;
-    if (!sbrk_(more)) {
+  if (!best && last && end_of(*last) == heap_end) {  // the last span reaches the end of the heap: grow it
+    if (!extend_heap(size - (*last)->size)) {
       return 0;
     }
-    (*last)->size += more;
+    (*last)->size = size;
     best = last;
   }
   if (best) {
-    return (unsigned char *)span_take(best, need) + 16;
+    return block_of(take_from_span(best, size));
   }
-  Span *b = sbrk_(need);
-  if (!b) {
+  Header *header = extend_heap(size);
+  if (!header) {
     return 0;
   }
-  b->size = need;
-  b->cls = BIG;
-  return (unsigned char *)b + 16;
+  *header = (Header){size, LARGE_CLASS};
+  return block_of(header);
 }
 
-void *malloc(size_t n) {
-  if (n == 0) {
-    n = 1;
+static void *allocate_small(unsigned size_class) {
+  FreeBlock *reused = free_blocks[size_class];
+  if (reused) {
+    free_blocks[size_class] = reused->next;
+    return reused;
   }
-  if (n > 0xffff0000u) {
-    return 0; /* the sizes below would wrap */
-  }
-  size_t need = n + 16;
-  if (need > SMALL_MAX) {
-    return big_alloc((need + 4095) & ~4095u);
-  }
-  unsigned c = cls_of(need);
-  FreeBlk *b = bins[c];
-  if (b) {
-    bins[c] = b->next;
-    return b;
-  }
-  unsigned char *p = sbrk_((size_t)1 << c);
-  if (!p) {
+  Header *header = extend_heap((size_t)1 << size_class);
+  if (!header) {
     return 0;
   }
-  ((size_t *)p)[0] = (size_t)1 << c;
-  ((size_t *)p)[1] = c;
-  return p + 16;
+  *header = (Header){(size_t)1 << size_class, size_class};
+  return block_of(header);
 }
 
-void free(void *q) {
-  if (!q) {
+void *malloc(size_t size) {
+  if (size == 0) {
+    size = 1;
+  }
+  if (size > LARGEST_REQUEST) {
+    return 0;
+  }
+  if (size + HEADER_SIZE > LARGEST_SMALL) {
+    return allocate_large(large_size(size));
+  }
+  return allocate_small(class_of(size + HEADER_SIZE));
+}
+
+void free(void *block) {
+  if (!block) {
     return;
   }
-  size_t c = ((size_t *)((unsigned char *)q - 16))[1];
-  if (c == BIG) {
-    span_free((Span *)((unsigned char *)q - 16));
+  Header *header = header_of(block);
+  if (header->size_class == LARGE_CLASS) {
+    release_span((Span *)header);
     return;
   }
-  FreeBlk *b = q;
-  b->next = bins[c];
-  bins[c] = b;
+  FreeBlock *freed = block;
+  freed->next = free_blocks[header->size_class];
+  free_blocks[header->size_class] = freed;
 }
 
-/* a big block takes the free span (or fresh memory) right after it, so growing buffers need no second copy */
-static int big_grow(void *q, size_t n) {
-  Span *b = (Span *)((unsigned char *)q - 16);
-  if (b->cls != BIG || n > 0xffff0000u) {
+// A large block takes the free span (or fresh memory) right after it, so that a growing buffer needs no
+// second copy
+static int grow_in_place(void *block, size_t size) {
+  Header *header = header_of(block);
+  if (header->size_class != LARGE_CLASS || size > LARGEST_REQUEST) {
     return 0;
   }
-  size_t need = (n + 16 + 4095) & ~4095u, more = need - b->size;
-  uintptr_t end = (uintptr_t)b + b->size;
-  Span **pp = &spans;
-  while (*pp && (uintptr_t)*pp < end) {
-    pp = &(*pp)->next;
+  size_t needed = large_size(size), more = needed - header->size;
+  uintptr_t end = (uintptr_t)header + header->size;
+  Span **link = &free_spans;
+  while (*link && (uintptr_t)*link < end) {
+    link = &(*link)->next;
   }
-  if (*pp && (uintptr_t)*pp == end) {
-    if ((*pp)->size < more) {
-      if (end + (*pp)->size != brk_cur || !sbrk_(more - (*pp)->size)) {
+  if (*link && (uintptr_t)*link == end) {
+    if ((*link)->size < more) {
+      if (end_of(*link) != heap_end || !extend_heap(more - (*link)->size)) {
         return 0;
       }
-      (*pp)->size = more;
+      (*link)->size = more;
     }
-    span_take(pp, more);
-  } else if (end != brk_cur || !sbrk_(more)) {
+    take_from_span(link, more);
+  } else if (end != heap_end || !extend_heap(more)) {
     return 0;
   }
-  b->size = need;
+  header->size = needed;
   return 1;
 }
 
-size_t malloc_size(const void *q) {
-  return q ? ((size_t *)((unsigned char *)q - 16))[0] - 16 : 0;
+size_t malloc_size(const void *block) {
+  return block ? header_of(block)->size - HEADER_SIZE : 0;
 }
 
 /* Small copies stay in wasm: V8 runs memory.copy/fill through a call into the C library, which
@@ -243,39 +278,39 @@ void *memset(void *d, int c, size_t n) {
   return d;
 }
 
-void *calloc(size_t a, size_t b) {
-  void *p = malloc(a * b);
-  if (p) {
-    memset(p, 0, a * b);
+void *calloc(size_t count, size_t size) {
+  void *block = malloc(count * size);
+  if (block) {
+    memset(block, 0, count * size);
   }
-  return p;
+  return block;
 }
 
-void *realloc(void *q, size_t n) {
-  if (!q) {
-    return malloc(n);
+void *realloc(void *block, size_t size) {
+  if (!block) {
+    return malloc(size);
   }
-  size_t o = malloc_size(q);
-  if (n <= o || big_grow(q, n)) {
-    return q;
+  size_t old_size = malloc_size(block);
+  if (size <= old_size || grow_in_place(block, size)) {
+    return block;
   }
-  void *p = malloc(n);
-  if (p) {
-    memcpy(p, q, o);
-    free(q);
+  void *moved = malloc(size);
+  if (moved) {
+    memcpy(moved, block, old_size);
+    free(block);
   }
-  return p;
+  return moved;
 }
 
-void *valloc(size_t n) { /* page aligned: over-allocate and keep the original pointer before the block */
-  unsigned char *raw = n > 0xfffe0000u ? 0 : malloc(n + 4096 + 16);
+// Page aligned, by allocating more: the pointer to give to free() is kept right before the block
+void *valloc(size_t size) {
+  unsigned char *raw = size > 0xfffe0000u ? 0 : malloc(size + LARGE_UNIT + HEADER_SIZE);
   if (!raw) {
     return 0;
   }
-  uintptr_t a = ((uintptr_t)raw + 16 + 4095) & ~4095u;
-  ((void **)a)[-1] = raw;
-  ((size_t *)a)[-2] = 0xA11A;
-  return (void *)a;
+  uintptr_t aligned = ((uintptr_t)raw + HEADER_SIZE + LARGE_UNIT - 1) & ~(uintptr_t)(LARGE_UNIT - 1);
+  ((void **)aligned)[-1] = raw;
+  return (void *)aligned;
 }
 
 void *__memcpy_chk(void *d, const void *s, size_t n, size_t dl) {

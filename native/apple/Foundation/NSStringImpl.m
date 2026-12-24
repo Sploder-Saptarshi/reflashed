@@ -2,74 +2,77 @@
 #include "NSString.h"
 
 // ---- UTF-8 <-> UTF-16
-static NSUInteger utf8_to16(const unsigned char *s, NSUInteger n, unichar *out) {
-  NSUInteger k = 0;
-  for (NSUInteger i = 0; i < n;) {
-    uint32_t c = s[i++];
-    int extra = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
-    if (extra && i + extra <= n) {
-      c &= extra == 3 ? 7 : extra == 2 ? 15 : 31;
-      for (int e = 0; e < extra; e++) {
-        c = (c << 6) | (s[i++] & 63);
+// Both converters only count if `out` is NULL, and return the number of units.
+
+enum {
+  REPLACEMENT_CHARACTER = 0xfffd,
+  HIGH_SURROGATE = 0xd800,
+  LOW_SURROGATE = 0xdc00,
+  SURROGATES_END = 0xe000,
+  FIRST_PAIRED = 0x10000,  // the first code point that takes two UTF-16 units
+};
+
+// No validation of the continuation bytes; a stray or truncated sequence gives U+FFFD
+static NSUInteger utf8_to16(const unsigned char *bytes, NSUInteger length, unichar *out) {
+  NSUInteger count = 0;
+  for (NSUInteger i = 0; i < length;) {
+    uint32_t code = bytes[i++];
+    int continuations = code >= 0xf0 ? 3 : code >= 0xe0 ? 2 : code >= 0xc0 ? 1 : 0;
+    if (continuations && i + continuations <= length) {
+      code &= 0x3f >> continuations;
+      for (int k = 0; k < continuations; k++) {
+        code = (code << 6) | (bytes[i++] & 0x3f);
       }
-    } else if (c >= 0x80) {
-      c = 0xfffd;  // stray or truncated byte
+    } else if (code >= 0x80) {
+      code = REPLACEMENT_CHARACTER;
     }
-    if (c >= 0x10000) {
-      c -= 0x10000;
+    if (code >= FIRST_PAIRED) {
+      code -= FIRST_PAIRED;
       if (out) {
-        out[k] = 0xd800 + (c >> 10);
-        out[k + 1] = 0xdc00 + (c & 1023);
+        out[count] = HIGH_SURROGATE + (code >> 10);
+        out[count + 1] = LOW_SURROGATE + (code & 0x3ff);
       }
-      k += 2;
+      count += 2;
     } else {
       if (out) {
-        out[k] = (unichar)c;
+        out[count] = (unichar)code;
       }
-      k++;
+      count++;
     }
   }
-  return k;
+  return count;
 }
 
-NSUInteger fw_utf16_to_utf8(const unichar *c, NSUInteger n, char *out) {
-  NSUInteger k = 0;
-  for (NSUInteger i = 0; i < n; i++) {
-    uint32_t u = c[i];
-    if (u >= 0xd800 && u < 0xdc00 && i + 1 < n && c[i + 1] >= 0xdc00 && c[i + 1] < 0xe000) {
-      u = 0x10000 + ((u - 0xd800) << 10) + (c[i + 1] - 0xdc00);
+// Returns how many bytes the code point takes
+static int put_utf8(uint32_t code, char *out) {
+  int size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < FIRST_PAIRED ? 3 : 4;
+  if (out) {
+    static const unsigned char lead[5] = {0, 0, 0xc0, 0xe0, 0xf0};
+    for (int k = size - 1; k > 0; k--) {
+      out[k] = 0x80 | (code & 0x3f);
+      code >>= 6;
+    }
+    out[0] = lead[size] | code;
+  }
+  return size;
+}
+
+// A surrogate without its partner is written as it is
+NSUInteger fw_utf16_to_utf8(const unichar *units, NSUInteger length, char *out) {
+  NSUInteger count = 0;
+  for (NSUInteger i = 0; i < length; i++) {
+    uint32_t code = units[i];
+    if (code >= HIGH_SURROGATE && code < LOW_SURROGATE && i + 1 < length && units[i + 1] >= LOW_SURROGATE &&
+        units[i + 1] < SURROGATES_END) {
+      code = FIRST_PAIRED + ((code - HIGH_SURROGATE) << 10) + (units[i + 1] - LOW_SURROGATE);
       i++;
     }
-    if (u < 0x80) {
-      if (out) {
-        out[k] = (char)u;
-      }
-      k++;
-    } else if (u < 0x800) {
-      if (out) {
-        out[k] = 0xc0 | (u >> 6);
-        out[k + 1] = 0x80 | (u & 63);
-      }
-      k += 2;
-    } else if (u < 0x10000) {
-      if (out) {
-        out[k] = 0xe0 | (u >> 12);
-        out[k + 1] = 0x80 | ((u >> 6) & 63);
-        out[k + 2] = 0x80 | (u & 63);
-      }
-      k += 3;
-    } else {
-      if (out) {
-        out[k] = 0xf0 | (u >> 18);
-        out[k + 1] = 0x80 | ((u >> 12) & 63);
-        out[k + 2] = 0x80 | ((u >> 6) & 63);
-        out[k + 3] = 0x80 | (u & 63);
-      }
-      k += 4;
-    }
+    count += put_utf8(code, out ? out + count : 0);
   }
-  return k;
+  return count;
 }
+
+// ---- Decoding
 
 static const unsigned short cp1252[32] = {0x20ac, 0x81,   0x201a, 0x192,  0x201e, 0x2026, 0x2020, 0x2021,
                                           0x2c6,  0x2030, 0x160,  0x2039, 0x152,  0x8d,   0x17d,  0x8f,
@@ -78,59 +81,70 @@ static const unsigned short cp1252[32] = {0x20ac, 0x81,   0x201a, 0x192,  0x201e
 
 // 0x40000000 | code page: any other Windows code page (CFString.m passes them on); 0 for the encodings
 // handled here
-static unsigned fw_codepage(NSUInteger enc) {
-  return (enc >> 28) == 4 ? enc & 0xfffffff : 0;
+static unsigned windows_code_page(NSUInteger encoding) {
+  return (encoding >> 28) == 4 ? encoding & 0xfffffff : 0;
 }
 
 // src/player/host/language/code-pages.ts; units, -1 for an unknown code page
 int host_decode(unsigned cp, const void *b, int n, unichar *out, int max);
 
-// bytes in an encoding -> UTF-16 (malloc'ed); returns length, or -1 if the encoding is unknown
-static long decode(const void *b, NSUInteger n, NSUInteger enc, unichar **out) {
-  const unsigned char *s = b;
-  if (enc == NSUTF8StringEncoding) {
-    NSUInteger k = utf8_to16(s, n, 0);
-    *out = malloc((k + 1) * 2);
-    utf8_to16(s, n, *out);
-    return k;
+// The single-byte encodings. Windows-1252 and (as AIR's use of it needs) Mac OS Roman differ from Latin-1
+// only in 0x80 to 0x9f
+static long decode_bytes(const unsigned char *bytes, NSUInteger length, BOOL is_1252, unichar **out) {
+  *out = malloc((length + 1) * 2);
+  for (NSUInteger i = 0; i < length; i++) {
+    unsigned char byte = bytes[i];
+    (*out)[i] = is_1252 && byte >= 0x80 && byte < 0xa0 ? cp1252[byte - 0x80] : byte;
   }
-  if (enc == NSASCIIStringEncoding || enc == NSISOLatin1StringEncoding ||
-      enc == NSWindowsCP1252StringEncoding || enc == NSMacOSRomanStringEncoding) {
-    *out = malloc((n + 1) * 2);
-    for (NSUInteger i = 0; i < n; i++) {
-      (*out)[i] = ((enc == NSWindowsCP1252StringEncoding || enc == NSMacOSRomanStringEncoding) &&
-                   s[i] >= 0x80 && s[i] < 0xa0)
-                      ? cp1252[s[i] - 0x80]
-                      : s[i];
+  return length;
+}
+
+// NSUnicodeStringEncoding takes its byte order from a byte order mark, little endian without one
+static long decode_utf16(const unsigned char *bytes, NSUInteger length, NSUInteger encoding, unichar **out) {
+  BOOL is_big_endian = encoding == NSUTF16BigEndianStringEncoding;
+  NSUInteger start = 0;
+  if (encoding == NSUnicodeStringEncoding && length >= 2) {
+    if (bytes[0] == 0xfe && bytes[1] == 0xff) {
+      is_big_endian = YES;
+      start = 2;
+    } else if (bytes[0] == 0xff && bytes[1] == 0xfe) {
+      start = 2;
     }
-    return n;
   }
-  if (fw_codepage(enc)) {  // the browser's TextDecoder
-    long k = host_decode(fw_codepage(enc), b, n, 0, 0);
-    if (k < 0) {
+  NSUInteger count = (length - start) / 2;
+  *out = malloc((count + 1) * 2);
+  for (NSUInteger i = 0; i < count; i++) {
+    const unsigned char *pair = bytes + start + 2 * i;
+    (*out)[i] = is_big_endian ? (pair[0] << 8 | pair[1]) : (pair[1] << 8 | pair[0]);
+  }
+  return count;
+}
+
+// Bytes in an encoding -> UTF-16 (malloc'ed). Returns the length, or -1 if the encoding is unknown
+static long decode(const void *bytes, NSUInteger length, NSUInteger encoding, unichar **out) {
+  if (encoding == NSUTF8StringEncoding) {
+    NSUInteger count = utf8_to16(bytes, length, 0);
+    *out = malloc((count + 1) * 2);
+    utf8_to16(bytes, length, *out);
+    return count;
+  }
+  if (encoding == NSASCIIStringEncoding || encoding == NSISOLatin1StringEncoding) {
+    return decode_bytes(bytes, length, NO, out);
+  }
+  if (encoding == NSWindowsCP1252StringEncoding || encoding == NSMacOSRomanStringEncoding) {
+    return decode_bytes(bytes, length, YES, out);
+  }
+  if (windows_code_page(encoding)) {  // the browser's TextDecoder
+    long count = host_decode(windows_code_page(encoding), bytes, length, 0, 0);
+    if (count < 0) {
       return -1;
     }
-    *out = malloc((k + 1) * 2);
-    return host_decode(fw_codepage(enc), b, n, *out, k);
+    *out = malloc((count + 1) * 2);
+    return host_decode(windows_code_page(encoding), bytes, length, *out, count);
   }
-  if (enc == NSUnicodeStringEncoding || enc == NSUTF16LittleEndianStringEncoding ||
-      enc == NSUTF16BigEndianStringEncoding) {
-    int be = enc == NSUTF16BigEndianStringEncoding, i0 = 0;
-    if (enc == NSUnicodeStringEncoding && n >= 2) {
-      if (s[0] == 0xfe && s[1] == 0xff) {
-        be = 1;
-        i0 = 2;
-      } else if (s[0] == 0xff && s[1] == 0xfe) {
-        i0 = 2;
-      }
-    }
-    NSUInteger k = (n - i0) / 2;
-    *out = malloc((k + 1) * 2);
-    for (NSUInteger i = 0; i < k; i++) {
-      const unsigned char *p = s + i0 + 2 * i;
-      (*out)[i] = be ? (p[0] << 8 | p[1]) : (p[1] << 8 | p[0]);
-    }
-    return k;
+  if (encoding == NSUnicodeStringEncoding || encoding == NSUTF16LittleEndianStringEncoding ||
+      encoding == NSUTF16BigEndianStringEncoding) {
+    return decode_utf16(bytes, length, encoding, out);
   }
   return -1;
 }
