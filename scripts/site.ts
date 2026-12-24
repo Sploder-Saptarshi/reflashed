@@ -39,6 +39,8 @@ export async function buildSite(): Promise<void> {
     ...(withoutTailCalls ? [[withoutTailCalls, 'reflashed_nt.wasm']] : []),
   ];
   await Promise.all([
+    // plain too: a host such as Cloudflare Pages does not serve the .br copy in its place
+    ...players.map(([file, name]) => cp(file, path.join(SITE, 'assets', name))),
     ...players.map(async ([file, name]) =>
       writeFile(path.join(SITE, 'assets', name + '.br'), await brotli(await readFile(file), 24)),
     ),

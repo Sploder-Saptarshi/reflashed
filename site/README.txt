@@ -10,7 +10,8 @@ Run
 
 It must be served over http (not file://). serve.py (Python 3 standard library only) sends the .wasm
 with Content-Type application/wasm and the brotli file (assets/reflashed.wasm.br) with
-Content-Encoding: br. Another server works if it does the same for assets/reflashed.wasm.
+Content-Encoding: br. Another server serves the plain assets/reflashed.wasm, or the brotli file in its place as serve.py
+does.
 
 Pick or drop another SWF at any time. ?swf=URL loads a SWF from a URL (same-origin or
 CORS-enabled). First load downloads about 3 MB (14 MB wasm).

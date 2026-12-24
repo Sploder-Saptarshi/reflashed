@@ -43,6 +43,19 @@ test('serve.py sends brotli copies, and 304 to who has them', async () => {
   expect((await fetch(wasm, { headers: again })).status).toBe(304);
 });
 
+test('the player is there for a server that knows nothing of .br', async () => {
+  // Cloudflare Pages answers with the front page for a file it does not have
+  const response = await fetch(`${address}/assets/reflashed.wasm`, {
+    headers: { 'accept-encoding': 'identity' },
+  });
+  expect(existsSync(path.join(SITE, 'assets/reflashed.wasm'))).toBe(true);
+  expect(
+    Buffer.from(await response.arrayBuffer())
+      .subarray(0, 4)
+      .toString('latin1'),
+  ).toBe('\0asm');
+});
+
 test('the viewer plays a file, then another, and a movie by its address', async ({ page }) => {
   await page.goto(address);
   const status = page.locator('#status');
