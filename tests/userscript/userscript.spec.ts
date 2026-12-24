@@ -1,6 +1,8 @@
 // The userscript (userscript/), on some of the pages that the extension is tested with.
 
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { WEB } from '../../scripts/paths';
 import {
   type ExtensionBrowser,
   movieState,
@@ -76,7 +78,9 @@ for (const { name, variable, start, allowOtherSites } of MANAGERS) {
       test.skip(!!variable, 'the stand-in only');
       const { context } = browser as PlaywrightBrowser;
       const page = await context.newPage();
-      await page.goto(sites.server.url('/settings.html'));
+      // by the address that Cloudflare Pages sends it on to
+      sites.server.file('/settings', path.join(WEB, 'settings.html'));
+      await page.goto(sites.server.url('/settings'));
       // the same page by another name is another site
       const movie = async () => {
         const tab = await context.newPage();

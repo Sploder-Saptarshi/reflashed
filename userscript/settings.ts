@@ -37,7 +37,9 @@ export const openSettings = () =>
 
 /** Whether this is the settings page, and not in a frame, where another page could lay it under the pointer. */
 export const onSettingsPage = () =>
-  location.href.split(/[?#]/)[0] === SETTINGS_PAGE && unsafeWindow.top === unsafeWindow.self;
+  // Cloudflare Pages sends settings.html on to /settings
+  location.href.split(/[?#]/)[0].replace(/\.html$/, '') + '.html' === SETTINGS_PAGE &&
+  unsafeWindow.top === unsafeWindow.self;
 
 /** Answers the settings page. */
 export function serveSettings(): void {
