@@ -115,6 +115,14 @@ installation.
   which is left so: taking a running movie away would lose its state. The extension's scripts run before any of the
   page's.
 - An error in the extension's frame for such pages left the player without a word; it shows now.
+- **Userscripts (Safari)**, by its source: `@inject-into page` strips every GM function, and `auto` with grants means a
+  content world (`userscript/world.ts` then enters the page with a `<script>`). It has no `unsafeWindow`, `GM_getValue`
+  or `anonymous`, and calls `finalUrl` `responseURL`. Its requests are `XMLHttpRequest` without credentials, which by
+  the Fetch standard sends no cookies to other sites; not checked in Safari. It asks its background page before running
+  scripts, so it is late. The stand-in is a DevTools isolated world: a Chrome V3 content script's inline `<script>` is
+  under the extension's policy, not the page's, and Chromium loads no V2 extension any more.
+- `npm test -- userscript extension` has one failure that the whole suite has not: the first stand-in test gets 404 for
+  `js/player.js`. It does so without the Safari changes too; not looked into.
 
 ## A size that changes while the player loads
 
