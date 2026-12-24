@@ -24,7 +24,7 @@ const MARKUP = `
     <div class="pulses" aria-hidden="true">${`<i>${pulse}</i>`.repeat(3)}</div>
     <button class="btn" type="button">
       <i class="hole"></i>
-      <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i></i></i>
+      <i class="water"><i class="level">${water}<i class="wave">${wave}</i><i class="wave">${wave}</i>${'<i class="bubble"></i>'.repeat(4)}</i></i>
       <i class="orb glass">${orbGlass}</i>
       <i class="orb mark">${orbMark}</i>
       <i class="orb shine">${orbShine}</i>

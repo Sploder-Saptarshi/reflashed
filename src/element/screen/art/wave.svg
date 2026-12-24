@@ -1,3 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 200 10">
-  <path fill="#46ff72" d="M0 5q12.5-9 25 0t25 0t25 0t25 0t25 0t25 0t25 0t25 0V10H0z"/>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 200 16">
+  <defs>
+    <linearGradient id="gloss" x1="0" x2="0" y1="1" y2="13" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e0fff0"/>
+      <stop offset=".45" stop-color="#6fd6a8"/>
+      <stop offset="1" stop-color="#2fa873"/>
+    </linearGradient>
+  </defs>
+  <!-- two times the same hundred units, so that moving by half of it shows no seam -->
+  <path fill="url(#gloss)" d="M0 8C6 8 11 6 15 1q2 6 9 7t9-4q2 5 9 6c8 1 15-2 20-8q1 6 7 7t9-3q3 4 8 4t14-2c6 0 11-2 15-7q2 6 9 7t9-4q2 5 9 6c8 1 15-2 20-8q1 6 7 7t9-3q3 4 8 4t14-2V16H0z"/>
+  <path fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.2" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="M0 8C6 8 11 6 15 1q2 6 9 7t9-4q2 5 9 6c8 1 15-2 20-8q1 6 7 7t9-3q3 4 8 4t14-2c6 0 11-2 15-7q2 6 9 7t9-4q2 5 9 6c8 1 15-2 20-8q1 6 7 7t9-3q3 4 8 4t14-2"/>
 </svg>
