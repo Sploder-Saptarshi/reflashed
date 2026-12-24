@@ -1,5 +1,9 @@
-# check_layouts.py <ir-dir with *.ll or *.bc> <clang -fdump-record-layouts output> [class regex]
-# Compares sizes and scalar-leaf offsets of every class present in both (armv7 IR vs host compile).
+"""Compares the sizes and the offsets of the scalar fields of every class that both have: AIR's armv7 modules and a
+compile of our headers.
+
+  python3 check_layouts.py <folder with *.ll or *.bc> <output of clang -fdump-record-layouts> [class regex]
+"""
+
 import os
 import re
 import subprocess
@@ -8,73 +12,92 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ir_layout import IRTypes
 
-T = IRTypes()
-d = sys.argv[1]
-for f in sorted(os.listdir(d)):
-    p = os.path.join(d, f)
-    if f.endswith('.ll'):
-        T.load(open(p).read())
-    elif f.endswith('.bc'):
-        T.load(subprocess.run(['llvm-dis-18', p, '-o', '-'], capture_output=True, text=True).stdout)
-pat = re.compile(sys.argv[3]) if len(sys.argv) > 3 else None
-lay = {}
-cur = None
-leaves = None
-SKIP = re.compile(
+RECORD_START = re.compile(r'\s+0 \| (?:class|struct|union) (\S.*?)( \(empty\))?$')
+RECORD_SIZE = re.compile(r'\[sizeof=(\d+)')
+MEMBER = re.compile(r'\s+(\d+)(?::[\d-]+)? \|( +)(.*)$')
+# types of one byte, which ir_layout skips too
+BYTE_TYPE = re.compile(
     r'^(const )?(char|_Bool|bool|unsigned char|signed char|uint8_t|int8_t|BitField\w*|bool_t)( |\[|:|$)'
 )
-for l in open(sys.argv[2]):
-    l = l.rstrip('\n')
-    m = re.match(r'\s+0 \| (?:class|struct|union) (\S.*?)( \(empty\))?$', l)
-    if cur is None and m:
-        cur = m.group(1)
-        leaves = set()
-        continue
-    if cur is None:
-        continue
-    m = re.search(r'\[sizeof=(\d+)', l)
-    if m:
-        lay.setdefault(cur, (int(m.group(1)), leaves))
-        cur = None
-        continue
-    m = re.match(r'\s+(\d+)(?::[\d-]+)? \|( +)(.*)$', l)
-    if not m:
-        continue
-    off = int(m.group(1))
-    body = m.group(3)
-    if (
-        (re.match(r'(class|struct|union) ', body) and '*' not in body)
-        or body.endswith('(base)')
-        or '(base) (empty)' in body
-        or 'virtual base' in body
-    ):
-        continue
-    t = body.rsplit(' ', 1)[0] if ' ' in body else body
+
+
+def load_types(folder):
+    types = IRTypes()
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if name.endswith('.ll'):
+            with open(path) as module:
+                types.load(module.read())
+        elif name.endswith('.bc'):
+            types.load(subprocess.run(['llvm-dis-18', path, '-o', '-'], capture_output=True, text=True).stdout)
+    return types
+
+
+def is_counted(body):
+    """Whether a line of the dump is a scalar field: not a member structure or a base, whose fields follow."""
+    is_record = re.match(r'(class|struct|union) ', body) and '*' not in body
+    if is_record or body.endswith('(base)') or '(base) (empty)' in body or 'virtual base' in body:
+        return False
     if 'vtable pointer' in body:
-        leaves.add(off)
-        continue
-    if SKIP.match(t) and '*' not in t:
-        continue
-    leaves.add(off)
-bad = 0
-ok = 0
-for name, (sz, lv) in sorted(lay.items()):
-    if pat and not pat.search(name):
-        continue
-    key = None
-    for k in ('%%"class.%s"' % name, '%%"struct.%s"' % name, '%%class.%s' % name, '%%struct.%s' % name):
-        if k in T.defs:
-            key = k
-            break
-    if not key:
-        continue
-    isz, il = T.layout(key)
-    if isz == sz and set(il) == lv:
-        ok += 1
-        continue
-    bad += 1
-    print(
-        'DIFF %-50s ir %4d host %4d  ir-only %s  host-only %s'
-        % (name, isz, sz, sorted(set(il) - lv)[:8], sorted(lv - set(il))[:8])
-    )
-print('same', ok, 'different', bad)
+        return True
+    type_name = body.rsplit(' ', 1)[0] if ' ' in body else body
+    return not BYTE_TYPE.match(type_name) or '*' in type_name
+
+
+def read_dump(path):
+    """class -> (size, offsets of its scalar fields)"""
+    layouts = {}
+    current = None
+    offsets = None
+    with open(path) as dump:
+        for line in dump:
+            line = line.rstrip('\n')
+            if current is None:
+                start = RECORD_START.match(line)
+                if start:
+                    current = start.group(1)
+                    offsets = set()
+                continue
+            size = RECORD_SIZE.search(line)
+            if size:
+                layouts.setdefault(current, (int(size.group(1)), offsets))
+                current = None
+                continue
+            member = MEMBER.match(line)
+            if member and is_counted(member.group(3)):
+                offsets.add(int(member.group(1)))
+    return layouts
+
+
+def definition_of(types, class_name):
+    candidates = (form % class_name for form in ('%%"class.%s"', '%%"struct.%s"', '%%class.%s', '%%struct.%s'))
+    return next((name for name in candidates if name in types.definitions), None)
+
+
+def main():
+    types = load_types(sys.argv[1])
+    wanted = re.compile(sys.argv[3]) if len(sys.argv) > 3 else None
+    same = different = 0
+    for name, (host_size, host_offsets) in sorted(read_dump(sys.argv[2]).items()):
+        definition = definition_of(types, name)
+        if (wanted and not wanted.search(name)) or not definition:
+            continue
+        size, offsets = types.layout(definition)
+        if size == host_size and set(offsets) == host_offsets:
+            same += 1
+            continue
+        different += 1
+        print(
+            'DIFF %-50s ir %4d host %4d  ir-only %s  host-only %s'
+            % (
+                name,
+                size,
+                host_size,
+                sorted(set(offsets) - host_offsets)[:8],
+                sorted(host_offsets - set(offsets))[:8],
+            )
+        )
+    print('same', same, 'different', different)
+
+
+main()
