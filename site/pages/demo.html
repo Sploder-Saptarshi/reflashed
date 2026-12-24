@@ -29,7 +29,8 @@
 </div>
 <p>Select play to watch a Flash movie run directly in your browser, with no plug-in required.</p>
 <p class="fine">
-  <a href="viewer.html">Open your own .swf file</a>
+  <button type="button" class="open">Open your own .swf file</button>
+  <input type="file" accept=".swf" hidden />
 </p>
 <script>
   window.Reflashed = { config: { autoplay: 'off' } };

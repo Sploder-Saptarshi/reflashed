@@ -56,6 +56,7 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: auto;
+  margin-top: 14px;
   padding: 0 4px;
   background: linear-gradient(#333, #141414);
 }
@@ -313,6 +314,14 @@ figcaption {
   --w7-w-bg: #2fb45c;
 }
 /* the program's icon before the title, as Windows 7 has it */
+/* a title bar's text cannot be selected, nor its icon dragged */
+.demo .title-bar {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.demo .title-bar img {
+  pointer-events: none;
+}
 .demo .title-bar-text {
   display: flex;
   align-items: center;
@@ -322,6 +331,18 @@ figcaption {
   display: block;
   width: 16px;
   height: 16px;
+}
+/* a button that reads as the link beside it did */
+.site .fine .open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  color: var(--link);
+  text-decoration: underline;
+  cursor: pointer;
 }
 /* not the theme's buttons */
 .demo .title-bar-controls button {

@@ -60,7 +60,23 @@ export async function buildSite(): Promise<void> {
   ]);
 
   await buildUserscript(path.join(SITE, 'reflashed.user.js'));
+  await zipSelfHost();
   await zipFolder(SITE, fromRoot('build/reflashed-site.zip'), 'reflashed-site/');
+}
+
+/** What a website of one's own needs to serve: the player without this site's pages and movies. */
+async function zipSelfHost(): Promise<void> {
+  const wanted = /^(reflashed\.js|settings\.(html|js)|ui\.css|(js|ui|icons|assets)[\\/])/;
+  // of the brotli copies the players' only, which saves most: a host takes files of 25 MiB at most
+  const extra = /\.map$|(?<!\.wasm)\.br$/;
+  const movies = ['algorithmcrew.swf', ...DEMO_MOVIES].map((movie) => path.join('assets', movie));
+  const zip = path.join(SITE, 'downloads/reflashed-selfhost.zip');
+  await zipFolder(
+    SITE,
+    zip,
+    'reflashed/',
+    (file) => wanted.test(file) && !extra.test(file) && !movies.includes(file),
+  );
 }
 
 async function addBrotliCopy(file: string): Promise<void> {

@@ -1,6 +1,7 @@
 // What every page of the site does: the header's light and dark switch (the extension's), and the current page's name
 // lit in the bar.
 
+import type { ReflashedPlayer } from '../src/element/player-element';
 import { byId } from '../extension/src/dom';
 import { themeSwitch } from '../extension/src/theme';
 
@@ -24,5 +25,22 @@ demo?.addEventListener(
   },
   true, // the player's events do not bubble
 );
+// the visitor's own movie plays in the same window
+const player = () => demo?.querySelector<ReflashedPlayer>('reflashed-player');
+const pick = document.querySelector<HTMLInputElement>('input[type=file]');
+document.querySelector('.open')?.addEventListener('click', () => pick?.click());
+pick?.addEventListener('change', () => {
+  const file = pick.files?.[0];
+  pick.value = ''; // so that the same file counts as a new choice
+  void file?.arrayBuffer().then((buffer) => {
+    const movie = {
+      bytes: new Uint8Array(buffer),
+      name: file.name,
+      url: `file:///${encodeURIComponent(file.name)}`,
+    };
+    // In place of the one that is there. Just chosen: no play button.
+    return player()?._reload(movie, { config: { autoplay: 'on' } });
+  });
+});
 // switches move from here on, not while the page takes its colours
 requestAnimationFrame(() => document.body.classList.add('live'));

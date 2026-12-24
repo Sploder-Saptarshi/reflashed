@@ -116,6 +116,13 @@ installation.
   page's.
 - An error in the extension's frame for such pages left the player without a word; it shows now.
 
+## A size that changes while the player loads
+
+The stage gets its size when the player is made, `player.resize` comes only when it has started, and the element knows
+the player only then. A style sheet that arrives in between (seen on the demo page with the extension installed, which
+puts its player in before the sheet) left the stage at the old size: the movie 640 pixels wide in a box of 683, black
+beside it. The element therefore resizes once after the start if its size changed since before it (`player-element.ts`).
+
 ## The website
 
 - **Pages** are `site/layout.html` around each file of `site/pages` (`scripts/site-pages.ts`); no generator, so that
@@ -126,3 +133,7 @@ installation.
 - **The demo's movie** (`site/assets/algorithmcrew.swf`) is in the repository by the maintainer's decision, who says
   they have the right to publish it: an exception to the rule against third-party SWFs, not a precedent. It calls
   `core.mochibot.com` when played. The window takes its shape, and any other movie's, from `loadedmetadata`.
+
+For a website of one's own the build puts `downloads/reflashed-selfhost.zip` beside the extensions (`scripts/site.ts`):
+the player without the site's pages and movies, and of the brotli copies the players' only, to stay under the 25 MiB a
+file that Cloudflare Pages takes.

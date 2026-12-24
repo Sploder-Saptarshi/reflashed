@@ -117,3 +117,44 @@ for (const tailCalls of [true, false]) {
     },
   );
 }
+
+// as a page does whose style sheet comes after the player is in it
+test('a size that changes while the player starts reaches the stage', async ({ page, server }) => {
+  await openPage(page, server);
+  await page.evaluate(() => {
+    const player = document.createElement('reflashed-player') as typeof window.movie;
+    player.style.cssText = 'width: 320px; height: 240px';
+
+    // the new size comes when the stage has been made and nothing listens yet
+    let engine: Window['ReflashedEngine'];
+    Object.defineProperty(window, 'ReflashedEngine', {
+      configurable: true,
+      get: () => engine,
+      set: (loaded: NonNullable<typeof engine>) => {
+        engine = {
+          ...loaded,
+          start: (canvas, options) => {
+            const started = loaded.start(canvas, options);
+            player.style.width = '400px';
+            player.style.height = '300px';
+            return started;
+          },
+        };
+      },
+    });
+
+    window.movie = player;
+    document.body.append(player);
+  });
+
+  await page.evaluate(() => window.movie.load('/movies/hover.swf'));
+  // the drawing buffer follows the stage
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const canvas = window.movie.shadowRoot!.querySelector('canvas')!;
+        return [canvas.width, canvas.height, canvas.clientWidth, canvas.clientHeight];
+      }),
+    )
+    .toEqual([400, 300, 400, 300]);
+});

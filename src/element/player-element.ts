@@ -625,6 +625,10 @@ export class ReflashedPlayer extends FlashPluginElement {
     file.release();
     this.instance = { backend: 'air', player, canvas };
     this._size.fit();
+    // a size that changed while the player loaded found no one to tell: its stage may still have the old one
+    if (this._size.view !== view) {
+      player.resize();
+    }
   }
 
   /** A stopped player's WebGL context is gone for good: the next one gets a new canvas. */

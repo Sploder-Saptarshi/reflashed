@@ -115,6 +115,15 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
     .poll(() => player.evaluate((one) => (one as ReflashedPlayer).state), { timeout: 30_000 })
     .toBe('running');
 
+  // the visitor's own file plays in the same window
+  await page.locator('input[type=file]').setInputFiles('tests/movies/hover.swf');
+  await expect
+    .poll(() => player.evaluate((one) => (one as ReflashedPlayer).swfUrl), { timeout: 30_000 })
+    .toBe('file:///hover.swf');
+  await expect
+    .poll(() => player.evaluate((one) => (one as ReflashedPlayer).state), { timeout: 30_000 })
+    .toBe('running');
+
   // the window takes a movie's shape, within the column
   await player.evaluate((one) =>
     one.dispatchEvent(new CustomEvent('loadedmetadata', { detail: { w: 300, h: 400 } })),
