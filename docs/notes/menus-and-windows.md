@@ -133,8 +133,10 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   orb as water, the ring's light turns, and rings of light grow out from behind it: under the tint, and not seen through
   the orb (a black disc is behind the water). All sizes are container units, so the orb is whole from 16 x 16 on; the
   text is beside it in banners, below it in larger movies (the two are centred together, and the pulses start from the
-  orb wherever that puts it), and only a tooltip where there is no room. The text is on a card, for when a ring goes by,
-  and while loading its second line is never empty (bytes, else the percentage), so nothing jumps.
+  orb wherever that puts it), and only a tooltip where there is no room. The text is on a pane of Aero glass, for when a
+  ring goes by, and while loading its second line is never empty (bytes, else the percentage), so nothing jumps.
+- **No file names** on the screens or in `reflashed-progress` messages: the movie is "Flash movie", and an error's
+  leading path is cut (the console and `reflashed-state` keep it).
 - **The water** rises with a `translateY` and has two waves on it (`art/wave.svg`, twice as wide as the orb, sliding by
   one of its halves), so it moves while the player's start blocks the page.
 - **The glyphs were moved in the art**: the play triangle 1.6 of 77 to the left (between centring its box and its

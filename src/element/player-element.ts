@@ -26,7 +26,14 @@ import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './options/
 import { playerOptions } from './options/player-options';
 import css from './player-element.css';
 import { assetUrl, isStarting, loadGlSignatures, loadPlayerScript, loadWasm, startInTurn } from './runtime';
-import { advance, describeLoading, type Loading, type LoadingStage, newLoading } from './screen/loading';
+import {
+  advance,
+  describeLoading,
+  type Loading,
+  type LoadingStage,
+  MOVIE_LABEL,
+  newLoading,
+} from './screen/loading';
 import { Overlay } from './screen/overlay';
 import { describeDownload, formatSize } from './screen/start-screen';
 import { ElementSize, PLACEHOLDER, type View } from './size/element-size';
@@ -276,7 +283,8 @@ export class ReflashedPlayer extends FlashPluginElement {
     const message = (error as Error)?.message || String(error);
     this._set('error', message);
     this._load = null;
-    this._screen.show('err', 'Flash content failed to load: ' + message);
+    // the screen names no files: a failed request's message starts with the movie's path
+    this._screen.show('err', 'Flash content failed to load: ' + message.replace(/^\/\S*: /, ''));
     logError(error);
   }
 
@@ -333,7 +341,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     load.stage = stage || load.stage;
 
     advance(load);
-    const [message, download] = describeLoading(load, this._file?.title || 'the movie');
+    const [message, download] = describeLoading(load);
 
     this.dispatchEvent(
       new CustomEvent('reflashed-progress', {
@@ -516,10 +524,9 @@ export class ReflashedPlayer extends FlashPluginElement {
   private async _waitForClick(size: number) {
     this._set('ready', 'click to play');
 
-    const file = this._file!;
     const swf = this.swfSize;
     const facts = ['Click to play', formatSize(size), swf && `${swf.w} × ${swf.h}`];
-    this._screen.show('play', file.title || file.name, facts.filter(Boolean).join(' · '));
+    this._screen.show('play', MOVIE_LABEL, facts.filter(Boolean).join(' · '));
     await new Promise((resolve) => this.ov.addEventListener('click', resolve, { once: true }));
   }
 

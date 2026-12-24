@@ -3,7 +3,7 @@
 import { extension } from '../options/config';
 import type { ReflashedPlayer } from '../player-element';
 import type { Download } from '../runtime';
-import { movieNames, readBody, request, rewriteAddress } from './request';
+import { movieName, readBody, request, rewriteAddress } from './request';
 
 /** The bytes of a movie; `url`: where they came from (loaderInfo.url, the SharedObjects' folder). */
 export interface MovieBytes {
@@ -24,8 +24,6 @@ export class MovieFile {
   bytes: Uint8Array | null = null;
   /** For the player's file system. */
   name = '';
-  /** For the visitor. */
-  title = '';
   /** Where it is from, if that is known. */
   url: string | null = null;
   /** Where the same bytes can be had again. */
@@ -38,11 +36,10 @@ export class MovieFile {
     if (isBytes(source)) {
       file.bytes = source.bytes;
       file.name = source.name || 'movie.swf';
-      file.title = source.name || '';
       file.url = source.url ? new URL(source.url, location.href).href : null;
     } else {
       const url = new URL(source, location.href);
-      Object.assign(file, movieNames(url));
+      file.name = movieName(url);
       file.url = url.href;
     }
 

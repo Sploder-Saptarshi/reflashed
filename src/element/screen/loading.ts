@@ -3,6 +3,9 @@
 import { type Download, newDownload, wasmDownload } from '../runtime';
 import { downloadedPart } from './start-screen';
 
+/** What the screens call a movie: never by its file's name. */
+export const MOVIE_LABEL = 'Flash movie';
+
 export type LoadingStage = '' | 'wait' | 'player' | 'start';
 
 export interface Loading {
@@ -23,17 +26,17 @@ export function advance(load: Loading): void {
 }
 
 /** What it waits for, and the download if that is one. */
-export function describeLoading({ stage, movie }: Loading, title: string): [string, Download?] {
+export function describeLoading({ stage, movie }: Loading): [string, Download?] {
   if (stage === 'wait') {
     return ['Waiting for another movie'];
   }
 
   if (stage === 'start') {
-    return ['Starting ' + title];
+    return ['Starting ' + MOVIE_LABEL];
   }
 
   if (!movie.done) {
-    return ['Downloading ' + title, movie];
+    return ['Downloading ' + MOVIE_LABEL, movie];
   }
 
   if (!wasmDownload.done && wasmDownload.loaded && downloadedPart(wasmDownload) < 1) {

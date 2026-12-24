@@ -143,7 +143,8 @@ canvas {
   flex: none;
   position: relative;
 }
-/* a card of its own: the text reads the same whatever goes by behind it */
+/* A pane of Aero glass: a dark tint so the text reads over anything, a shine that ends half way down, a light rim
+   inside a dark one. */
 .txt {
   display: none;
   box-sizing: border-box;
@@ -152,11 +153,24 @@ canvas {
   min-width: 0;
   min-height: 0;
   max-width: 100%;
-  padding: 6px 14px;
-  border: 1px solid rgba(160, 255, 190, 0.2);
-  border-radius: 10px;
-  background: rgba(7, 13, 10, 0.9);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  padding: 7px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.8);
+  border-radius: 7px;
+  background:
+    linear-gradient(
+      rgba(255, 255, 255, 0.3),
+      rgba(255, 255, 255, 0.12) 49%,
+      rgba(0, 0, 0, 0.12) 50%,
+      rgba(110, 255, 150, 0.14)
+    ),
+    rgba(12, 34, 22, 0.78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+    0 5px 18px rgba(0, 0, 0, 0.55),
+    0 0 12px rgba(90, 255, 140, 0.16);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   text-align: center;
 }
 .t,
@@ -171,7 +185,7 @@ canvas {
 }
 .d {
   font-size: 12px;
-  color: #c3dccb;
+  color: #e2f4e8;
   font-variant-numeric: tabular-nums;
 }
 .d:empty {

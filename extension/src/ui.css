@@ -260,63 +260,63 @@ input[type='checkbox']:checked:enabled:active::after {
   .live input[type='checkbox'],
   .live input[type='checkbox']::before,
   .live input[type='checkbox']::after,
-  .live .theme svg,
-  .live .theme svg * {
+  .live .theme .mark,
+  .live .theme img {
     transition: none !important;
   }
 }
-/* The theme switch: a sun on its knob, which the knob carries across and turns into a crescent moon. */
+/* The theme switch: the same, in yellow that blue flows into, with a sun that rides the knob and turns into a moon. */
 .theme {
   position: relative;
   flex: none;
   display: flex;
 }
-.theme svg {
+.theme input[type='checkbox'] {
+  background-image: url(ui/toggle_yellow.svg);
+}
+.theme input[type='checkbox']::before {
+  background-image: url(ui/toggle_blue.svg);
+}
+.theme input[type='checkbox']::after {
+  border: 0;
+  background: url(ui/knob_basic.svg) center / 100% 100% no-repeat;
+}
+.theme .mark {
   position: absolute;
   top: 3px;
   left: 3px;
   width: 17px;
   height: 17px;
   pointer-events: none;
-  fill: #e8930c;
-  stroke: #e8930c;
 }
-.theme .rays {
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  transform-origin: 8.5px 8.5px;
+.theme img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-.theme .disc {
-  stroke: none;
-  transform-origin: 8.5px 8.5px;
+.theme .moon {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
 }
-.theme .bite {
-  fill: #000;
-  stroke: none;
-  transform: translate(9px, -9px);
-}
-.theme :checked ~ svg {
+.theme :checked ~ .mark {
   transform: translateX(17px);
-  fill: #2f4a78;
-  stroke: #2f4a78;
 }
-.theme :checked ~ svg .rays {
-  transform: rotate(90deg) scale(0);
+.theme :checked ~ .mark .sun {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.4);
 }
-.theme :checked ~ svg .disc {
-  transform: scale(1.6);
-}
-.theme :checked ~ svg .bite {
+.theme :checked ~ .mark .moon {
+  opacity: 1;
   transform: none;
 }
-.live .theme svg {
-  transition:
-    transform 0.34s cubic-bezier(0.45, 0, 0.3, 1.35),
-    fill 0.3s,
-    stroke 0.3s;
+.live .theme .mark {
+  transition: transform 0.34s cubic-bezier(0.45, 0, 0.3, 1.35);
 }
-.live .theme svg * {
-  transition: transform 0.34s cubic-bezier(0.3, 0.7, 0.3, 1);
+.live .theme img {
+  transition:
+    transform 0.34s cubic-bezier(0.3, 0.7, 0.3, 1),
+    opacity 0.26s;
 }
 input:disabled {
   opacity: 0.45;

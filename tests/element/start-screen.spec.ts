@@ -149,7 +149,7 @@ test('the play button', async ({ page }) => {
   expect(await checkLayout(page), 'text where it fits').toEqual([6, 7, 8, 9, 10, 11]);
 
   const text = await page.evaluate(() => window.players.at(-1)!.ov.querySelector('.txt')!.textContent);
-  expect(text).toMatch(/^A long movie name & more\.swfClick to play · 30\d KB · 200 × 100$/);
+  expect(text, 'no file name').toMatch(/^Flash movieClick to play · 30\d KB · 200 × 100$/);
 });
 
 test('an error', async ({ page }) => {
@@ -212,7 +212,7 @@ test('the progress', async ({ page }) => {
   expect(levels, 'and never falls').toEqual([...levels].sort((a, b) => b - a));
   expect(levels.at(-1), 'as high as the progress').toBeCloseTo((1 - fractions.at(-1)!) * 100, 0);
 
-  const ofMovie = progress.filter(({ message }) => message.startsWith('Downloading A long'));
+  const ofMovie = progress.filter(({ message }) => message === 'Downloading Flash movie');
   expect(ofMovie.length).toBeGreaterThan(5);
   for (const { loaded, total } of ofMovie) {
     expect(!loaded || total! > 300_000).toBe(true);
@@ -222,7 +222,7 @@ test('the progress', async ({ page }) => {
     expect(total).toBeGreaterThan(1e7);
   }
 
-  expect(progress.at(-1)!.message).toMatch(/^Starting A long/);
+  expect(progress.at(-1)!.message).toBe('Starting Flash movie');
   expect(await page.evaluate(() => window.players[0].ov.hidden)).toBe(true);
 });
 
@@ -274,6 +274,7 @@ test.describe('showLoading: false', () => {
     await addPlayer(page, '/nothing.swf', { autoplay: 'on', showLoading: false });
     await waitForState(page, 'error');
     await expect.poll(screen).toMatch(/failed to load/);
+    expect(await screen(), 'no file name').not.toContain('nothing');
   });
 });
 
