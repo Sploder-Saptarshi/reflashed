@@ -110,11 +110,17 @@ installation.
   of its own, which WebDriver dismisses, and Tampermonkey then takes the request as refused: the test presses "Always
   allow". On the page with its own Ruffle it starts the script too late so often that 4 of 15 runs lost all six tries
   (below), so that test fails there now and then.
-- **A manager may start the script too late.** Violentmonkey did once in Firefox, on a busy machine: the page's own
-  Ruffle had already put its elements in, and `RufflePlayer.invoked` comes too late then. Ruffle then plays the movie,
-  which is left so: taking a running movie away would lose its state. The extension's scripts run before any of the
-  page's.
+- **A manager may start the script too late.** Violentmonkey did once in Firefox, on a busy machine, and Userscripts
+  does as a rule: the page's own Ruffle has already put its elements in, and `RufflePlayer.invoked` comes too late. The
+  player then turns `ruffle-object` and `ruffle-embed` back into what they replaced (`page-content.ts`), and the movie
+  starts again in ours; Ruffle goes on replacing elements that are added later, which are taken back the same way. A
+  player that the page's script made with `createPlayer` stays Ruffle's: the page holds it. The extension's scripts run
+  before any of the page's.
 - An error in the extension's frame for such pages left the player without a word; it shows now.
+- **No `@inject-into`.** `auto` in the header broke every test with Tampermonkey 5.5.1 in Firefox ("Permission denied to
+  access object" on pages), which `page` or no line does not; `page` breaks Userscripts. Run the manager tests with the
+  real managers (`TAMPERMONKEY`, `VIOLENTMONKEY`, `GREASEMONKEY`: their `.xpi` from addons.mozilla.org) after any change
+  of the header: the stand-ins do not see it.
 - **Userscripts (Safari)**, by its source: `@inject-into page` strips every GM function, and `auto` with grants means a
   content world (`userscript/world.ts` then enters the page with a `<script>`). It has no `unsafeWindow`, `GM_getValue`
   or `anonymous`, and calls `finalUrl` `responseURL`. Its requests are `XMLHttpRequest` without credentials, which by
