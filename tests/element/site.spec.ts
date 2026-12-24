@@ -1,5 +1,6 @@
 // The site as people get it: build/site (`npm run build:site`), served by its own serve.py.
 
+import { execFileSync } from 'node:child_process';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
@@ -114,6 +115,9 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
   await expect
     .poll(() => player.evaluate((one) => (one as ReflashedPlayer).state), { timeout: 30_000 })
     .toBe('running');
+
+  // a file of the repository, which its ignored zips are not
+  expect(execFileSync('git', ['ls-files', 'site/downloads'], { encoding: 'utf8' })).toContain('branding.zip');
 
   // the visitor's own file plays in the same window
   await page.locator('input[type=file]').setInputFiles('tests/movies/hover.swf');
