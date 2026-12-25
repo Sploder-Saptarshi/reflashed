@@ -326,7 +326,7 @@ figcaption {
   gap: 5px;
 }
 /* the red close button lets a little of the glass through (src/windows/windows.css) */
-.demo.win7 .title-bar .title-bar-controls button.is-close[aria-label]:before {
+.demo.win7 .title-bar .title-bar-controls button.is-close[aria-label] {
   opacity: 0.88;
 }
 /* Windows 7's glow behind a caption: a soft-edged rectangle (src/windows/windows.css) */

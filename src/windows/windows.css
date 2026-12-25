@@ -215,7 +215,7 @@
   border-color: transparent;
 } /* a caption of 22 pixels under the 8 of the frame */
 /* Windows 7's red close button lets a little of the glass through */
-.flash-window.win7 .window.active > .title-bar .title-bar-controls button.is-close:before {
+.flash-window.win7 .window.active > .title-bar .title-bar-controls button.is-close {
   opacity: 0.88;
 }
 /* The glow behind a caption is a soft-edged rectangle, at most some 60% white, not an outline of the letters as
