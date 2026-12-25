@@ -2,7 +2,10 @@
 // places it in the function table.
 #include "method-compiler.h"
 
-extern "C" int host_jit_compile(const uint8_t *bytes, int len);
+// Instantiates `shared`, when there is one, with `constants` for its table, and takes `bytes` for the module
+// of many methods that replaces it later
+extern "C" int host_jit_compile(const uint8_t *bytes, int len, const uint8_t *shared, int sharedLen,
+                                const uint8_t *constants);
 uint32_t reflashed_jit_wstats[4];
 
 namespace {
@@ -17,6 +20,9 @@ struct Sig {
 // The call signatures of every method compiled so far, in order of first use. All modules number their types
 // alike (T_* first, then these), so the page can put the bodies of many modules into one without rewriting
 // them (src/player/host/engine/wasm-merge.ts).
+// Larger methods seldom have the shape of another
+const uint32_t MAX_SHARED_BYTES = 4096;
+
 enum { T_FN_I32, T_FN_F64, T_TAG, T_SIGS };
 
 Sig *allSigs;
@@ -111,11 +117,15 @@ void MethodCompiler::writeModule(WasmBytes &m) {
   static const uint8_t table[] = {0x01, 0x70 /* funcref */, 0, 0};
   static const uint8_t stackPointer[] = {0x03, I32, 1 /* mutable */};
   static const uint8_t longjmp[] = {0x04, 0, T_TAG};
-  imports.u(4);
+  static const uint8_t constantsAt[] = {0x03, I32, 0 /* not mutable */};
+  imports.u(shared ? 5 : 4);
   addImport(imports, "m", memory, sizeof memory);
   addImport(imports, "t", table, sizeof table);
   addImport(imports, "sp", stackPointer, sizeof stackPointer);
   addImport(imports, "lj", longjmp, sizeof longjmp);
+  if (shared) {
+    addImport(imports, "k", constantsAt, sizeof constantsAt);
+  }
   m.section(IMPORTS, imports);
 
   WasmBytes functions;
@@ -174,7 +184,18 @@ GprMethodProc reflashed_jit_assemble(Fragment *frag, MethodInfo *info, Allocator
   WasmBytes module;
   method.writeModule(module);
   reflashed_jit_wstats[0] += module.n;
-  int entry = host_jit_compile(module.p, (int)module.n);
+  WasmBytes shared;
+  if (module.n <= MAX_SHARED_BYTES) {
+    method.shared = true;
+    method.code.n = 0;
+    method.writeBody();
+    method.writeModule(shared);
+  }
+  int entry = host_jit_compile(module.p, (int)module.n, shared.p, (int)shared.n, method.constants.p);
+  if (shared.n) {
+    method.constants.p =
+        NULL;  // the compiled code reads it as long as it exists, which is as long as the player
+  }
   if (entry <= 0) {
     reflashed_jit_wstats[3]++;
     return NULL;

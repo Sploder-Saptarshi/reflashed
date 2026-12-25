@@ -127,6 +127,10 @@ struct MethodCompiler {
   bool returns;  // has a return at all
   uint32_t nI32, nF64;  // value locals (after the fixed ones)
   WasmBytes code;
+  // A shared module is one for all methods of a shape: what tells them apart, large constants and the offsets
+  // of fields, is in a table in memory (`constants`), whose address the module imports.
+  bool shared;
+  WasmBytes constants;
   bool ok;
   const char *why;
 
@@ -137,7 +141,7 @@ struct MethodCompiler {
 
   MethodCompiler(Allocator &a)
       : alloc(a), ins(NULL), nins(0), idx(a, 4096), nblocks(0), frameSize(0), nsigs(0), setjmpPos(-1),
-        resumeBlock(-1), fnRet(I32), returns(false), nI32(0), nF64(0), ok(true), why(NULL) {}
+        resumeBlock(-1), fnRet(I32), returns(false), nI32(0), nF64(0), shared(false), ok(true), why(NULL) {}
 
   ~MethodCompiler() { free(ins); }
 
@@ -169,8 +173,7 @@ private:
   // push the value of LIR instruction i
   void get(LIns *i) {
     if (i->isImmI()) {
-      code.b(I32_CONST);
-      code.s(i->immI());
+      i32c(i->immI());
       return;
     }
     if (i->isImmD()) {
@@ -182,15 +185,13 @@ private:
     int32_t p = pos(i);
     if (i->isop(LIR_allocp)) {
       lget(L_FRAME);
-      code.b(I32_CONST);
-      code.s(allocOff[p]);
+      i32c(allocOff[p]);
       code.b(I32_ADD);
       return;
     }
     if (loc[p] < 0) {
       fail("value without local");
-      code.b(I32_CONST);
-      code.s(0);
+      i32c(0);
       return;
     }
     code.b(LOCAL_GET);
@@ -221,8 +222,22 @@ private:
   }
 
   void i32c(int32_t v) {
+    if (shared && (v >= 4096 || v < -4096)) {
+      lift(v);
+      return;
+    }
     code.b(I32_CONST);
     code.s(v);
+  }
+
+  // push a constant from the shared module's table
+  void lift(int32_t v) {
+    code.b(GLOBAL_GET);
+    code.u(1);
+    code.b(I32_LOAD);
+    code.u(2);
+    code.u(constants.n);
+    constants.bytes(&v, 4);
   }
 
   // address operand + memarg for a load/store with displacement d
@@ -232,12 +247,22 @@ private:
   }
 
   void addr(LIns *base, int32_t &d) {
-    get(base);
-    if (d < 0) {
-      i32c(d);
-      code.b(I32_ADD);
-      d = 0;
+    // in the frame: all of it goes into the offset
+    if (base->isop(LIR_allocp) && d + allocOff[pos(base)] >= 0) {
+      d += allocOff[pos(base)];
+      lget(L_FRAME);
+      return;
     }
+    get(base);
+    if (shared && d) {
+      lift(d);
+    } else if (d < 0) {
+      i32c(d);
+    } else {
+      return;
+    }
+    code.b(I32_ADD);
+    d = 0;
   }
 
   // depth of branch target block j from code of block cur (we are inside $B[cur+1..n-1], try, loop)

@@ -52,7 +52,8 @@ iOS does not allow compiling at run time, so AIR for iOS only has an interpreter
 the compiler's front end, which turns a method into LIR, a simple machine language. The back end (`wasm-backend.cpp`,
 `method-*.cpp`) makes a WebAssembly function of that, and the page (`src/player/host/engine/jit.ts`) compiles it and
 puts it into the player's function table. That happens when a method is first called; what the compiler cannot take runs
-in AIR's interpreter.
+in AIR's interpreter. Methods of the same shape start out sharing one compiled module, and are later compiled again in
+batches, many to a module (compiling a module has a fixed cost, and browsers have room for only so many).
 
 avmplus is older than AIR 32. `avmplus/air32.patch` changes its classes to AIR's layouts; `avmplus/checks/` checks that.
 

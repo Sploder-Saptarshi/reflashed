@@ -112,6 +112,22 @@ which is how CodegenLIR keeps one across a loop, as nanojit's `arReserve` and `a
 slot goes with its wasm local. An allocp whose address is stored, or used in arithmetic, keeps its own place. Smaller
 frames also let recursion go deeper.
 
+**Making the browser compile less.** When SSF2 first punches, some 470 small methods are compiled, and nearly all the
+time the browser takes is a fixed cost for each module: about 50 µs, where another instance of a module it has costs 2
+µs, and 474 empty modules take as long as most of the real ones. Methods of one shape differ only in large constants
+(addresses of traits and names, functions) and in the offsets of fields. So the back end writes a small method twice:
+the module of its own, and a shared one that reads those values from a table in memory, whose address it imports
+(`host_jit_compile` gets both, and the page keeps the shared modules by their bytes). The 474 have some 170 shapes by
+constants and load offsets, fewer with store offsets; compiling them took 10 ms instead of 27 in Chromium and 13 instead
+of 23 in Firefox 140, measured with a rewriter in JavaScript. The shared code is a little slower (loads for constants),
+so the batch is made of the modules of their own, and one that stays unfilled for a second is merged as it is: every
+method ends up with the code it had before. The merged module is compiled in the background.
+
+One imported global for the table's address is faster to compile than one for each constant (10 ms against 14). Leaving
+the unused signatures out of the type section gains nothing, and rewriting the bytes in JavaScript cost more than it
+saved. An access to a `LIR_allocp` now has the whole address in its offset. SSF2's load spends some 84 ms in the compile
+step instead of 132.
+
 ## Pointers the collector must see
 
 MMgc finds pointers by scanning the stack, and what wasm keeps in locals is not there. `GcSpill.cpp` therefore stores

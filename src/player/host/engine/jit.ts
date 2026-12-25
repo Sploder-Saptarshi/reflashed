@@ -11,58 +11,139 @@ import { mergeModules } from './wasm-merge';
 const BATCH_METHODS = 256;
 const BATCH_BYTES = 4 << 20;
 
+// Compiling a module costs a browser some 50 µs however small it is, and another instance of one that it has some
+// 2 µs. So a small method comes with a second module, the same for all methods of its shape (their large constants and
+// field offsets are in a table in memory), which is compiled once and instantiated for each. The module of its own is
+// compiled only with its batch; a batch that stays unfilled for IDLE_MS is merged as it is.
+const SHAPES = 2000;
+const IDLE_MS = 1000;
+
 export function createJit({ memory, options, log }: HostContext) {
   /** n: methods compiled; modules: how many there are of them now. */
   const stats = { n: 0, rejected: 0, merged: 0, modules: 0 };
   let batch: { index: number; bytes: Uint8Array<ArrayBuffer> }[] = [];
   let batchBytes = 0;
 
-  const instantiate = (bytes: Uint8Array<ArrayBuffer>) => {
+  /** The modules that methods share, by their bytes. */
+  const shapes = new Map<string, WebAssembly.Module>();
+  let timer = 0;
+  let compiled = 0;
+
+  const compileModule = (bytes: Uint8Array<ArrayBuffer>) =>
+    options.compile ? options.compile(bytes) : new WebAssembly.Module(bytes);
+
+  /** `k`: the address of a shared module's constants. */
+  const instantiate = (module: WebAssembly.Module, k?: number) => {
     const { memory: m, __indirect_function_table: t, __stack_pointer: sp, __c_longjmp: lj } = memory.exports;
-    const module = options.compile ? options.compile(bytes) : new WebAssembly.Module(bytes);
 
     // TypeScript's types do not know that a tag can be imported
-    const imports = { e: { m, t, sp, lj } } as unknown as WebAssembly.Imports;
+    const imports = { e: { m, t, sp, lj, k } } as unknown as WebAssembly.Imports;
     return new WebAssembly.Instance(module, imports).exports;
   };
 
-  const mergeBatch = () => {
+  const sharedModule = (bytes: Uint8Array<ArrayBuffer>) => {
+    const key = String.fromCharCode(...bytes);
+    let module = shapes.get(key);
+    if (!module) {
+      if (shapes.size >= SHAPES) {
+        shapes.clear();
+      }
+      module = compileModule(bytes);
+      shapes.set(key, module);
+    }
+
+    return module;
+  };
+
+  // A batch is compiled in the background: its methods have their code already. A page whose Content-Security-Policy
+  // forbids that has options.compile do it in place.
+  let inPlace = false;
+  const compileInBackground = async (bytes: Uint8Array<ArrayBuffer>) => {
+    if (!inPlace) {
+      try {
+        return await WebAssembly.compile(bytes);
+      } catch {
+        inPlace = true;
+      }
+    }
+
+    return compileModule(bytes);
+  };
+
+  /** `now`: before this returns, for the room that the single modules take. */
+  const mergeBatch = (now = false) => {
     const methods = batch;
     batch = [];
     batchBytes = 0;
-    if (methods.length < 2) {
+    if (!methods.length) {
       return;
     }
 
-    try {
-      const merged = instantiate(mergeModules(methods.map(({ bytes }) => bytes)));
+    const failed = (e: unknown) =>
+      log(`[jit] merging ${methods.length} methods failed, they keep their own modules: ${errorMessage(e)}`);
+    const replace = (module: WebAssembly.Module) => {
+      const merged = instantiate(module);
       methods.forEach(({ index }, i) => memory.exports.__indirect_function_table.set(index, merged['f' + i]));
       stats.merged += methods.length;
       stats.modules -= methods.length - 1;
+    };
+
+    try {
+      const bytes = mergeModules(methods.map(({ bytes }) => bytes));
+      if (now) {
+        replace(compileModule(bytes));
+      } else {
+        compileInBackground(bytes).then(replace).catch(failed);
+      }
     } catch (e) {
-      log(`[jit] merging ${methods.length} methods failed, they keep their own modules: ${errorMessage(e)}`);
+      failed(e);
     }
   };
 
-  const compile = (bytes: Uint8Array<ArrayBuffer>) => {
+  const mergeWhenIdle = () => {
+    timer = 0;
+    if (stats.n === compiled) {
+      mergeBatch();
+    } else if (batch.length) {
+      compiled = stats.n;
+      timer = window.setTimeout(mergeWhenIdle, IDLE_MS);
+    }
+  };
+
+  const compile = (
+    bytes: Uint8Array<ArrayBuffer>,
+    shared: Uint8Array<ArrayBuffer> | null,
+    constants: number,
+  ) => {
+    const make = () =>
+      shared ? instantiate(sharedModule(shared), constants).f : instantiate(compileModule(bytes)).f;
+
     try {
-      return instantiate(bytes).f;
+      return make();
     } catch (e) {
-      if (batch.length < 2) {
+      if (!batch.length) {
         throw e;
       }
 
       // out of room, perhaps: again with fewer modules
-      mergeBatch();
-      return instantiate(bytes).f;
+      shapes.clear();
+      mergeBatch(true);
+      return make();
     }
   };
 
   const imports: HostImports = {
-    host_jit_compile: (at: number, length: number) => {
+    host_jit_compile: (
+      at: number,
+      length: number,
+      sharedAt: number,
+      sharedLength: number,
+      constants: number,
+    ) => {
       try {
         const bytes = memory.copy(at, length);
-        const method = compile(bytes);
+        const shared = sharedLength ? memory.copy(sharedAt, sharedLength) : null;
+        const method = compile(bytes, shared, constants);
         const index = memory.exports.__indirect_function_table.grow(1);
 
         memory.exports.__indirect_function_table.set(index, method);
@@ -73,6 +154,9 @@ export function createJit({ memory, options, log }: HostContext) {
         batchBytes += length;
         if (batch.length >= BATCH_METHODS || batchBytes >= BATCH_BYTES) {
           mergeBatch();
+        } else if (!timer) {
+          compiled = stats.n;
+          timer = window.setTimeout(mergeWhenIdle, IDLE_MS);
         }
 
         return index;
