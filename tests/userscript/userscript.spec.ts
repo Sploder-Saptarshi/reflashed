@@ -85,6 +85,44 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       await tab.close();
     });
 
+    for (const [system, notice] of [
+      ['another system', '<div class="flash-unsupported"><h3>This content uses Adobe Flash</h3></div>'],
+      ['Windows', '<div><a href="newgroundsplayer:1__1">Launch In Newgrounds Player</a></div><p>Flash</p>'],
+    ]) {
+      test(`Newgrounds' notice on ${system} becomes the game`, async () => {
+        test.skip(!!variable, 'the stand-in only');
+        const { context } = browser as PlaywrightBrowser;
+        // a stand-in for their page: the notice comes with a click, and the answer is what their Player is told
+        const site = 'https://www.newgrounds.com/portal/';
+        const page = `<!doctype html><div id="embed_sizer"><button>Play Game</button></div>
+          <script>document.querySelector('button').onclick = () =>
+            (document.getElementById('embed_sizer').innerHTML = ${JSON.stringify(notice)});</script>`;
+        // their upload server, which lets any page read
+        const swf = 'https://uploads.ungrounded.net/0/1_game.swf';
+        const bytes = Buffer.from(await (await fetch(sites.server.url('/movies/pageapi.swf'))).arrayBuffer());
+        const headers = { 'access-control-allow-origin': '*' };
+        await context.route(swf, (route) => route.fulfill({ body: bytes, headers }));
+        const meta = { id: 1, swf, width: '320', height: '240' };
+        await context.route(site + 'view/1', (route) =>
+          route.fulfill({ contentType: 'text/html', body: page }),
+        );
+        await context.route(site + 'swf-player-meta/1', (route) => route.fulfill({ json: meta }));
+        const tab = await context.newPage();
+        await tab.goto(site + 'view/1');
+        await tab.click('button');
+        const movie = tab.locator('#game_drop');
+        // the player itself comes first
+        const state = () => movie.evaluate((el) => (el as MovieElement).state);
+        await expect.poll(state, { timeout: 30_000 }).toBe('running');
+        await expect(movie).toHaveCSS('width', '320px');
+        await tab.close();
+        // its own routes only: the stand-in has one too
+        for (const route of [site + 'view/1', site + 'swf-player-meta/1', swf]) {
+          await context.unroute(route);
+        }
+      });
+    }
+
     test('the settings page holds for every site', async () => {
       test.skip(!!variable, 'the stand-in only');
       const { context } = browser as PlaywrightBrowser;

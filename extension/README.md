@@ -47,4 +47,7 @@ not the extension's.
 page. Firefox does not let modules pass, so there the movie plays in a frame of `player.html`, without
 ExternalInterface. Chrome 95 to 111 does the same.
 
+**Newgrounds.** Its games that need the Newgrounds Player for Windows play on their own pages: press Play Game
+([notes](../docs/notes/browsers-and-extension.md)). The userscript does the same.
+
 Excluded sites are Ruffle's own list. Tests: `tests/extension`.

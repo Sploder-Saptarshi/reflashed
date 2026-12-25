@@ -3,6 +3,7 @@
 import { config, extension, FLASH_MIME, logError, Reflashed, TAG } from '../options/config';
 import { cssSize, HTML_PARAMS, type HtmlParams } from '../options/html-params';
 import { definePlayer, type ReflashedPlayer } from '../player-element';
+import { NEWGROUNDS_NOTICE, onNewgrounds, takeNewgrounds } from './newgrounds';
 
 const FLASH_CLASS_ID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000';
 
@@ -215,6 +216,11 @@ export function scan(root: ParentNode = document): void {
   }
 
   takeBack(root);
+  // the extension and the userscript only: Newgrounds' own site
+  if (extension && onNewgrounds) {
+    takeNewgrounds();
+  }
+
   for (const el of root.querySelectorAll<HTMLElement>('object,embed')) {
     if (!el.isConnected || !isFlash(el)) {
       continue;
@@ -230,7 +236,7 @@ export function scan(root: ParentNode = document): void {
 
 /** Replaces what is there, and what scripts add later. */
 export function watchPage(): void {
-  const content = 'object,embed,' + RUFFLES;
+  const content = 'object,embed,' + RUFFLES + (extension && onNewgrounds ? ',' + NEWGROUNDS_NOTICE : '');
   const holdsFlash = (node: Node) =>
     node instanceof Element && (node.matches(content) || !!node.querySelector(content));
 
