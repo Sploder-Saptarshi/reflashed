@@ -157,6 +157,28 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
   expect(tall.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
+test('a file dropped on the demo plays, and its traces are in the console', async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  const lines: string[] = [];
+  page.on('console', (message) => lines.push(message.text()));
+  await page.goto(`${address}/demo.html`);
+  const player = page.locator('reflashed-player');
+  await expect(player).toHaveCount(1);
+
+  // dropped on the page, beside the window
+  const bytes = [...(await readFile(fromRoot('tests/movies/drag.swf')))];
+  const data = await page.evaluateHandle((movie) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(movie)], 'drag.swf'));
+    return transfer;
+  }, bytes);
+  await page.dispatchEvent('main', 'dragover', { dataTransfer: data });
+  await page.dispatchEvent('main', 'drop', { dataTransfer: data });
+
+  await expect.poll(() => lines.join('\n'), { timeout: 30_000 }).toContain('ready');
+  expect(await player.evaluate((one) => (one as ReflashedPlayer).swfUrl)).toBe('file:///drag.swf');
+});
+
 test('a page of another site plays with one script tag', async ({ page }) => {
   // a second server, so another origin: the script, the player and its files all come across. (A real one: Chrome holds
   // back what a page made up by page.route asks of this machine.)

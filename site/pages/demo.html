@@ -24,9 +24,10 @@
 <p>Select play to watch a Flash movie run directly in your browser, with no plug-in required.</p>
 <p class="fine">
   <button type="button" class="open">Open your own .swf file</button>
+  or drop it on this page. <code>trace()</code> output goes to the browser's console.
   <input type="file" accept=".swf" hidden />
 </p>
 <script>
-  window.Reflashed = { config: { autoplay: 'off' } };
+  window.Reflashed = { config: { autoplay: 'off', trace: true } };
 </script>
 <script src="reflashed.js"></script>
