@@ -73,6 +73,7 @@ const FRAME_OPTIONS = [
   'scriptSeconds',
   'wheel',
   'gamepad',
+  'windowColor',
   'showLoading',
 ] as const satisfies (keyof ReflashedConfig)[];
 

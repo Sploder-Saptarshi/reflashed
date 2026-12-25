@@ -105,6 +105,8 @@ export interface PlayerOptions {
   wheel?: string;
   /** A pad's buttons as keys: { south: 32, 'dpad-left': 37 } (Ruffle's names, Flash's key codes). */
   gamepad?: Record<string, number>;
+  /** The glass of the About window and the player's other Windows 7 windows, as #rrggbb. */
+  windowColor?: string;
 
   // ---- what the movie may do
   allowScriptAccess?: string;

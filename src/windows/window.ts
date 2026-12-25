@@ -24,11 +24,29 @@ export interface WindowOptions {
   width?: number;
   /** For the style sheet. */
   className?: string;
+  /** The frame's glass, as #rrggbb; none: Windows 7's own blue. */
+  color?: string;
   /** The movie it belongs to: it opens in the middle of it, or else of the page. */
   canvas?: HTMLCanvasElement | null;
   sounds?: SoundSource;
   /** Escape or the X. */
   onCloseClicked: () => void;
+}
+
+/** Windows 7's default window colour, which the style sheet has as measured. */
+const SKY = '#74b8fc';
+
+/** Tints the frame's glass. */
+function tint(frame: HTMLElement, color?: string): void {
+  const digits = /^#([0-9a-f]{6})$/i.exec(color ?? '')?.[1];
+  if (!digits || color!.toLowerCase() === SKY) {
+    return;
+  }
+
+  const rgb = [0, 2, 4].map((at) => parseInt(digits.slice(at, at + 2), 16));
+  frame.style.setProperty('--accent', `rgba(${rgb.join(', ')}, 0.4)`);
+  // where there is no glass (no backdrop-filter): 7.css's own frame in this colour
+  frame.style.setProperty('--w7-w-bg', color!);
 }
 
 export function openWindow(options: WindowOptions) {
@@ -44,6 +62,7 @@ export function openWindow(options: WindowOptions) {
   const frame = find('.window');
   const titleBar = find('.title-bar');
   frame.style.width = width ? width + 'px' : 'auto';
+  tint(frame, options.color);
   find('.title-bar-text').textContent = title;
   find('.window-body').append(content);
   find('.is-close').addEventListener('click', onCloseClicked);

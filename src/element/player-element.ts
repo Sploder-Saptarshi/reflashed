@@ -304,13 +304,19 @@ export class ReflashedPlayer extends FlashPluginElement {
     this.onLog?.(text);
   }
 
-  /** An option: the visitor's, this player's config, its attribute, or the page's config. */
+  /** An option: the visitor's, or else the site's. A site's own window colour comes first unless the visitor says not. */
   option<K extends keyof ReflashedConfig & string>(name: K): ReflashedConfig[K] {
-    const visitors = visitorOptions()[name];
-    if (visitors !== undefined) {
-      return visitors;
+    const chosen = visitorOptions();
+    if (name === 'windowColor' && chosen.siteWindowColor !== false && this._siteOption(name)) {
+      return this._siteOption(name);
     }
 
+    const visitors = chosen[name];
+    return visitors !== undefined ? visitors : this._siteOption(name);
+  }
+
+  /** This player's config, its attribute, or the page's config. */
+  private _siteOption<K extends keyof ReflashedConfig & string>(name: K): ReflashedConfig[K] {
     const own = this.config?.[name];
     if (own !== undefined) {
       return own;

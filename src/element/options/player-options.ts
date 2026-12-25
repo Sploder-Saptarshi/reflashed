@@ -15,6 +15,7 @@ const PASSED_ON = [
   'scriptSeconds',
   'wheel',
   'gamepad',
+  'windowColor',
 ] as const;
 
 export function playerOptions(player: ReflashedPlayer): Partial<PlayerOptions> {

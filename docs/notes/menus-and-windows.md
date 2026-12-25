@@ -224,3 +224,14 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   settings) left a black box. As in Ruffle there is nothing now, the page shows through until the first frame; a
   click-to-play button and errors still show. The About box has the credits in place of the "Compatible with" line,
   above Adobe's text, and a link to reflashed.pages.dev (a new tab).
+
+## Window colour
+
+The `windowColor` option tints the glass of an active window (`--accent`, src/windows/window.ts); the default stays
+7.css's own. The sixteen names and RGB values in the settings are Windows 7's Window Color presets, as OpenGlass's
+`ColorizationPresets.hpp` and komarugram's `glass.go` (measured on Windows) list them. Windows also gives each preset
+its own intensity (alpha 0x52 to 0xA8); we use 0.4 for all, since Aero does not composite it as a plain overlay.
+
+A site's `windowColor` comes before the visitor's by default (`siteWindowColor`), the reverse of every other option: a
+site sets it to match its own looks. "Settings..." is Flash Player's own SWF panel with no Windows frame, so in the
+extension and userscript the colour shows on About.

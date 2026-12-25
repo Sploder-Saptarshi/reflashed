@@ -65,6 +65,7 @@ Three places, the later ones winning:
 | `scriptSeconds`            | `15`                | how long a script may run before Flash's question (ActionScript 1 and 2) or error #1502 (ActionScript 3)                                                                                                                                                                                                                    |
 | `wheel`                    | the movie's         | `'page'`: the wheel also scrolls the page                                                                                                                                                                                                                                                                                   |
 | `gamepad`                  | none                | a pad's buttons as keys: `{ south: 32, 'dpad-left': 37 }` (Ruffle's button names, Flash's key codes)                                                                                                                                                                                                                        |
+| `windowColor`              | Windows 7's blue    | the glass of the About window and the player's other Windows 7 windows, as `'#rrggbb'`                                                                                                                                                                                                                                      |
 | `baseUrl`                  | the page            | what relative addresses in a movie are relative to; see below                                                                                                                                                                                                                                                               |
 | `fonts`                    | built in            | `{ 'Font name': 'address of a TrueType file' }`, for device text; also `_sans`, `_serif` and `_typewriter`                                                                                                                                                                                                                  |
 | `hwVideo`                  | `true`              | the browser's H.264 decoder where it has one                                                                                                                                                                                                                                                                                |
@@ -122,6 +123,7 @@ Adobe's Global Settings was a page of its web site, which is gone. **Global Sett
   camera and microphone, links and the socket proxy; and the sites whose movies stored data, with their size, camera
   answer and a Delete button.
 
-What the visitor chooses there comes before the page's own configuration, from the next load of the page. It is kept in
-`localStorage` under `reflashed.settings:<origin>`. To use a settings page of your own, set
-`globalSettings: () => { ... }`.
+What the visitor chooses there comes before the page's own configuration, from the next load of the page. The one
+exception is the window colour: a site that sets `windowColor` keeps it, unless the visitor chooses to use their own
+there too (the extension's and the userscript's settings). What they choose is kept in `localStorage` under
+`reflashed.settings:<origin>`. To use a settings page of your own, set `globalSettings: () => { ... }`.

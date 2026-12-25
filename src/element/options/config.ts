@@ -54,6 +54,10 @@ export interface ReflashedConfig {
   wheel: string | null;
   /** A pad's buttons as keys: { south: 32, 'dpad-left': 37 ... }. */
   gamepad: Record<string, number> | null;
+  /** The glass of the About window and the player's other Windows 7 windows, as #rrggbb. */
+  windowColor: string | null;
+  /** The visitor's setting only: a site that has a windowColor keeps it. */
+  siteWindowColor: boolean;
   /** The loading screen. The play button and errors show either way. */
   showLoading: boolean;
   /** The base of the movie's relative addresses (default: the page's). */
@@ -149,6 +153,8 @@ const DEFAULTS: ReflashedConfig = {
   scriptSeconds: null,
   wheel: null,
   gamepad: null,
+  windowColor: null,
+  siteWindowColor: true,
   showLoading: true,
   baseUrl: null,
   scriptStuck: 'ask',
