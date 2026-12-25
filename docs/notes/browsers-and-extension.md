@@ -133,16 +133,16 @@ installation.
 ## Newgrounds' games for the Newgrounds Player
 
 Games that Newgrounds does not run with Ruffle are not in their page at all. On Windows the page links to
-`newgroundsplayer:<id>_<key>_1` (the key usually empty); elsewhere it says the game cannot run on this device. The
-Newgrounds Player (1.0.6, disassembled) is a window around Flash's ActiveX control: it takes the address
-`https://www.newgrounds.com/portal/swf-player-meta/<id>` from its string table, with `_<key>` when there is one. The
-answer is JSON with `swf`, `width`, `height`, `title` and `flashVars` (also as
-[NGPlayerNET](https://github.com/InvoxiPlayGames/NGPlayerNET) reads it). The page's script asks the same from the game's
-own page (`src/element/page/newgrounds.ts`), so no user agent has to change, and puts an `<embed>` where the notice was,
-with `base` at the movie's folder, as the Player has no page. Only the extension and the userscript do this: it is not a
-player's business on anyone's own site. The answer for game 430011, from a visitor's browser, has `width` and `height`
-as strings, `swf` on `uploads.ungrounded.net` with a query, and no `flashVars`. The game itself has not been run from
-here (Newgrounds' bot protection refuses our requests): the test uses a stand-in page and answer.
+`newgroundsplayer:<id>` (seen on game 571250) or `newgroundsplayer:<id>_<key>_1` (the key usually empty: 430011);
+elsewhere it says the game cannot run on this device. The Newgrounds Player (1.0.6, disassembled) is a window around
+Flash's ActiveX control: it takes the address `https://www.newgrounds.com/portal/swf-player-meta/<id>` from its string
+table, with `_<key>` when there is one. The answer is JSON with `swf`, `width`, `height`, `title` and `flashVars` (also
+as [NGPlayerNET](https://github.com/InvoxiPlayGames/NGPlayerNET) reads it). The page's script asks the same from the
+game's own page (`src/element/page/newgrounds.ts`), so no user agent has to change, and puts an `<embed>` where the
+notice was, with `base` at the movie's folder, as the Player has no page. Only the extension and the userscript do this:
+it is not a player's business on anyone's own site. The answer for game 430011, from a visitor's browser, has `width`
+and `height` as strings, `swf` on `uploads.ungrounded.net` with a query, and no `flashVars`. The game itself has not
+been run from here (Newgrounds' bot protection refuses our requests): the test uses a stand-in page and answer.
 
 ## A size that changes while the player loads
 

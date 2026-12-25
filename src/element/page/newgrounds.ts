@@ -1,5 +1,5 @@
 // Newgrounds' games that its own page does not run in a browser. It offers them to the Newgrounds Player, a program for
-// Windows, by a link `newgroundsplayer:<id>_<key>_1`, and on other systems says that they cannot run. The program asks
+// Windows, by a link `newgroundsplayer:<id>` or `newgroundsplayer:<id>_<key>_1`, and on other systems says that they cannot run. The program asks
 // /portal/swf-player-meta/ for the movie, and so do we: the answer's movie goes where the notice was, as an <embed>.
 
 import { FLASH_MIME, logError } from '../options/config';
@@ -26,7 +26,8 @@ interface PlayerMeta {
 function gameOf(box: Element): string | null {
   const link = box.querySelector(LINK);
   if (link) {
-    const [, id, key] = /^newgroundsplayer:(\d+)_([^_]*)_1$/.exec(link.getAttribute('href') ?? '') ?? [];
+    const address = link.getAttribute('href') ?? '';
+    const [, id, key] = /^newgroundsplayer:(\d+)(?:_([^_]*)_1)?$/.exec(address) ?? [];
     return id ? id + (key ? '_' + key : '') : null;
   }
 

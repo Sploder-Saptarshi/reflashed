@@ -87,7 +87,11 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
 
     for (const [system, notice] of [
       ['another system', '<div class="flash-unsupported"><h3>This content uses Adobe Flash</h3></div>'],
-      ['Windows', '<div><a href="newgroundsplayer:1__1">Launch In Newgrounds Player</a></div><p>Flash</p>'],
+      [
+        'Windows',
+        '<div class="flash-unsupported"><a href="newgroundsplayer:1">Launch in Newgrounds Player</a></div>',
+      ],
+      ['Windows, the longer link', '<div><a href="newgroundsplayer:1__1">Launch</a></div><p>Flash</p>'],
     ]) {
       test(`Newgrounds' notice on ${system} becomes the game`, async () => {
         test.skip(!!variable, 'the stand-in only');
