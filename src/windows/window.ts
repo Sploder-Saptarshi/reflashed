@@ -45,6 +45,7 @@ function tint(frame: HTMLElement, color?: string): void {
 
   const rgb = [0, 2, 4].map((at) => parseInt(digits.slice(at, at + 2), 16));
   frame.style.setProperty('--accent', `rgba(${rgb.join(', ')}, 0.4)`);
+  frame.style.setProperty('--accent-inactive', `rgba(${rgb.join(', ')}, 0.28)`);
   // where there is no glass (no backdrop-filter): 7.css's own frame in this colour
   frame.style.setProperty('--w7-w-bg', color!);
 }

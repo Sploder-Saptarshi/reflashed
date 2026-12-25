@@ -227,11 +227,24 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 
 ## Window colour
 
-The `windowColor` option tints the glass of an active window (`--accent`, src/windows/window.ts); the default stays
-7.css's own. The sixteen names and RGB values in the settings are Windows 7's Window Color presets, as OpenGlass's
+The `windowColor` option tints the glass of a window (`--accent`, src/windows/window.ts); the default stays Sky. The
+sixteen names and RGB values in the settings are Windows 7's Window Color presets, as OpenGlass's
 `ColorizationPresets.hpp` and komarugram's `glass.go` (measured on Windows) list them. Windows also gives each preset
 its own intensity (alpha 0x52 to 0xA8); we use 0.4 for all, since Aero does not composite it as a plain overlay.
 
 A site's `windowColor` comes before the visitor's by default (`siteWindowColor`), the reverse of every other option: a
 site sets it to match its own looks. "Settings..." is Flash Player's own SWF panel with no Windows frame, so in the
 extension and userscript the colour shows on About.
+
+Inactive windows keep the colour, paler. DWMBlurGlass (`BackdropFactory.cpp`) recreates Aero's inactive glass with 40%
+of the colour balance (0.032), the same afterglow (0.43) and a blur balance of 0.4 x 0.49 + 0.6 (0.70). The CSS values
+are fitted to that at a mid grey behind, as the active ones are; not compared with a recording of Windows.
+
+Caption glow: Windows 7 puts a soft-edged rectangle behind a caption, about 60% white at most, 36% in an inactive window
+(measured on Windows 7 captures and on a screenshot in Delphi Haven's posts on custom title bars, which also say it does
+not follow the letters). 7.css's eight stacked `text-shadow`s outline them and are much whiter; windows.css and the
+site's demo window replace them with a blurred pseudo-element. The site's rule needs `.demo.win7`, as 7.scoped.css loads
+after site.css.
+
+The caption buttons need nothing for the colour: they are translucent, so the glass shows through, as on Windows; the
+active window's close button stays red.

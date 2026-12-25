@@ -63,7 +63,7 @@ export function showDialog(
   close();
   const window = openWindow({
     ...options,
-    color: player?.startOpts.windowColor,
+    color: player?.startOpts?.windowColor,
     canvas: player?.canvas,
     sounds: player?.startOpts,
     onCloseClicked: close,

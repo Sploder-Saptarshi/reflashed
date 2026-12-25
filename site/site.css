@@ -325,6 +325,20 @@ figcaption {
   align-items: center;
   gap: 5px;
 }
+/* Windows 7's glow behind a caption: a soft-edged rectangle (src/windows/windows.css) */
+.demo.win7 .title-bar-text {
+  position: relative;
+  z-index: 0;
+  text-shadow: none;
+}
+.demo.win7 .title-bar-text:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px -14px -3px -6px;
+  background: rgba(255, 255, 255, 0.6);
+  filter: blur(6px);
+}
 .demo .title-bar-text img {
   display: block;
   width: 16px;

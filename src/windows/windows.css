@@ -196,8 +196,12 @@
       var(--shine-x, 0) var(--shine-y, 0),
       0 0;
   }
+  /* an inactive window keeps its colour, paler: more of the picture behind (70%) and less of the colour itself (3%),
+     as DWMBlurGlass recreates Aero */
   .flash-window.win7 .window:not(.active) {
-    --glass: rgba(255, 255, 255, 0.2);
+    --glass: var(--accent-inactive, rgba(0, 120, 250, 0.134));
+    -webkit-backdrop-filter: blur(4px) saturate(0.69) brightness(1.06);
+    backdrop-filter: blur(4px) saturate(0.69) brightness(1.06);
   }
   .flash-window.win7 .window:before {
     content: none;
@@ -210,6 +214,24 @@
   border-width: 1px 0 0;
   border-color: transparent;
 } /* a caption of 22 pixels under the 8 of the frame */
+/* The glow behind a caption is a soft-edged rectangle, at most some 60% white, not an outline of the letters as
+   7.css's text-shadow draws it */
+.flash-window.win7 .window > .title-bar > .title-bar-text {
+  position: relative;
+  z-index: 0;
+  text-shadow: none;
+}
+.flash-window.win7 .window > .title-bar > .title-bar-text:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px -14px -3px -10px;
+  background: rgba(255, 255, 255, 0.6);
+  filter: blur(6px);
+}
+.flash-window.win7 .window:not(.active) > .title-bar > .title-bar-text:before {
+  background: rgba(255, 255, 255, 0.36);
+}
 /* Windows 7 lights the X under the pointer in a window that is not the active one too (7.css does in the active one
    only). The light goes under the :before, which has the X. */
 .flash-window.win7 .window:not(.active) .title-bar-controls button.is-close:before {
