@@ -246,6 +246,17 @@ not follow the letters). 7.css's eight stacked `text-shadow`s outline them and a
 site's demo window replace them with a blurred pseudo-element. The site's rule needs `.demo.win7`, as 7.scoped.css loads
 after site.css.
 
+Nothing of the glow may leave the window, which Windows cannot draw outside of: a `clip-path` on the title's element
+ends it at the title bar (6px of padding left of and below the text). The default Windows 7 theme has `TEXTGLOWSIZE` 12
+for captions, by forum reports of aero.msstyles; no Microsoft page gives it.
+
 The caption buttons are translucent, so the glass shows through, as on Windows. The active window's close button is red
 but not quite opaque: in Windows 7 captures over blue and brown glass its middle differs by up to 25 of 255, so ours has
 7.css's red fill (`--w7-wct_close-bg`) at 0.88 alpha; the white X stays solid.
+
+The same formula against two Windows 7 captures (an orange-brown custom colour over flat green (25,255,6) and grey
+(34,34,34), focused then unfocused): the glass over the two solves to a blurred-background weight of about 0.45 focused
+and 0.76 to 0.8 unfocused, and a colour balance about 0.35 falling to 0.14, the 40% of `BackdropFactory.cpp`. So the
+formula holds for custom colours; our CSS only approximates it. Calculated, not rendered, for that colour: focused
+(123,167,41) over green and (94,60,19) over grey against Windows' (132,186,3) and (87,59,15); unfocused (110,207,48) and
+(79,55,26) against (105,251,5) and (63,48,26).
