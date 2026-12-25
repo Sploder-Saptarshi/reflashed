@@ -246,5 +246,6 @@ not follow the letters). 7.css's eight stacked `text-shadow`s outline them and a
 site's demo window replace them with a blurred pseudo-element. The site's rule needs `.demo.win7`, as 7.scoped.css loads
 after site.css.
 
-The caption buttons need nothing for the colour: they are translucent, so the glass shows through, as on Windows; the
-active window's close button stays red.
+The caption buttons are translucent, so the glass shows through, as on Windows. The active window's close button is red
+but not quite opaque: in Windows 7 captures over blue and brown glass its middle differs by up to 25 of 255, so ours is
+drawn at 0.88.
