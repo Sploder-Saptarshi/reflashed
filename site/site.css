@@ -311,6 +311,24 @@ figcaption {
 .demo.win7 {
   --w7-w-bg: #2fb45c;
 }
+/* composited as Windows 7 does it (src/windows/glass.ts), not as 7.css layers it. These come near the formula where
+   backdrop-filter takes no SVG filter; with one, site.ts sets the class "aero" */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .demo.win7 .window.glass:before {
+    background: none;
+    opacity: 1;
+  }
+  .demo.win7 .window.glass:after {
+    -webkit-backdrop-filter: blur(3px) saturate(0.8) brightness(0.8);
+    backdrop-filter: blur(3px) saturate(0.8) brightness(0.8);
+    background: rgba(0, 180, 50, 0.23);
+  }
+  .demo.win7 .window.glass.aero:after {
+    -webkit-backdrop-filter: var(--glass-active);
+    backdrop-filter: var(--glass-active);
+    background: none;
+  }
+}
 /* the program's icon before the title, as Windows 7 has it */
 /* a title bar's text cannot be selected, nor its icon dragged */
 .demo .title-bar {
@@ -334,7 +352,9 @@ figcaption {
 }
 /* Windows 7's glow behind a caption: a soft-edged rectangle (src/windows/windows.css) */
 .demo.win7 .title-bar-text {
-  clip-path: inset(0 -40px -6px -6px); /* the glow ends at the title bar, as a window does */
+  clip-path: inset(
+    0 -40px -6px -6px round 5px 0 0
+  ); /* the glow ends at the title bar, its corner as the window's */
   position: relative;
   z-index: 0;
   text-shadow: none;

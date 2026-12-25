@@ -186,8 +186,8 @@
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .flash-window.win7 .window {
     --glass: var(--accent, rgba(0, 120, 250, 0.154));
-    -webkit-backdrop-filter: blur(4px) saturate(0.617) brightness(0.912);
-    backdrop-filter: blur(4px) saturate(0.617) brightness(0.912);
+    -webkit-backdrop-filter: blur(3px) saturate(0.617) brightness(0.912);
+    backdrop-filter: blur(3px) saturate(0.617) brightness(0.912);
     background: var(--w7-w-glass), linear-gradient(var(--glass), var(--glass));
     background-attachment: scroll;
     background-position:
@@ -196,12 +196,21 @@
       var(--shine-x, 0) var(--shine-y, 0),
       0 0;
   }
-  /* an inactive window keeps its colour, paler: more of the picture behind (70%) and less of the colour itself (3%),
-     as DWMBlurGlass recreates Aero */
+  /* an inactive window keeps its colour, paler: more of the picture behind (80%) and less of the colour itself (3%) */
   .flash-window.win7 .window:not(.active) {
-    --glass: var(--accent-inactive, rgba(0, 120, 250, 0.134));
-    -webkit-backdrop-filter: blur(4px) saturate(0.69) brightness(1.06);
-    backdrop-filter: blur(4px) saturate(0.69) brightness(1.06);
+    --glass: var(--accent-inactive, rgba(0, 120, 250, 0.094));
+    -webkit-backdrop-filter: blur(3px) saturate(0.76) brightness(1.16);
+    backdrop-filter: blur(3px) saturate(0.76) brightness(1.16);
+  }
+  /* the formula itself (glass.ts), in place of the filter and tint that come near it */
+  .flash-window.win7 .window.aero {
+    --glass: transparent;
+    -webkit-backdrop-filter: var(--glass-active);
+    backdrop-filter: var(--glass-active);
+  }
+  .flash-window.win7 .window.aero:not(.active) {
+    -webkit-backdrop-filter: var(--glass-inactive);
+    backdrop-filter: var(--glass-inactive);
   }
   .flash-window.win7 .window:before {
     content: none;
@@ -225,7 +234,9 @@
 /* The glow behind a caption is a soft-edged rectangle, at most some 60% white, not an outline of the letters as
    7.css's text-shadow draws it */
 .flash-window.win7 .window > .title-bar > .title-bar-text {
-  clip-path: inset(0 -40px -6px -6px); /* the glow ends at the title bar, as a window does */
+  clip-path: inset(
+    0 -40px -6px -6px round 5px 0 0
+  ); /* the glow ends at the title bar, its corner as the window's */
   position: relative;
   z-index: 0;
   text-shadow: none;

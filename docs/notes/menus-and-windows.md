@@ -103,10 +103,16 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 - **Windows' opening and closing** (`OPEN` and `CLOSE` in `src/settings/`): a perspective, scale and opacity fitted to
   each frame of the recording. Opening: 265 ms from 0.925 of the size, tilted, fading in quickly; closing: 250 ms to
   0.948, tilted the other way, fading late. No animation with prefers-reduced-motion. The page behind is not darkened.
-- **Glass**: Windows 7 mixes the blurred background (49%), its brightness in the window colour (43%) and the colour
-  (8%). For the default colour #74b8fc a `backdrop-filter` and one tint give the same within 4/255 on average; the
-  reflections keep their place on the screen. The filter is on the animated element itself: on a child, an opacity below
-  1 above it would hide the page from it. Without `backdrop-filter`: the opaque frame.
+- **Glass**: Windows 7 adds up, in sRGB bytes, the background blurred by a Gaussian of deviation 3 (49%), the window
+  colour times that blur's brightness (43%) and the colour itself (8%), the balances it writes at its default intensity
+  (DWMBlurGlass's `AeroBackdrop`, komarugram's measurements; OpenGlass's deviation). In Chromium an SVG filter in
+  `backdrop-filter` computes exactly that, to the byte (src/windows/glass.ts). Safari and Firefox accept `url()` there
+  and draw nothing, so they get CSS filters and a tint fitted to the formula, a few levels of 255 off. The demo's window
+  has the same, in green. The filter is on the animated element itself: on a child, an opacity below 1 above it would
+  hide the page from it. Without `backdrop-filter`: the opaque frame.
+- **Reflections**: the streaks are 7.css's imitation (Windows' are a bitmap of its theme). They stay on the screen and
+  follow the window sideways by an eighth of the distance from its middle to the screen's, as komarugram measured. The
+  demo's do not: its window stands in the middle.
 
 ## Global Settings; when windows open
 
@@ -237,8 +243,9 @@ site sets it to match its own looks. "Settings..." is Flash Player's own SWF pan
 extension and userscript the colour shows on About.
 
 Inactive windows keep the colour, paler. DWMBlurGlass (`BackdropFactory.cpp`) recreates Aero's inactive glass with 40%
-of the colour balance (0.032), the same afterglow (0.43) and a blur balance of 0.4 x 0.49 + 0.6 (0.70). The CSS values
-are fitted to that at a mid grey behind, as the active ones are; not compared with a recording of Windows.
+of the colour balance (0.032), the same afterglow (0.43) and a blur balance of 0.4 x 0.49 + 0.6 (0.80); komarugram
+measured the same 0.6 + 0.4 x blur. komarugram also reports that the frame of an active window has another glass than a
+frameless one; which numbers was not found, ours are DWMBlurGlass's for title bars.
 
 Caption glow: Windows 7 puts a soft-edged rectangle behind a caption, about 60% white at most, 36% in an inactive window
 (measured on Windows 7 captures and on a screenshot in Delphi Haven's posts on custom title bars, which also say it does
@@ -253,10 +260,3 @@ for captions, by forum reports of aero.msstyles; no Microsoft page gives it.
 The caption buttons are translucent, so the glass shows through, as on Windows. The active window's close button is red
 but not quite opaque: in Windows 7 captures over blue and brown glass its middle differs by up to 25 of 255, so ours has
 7.css's red fill (`--w7-wct_close-bg`) at 0.88 alpha; the white X stays solid.
-
-The same formula against two Windows 7 captures (an orange-brown custom colour over flat green (25,255,6) and grey
-(34,34,34), focused then unfocused): the glass over the two solves to a blurred-background weight of about 0.45 focused
-and 0.76 to 0.8 unfocused, and a colour balance about 0.35 falling to 0.14, the 40% of `BackdropFactory.cpp`. So the
-formula holds for custom colours; our CSS only approximates it. Calculated, not rendered, for that colour: focused
-(123,167,41) over green and (94,60,19) over grey against Windows' (132,186,3) and (87,59,15); unfocused (110,207,48) and
-(79,55,26) against (105,251,5) and (63,48,26).

@@ -5,6 +5,7 @@
 import { Cleanup } from '../common/cleanup';
 import { animateClosing, animateOpening } from './animation';
 import { loadDing, type SoundSource } from './ding';
+import { aeroGlass } from './glass';
 import { manageFocus } from './window-focus';
 import { handleInput } from './window-input';
 import { placeWindow } from './window-place';
@@ -33,21 +34,22 @@ export interface WindowOptions {
   onCloseClicked: () => void;
 }
 
-/** Windows 7's default window colour, which the style sheet has as measured. */
+/** Windows 7's default window colour. */
 const SKY = '#74b8fc';
 
 /** Tints the frame's glass. */
-function tint(frame: HTMLElement, color?: string): void {
-  const digits = /^#([0-9a-f]{6})$/i.exec(color ?? '')?.[1];
-  if (!digits || color!.toLowerCase() === SKY) {
-    return;
+function tint(frame: HTMLElement, host: Element, color = SKY): void {
+  const digits = /^#([0-9a-f]{6})$/i.exec(color)?.[1] ?? SKY.slice(1);
+  const rgb = [0, 2, 4].map((at) => parseInt(digits.slice(at, at + 2), 16));
+  aeroGlass(frame, host, rgb);
+  if (`#${digits.toLowerCase()}` === SKY) {
+    return; // the style sheet has it as measured
   }
 
-  const rgb = [0, 2, 4].map((at) => parseInt(digits.slice(at, at + 2), 16));
   frame.style.setProperty('--accent', `rgba(${rgb.join(', ')}, 0.4)`);
   frame.style.setProperty('--accent-inactive', `rgba(${rgb.join(', ')}, 0.28)`);
   // where there is no glass (no backdrop-filter): 7.css's own frame in this colour
-  frame.style.setProperty('--w7-w-bg', color!);
+  frame.style.setProperty('--w7-w-bg', `#${digits}`);
 }
 
 export function openWindow(options: WindowOptions) {
@@ -63,7 +65,7 @@ export function openWindow(options: WindowOptions) {
   const frame = find('.window');
   const titleBar = find('.title-bar');
   frame.style.width = width ? width + 'px' : 'auto';
-  tint(frame, options.color);
+  tint(frame, container, options.color);
   find('.title-bar-text').textContent = title;
   find('.window-body').append(content);
   find('.is-close').addEventListener('click', onCloseClicked);

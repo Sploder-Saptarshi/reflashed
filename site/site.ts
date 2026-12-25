@@ -4,6 +4,7 @@
 import type { ReflashedPlayer } from '../src/element/player-element';
 import { byId } from '../extension/src/dom';
 import { themeSwitch } from '../extension/src/theme';
+import { aeroGlass } from '../src/windows/glass';
 
 /** A host may drop the .html of an address, and the front page's name is not in it. */
 const pageName = (address: string) =>
@@ -17,6 +18,11 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
 }
 // the demo's window takes the shape of whatever movie it holds, once the player has read its size
 const demo = document.querySelector<HTMLElement>('.demo');
+// its glass as Windows 7 computes it, in the green of site.css
+const frame = demo?.querySelector<HTMLElement>('.window');
+if (demo && frame) {
+  aeroGlass(frame, demo, [0x2f, 0xb4, 0x5c]);
+}
 demo?.addEventListener(
   'loadedmetadata',
   (event) => {

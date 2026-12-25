@@ -25,8 +25,10 @@ export function placeWindow(
   const setPlace = ({ left, top }: Place) => {
     frame.style.left = left + 'px';
     frame.style.top = top + 'px';
-    // the reflections in the glass stay where they are on the screen
-    frame.style.setProperty('--shine-x', -left + 'px');
+    // as Windows 7 has them, the reflections in the glass stay on the screen, except that they follow the window
+    // sideways by an eighth of how far its middle is from the screen's
+    const shift = (left + frame.offsetWidth / 2 - innerWidth / 2) / 8;
+    frame.style.setProperty('--shine-x', shift - left + 'px');
     frame.style.setProperty('--shine-y', -top + 'px');
   };
 
