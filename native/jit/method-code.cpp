@@ -356,14 +356,6 @@ void MethodCompiler::writeBody() {
   code.u(L_FRAME);
   code.b(GLOBAL_SET);
   code.u(0);
-  for (uint32_t k = 0; k < nins; k++) {
-    if (allocOff[k] >= 0 && uses[k]) {
-      lget(L_FRAME);
-      i32c(allocOff[k]);
-      code.b(I32_ADD);
-      lset(loc[k]);
-    }
-  }
   // loop $dispatch
   code.b(LOOP);
   code.b(VOIDT);

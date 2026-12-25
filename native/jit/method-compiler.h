@@ -3,7 +3,7 @@
 // Shape of the generated function (one module each, importing the engine's memory, table, stack pointer
 // and longjmp tag):
 //
-//   prologue: frame = (sp - framesize) & -16; sp = frame; every LIR_allocp gets frame + offset
+//   prologue: frame = (sp - framesize) & -16; sp = frame; a LIR_allocp is frame + offset
 //   loop $dispatch
 //     try                                   (only if the method has a TRY: CodegenLIR's setjmp)
 //       block $B[n-1] ... block $B[0]
@@ -148,6 +148,7 @@ struct MethodCompiler {
 private:
   void readInstructions(Fragment *frag);
   void survey();
+  void shareAllocations();
   void numberBlocks();
   void spillForCollector();
   bool needsLocal(uint32_t k);
@@ -179,6 +180,13 @@ private:
       return;
     }
     int32_t p = pos(i);
+    if (i->isop(LIR_allocp)) {
+      lget(L_FRAME);
+      code.b(I32_CONST);
+      code.s(allocOff[p]);
+      code.b(I32_ADD);
+      return;
+    }
     if (loc[p] < 0) {
       fail("value without local");
       code.b(I32_CONST);

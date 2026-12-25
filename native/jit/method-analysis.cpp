@@ -75,6 +75,58 @@ void MethodCompiler::survey() {
     default: break;
     }
   }
+
+  shareAllocations();
+}
+
+// Gives LIR_allocp with disjoint lifetimes the same place, as nanojit does (arReserve, arFree): one lives
+// from its definition to its last use, LIR_livep included, which is how CodegenLIR keeps one across a
+// loop. Without this a method with many calls has a frame of megabytes, every call with its own arguments,
+// and recursion ends far sooner than in Flash.
+// One whose address is used for anything but loads, stores, calls and LIR_livep keeps a place of its own.
+void MethodCompiler::shareAllocations() {
+  Numbers last(nins, -1), own(nins, 0);
+  for (uint32_t k = 0; k < nins; k++) {
+    LIns *i = ins[k];
+    Operands operands(i);
+    for (uint32_t a = 0; a < operands.count; a++) {
+      LIns *x = operands.at[a];
+      if (!x->isop(LIR_allocp)) {
+        continue;
+      }
+      last[pos(x)] = (int32_t)k;
+      bool address = i->isCall() || i->isop(LIR_livep) || i->isLoad() || (i->isStore() && a == 1);
+      if (!address) {
+        own[pos(x)] = 1;
+      }
+    }
+  }
+
+  // for each 8 bytes of the frame, the last instruction that needs what is there
+  Numbers until(frameSize / 8 + 1, -1);
+  uint32_t end = 0;
+  for (uint32_t k = 0; k < nins; k++) {
+    if (allocOff[k] < 0) {
+      continue;
+    }
+    int32_t need = (ins[k]->size() + 7) / 8, at = 0, run = 0;
+    while (run < need) {
+      run = until[at + run] < (int32_t)k ? run + 1 : 0;
+      if (run == 0) {
+        do {
+          at++;
+        } while (until[at] >= (int32_t)k);
+      }
+    }
+    for (int32_t j = at; j < at + need; j++) {
+      until[j] = own[k] ? (int32_t)nins : last[k];
+    }
+    allocOff[k] = at * 8;
+    if ((uint32_t)(at + need) * 8 > end) {
+      end = (uint32_t)(at + need) * 8;
+    }
+  }
+  frameSize = end;
 }
 
 // A block starts at the method's start, at each label, and after the setjmp.
@@ -120,8 +172,7 @@ void MethodCompiler::spillForCollector() {
       }
       int32_t d = pos(x);
       if (spillOff[d] < 0 && (block[d] != block[k] || callsBefore[k] > callsBefore[d + 1])) {
-        spillOff[d] = (int32_t)frameSize;
-        frameSize += 4;
+        spillOff[d] = 0;  // placed by assignLocals
       }
     }
   }

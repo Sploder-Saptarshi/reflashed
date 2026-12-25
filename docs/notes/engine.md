@@ -103,6 +103,15 @@ try and catch. Every value is a local.
 `BaseExecMgr::delegateInvoke`, which returns an Atom, and wasm checks signatures. `reflashed_jit_dcall` resolves it
 first, as delegateInvoke itself does.
 
+**Frames are shared as nanojit shares them.** The back end gave every `LIR_allocp` and every spilled value a place of
+its own in the frame. CodegenLIR makes one allocp per call for the arguments, so SSF2 (supersmashflash.com) had a method
+with a 1,001,820-byte frame: past the 480 KB the #1023 check allows, and throwing that StackOverflowError recursed until
+the player ran out of memory ("memory access out of bounds", about 10 s into loading; Flash Player plays it). Now
+`shareAllocations` gives allocps with disjoint lifetimes the same place (definition to last use, `LIR_livep` included,
+which is how CodegenLIR keeps one across a loop, as nanojit's `arReserve` and `arFree` see it), and a spilled value's slot
+goes with its wasm local. An allocp whose address is stored, or used in arithmetic, keeps its own place. Smaller frames
+also let recursion go deeper.
+
 ## Pointers the collector must see
 
 MMgc finds pointers by scanning the stack, and what wasm keeps in locals is not there. `GcSpill.cpp` therefore stores
@@ -171,7 +180,7 @@ once shows what the display list was at that time.
   then ran in AIR's interpreter, with two stalls of 2.4-3.2 s before the LEGO logo. Now `assignLocals` shares locals
   between values whose live ranges don't overlap (LIR is SSA in program order; a value lives from its definition to its
   last use, stretched to the source of every back edge whose label it is live across, and to the end when it is live
-  across the setjmp resume point); allocp values keep their own local (the prologue sets them). A method that still
+  across the setjmp resume point); an allocp has none, its address being the frame plus an offset. A method that still
   needs more than 49,000 locals, or a body over 7.6 MB, stays in the interpreter without being sent to the browser.
   isle: 0 rejected, stalls 1.7-1.9 s and 1.2 s, LEGO logo at 20.5-22.5 s instead of 25-26 s (headless SwiftShader).
 - **`[unimpl] InterruptionListener copyWithZone:`**: our NSSet stored members as dictionary keys, which copies them;

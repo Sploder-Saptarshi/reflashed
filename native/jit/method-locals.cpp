@@ -108,7 +108,7 @@ bool MethodCompiler::needsLocal(uint32_t k) {
     return false;
   }
   if (i->isop(LIR_allocp)) {
-    return uses[k] > 0;
+    return false;  // an address in the frame: get() computes it
   }
   if (uses[k] > 0) {
     return true;
@@ -179,12 +179,6 @@ void MethodCompiler::assignLocals() {
   Numbers head(nins, -1), nextEnd(nins, -1);  // chains of the values that end at a position
   Numbers freeI(nins, 0), freeD(nins, 0);
   uint32_t nfI = 0, nfD = 0;
-  // values the prologue sets (allocp) keep their local for the whole function
-  for (uint32_t k = 0; k < nins; k++) {
-    if (ins[k]->isop(LIR_allocp) && needsLocal(k)) {
-      slot[k] = (int32_t)nI32++;
-    }
-  }
   for (uint32_t k = 0; k < nins; k++) {
     if (k > 0) {
       for (int32_t v = head[k - 1]; v >= 0; v = nextEnd[v]) {
@@ -215,6 +209,24 @@ void MethodCompiler::assignLocals() {
     int32_t e = last[k];
     nextEnd[k] = head[e];
     head[e] = (int32_t)k;
+  }
+
+  // A value's copy for the collector goes with its local, so those frame slots are shared as locals are.
+  Numbers spill(nI32, -1);  // i32 slot number -> frame offset
+  for (uint32_t k = 0; k < nins; k++) {
+    if (spillOff[k] < 0) {
+      continue;
+    }
+    if (slot[k] < 0) {
+      spillOff[k] = (int32_t)frameSize;  // the setjmp's result, which has a local of its own
+      frameSize += 4;
+      continue;
+    }
+    if (spill[slot[k]] < 0) {
+      spill[slot[k]] = (int32_t)frameSize;
+      frameSize += 4;
+    }
+    spillOff[k] = spill[slot[k]];
   }
 
   loc.fill(nins, -1);
