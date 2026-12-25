@@ -57,6 +57,12 @@ differ, which are artefacts of bit fields and unions.)
 AIR's MMgcPortMac and MacPortUtils (Mach's virtual memory) are replaced by `platform/mmgc/mmgc_port.cpp`: WebAssembly
 has no virtual memory, so blocks are aligned and always there.
 
+**The collector's clock** must never read the same twice (`VMPI_getPerformanceCounter` there: at least 100 µs apart).
+MMgc paces itself by its mark rate, bytes marked / time taken. Browsers round `performance.now()` (Firefox to 1 ms or
+more), so early marking took "0 µs": the rate became infinite or NaN and nothing was collected until the 2 GB of wasm
+memory were full, ending in `HandleMarkStackOverflow` and the browser's script timeout (Run 3, in some launches only).
+To get it on demand, round `performance.now` down to 100 ms in an init script: memory then grows while playing.
+
 ## The interpreter
 
 `interpBoxed` contains a setjmp, for methods with exception handlers. LLVM's lowering of setjmp wraps the whole dispatch

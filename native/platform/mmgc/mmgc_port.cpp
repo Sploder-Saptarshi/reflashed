@@ -78,9 +78,14 @@ unsigned long VMPI_getVMPageSize() {
   return 4096;
 }
 
-// microseconds
+// microseconds. Never twice the same: browsers round their clock (Firefox to 1 ms or more), and MMgc's policy
+// divides the bytes it marked by the time that took. 0 time makes its mark rate infinite or NaN, and it then
+// does not collect again before memory runs out.
 uint64_t VMPI_getPerformanceCounter() {
-  return (uint64_t)(host_now() * 1000.0);
+  static uint64_t last;
+  uint64_t now = (uint64_t)(host_now() * 1000.0);
+  last = now > last + 100 ? now : last + 100;
+  return last;
 }
 
 uint64_t VMPI_getPerformanceFrequency() {
