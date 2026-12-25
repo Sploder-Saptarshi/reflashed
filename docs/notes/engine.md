@@ -108,9 +108,9 @@ its own in the frame. CodegenLIR makes one allocp per call for the arguments, so
 with a 1,001,820-byte frame: past the 480 KB the #1023 check allows, and throwing that StackOverflowError recursed until
 the player ran out of memory ("memory access out of bounds", about 10 s into loading; Flash Player plays it). Now
 `shareAllocations` gives allocps with disjoint lifetimes the same place (definition to last use, `LIR_livep` included,
-which is how CodegenLIR keeps one across a loop, as nanojit's `arReserve` and `arFree` see it), and a spilled value's slot
-goes with its wasm local. An allocp whose address is stored, or used in arithmetic, keeps its own place. Smaller frames
-also let recursion go deeper.
+which is how CodegenLIR keeps one across a loop, as nanojit's `arReserve` and `arFree` see it), and a spilled value's
+slot goes with its wasm local. An allocp whose address is stored, or used in arithmetic, keeps its own place. Smaller
+frames also let recursion go deeper.
 
 ## Pointers the collector must see
 
