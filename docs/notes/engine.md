@@ -130,10 +130,10 @@ step instead of 132.
 
 **The table grows in steps.** Firefox tells every instance that imports a table of each growth, so one `table.grow(1)`
 costs as much as there are instances: in a benchmark of small modules (Firefox 140), about 8 µs with a few hundred alive
-and 364 µs with 8,000, against some 130 µs to compile and instantiate one. A profile of SSF2's first punch in Firefox had
-a 1.1 s frame, 1 s of it in `host_jit_compile`, most of that in one function of libxul (no symbols; the growth is the
-likely one). The table therefore grows 1,024 places at a time (`TABLE_STEP` in `jit.ts`), and growth no longer shows in
-the benchmark. A place not filled yet is null, and nothing calls it.
+and 364 µs with 8,000, against some 130 µs to compile and instantiate one. A profile of SSF2's first punch in Firefox
+had a 1.1 s frame, 1 s of it in `host_jit_compile`, most of that in one function of libxul (no symbols; the growth is
+the likely one). The table therefore grows 1,024 places at a time (`TABLE_STEP` in `jit.ts`), and growth no longer shows
+in the benchmark. A place not filled yet is null, and nothing calls it.
 
 ## Pointers the collector must see
 
