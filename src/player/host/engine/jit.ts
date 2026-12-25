@@ -18,6 +18,11 @@ const BATCH_BYTES = 4 << 20;
 const SHAPES = 2000;
 const IDLE_MS = 1000;
 
+// Firefox tells every instance that imports a table of each growth, so one growth costs as much as there are instances:
+// hundreds of µs with a few thousand, seconds over a burst of new methods. The table grows by this many places at a
+// time, which the methods then fill.
+const TABLE_STEP = 1024;
+
 export function createJit({ memory, options, log }: HostContext) {
   /** n: methods compiled; modules: how many there are of them now. */
   const stats = { n: 0, rejected: 0, merged: 0, modules: 0 };
@@ -28,6 +33,18 @@ export function createJit({ memory, options, log }: HostContext) {
   const shapes = new Map<string, WebAssembly.Module>();
   let timer = 0;
   let compiled = 0;
+  /** The table's places for methods: the next free one, and the end of those grown for them. */
+  let place = 0;
+  let placesEnd = 0;
+
+  const nextPlace = () => {
+    if (place === placesEnd) {
+      place = memory.exports.__indirect_function_table.grow(TABLE_STEP);
+      placesEnd = place + TABLE_STEP;
+    }
+
+    return place++;
+  };
 
   const compileModule = (bytes: Uint8Array<ArrayBuffer>) =>
     options.compile ? options.compile(bytes) : new WebAssembly.Module(bytes);
@@ -144,7 +161,7 @@ export function createJit({ memory, options, log }: HostContext) {
         const bytes = memory.copy(at, length);
         const shared = sharedLength ? memory.copy(sharedAt, sharedLength) : null;
         const method = compile(bytes, shared, constants);
-        const index = memory.exports.__indirect_function_table.grow(1);
+        const index = nextPlace();
 
         memory.exports.__indirect_function_table.set(index, method);
         stats.n++;
