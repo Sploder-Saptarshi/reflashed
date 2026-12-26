@@ -94,7 +94,10 @@ rename_symbols() { # <in.bc> <out.bc> <sed expression>
 # AIR's stub. Its calls into MMgc's inline functions go to avm1_gc.cpp.
 build_avm1() {
   local avm1=$out/avm1
-  opt-18 -O2 "$W/avm1/fp35.bc" -o "$avm1/fp35.o2.bc"
+  llvm-dis-18 "$W/avm1/fp35.bc" -o "$avm1/fp35.ll"
+  python3 -I "$RETARGET/forward_frame.py" "$avm1/fp35.ll" "$avm1/fp35.forward.ll"
+  opt-18 -O2 "$avm1/fp35.forward.ll" -o "$avm1/fp35.o2.bc"
+  rm "$avm1"/fp35{,.forward}.ll
   rename_symbols "$avm1/fp35.o2.bc" "$avm1/fp35lifted.bc" \
     's/@fp35__ZN10CorePlayer15HandleDoActionsEb\b/@_ZN10CorePlayer15HandleDoActionsEb/g'
   retarget "$avm1/fp35lifted.bc" "$avm1"

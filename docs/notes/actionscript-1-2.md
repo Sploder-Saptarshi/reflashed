@@ -74,10 +74,26 @@ swf2es's benchmarks (<https://github.com/swf2es/swf2es>, `tests/bench`), compile
 as long as the Windows projector's (integer arithmetic 8.4 s against 0.3 s); frames that run many short handlers are
 close (1.1 to 1.5 times). About 60% of the time is `CorePlayer::HandleDoActions`' own, about 18% in the lifted `SParser`
 checks, which are calls. Part is the browser's baseline compiler: wasm has no on-stack replacement, so a loop that never
-leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. The rest is
-not yet explained.
+leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. Much of the rest was the volatile reads below.
+(These figures and Ruffle's are from before that change.)
 
 Ruffle (0.9.0 nightly, 2026-12-26, same Chromium, no GPU) on the same benchmarks: its AVM1 sections that loop are 5 to 9
 times as fast as Reflashed's, so the gap is in our interpreter's build and not in what a browser allows. Reflashed is
 1.2 to 5.7 times as fast on most ActionScript 3 and drawing benchmarks (`dictionary` is the exception, 1.8 times slower),
 and 53 times on `display-readd`. Without a GPU, Ruffle's drawing times are likely worse than on a real machine.
+
+## Reading the frame
+
+fp35lift makes every access to a lifted frame volatile (`usage.h`), so that a callee holding the frame's address and
+MMgc's stack scan see what lifted code keeps there. Only the writes are needed for that: the scan and the callees read
+memory, which the writes keep up to date, and nothing writes a lifted frame behind LLVM's back (no `setjmp`, no unwinding
+into it). The volatile reads kept every value in memory through `HandleDoActions`. `native/retarget/forward_frame.py`
+makes the reads plain before `opt -O2` (`freeze` of the result, as a branch on a slot never written must stay defined).
+With the same output, the AVM1 benchmarks run 1.4 (`avm1-frames`) to 3.1 (`avm1-members`) times as fast. Doing it
+after `opt -O2` instead gave a larger `HandleDoActions` frame.
+
+What differs: only the depth at which the browser's own stack overflows, in movies that raise the recursion limit with
+`ScriptLimits` and re-enter the interpreter natively. Most shapes get up to 16 levels deeper; `valueOf`
+re-entry through `try`/`finally` or `with` ends 2 sooner (360 for 362). A
+5 MiB shadow stack gave the same depths, so it is not the limit. With the default limit of 256, 40 recursion shapes were
+identical.
