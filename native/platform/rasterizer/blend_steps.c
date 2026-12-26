@@ -2,6 +2,7 @@
    but the surface's pixel is the same all along the row, so that the fills come to a few steps: a mode, and
    the colour to blend. */
 #include "blend_steps.h"
+#include "../threads/helpers.h"
 
 enum {
   MODE_NORMAL = 1,
@@ -154,21 +155,23 @@ static int make_plan(BlendPlan *plan, Raster *raster, Fill **fills, int count) {
          add_fills(&plan->for_spans, fills, count, covers_surface, FOR_SPANS);
 }
 
-/* The plans of this row, by a hash of the fills */
+/* The plans of the row that a thread paints, by a hash of the fills */
 #define PLANS_BITS 7
 
-static struct {
+typedef struct {
   int row;
   int count;
   Fill *fills[MOST_FILLS];
   int is_possible;
   BlendPlan plan;
-} plans[1 << PLANS_BITS];
+} KeptPlan;
 
-static int row;
+static KeptPlan plans[THREAD_COUNT][1 << PLANS_BITS];
+
+static int rows[THREAD_COUNT];
 
 void new_blend_row(void) {
-  row++;
+  rows[helper_index()]++;
 }
 
 const BlendPlan *blend_plan(Raster *raster, Fill **fills, int count) {
@@ -179,7 +182,8 @@ const BlendPlan *blend_plan(Raster *raster, Fill **fills, int count) {
   for (int i = 0; i < count; i++) {
     hash = (hash ^ (uint32_t)fills[i]) * 0x9e3779b1u;
   }
-  __typeof__(&plans[0]) kept = &plans[hash >> (32 - PLANS_BITS)];
+  const int thread = helper_index(), row = rows[thread];
+  KeptPlan *kept = &plans[thread][hash >> (32 - PLANS_BITS)];
 
   int is_same = kept->count == count && kept->row == row;
   for (int i = 0; is_same && i < count; i++) {

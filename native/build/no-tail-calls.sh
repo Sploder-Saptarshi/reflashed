@@ -13,7 +13,7 @@ variant=$W/no-tail-calls
 mkdir -p "$variant"/{objects,jit,player}
 for entry in "$W"/*; do
   name=$(basename "$entry")
-  [ "$name" = no-tail-calls ] || [ -e "$variant/$name" ] || ln -s "$entry" "$variant/$name"
+  [[ $name = no-tail-calls || $name = threads || -e $variant/$name ]] || ln -s "$entry" "$variant/$name"
 done
 
 bash "$RETARGET/all-modules.sh" "$variant"

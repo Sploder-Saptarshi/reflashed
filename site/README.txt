@@ -25,7 +25,8 @@ from Flash Player 35 and an ActionScript 3 JIT that compiles methods to wasm. Th
 
 Needs WebGL2 and WebAssembly SIMD and exception handling: Chrome/Edge 95+, Firefox 100+, Safari 16.4+; older
 ones get a message that says so. Chrome before 112, Firefox before 121 and Safari get reflashed_nt.wasm, a build without wasm
-tail calls, about 6-10% slower. No JSPI or cross-origin isolation needed.
+tail calls, about 6-10% slower. No JSPI or cross-origin isolation needed; pages that are cross-origin isolated get reflashed_mt.wasm,
+which paints with several processors.
 
 Video (FLV, MP4, StageVideo) plays; H.264, AAC and MP3 are decoded by FFmpeg n7.1.1 (LGPL 2.1, https://ffmpeg.org,
 changed by native/codecs/ffmpeg.patch in the project's repository).

@@ -1,5 +1,27 @@
 // malloc, and memcpy and its relatives.
+#include "../platform/threads/helpers.h"
 #include "c-library.h"
+
+// Helper threads allocate too, the only time that there are others
+#ifdef REFLASHED_THREADS
+static volatile int32_t heap_lock;
+
+static inline void lock_heap(void) {
+  if (jobs_in_flight) {
+    lock_word(&heap_lock);
+  }
+}
+
+static inline void unlock_heap(void) {
+  if (jobs_in_flight) {
+    unlock_word(&heap_lock);
+  }
+}
+#else
+static inline void lock_heap(void) {}
+
+static inline void unlock_heap(void) {}
+#endif
 
 // ---- The end of the heap: wasm memory, which only grows
 
@@ -171,10 +193,11 @@ void *malloc(size_t size) {
   if (size > LARGEST_REQUEST) {
     return 0;
   }
-  if (size + HEADER_SIZE > LARGEST_SMALL) {
-    return allocate_large(large_size(size));
-  }
-  return allocate_small(class_of(size + HEADER_SIZE));
+  lock_heap();
+  void *block = size + HEADER_SIZE > LARGEST_SMALL ? allocate_large(large_size(size))
+                                                   : allocate_small(class_of(size + HEADER_SIZE));
+  unlock_heap();
+  return block;
 }
 
 void free(void *block) {
@@ -182,13 +205,15 @@ void free(void *block) {
     return;
   }
   Header *header = header_of(block);
+  lock_heap();
   if (header->size_class == LARGE_CLASS) {
     release_span((Span *)header);
-    return;
+  } else {
+    FreeBlock *freed = block;
+    freed->next = free_blocks[header->size_class];
+    free_blocks[header->size_class] = freed;
   }
-  FreeBlock *freed = block;
-  freed->next = free_blocks[header->size_class];
-  free_blocks[header->size_class] = freed;
+  unlock_heap();
 }
 
 // A large block takes the free span (or fresh memory) right after it, so that a growing buffer needs no
@@ -291,7 +316,13 @@ void *realloc(void *block, size_t size) {
     return malloc(size);
   }
   size_t old_size = malloc_size(block);
-  if (size <= old_size || grow_in_place(block, size)) {
+  if (size <= old_size) {
+    return block;
+  }
+  lock_heap();
+  _Bool is_grown = grow_in_place(block, size);
+  unlock_heap();
+  if (is_grown) {
     return block;
   }
   void *moved = malloc(size);

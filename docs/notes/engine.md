@@ -143,7 +143,16 @@ defined. Storing it before every such call instead made the interpreter 3 to 4 t
 20%. `gc_graph.py` works out over the whole program which calls may collect. The JIT does the same for values used in
 another block or after a call.
 
-`AIR_GC_MODE=2` collects at every allocation, which is how to find a pointer that is missing.
+To find a pointer that is missing, build a player that collects all the time: in a copy of the work folder, change
+MMgc's `GCPolicyManager` and `GC` to do a full collection every 60 KB and to keep no reference-counted objects back, and
+run the corpus with it. Without the spills of only four modules (`NO_GC_SPILL=1`), 8 movies fail there. One movie fails
+in that build now and then in any case: `worker_at_once`, whose channel closes before the message is read.
+
+**The pass also clears its slots at the start of a function, and that must stay so.** A version that stored later,
+cleared less and skipped small numbers was up to 4% faster and passed the corpus, but 30 of 404 other movies stopped:
+AIR reads variables that it never set (`CTEAGLSurface::PostGLSurface` puts back a renderbuffer that it only asked for
+when it multisamples), and they were 0 only because the pass had cleared that part of the stack before. That one is
+patched now; nobody knows which others there are.
 
 ## The parts that are assembly in armv7
 
@@ -160,6 +169,38 @@ halves and written in C (`codec_routines.c`).
 Like Apple's linker with `-ObjC`: the 66 modules with Objective-C are linked whole, everything else comes from an
 archive when something refers to it. The root is `main`, which starts `UIApplicationMain` with AIR's `CTApplication`. In
 ARM's C++ ABI constructors and destructors return `this`: stubs in C have to as well.
+
+**wasm-opt.** `release.sh` only packs the local variables. `-O3`, on top of what clang and lld do, made a Sploder game
+some 5% slower (merging equal functions and inlining both cost), and nested objects in a ByteArray go a little deeper
+without it.
+
+## Helper threads
+
+`reflashed_mt.wasm` (`native/build/threads.sh`, `platform/threads/helpers.c`, `src/player/host/engine/helpers.ts`). AIR
+can split painting, filters, colour transforms, blits and YUV to RGB into bands for a `BackgroundThreadManager`. Its
+threads are web workers here, with the same module on the same memory; the page's thread takes the jobs that no worker
+has begun, so a worker that starts late or not at all costs nothing. Scripts, the collector and everything that calls
+the page stay on the page's thread, and locks do nothing while there is no job.
+
+**AIR's own bands do not give the pixels of one thread**, so:
+
+- an edge's place in a row depends on all the steps since its first row. A band takes its edges through the rows above
+  it without painting (`walk_to` in `active_edges.c`);
+- a drop shadow's or glow's bands each blur a picture of their own. Our blur has bands instead (`box_blur_bands.c`);
+- a filter that changes a bitmap into itself, a picture with Pixel Bender in it (its programs are modules that workers
+  do not have) and text with glyphs in one place (a quicksort decides which is first) have one band (`bands.c`,
+  `threads.txt`);
+- a band of video may begin at an odd row, whose colours it then took from the wrong one. It begins a row earlier
+  (`YUVtoRGBThread` in `helpers.c`; seen from 480 rows on, with heights like 540).
+
+`NumberOfCPUs` stays 1 elsewhere: caches of bitmaps, video decoders and ShaderJobs behave differently with more.
+`tests/movies/src/threads.as` has the cases; to compare whole movies, play them with both players and compare every
+frame.
+
+**Temporary bitmaps were not cleared** (`empty_canvas.c`): filters and `copyPixels` of a bitmap onto itself read what an
+earlier picture had left, with any number of threads. They are not cleared where their size overflows: AIR makes them of
+2e9 x 2e9 with hardly any memory (`as2stress/c14`). `drawWithQuality` with 8x8 or 16x16 wrote past a run's counts
+(`active_edges.c` copied four).
 
 ## Objective-C and Apple's frameworks
 

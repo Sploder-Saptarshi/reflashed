@@ -8,6 +8,7 @@
 #   --work <folder>      where everything downloaded or built goes (default ~/reflashed-build; about 6 GB)
 #   --no-old-browsers    don't build the second player, for browsers without wasm tail calls (Chrome 95-111,
 #                        Firefox 100-120, Safari)
+#   --no-threads         don't build the player that paints with several threads, for pages that are cross-origin isolated
 #   --no-apt             don't install packages
 #
 # Run it again to go on after a failure, or after a git pull: it redoes the steps whose sources changed. Finished steps
@@ -17,6 +18,7 @@ set -eo pipefail
 repository=$(cd "$(dirname "$0")/../.." && pwd)
 build=$HOME/reflashed-build
 old_browsers=1
+threads=1
 install_packages=1
 
 usage() {
@@ -28,6 +30,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --work) build=$2 && shift ;;
     --no-old-browsers) old_browsers= ;;
+    --no-threads) threads= ;;
     --no-apt) install_packages= ;;
     *) usage ;;
   esac
@@ -305,6 +308,10 @@ player_without_tail_calls() {
   bash "$NATIVE/build/no-tail-calls.sh" "$W"
 }
 
+player_with_threads() {
+  bash "$NATIVE/build/threads.sh" "$W"
+}
+
 site() {
   cd "$repository"
   npm ci --no-audit --no-fund
@@ -344,6 +351,7 @@ each call air_steps fp35_steps
 run jit "building the ActionScript 3 JIT"
 run player "linking and optimising the player"
 [ -z "$old_browsers" ] || run player_without_tail_calls "building the player for older browsers"
+[ -z "$threads" ] || run player_with_threads "building the player with threads"
 bash "$NATIVE/build/windows-ding.sh" "$W/windows/ding.wav" > "$build/logs/ding.txt" 2>&1 ||
   say "note: Windows 7's ding could not be fetched, so About makes no sound"
 run site "bundling the page's code and packing the site"

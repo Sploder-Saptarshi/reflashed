@@ -46,5 +46,5 @@ subject (not what the diff shows), correct what it makes wrong there, and update
 
 DRM video; H.264 publishing in browsers without `VideoEncoder` (Sorenson is sent); browsers without wasm exceptions or
 SIMD. Browsers without wasm tail calls (Chrome before 112, Firefox before 121) and Safari get `reflashed_nt.wasm`.
-ActionScript Workers need JSPI (Chrome 137, Firefox 153). Sockets and RTMP need a WebSocket proxy
-(`npm run socket-proxy`).
+Helper threads (`reflashed_mt.wasm`) need a cross-origin isolated page, so not the extension. ActionScript Workers need
+JSPI (Chrome 137, Firefox 153). Sockets and RTMP need a WebSocket proxy (`npm run socket-proxy`).

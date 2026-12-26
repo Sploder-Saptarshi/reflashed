@@ -1,0 +1,35 @@
+# <module> <sed expression applied to the module's IR>, as in ir-patches.txt: only for reflashed_mt.wasm (build/threads.sh)
+# BackgroundThread is native/platform/threads/helpers.c's; the manager stays AIR's
+bgthread s/^define (.*)@_ZN16BackgroundThread(C1Ev|C2Ev|D1Ev|D2Ev|11DispatchJobE12ThreadTaskIdPv|17WaitForCompletionEv)\((.*)$/define \1@air_orig_BackgroundThread\2(\3/
+bgthread $a declare ptr @_ZN16BackgroundThreadC2Ev(ptr)
+bgthread $a declare ptr @_ZN16BackgroundThreadD2Ev(ptr)
+# How many there are, and in how many bands the picture is painted. NumberOfCPUs itself stays 1: the caches of bitmaps,
+# the video decoders and ShaderJobs behave differently with more
+bgthread s/@_ZN9CTGlobals12NumberOfCPUsEv\(/@reflashed_processors(/
+raster s/@_ZN9CTGlobals12NumberOfCPUsEv\(/@reflashed_processors(/
+# Whose work stays on the page's thread: Pixel Bender's programs are wasm modules of their own, which helpers do not have
+# (a picture with a shader in it: reflashed_may_paint_in_bands), and ATF and DXT textures are for Stage3D
+raster s/call zeroext i1 @_ZN10CorePlayer30AllowThreadingForRasterizationEv\(ptr %[0-9]+\)/call zeroext i1 @reflashed_may_paint_in_bands(ptr %0)/
+raster $a declare zeroext i1 @reflashed_may_paint_in_bands(ptr)
+bmpfilters /^define .*@_ZN12ShaderFilter13PerformFilterE/,/^}/ s/@_ZN23BackgroundThreadManager19GetAvailableThreadsEiPP16BackgroundThreadb\(/@reflashed_no_threads(/
+bmpfilters $a declare i32 @reflashed_no_threads(ptr, i32, ptr, i1 zeroext)
+atf s/@_ZN23BackgroundThreadManager19GetAvailableThreadsEiPP16BackgroundThreadb\(/@reflashed_no_threads(/
+dxt s/@_ZN23BackgroundThreadManager19GetAvailableThreadsEiPP16BackgroundThreadb\(/@reflashed_no_threads(/
+# Bands meet without a seam: rasterizer/active_edges.c
+raster s/^define (.*)@_ZN7CRaster15PaintBitsThreadEiii\(/define \1@air_orig_PaintBitsThread(/
+raster $a declare void @_ZN7CRaster15PaintBitsThreadEiii(ptr, i32, i32, i32)
+# AIR's bands of a drop shadow or glow each blur a picture of their own, with edges of their own: not the same pixels
+bmpfilters /^define .*@_ZN16DropShadowFilter13PerformFilterE/,/^}/ s/@_ZN23BackgroundThreadManager19GetAvailableThreadsEiPP16BackgroundThreadb\(/@reflashed_no_threads(/
+# How BlurFilter blurs depends on how many bands it could make, though it then never makes any: as with one processor.
+# What it calls has its own bands (graphics/box_blur_color.c)
+bmpfilters /^define .*@_ZN10BlurFilter(13PerformFilterE|17PerformSimpleBlurE)/,/^}/ s/@_ZN23BackgroundThreadManager19GetAvailableThreadsEiPP16BackgroundThreadb\(/@reflashed_no_threads(/
+# No bands if a bitmap is changed into itself
+bmpfilters /^define .*@_ZN(17Convolution|17ColorMatrix)Filter13PerformFilterE/,/^}/ s/@_ZN10CorePlayer30AllowThreadingForRasterizationEv\(ptr %[0-9]+\)/@reflashed_may_filter_in_bands(ptr %1, ptr %3)/
+bmpfilters $a declare zeroext i1 @reflashed_may_filter_in_bands(ptr, ptr)
+bmpfilters /^define .*@_ZN21DisplacementMapFilter13PerformFilterE/,/^}/ s/@_ZN10CorePlayer30AllowThreadingForRasterizationEv\(ptr %[0-9]+\)/@reflashed_may_displace_in_bands(ptr %0, ptr %1, ptr %3)/
+bmpfilters $a declare zeroext i1 @reflashed_may_displace_in_bands(ptr, ptr, ptr)
+mcbmpcache /^define .*@_Z10PixelBlit2/,/^}/ s/@_ZN10CorePlayer30AllowThreadingForRasterizationEv\(ptr %[0-9]+\)/@reflashed_may_copy_in_bands(ptr %0, ptr %1, ptr %4)/
+mcbmpcache $a declare zeroext i1 @reflashed_may_copy_in_bands(ptr, ptr, ptr)
+# Bands of video begin at an even row: helpers.c
+videocodec s/^define (.*)@_Z14YUVtoRGBThreadPhiiPvjj\(/define \1@air_orig_YUVtoRGBThread(/
+videocodec $a declare void @_Z14YUVtoRGBThreadPhiiPvjj(ptr, i32, i32, ptr, i32, i32)

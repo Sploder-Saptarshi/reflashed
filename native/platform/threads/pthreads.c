@@ -1,5 +1,7 @@
-// The parts of pthreads that AIR uses, and sleeping. Threads are those of green_threads.c.
+// The parts of pthreads that AIR uses, and sleeping. Threads are those of green_threads.c, and the helpers
+// (helpers.h), which only need to be told apart and locked out.
 #include "green_threads.h"
+#include "helpers.h"
 
 IMPORT("host_abort") _Noreturn void host_abort(int);
 IMPORT("host_thread_create") int host_thread_create(void *(*function)(void *), void *argument);
@@ -85,8 +87,25 @@ int pthread_attr_setstacksize(void *attributes, size_t size) {
   return 0;
 }
 
-void *pthread_self(void) {
+#ifdef REFLASHED_THREADS
+static Thread helpers[MOST_HELPERS];
+
+static inline Thread *running_thread(void) {
+  int helper = jobs_in_flight ? helper_index() : 0;
+  return helper ? &helpers[helper - 1] : current_thread;
+}
+#else
+static inline Thread *running_thread(void) {
   return current_thread;
+}
+#endif
+
+static inline _Bool is_helper(void) {
+  return running_thread() != current_thread;
+}
+
+void *pthread_self(void) {
+  return running_thread();
 }
 
 void *pthread_get_stackaddr_np(void *thread) {
@@ -115,21 +134,72 @@ int pthread_key_delete(unsigned long key) {
 }
 
 void *pthread_getspecific(unsigned long key) {
-  return current_thread->values[key % MAX_KEYS];
+  return running_thread()->values[key % MAX_KEYS];
 }
 
 int pthread_setspecific(unsigned long key, const void *value) {
-  current_thread->values[key % MAX_KEYS] = (void *)value;
+  running_thread()->values[key % MAX_KEYS] = (void *)value;
   return 0;
 }
 
 // Mutexes, all of them recursive
 
 typedef struct {
-  int unused[2];
+  int signature;  // of iOS, in those that are initialised statically
+  volatile int32_t helper_lock;  // while helpers have work: whose it is, as in helpers.h
   Thread *owner;
   int count;
+  int helper_count;
 } Mutex;
+
+#ifdef REFLASHED_THREADS
+
+static void lock_out_helpers(Mutex *mutex) {
+  if (jobs_in_flight) {
+    if (mutex->helper_lock != lock_owner()) {
+      lock_word(&mutex->helper_lock);
+      mutex->helper_count = 0;
+    }
+    mutex->helper_count++;
+  }
+}
+
+static _Bool try_to_lock_out_helpers(Mutex *mutex) {
+  int32_t free = 0;
+  if (jobs_in_flight) {
+    if (mutex->helper_lock != lock_owner()) {
+      if (!__atomic_compare_exchange_n(&mutex->helper_lock, &free, lock_owner(), 0, __ATOMIC_SEQ_CST,
+                                       __ATOMIC_SEQ_CST)) {
+        return 0;
+      }
+      mutex->helper_count = 0;
+    }
+    mutex->helper_count++;
+  }
+  return 1;
+}
+
+// It may have been locked before the helpers had work, or the work be over
+static void let_helpers_in(Mutex *mutex) {
+  if (mutex->helper_lock && mutex->helper_lock == lock_owner() && --mutex->helper_count <= 0) {
+    unlock_word(&mutex->helper_lock);
+  }
+}
+
+#else
+static inline void lock_out_helpers(Mutex *mutex) {
+  (void)mutex;
+}
+
+static inline _Bool try_to_lock_out_helpers(Mutex *mutex) {
+  (void)mutex;
+  return 1;
+}
+
+static inline void let_helpers_in(Mutex *mutex) {
+  (void)mutex;
+}
+#endif
 
 // Locking it from a safepoint gate (SafepointHelper_RecursiveMutex) means: let the others run
 char reflashed_yield_mutex[64];
@@ -147,6 +217,9 @@ int pthread_mutexattr_settype(void *attributes, int type) {
 
 int pthread_mutex_init(Mutex *mutex, const void *attributes) {
   (void)attributes;
+#ifdef REFLASHED_THREADS
+  mutex->helper_lock = 0;
+#endif
   mutex->owner = 0;
   mutex->count = 0;
   return 0;
@@ -158,10 +231,14 @@ int pthread_mutex_destroy(Mutex *mutex) {
 }
 
 int pthread_mutex_trylock(Mutex *mutex) {
-  if (!has_workers) {
+  if (!try_to_lock_out_helpers(mutex)) {
+    return BUSY;
+  }
+  if (!has_workers || is_helper()) {
     return 0;
   }
   if (mutex->owner && mutex->owner != current_thread) {
+    let_helpers_in(mutex);
     return BUSY;
   }
   mutex->owner = current_thread;
@@ -170,7 +247,8 @@ int pthread_mutex_trylock(Mutex *mutex) {
 }
 
 int pthread_mutex_lock(Mutex *mutex) {
-  if (!has_workers) {
+  lock_out_helpers(mutex);
+  if (!has_workers || is_helper()) {
     return 0;
   }
   if ((char *)mutex == reflashed_yield_mutex) {
@@ -203,7 +281,8 @@ static void release_mutex(Mutex *mutex) {
 }
 
 int pthread_mutex_unlock(Mutex *mutex) {
-  if (has_workers && mutex->owner == current_thread && --mutex->count <= 0) {
+  let_helpers_in(mutex);
+  if (has_workers && !is_helper() && mutex->owner == current_thread && --mutex->count <= 0) {
     release_mutex(mutex);
   }
   return 0;

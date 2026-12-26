@@ -3,25 +3,29 @@
 // column needs no more than its neighbours within reach, and the sums are whole numbers, so the pixels are
 // the same. reflashed_blur_temp gives the filter a token block in place of the big one, the call across is
 // only noted, and the call down does the work of both.
+#include "../threads/helpers.h"
 #include "box_blur.h"
 
 enum { BIG_TURNED_PICTURE = 8 << 20, TOKEN_SIZE = 16, LEAST_BAND = 1024 };
 
 void *FixedMalloc_OutOfLineAlloc(void *heap, unsigned long size, int options);
 
-// What the call across was given
-static struct {
+// What a thread's last call across was given
+typedef struct {
   uint8_t *source;
   int stride;
   double blur;
   int quality;
   void *token;
-} across;
+} Across;
+
+static Across across_of[THREAD_COUNT];
 
 void *reflashed_blur_temp(void *heap, unsigned long size, int options) {
   _Bool is_big = size > BIG_TURNED_PICTURE;
+  Across *across = &across_of[helper_index()];
   void *turned = FixedMalloc_OutOfLineAlloc(heap, is_big ? TOKEN_SIZE : size, options);
-  across.token = is_big ? turned : NULL;
+  across->token = is_big ? turned : NULL;
   return turned;
 }
 
@@ -57,14 +61,15 @@ static void copy_band(BandCopy *copy, const uint8_t *source, int stride, uint32_
 
 static void blur_down(uint8_t *output, int output_stride, uint32_t height, uint32_t width, double blur,
                       int quality) {
-  const uint8_t *source = across.source;
-  const int source_stride = across.stride;
-  across.token = NULL;
-  if (!width || !height || quality <= 0 || across.quality <= 0) {
+  Across *across = &across_of[helper_index()];
+  const uint8_t *source = across->source;
+  const int source_stride = across->stride;
+  across->token = NULL;
+  if (!width || !height || quality <= 0 || across->quality <= 0) {
     return;
   }
   BlurParams params;
-  const _Bool blurs = getBlurParams(across.blur, (int)width, &params);
+  const _Bool blurs = getBlurParams(across->blur, (int)width, &params);
   const uint32_t reach = blurs ? params.radius * (uint32_t)quality : 0;
   uint32_t band = reach * 4 > LEAST_BAND ? reach * 4 : LEAST_BAND;
 
@@ -116,12 +121,13 @@ static void blur_down(uint8_t *output, int output_stride, uint32_t height, uint3
 // Both of its calls: across from the picture into the turned one, and from there down into the result
 void reflashed_blur_pass(uint8_t *source, int source_stride, uint8_t *output, int output_stride,
                          uint32_t width, uint32_t height, double blur, int quality) {
-  if (across.token && output == across.token) {
-    across.source = source;
-    across.stride = source_stride;
-    across.blur = blur;
-    across.quality = quality;
-  } else if (across.token && source == across.token) {
+  Across *across = &across_of[helper_index()];
+  if (across->token && output == across->token) {
+    across->source = source;
+    across->stride = source_stride;
+    across->blur = blur;
+    across->quality = quality;
+  } else if (across->token && source == across->token) {
     blur_down(output, output_stride, width, height, blur, quality);
   } else {
     BoxBlurPass(source, source_stride, output, output_stride, width, height, blur, quality);

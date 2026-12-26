@@ -63,6 +63,12 @@ Older browsers get a second player. Build it before a release, or when you test 
 bash native/build/no-tail-calls.sh $W
 ```
 
+So do pages that may share memory with their workers (`reflashed_mt.wasm`, see [ARCHITECTURE.md](ARCHITECTURE.md)):
+
+```bash
+bash native/build/threads.sh $W
+```
+
 On GitHub, a commit with `[build]` in its message builds all of this from the sources (`.github/workflows/build.yml`),
 tests it and puts the site, the extensions and the userscript on the run's page, under Artifacts. "Run workflow" on the
 Actions page does too.
@@ -120,6 +126,8 @@ A test is skipped if what it needs is missing:
 | Variable                                          |                                                                                       |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `W` or `REFLASHED_WASM`, `REFLASHED_WASM_NT`      | the work folder, or the two players themselves                                        |
+| `REFLASHED_WASM_MT`                               | the player with helper threads, if it is not in the work folder                       |
+| `THREADS=1`                                       | runs everything with that one, on pages that may share memory                         |
 | `FIREFOX`, `FIREFOX115`, `FIREFOX100`, `CHROME95` | other browsers, as paths. They need a display; `Xvfb :77 &` and `DISPLAY=:77` will do |
 | `VIOLENTMONKEY`, `TAMPERMONKEY`, `GREASEMONKEY`   | the userscript managers for Firefox: `.xpi` files from addons.mozilla.org             |
 | `RUFFLE`                                          | a clone of [Ruffle](https://github.com/ruffle-rs/ruffle), for its movies              |
@@ -315,6 +323,15 @@ npm run icons                # the extension's PNG icons, from extension/icons/r
 
 The first two need the released player, and the one for older browsers if they are to have it. The site has `.br` copies
 of its large files: `serve.py` sends them, as does nginx with `brotli_static on`.
+
+To let the player use several processors on a site of your own, send these with its pages (`site/_headers` does it on
+Cloudflare Pages). What such a page takes from other sites then needs CORS or `Cross-Origin-Resource-Policy` headers
+there, and it loses `window.opener` of theirs:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
 
 [API.md](API.md) has the options and methods. For site owners also:
 

@@ -78,11 +78,34 @@ const NEEDS = 'Reflashed needs a newer browser: Chrome or Edge 95, Firefox 100, 
  * reflashed.wasm uses wasm tail calls (Chrome 112, Firefox 121); reflashed_nt.wasm has none and is about 6 to 10 %
  * slower. Safari always gets the second one: its versions 18 to 26.0 crash now and then in tail calls, inside
  * JavaScriptCore. Some builds of the extension have only the second.
+ *
+ * reflashed_mt.wasm paints with several processors, where the page may share memory with its workers.
  */
-const wasmName = () =>
-  !ONLY_NO_TAIL_CALLS && hasTailCalls() && !/^Apple/.test(navigator.vendor)
-    ? 'reflashed.wasm'
-    : 'reflashed_nt.wasm';
+function wasmName(): string {
+  if (ONLY_NO_TAIL_CALLS || !hasTailCalls() || /^Apple/.test(navigator.vendor)) {
+    return 'reflashed_nt.wasm';
+  }
+
+  return !extension && WASM_BYTES[WITH_THREADS] && canShareMemory() ? WITH_THREADS : 'reflashed.wasm';
+}
+
+const WITH_THREADS = 'reflashed_mt.wasm';
+
+/**
+ * Only for a page that its server isolates from other sites' (the headers Cross-Origin-Opener-Policy and
+ * Cross-Origin-Embedder-Policy), and only worth it with a processor to spare.
+ */
+function canShareMemory(): boolean {
+  if (!window.crossOriginIsolated || !(navigator.hardwareConcurrency > 1)) {
+    return false;
+  }
+
+  try {
+    return !!new WebAssembly.Memory({ initial: 1, maximum: 32768, shared: true });
+  } catch {
+    return false;
+  }
+}
 
 // ---- its download, for the loading screens
 

@@ -52,6 +52,19 @@
 // AvmCore::toErrorString(const char*)
 #define AvmCore_toErrorString _ZN7avmplus7AvmCore13toErrorStringEPKc
 
+// BackgroundThread::BackgroundThread()
+#define BackgroundThread_construct _ZN16BackgroundThreadC1Ev
+// BackgroundThread::BackgroundThread()
+#define BackgroundThread_constructBase _ZN16BackgroundThreadC2Ev
+// BackgroundThread::~BackgroundThread()
+#define BackgroundThread_destroy _ZN16BackgroundThreadD1Ev
+// BackgroundThread::~BackgroundThread()
+#define BackgroundThread_destroyBase _ZN16BackgroundThreadD2Ev
+// BackgroundThread::DispatchJob(ThreadTaskId, void*)
+#define BackgroundThread_DispatchJob _ZN16BackgroundThread11DispatchJobE12ThreadTaskIdPv
+// BackgroundThread::WaitForCompletion()
+#define BackgroundThread_WaitForCompletion _ZN16BackgroundThread17WaitForCompletionEv
+
 // BitmapDataObject::get_height()
 #define BitmapDataObject_get_height _ZN7avmplus16BitmapDataObject10get_heightEv
 // BitmapDataObject::get_width()
@@ -234,6 +247,8 @@
 #define CorePlayer_ToObject _ZN10CorePlayer8ToObjectERK10ScriptAtom
 
 // CRaster::Blt32Perspective(PerspectiveStepperLocal*, unsigned const char*, int, unsigned int, RGBI*, bool, bool, unsigned const char*)
+#define CRaster_AddActive _ZN7CRaster9AddActiveEi
+
 #define CRaster_Blt32Perspective _ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPKhijP4RGBIbbS3_
 // CRaster::Blt32to32BA(BltInfo const&, SPOINT&, int, unsigned int*)
 #define CRaster_Blt32to32BA _ZN7CRaster11Blt32to32BAERK7BltInfoR6SPOINTiPj
@@ -267,10 +282,14 @@
 #define CRaster_PaintAARuns _ZN7CRaster11PaintAARunsEv
 // CRaster::PaintActive()
 #define CRaster_PaintActive _ZN7CRaster11PaintActiveEv
+// CRaster::PaintBitsThread(int, int, int)
+#define CRaster_PaintBitsThread _ZN7CRaster15PaintBitsThreadEiii
 // CRaster::PaintSlab(int)
 #define CRaster_PaintSlab _ZN7CRaster9PaintSlabEi
 // CRaster::SetYCoord(int)
 #define CRaster_SetYCoord _ZN7CRaster9SetYCoordEi
+
+#define CRaster_SortActive _ZN7CRaster10SortActiveEv
 
 // CSoundDecomp::createFilter(double, double, int)
 #define CSoundDecomp_createFilter _ZN12CSoundDecomp12createFilterEddi
@@ -401,6 +420,8 @@
 // DisplayList::Zoom(int)
 #define DisplayList_Zoom _ZN11DisplayList4ZoomEi
 
+// FillRect(Canvas*, SRECT const&, int)
+#define FillRect _Z8FillRectP6CanvasRK5SRECTi
 // EDevice::FillRect(int, int, int, int, SRGB)
 #define EDevice_FillRect _ZN7EDevice8FillRectEiiii4SRGB
 // EDevice::TextOut(float, float, EChar*, EChar*, int, SRGB, saffron::SSaffronRenderer*, RColor*)
@@ -617,8 +638,14 @@
 // OsXLocalConnectionManager::LcdUnlock()
 #define OsXLocalConnectionManager_LcdUnlock _ZN25OsXLocalConnectionManager9LcdUnlockEv
 
+// PerformColorTransformThread(Canvas*, SRECT const&, ColorTransform const&)
+#define PerformColorTransformThread _Z27PerformColorTransformThreadP6CanvasRK5SRECTRK14ColorTransform
+
 // PixelBlit32Ato32_C(BlitContext const&)
 #define PixelBlit32Ato32_C _ZL18PixelBlit32Ato32_CRK11BlitContext
+
+// PixelBlitThread(BitmapHelper*, Canvas*, SRECT const&, SRECT&, Canvas*, SRECT const&, bool, bool)
+#define PixelBlitThread _Z15PixelBlitThreadP12BitmapHelperP6CanvasRK5SRECTRS3_S2_S5_bb
 
 // PlatformCamera::AddMode(int, int, int)
 #define PlatformCamera_AddMode _ZN14PlatformCamera7AddModeEiii
@@ -1038,6 +1065,8 @@
 #define View_CheckUpdate _ZN10coreplayer4View11CheckUpdateEv
 // View::ClearStage3Ds()
 #define View_ClearStage3Ds _ZN10coreplayer4View13ClearStage3DsEv
+// View::CreateCanvas(int, int, PixelFormat, int)
+#define View_CreateCanvas _ZN10coreplayer4View12CreateCanvasEii11PixelFormati
 // View::DispatchAllStage3DEvents()
 #define View_DispatchAllStage3DEvents _ZN10coreplayer4View24DispatchAllStage3DEventsEv
 // View::DispatchFullScreenInteractiveAcceptedEvent()
@@ -1164,3 +1193,6 @@
 #define WeekDay _ZN7avmplus7WeekDayEd
 // YearFromTime(double)
 #define YearFromTime _ZN7avmplus12YearFromTimeEd
+
+// YUVtoRGBThread(unsigned char*, int, int, void*, unsigned int, unsigned int)
+#define YUVtoRGBThread _Z14YUVtoRGBThreadPhiiPvjj

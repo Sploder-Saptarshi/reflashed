@@ -7,6 +7,7 @@
 # NO_GC_SPILL=1    leaves GcSpill out, for code that holds nothing the garbage collector must see
 # AIR_TAILCALL=0   no tail calls (return_call): see build/no-tail-calls.sh
 # WITHOUT_TAIL_CALLS=<folder>   writes the object without tail calls too, there: only the last step differs
+# AIR_THREADS=1    also changes what threads.txt says: see build/threads.sh
 # AIR_TRACE=<re>   logs each call of the functions the expression matches (passes/TraceFn.cpp)
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -58,7 +59,9 @@ grep -E "^$module " "$here/weak-symbols.txt" | while read -r _ name; do
 done
 
 # ir-patches.txt: "<module> <sed expression>"
-grep -E "^$module " "$here/ir-patches.txt" | while read -r _ expression; do
+patches=("$here/ir-patches.txt")
+[ "$AIR_THREADS" != 1 ] || patches+=("$here/threads.txt")
+grep -hE "^$module " "${patches[@]}" | while read -r _ expression; do
   sed -i -E "$expression" "$ir"
 done
 

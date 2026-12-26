@@ -1,8 +1,9 @@
 // A container keeps an array of its children for getChildAt, numChildren and the like. Whenever a child goes,
 // AIR throws the array away and the next call walks the whole list of children again: clearing a container
 // with 6000 of them by removeChildAt took a second. Here only the child's own entry leaves the array.
-// DisplayList::RemoveParent calls this where it marks the array as old, just after it unlinked the child, so
-// the rest of the array is what a new walk would give. Test: tests/movies/src/kids (Kids.hx).
+// DisplayList::RemoveParent, and SetParent when it moves a child, call this where they mark the array as old,
+// just after they unlinked the child, so the rest of the array is what a new walk would give. SetParent
+// itself adds a child that becomes the last one to the array. Test: tests/movies/src/kids (Kids.hx).
 #include "../../air-names.h"
 #include "../fields.h"
 

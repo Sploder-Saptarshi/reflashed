@@ -138,15 +138,6 @@ function visitorsChoices(player: FlashPlayer, options: PlayerOptions, swfUrl: st
   } satisfies Partial<HostOptions>;
 }
 
-async function instantiate(
-  wasm: PlayerOptions['wasm'],
-  imports: WebAssembly.Imports,
-): Promise<WebAssembly.Instance> {
-  return wasm instanceof WebAssembly.Module
-    ? WebAssembly.instantiate(wasm, imports)
-    : (await WebAssembly.instantiate(wasm, imports)).instance;
-}
-
 /** Starts a movie; the player it gives is running. */
 export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): Promise<FlashPlayer> {
   const log = options.log ?? ((text: string) => console.log(text));
@@ -288,9 +279,9 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
   const swf = options.swf instanceof Uint8Array ? options.swf : new Uint8Array(options.swf!);
   // while the player compiles
   const prepared = Promise.all([host.captureReady(), host.prepareFor(swf)]);
-  const instance = await instantiate(options.wasm, host.imports);
-
-  host.attach(instance);
+  const { wasm } = options;
+  const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
+  const instance = await host.instantiate(module);
   player.exports = instance.exports as FlashPlayer['exports'];
   if (options.glLog) {
     host.stats().log = [];

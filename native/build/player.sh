@@ -142,8 +142,8 @@ build_placeholder() { # <source>
 build_placeholders() {
   local missing
   rm -f "${out:?}"/placeholders/*
-  wasm-ld -o "$out/probe.wasm" --no-demangle --error-limit=0 "${link[@]}" 2> "$out/undef.log" || true
-  wasm-ld -o "$out/probe.wasm" --allow-undefined "${link[@]}" 2> "$out/probe.log" || link_failed "$out/probe.log"
+  wasm-ld -o "$out/probe.wasm" --no-demangle --error-limit=0 "${memory[@]}" "${link[@]}" 2> "$out/undef.log" || true
+  wasm-ld -o "$out/probe.wasm" --allow-undefined "${memory[@]}" "${link[@]}" 2> "$out/probe.log" || link_failed "$out/probe.log"
   node -e "
     const module = new WebAssembly.Module(require('fs').readFileSync('$out/probe.wasm'));
     for (const { kind, name } of WebAssembly.Module.imports(module)) if (kind == 'function') console.log(name);
@@ -166,7 +166,7 @@ link_failed() { # <log>
 
 link_player() {
   local mismatches
-  wasm-ld -o "$out/linked.wasm" ${LINK_MAP:+-Map="$out/reflashed.map"} --allow-undefined \
+  wasm-ld -o "$out/linked.wasm" ${LINK_MAP:+-Map="$out/reflashed.map"} --allow-undefined "${memory[@]}" \
     -z stack-size=$((4 << 20)) --initial-memory=$((128 << 20)) --max-memory=$((2048 << 20)) \
     "${options[@]}" "${objects[@]}" "$out"/placeholders/*.o "${archives[@]}" 2> "$out/link.log" || link_failed "$out/link.log"
 
@@ -198,6 +198,13 @@ each build_avmplus_part mmgc/focus shaders/{program,shader_data,loader,instance}
 build_ffmpeg_glue
 
 options=(--no-entry --growable-table $(sed '/^#/d; s/^/--export=/' "$NATIVE/build/player-exports.txt"))
+# The page and its workers share the memory. AIR's modules were not compiled for that (--no-check-features): what
+# they share goes through threads/helpers.c, atomics.c and pthreads.c
+memory=()
+if [ -n "$THREADS" ]; then
+  memory=(--shared-memory --import-memory --export-memory --no-check-features --max-memory=$((2048 << 20)))
+  options+=(--export=reflashed_{expect_helpers,helper_main,helper_failed,helper_jobs})
+fi
 objects=("$out"/objc-runtime/*.o "$out"/mmgc/{mmgc_port,focus}.o "$out"/shaders/*.o "$out"/apple/*.o "$out"/platform/*.o "$out"/c-library/*.o
   "$out/keyboard/keyboard_events.o" "$out/as3-api/avmglue_abc.o"
   "$out"/avm1/{fp35lifted,avm1_gc,globalswf}.o

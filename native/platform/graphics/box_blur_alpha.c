@@ -1,5 +1,6 @@
 // The box blur pass on one channel, sixteen rows at a time (box_blur.h): the alpha that drop shadows, glows
 // and bevels blur.
+#include "../threads/helpers.h"
 #include "box_blur_strip.h"
 
 enum { ROWS = 16 };
@@ -50,33 +51,51 @@ static _Bool read_strip(const uint8_t *source, int stride, int rows, uint32_t wi
   return wasm_v128_any_true(seen);
 }
 
-void BoxBlurPassByte(uint8_t *source, int source_stride, uint8_t *output, int output_stride, uint32_t width,
-                     uint32_t height, double blur, int quality) {
-  if (!width || !height) {
-    return;
-  }
+typedef struct {
+  const uint8_t *source;
+  int source_stride;
+  uint8_t *output;
+  int output_stride;
+  uint32_t width;
   BlurParams params;
-  const _Bool blurs = getBlurParams(blur, (int)width, &params);
-  if (blurs && quality <= 0) {
-    return;
-  }
+  _Bool blurs;
+  int quality;
+} Pass;
+
+static void blur_rows(void *context, uint32_t first, uint32_t end) {
+  const Pass *pass = context;
+  const uint32_t width = pass->width;
   uint32_t columns = (width + ROWS - 1) & ~(ROWS - 1u);
   void *memory = malloc(((size_t)columns * 2 + 1) * sizeof(v128_t));
   if (!memory) {
     return;
   }
   v128_t *strip = (v128_t *)(((uintptr_t)memory + 15) & ~15u), *spare = strip + columns;
-  for (uint32_t y = 0; y < height; y += ROWS) {
-    int rows = height - y < ROWS ? (int)(height - y) : ROWS;
-    _Bool has_any = read_strip(source + (size_t)y * source_stride, source_stride, rows, width, strip);
-    uint8_t *to = output + y;
-    if (blurs && has_any) {
-      blur_strip(strip, spare, to, output_stride, rows, width, &params, quality, ONE_CHANNEL);
+  for (uint32_t y = first; y < end; y += ROWS) {
+    int rows = end - y < ROWS ? (int)(end - y) : ROWS;
+    _Bool has_any = read_strip(pass->source + (size_t)y * pass->source_stride, pass->source_stride, rows,
+                               width, strip);
+    uint8_t *to = pass->output + y;
+    if (pass->blurs && has_any) {
+      blur_strip(strip, spare, to, pass->output_stride, rows, width, &pass->params, pass->quality,
+                 ONE_CHANNEL);
       continue;
     }
     for (uint32_t x = 0; x < width; x++) {
-      __builtin_memcpy(to + (size_t)x * output_stride, strip + x, rows);
+      __builtin_memcpy(to + (size_t)x * pass->output_stride, strip + x, rows);
     }
   }
   free(memory);
+}
+
+void BoxBlurPassByte(uint8_t *source, int source_stride, uint8_t *output, int output_stride, uint32_t width,
+                     uint32_t height, double blur, int quality) {
+  if (!width || !height) {
+    return;
+  }
+  Pass pass = {source, source_stride, output, output_stride, width, .quality = quality};
+  pass.blurs = getBlurParams(blur, (int)width, &pass.params);
+  if (!pass.blurs || quality > 0) {
+    in_bands(blur_rows, &pass, height, ROWS, (uint64_t)width * height);
+  }
 }

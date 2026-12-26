@@ -16,6 +16,13 @@ export AVMPLUS=${AVMPLUS:-$(dirname "$W")/avmplus}
 WASM_FLAGS=(--target=wasm32 -O2 -mbulk-memory -msimd128 -msign-ext -mexception-handling -mllvm -wasm-enable-sjlj
   -ffreestanding -fno-builtin-malloc -nostdlib)
 
+# reflashed_mt.wasm (build/threads.sh): helper threads on shared memory
+THREADS=
+if [ "$AIR_THREADS" = 1 ]; then
+  THREADS=-DREFLASHED_THREADS
+  WASM_FLAGS+=(-matomics "$THREADS")
+fi
+
 # Code that AIR's own C++ and Objective-C calls: with AIR's ABI, as bitcode that is then retargeted like AIR's
 IOS_FLAGS=(-target armv7-apple-ios8.0.0 -mfloat-abi=soft -nostdinc -O2 -emit-llvm -c)
 
@@ -102,5 +109,5 @@ compile_ios_cpp() { # <source.cpp> <bitcode>
 compile_avmplus() { # <source.cpp> <bitcode> [flags]: C++ that includes avmplus's headers
   local source=$1 bitcode=$2
   shift 2
-  bash "$NATIVE/build/compile-avmplus.sh" "$source" -O2 -emit-llvm -c -o "$bitcode" "$@"
+  bash "$NATIVE/build/compile-avmplus.sh" "$source" -O2 -emit-llvm $THREADS -c -o "$bitcode" "$@"
 }

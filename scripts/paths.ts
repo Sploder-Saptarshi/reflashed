@@ -20,12 +20,16 @@ export const USERSCRIPT = fromRoot('build/reflashed.user.js');
 /** The native build's folder (native/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
 export const WORK = process.env.W ?? path.join(homedir(), 'reflashed-build/work');
 
-const { REFLASHED_WASM, REFLASHED_WASM_NT, SETTINGS_SWF, DING_WAV } = process.env;
+const { REFLASHED_WASM, REFLASHED_WASM_NT, REFLASHED_WASM_MT, THREADS, SETTINGS_SWF, DING_WAV } = process.env;
 
-/** reflashed.wasm as released, and the same without wasm tail calls. */
-export const PLAYER_WASM = REFLASHED_WASM ?? path.join(WORK, 'player/reflashed.opt.wasm');
-export const PLAYER_WASM_NT =
-  REFLASHED_WASM_NT ?? path.join(path.dirname(PLAYER_WASM), '../no-tail-calls/player/reflashed.opt.wasm');
+/** THREADS=1: the tests run on pages that may share memory, with the player that has helper threads for all of them. */
+export const IS_ISOLATED = !!THREADS;
+
+/** reflashed.wasm as released, the same with helper threads, and without wasm tail calls. */
+export const PLAYER_WASM_MT = REFLASHED_WASM_MT ?? path.join(WORK, 'threads/player/reflashed.opt.wasm');
+export const PLAYER_WASM =
+  REFLASHED_WASM ?? (IS_ISOLATED ? PLAYER_WASM_MT : path.join(WORK, 'player/reflashed.opt.wasm'));
+export const PLAYER_WASM_NT = REFLASHED_WASM_NT ?? path.join(WORK, 'no-tail-calls/player/reflashed.opt.wasm');
 
 /** Flash Player's own Settings movie (native/avm1/movies/copy_movies.py), and Windows 7's ding (native/build/windows-ding.sh). */
 export const OPTIONAL_ASSETS = {

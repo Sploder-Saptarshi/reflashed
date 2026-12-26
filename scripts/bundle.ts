@@ -31,7 +31,7 @@ export interface BundleOptions {
   /** For the web: smaller, and no source maps: a site hands out what is in it. The extensions' stores want to read the code. */
   minify?: boolean;
   /** Which players the build has. */
-  wasm: { withTailCalls?: string; withoutTailCalls?: string };
+  wasm: { withTailCalls?: string; withoutTailCalls?: string; withThreads?: string };
   /** Bundles by their names, without .js. */
   entries?: Record<string, string>;
 }
@@ -54,6 +54,10 @@ export async function bundle({
 
   if (wasm.withoutTailCalls) {
     sizes['reflashed_nt.wasm'] = await fileSize(wasm.withoutTailCalls);
+  }
+
+  if (wasm.withThreads) {
+    sizes['reflashed_mt.wasm'] = await fileSize(wasm.withThreads);
   }
 
   await esbuild.build({

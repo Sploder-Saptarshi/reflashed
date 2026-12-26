@@ -67,7 +67,8 @@ every frame), Composite3dSlab, texSubImage2D.
 box blur four rows at a time in SIMD, now skipping transparent spans; platform/graphics/bitmap_blit.c is
 PixelBlit32Ato32 in SIMD. Both are byte-identical to AIR's (tests/native). About 3.0-3.5 -> 4 fps in the scene on four
 cores without a graphics card; Adobe's Linux projector does about 2 there. Filters run on the CPU in both. What is left:
-blur 46%, blits 18%, clearing and freeing the layers 20%; Flash can split filters over threads, we have one.
+blur 46%, blits 18%, clearing and freeing the layers 20%; Flash can split filters over threads; so do we where the page
+allows it ([engine.md](engine.md), Helper threads).
 
 ## Geometry; the "software" Stage3D
 
@@ -142,9 +143,9 @@ rows at a time: 300x200 0.103 -> 0.027 ms, 60x60 0.004 -> 0.001. 12,000 random c
 - The game froze for about a second. 638 of the 996 ms of tearing the level down was `SObject::CreateChildArrayCache`: a
   container's array of children was thrown away at every removal and built again by the next
   `numChildren`/`removeChildAt`, quadratic in the children. Now only the leaving child's entry goes
-  (`platform/script/child_lists.c`, called from `DisplayList::RemoveParent` through `ir-patches.txt`). Removing 6000
-  children from the end: 1001 -> 41 ms; the first 220: 5 ms. The order after 16,000 random changes is the same. The
-  teardown in the game: ~1000 -> 384 ms.
+  (`platform/script/child_lists.c`, called from `DisplayList::RemoveParent`, and `SetParent` for a child that moves,
+  through `ir-patches.txt`). Removing 6000 children from the end: 1001 -> 41 ms; the first 220: 5 ms. The order after
+  16,000 random changes is the same. The teardown in the game: ~1000 -> 384 ms.
 - What is left is the game building its level (its own scripts, XML, `BitmapData.draw`; about 1.1 + 0.9 s under the
   profiler), nothing standing out.
 - Memory grows by about 13 MB at each replay of the lighter game: it loads its library SWFs with `loadBytes` again and

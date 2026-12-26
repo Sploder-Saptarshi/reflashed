@@ -113,7 +113,12 @@ void MethodCompiler::writeModule(WasmBytes &m) {
 
   // the same in every module
   WasmBytes imports;
+#ifdef REFLASHED_THREADS
+  static const uint8_t memory[] = {0x02, 3 /* shared */, 1,
+                                   0x80, 0x80,           0x02 /* 32768 pages at most, as player.sh says */};
+#else
   static const uint8_t memory[] = {0x02, 0, 1 /* page at least */};
+#endif
   static const uint8_t table[] = {0x01, 0x70 /* funcref */, 0, 0};
   static const uint8_t stackPointer[] = {0x03, I32, 1 /* mutable */};
   static const uint8_t longjmp[] = {0x04, 0, T_TAG};

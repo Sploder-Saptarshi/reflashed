@@ -4,6 +4,7 @@
 
    Replaces AIR's functions (native/retarget/ir-patches.txt), with the same results. AIR's copied all 384
    bytes of a run's fills to split it, which is a call in wasm. */
+#include "../threads/helpers.h"
 #include "edge_step.h"
 
 char *RRunAllocator_AllocBlock(RunAllocator *);
@@ -32,7 +33,7 @@ static inline Run *split_run(Raster *raster, Run *run, int x) {
   rest->differs = run->differs;
   rest->see_through = run->see_through;
   rest->blends = run->blends;
-  __builtin_memcpy(rest->fill_count, run->fill_count, 4); /* antialias is at most 4 here */
+  __builtin_memcpy(rest->fill_count, run->fill_count, sizeof run->fill_count);
   for (int level = 0; level < run->depth; level++) {
     rest->fills[level][0] = run->fills[level][0];
     if (run->see_through) {
@@ -103,7 +104,7 @@ static inline void add_sub_scanline(Raster *raster, Run *run) {
    nothing, but it asks its fills for their colour there, and gradients and bitmaps keep the answer for the
    pixel's other runs (at times one off in their alpha). So only a row that has nothing but solid fills can do
    without: 1 for those, else 0. */
-static int skips_empty_runs;
+static int skips_empty_runs[THREAD_COUNT];
 
 static inline int has_only_solid_fills(Raster *raster) {
   for (Edge *edge = raster->edges; edge; edge = edge->next) {
@@ -143,7 +144,7 @@ static inline void end_slab(Raster *raster, int x) {
     return;
   }
 
-  while (run->end < start + skips_empty_runs) {
+  while (run->end < start + skips_empty_runs[helper_index()]) {
     run = run->next;
     if (!run) {
       raster->current_run = 0;
@@ -294,21 +295,12 @@ static inline int start_runs(Raster *raster) {
   __builtin_memset(run, 0, __builtin_offsetof(Run, fills));
   run->start = raster->start_x;
   run->end = raster->end_x;
-  skips_empty_runs = raster->shows_surface && has_only_solid_fills(raster);
+  skips_empty_runs[helper_index()] = raster->shows_surface && has_only_solid_fills(raster);
   return 1;
 }
 
-void CRaster_PaintActive(Raster *raster) {
-  int next_y = raster->y + 1;
-  if (raster->antialias == 1) {
-    CRaster_SetYCoord(raster, raster->y);
-  } else {
-    if (!raster->runs && !start_runs(raster)) {
-      return;
-    }
-    raster->current_run = raster->runs;
-  }
-
+/* Through a sub-scanline from left to right, and every edge on to the next one */
+static inline void take_edges(Raster *raster, int next_y) {
   hide_all_fills(raster);
   for (Edge *edge = raster->edges, *next; edge; edge = next) {
     if (edge->rule == RULE_TWO_FILLS) {
@@ -329,3 +321,93 @@ void CRaster_PaintActive(Raster *raster) {
   }
   hide_all_fills(raster);
 }
+
+void CRaster_PaintActive(Raster *raster) {
+  int next_y = raster->y + 1;
+  if (raster->antialias == 1) {
+    CRaster_SetYCoord(raster, raster->y);
+  } else {
+    if (!raster->runs && !start_runs(raster)) {
+      return;
+    }
+    raster->current_run = raster->runs;
+  }
+
+  take_edges(raster, next_y);
+}
+
+#ifdef REFLASHED_THREADS
+
+/* Bands. A thread that paints a part of the picture (threads/helpers.h) needs the edges as they are at its
+   first row. AIR sets them up right there. But where a curve is, and which of two edges in the same place
+   comes first, depends on all the steps since its first row: one thread and several would paint different
+   pixels where the bands meet. So this takes every edge through the rows above as PaintBitsThread does,
+   without painting. */
+
+void CRaster_AddActive(Raster *, int y);
+void CRaster_SortActive(Raster *);
+void air_orig_PaintBitsThread(Raster *, int first_y, int start_y, int end_y);
+
+/* PixelPaintActive's: edges that are upright and on the sides of pixels do not move */
+static void drop_edges(Raster *raster, int end) {
+  for (Edge *edge = raster->edges, *next; edge; edge = next) {
+    next = edge->next;
+    if (edge->end_y <= end) {
+      remove_edge(raster, edge);
+    }
+  }
+}
+
+enum { EDGES_ON_PIXELS = 1, OTHER_EDGES = 2 }; /* of edges_of_type */
+
+enum { NO_PAINTING = 4 }; /* an antialias other than 1, for which end_slab paints at once */
+
+static void walk_to(Raster *raster, int first_y, int start_y) {
+  int scale = raster->antialias;
+  raster->y = first_y;
+  raster->edges_moved = 1;
+  while (raster->y < start_y) {
+    CRaster_AddActive(raster, raster->y);
+    if (scale > 1 && scale < 5 && !raster->edges_of_type[OTHER_EDGES]) {
+      int row = raster->y - raster->first_y + 1;
+      while (row < raster->end_y && !raster->waiting_edges[row]) {
+        row++;
+      }
+      int end = row + raster->first_y;
+      end = (end < start_y ? end : start_y) & -scale;
+      if (end > raster->y) {
+        CRaster_SortActive(raster);
+        if (raster->edges_of_type[EDGES_ON_PIXELS]) {
+          for (; raster->y < end; raster->y += scale) {
+            drop_edges(raster, raster->y + scale);
+          }
+        } else {
+          drop_edges(raster, end);
+          raster->y = end;
+        }
+        continue;
+      }
+    }
+    for (int left = scale;; raster->y++, CRaster_AddActive(raster, raster->y)) {
+      CRaster_SortActive(raster);
+      raster->current_run = 0; /* nothing to draw in */
+      raster->antialias = NO_PAINTING;
+      take_edges(raster, raster->y + 1);
+      raster->antialias = scale;
+      if (!--left) {
+        break;
+      }
+    }
+    raster->y++;
+  }
+}
+
+void CRaster_PaintBitsThread(Raster *raster, int first_y, int start_y, int end_y) {
+  if (first_y < start_y) {
+    walk_to(raster, first_y, start_y);
+    start_y = raster->y; /* one thread's row of pixels need not begin on a pixel's first sub-scanline */
+  }
+  air_orig_PaintBitsThread(raster, start_y, start_y, end_y);
+}
+
+#endif

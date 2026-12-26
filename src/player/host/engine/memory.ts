@@ -68,12 +68,13 @@ export class WasmMemory {
       return '';
     }
 
-    return decodeText(this.bytes.subarray(at, this.bytes.indexOf(0, at)));
+    return this.text(at, this.bytes.indexOf(0, at) - at);
   }
 
   /** The text of a pointer and a length. */
   text(at: number, length: number): string {
-    return decodeText(this.bytes.subarray(at, at + length));
+    // a copy, because Firefox's TextDecoder does not read shared memory
+    return decodeText(this.isShared ? this.copy(at, length) : this.bytes.subarray(at, at + length));
   }
 
   /** The text of a pointer and a length in UTF-16 units. */
@@ -88,6 +89,11 @@ export class WasmMemory {
 
     this.write(at, bytes.subarray(0, length));
     this.bytes[at + length] = 0;
+  }
+
+  /** reflashed_mt.wasm's is. Some of the browser's functions take no view of it, and then need a copy. */
+  private get isShared(): boolean {
+    return !(this.buffer instanceof ArrayBuffer);
   }
 
   private get current() {

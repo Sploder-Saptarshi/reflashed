@@ -76,6 +76,11 @@ static inline void prepare_roots(void) {
   }
 }
 
+// Before there are threads that would fill the table at the same time (threads/helpers.c)
+void prepare_radial_gradients(void) {
+  prepare_roots();
+}
+
 static inline v128_t look_up(const uint32_t *table, v128_t indices) {
   v128_t values = wasm_v128_load32_zero(&table[wasm_i32x4_extract_lane(indices, 0)]);
   values = wasm_v128_load32_lane(&table[wasm_i32x4_extract_lane(indices, 1)], values, 1);

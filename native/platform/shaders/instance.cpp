@@ -14,6 +14,7 @@ bool _ZN6Canvas8LockBitsEPK5SRECTb(void *, const void *, bool);
 void _ZN6Canvas10UnlockBitsEb(void *, bool);
 u8 *_ZN6Canvas6MemoryEv(void *);
 int _ZNK6Canvas5PitchEv(void *);
+extern int reflashed_has_shaders;  // rasterizer/bands.c
 }
 
 namespace pixelbender {
@@ -186,6 +187,9 @@ void deleteInstance(Instance *instance) {
 }
 
 Instance *Instance::create(const Op *ops, int count, TextureSet *textures) {
+#ifdef REFLASHED_THREADS
+  reflashed_has_shaders = 1;
+#endif
   static const Destructor destructors[] = {destroyInstance, deleteInstance};
   Instance *instance = (Instance *)malloc(sizeof(Instance));
   instance->virtualFunctions = destructors;

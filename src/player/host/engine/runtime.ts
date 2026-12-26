@@ -76,7 +76,7 @@ export function createRuntime(
     },
 
     host_random: (at: number, length: number) => {
-      crypto.getRandomValues(memory.bytes.subarray(at, at + length));
+      memory.write(at, crypto.getRandomValues(new Uint8Array(length)));
     },
     host_parse_float: (at: number) =>
       Number(

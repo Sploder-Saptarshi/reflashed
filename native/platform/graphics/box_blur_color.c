@@ -2,6 +2,7 @@
 //
 // A blurred layer is often mostly transparent, and can be thousands of pixels wide: then the output is
 // cleared a row at a time, and only what the blur can reach from each strip's pixels is worked out.
+#include "../threads/helpers.h"
 #include "box_blur_strip.h"
 
 enum {
@@ -199,15 +200,32 @@ void reflashed_box_blur(const uint8_t *source, int source_stride, uint8_t *outpu
   free(memory);
 }
 
+typedef struct {
+  uint8_t *source;
+  int source_stride;
+  uint8_t *output;
+  int output_stride;
+  uint32_t width;
+  BlurParams params;
+  _Bool blurs;
+  int quality;
+} Pass;
+
+static void blur_rows(void *context, uint32_t first, uint32_t end) {
+  const Pass *pass = context;
+  reflashed_box_blur(pass->source + (size_t)first * pass->source_stride, pass->source_stride,
+                     pass->output + 4 * (size_t)first, pass->output_stride, pass->width, end - first,
+                     pass->blurs ? &pass->params : NULL, pass->quality);
+}
+
 void BoxBlurPass(uint8_t *source, int source_stride, uint8_t *output, int output_stride, uint32_t width,
                  uint32_t height, double blur, int quality) {
   if (!width || !height) {
     return;
   }
-  BlurParams params;
-  _Bool blurs = getBlurParams(blur, (int)width, &params);
-  if (!blurs || quality > 0) {
-    reflashed_box_blur(source, source_stride, output, output_stride, width, height, blurs ? &params : NULL,
-                       quality);
+  Pass pass = {source, source_stride, output, output_stride, width, .quality = quality};
+  pass.blurs = getBlurParams(blur, (int)width, &pass.params);
+  if (!pass.blurs || quality > 0) {
+    in_bands(blur_rows, &pass, height, GROUP_ROWS, (uint64_t)width * height);
   }
 }

@@ -5,7 +5,7 @@ import { cp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotli, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
-import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, SITE } from './paths';
+import { fromRoot, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, SITE } from './paths';
 import { buildSettingsPage } from './settings-page';
 import { buildDownloads, buildPages } from './site-pages';
 import { buildUserscript } from './userscript';
@@ -23,11 +23,16 @@ export async function buildSite(): Promise<void> {
     );
   }
 
+  const withThreads = existsSync(PLAYER_WASM_MT) ? PLAYER_WASM_MT : undefined;
+  if (!withThreads) {
+    console.log(`note: no ${PLAYER_WASM_MT}: the player paints with one thread everywhere`);
+  }
+
   await bundle({
     outDir: SITE,
     minify: true,
     entries: { ...PLAYER_ENTRIES, viewer: fromRoot('site/viewer.ts'), site: fromRoot('site/site.ts') },
-    wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls },
+    wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls, withThreads },
   });
   await copyAssets(SITE);
   await buildSettingsPage(SITE, { minify: true });
@@ -49,6 +54,7 @@ export async function buildSite(): Promise<void> {
   const players = [
     [PLAYER_WASM, 'reflashed.wasm'],
     ...(withoutTailCalls ? [[withoutTailCalls, 'reflashed_nt.wasm']] : []),
+    ...(withThreads ? [[withThreads, 'reflashed_mt.wasm']] : []),
   ];
   await Promise.all([
     // plain too: a host such as Cloudflare Pages does not serve the .br copy in its place

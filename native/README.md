@@ -4,10 +4,10 @@ What becomes `reflashed.wasm`: AIR 32's iOS runtime translated to WebAssembly, a
 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) explains how the parts work together, [docs/HOWTO.md](../docs/HOWTO.md)
 what to run after a change.
 
-- `build/`: the build scripts. `all.sh` does everything; `player.sh`, `jit.sh`, `ffmpeg.sh`, `release.sh` and
-  `no-tail-calls.sh` a part each.
+- `build/`: the build scripts. `all.sh` does everything; `player.sh`, `jit.sh`, `ffmpeg.sh`, `release.sh`,
+  `no-tail-calls.sh` and `threads.sh` a part each.
 - `retarget/`: AIR's armv7 bitcode to wasm32 objects. `retarget.sh`, the LLVM passes, and the lists of what is changed
-  in AIR's code (`ir-patches.txt`, `weak-symbols.txt`).
+  in AIR's code (`ir-patches.txt`, `weak-symbols.txt`; `threads.txt` for the build with threads).
 - `apple/`: what iOS would provide, in the files of the classes that they have: the Objective-C runtime
   (`objc-runtime/`), and a folder for each framework that AIR calls: Foundation, CoreFoundation, UIKit, CoreGraphics,
   ...
@@ -19,7 +19,7 @@ what to run after a change.
   - `script/`: ActionScript 1 and 2, traces
   - `shaders/`: Pixel Bender
   - `system/`: files, sockets, SharedObject, time zones
-  - `threads/`: ActionScript's Workers, the player's background threads
+  - `threads/`: ActionScript's Workers, the player's background threads, helpers that paint
   - `mmgc/`: code that uses the garbage collector
 - `c-library/`: the C library and what C++ needs: memory, strings, `printf`, time, exceptions.
 - `jit/`: ActionScript 3 to WebAssembly. `jit.cpp` joins avmplus's compiler and AIR's interpreter, `calls.cpp` has the
@@ -47,5 +47,6 @@ The work folder, `$W` (`~/reflashed-build/work`), has what is built. None of it 
 | `jit/`, `codecs/`                  | the objects of these parts                                                                       |
 | `player/`                          | the rest of the objects, and the result: `reflashed.wasm`, `reflashed.opt.wasm`                  |
 | `no-tail-calls/`                   | the same for older browsers                                                                      |
+| `threads/`                         | the same with helper threads                                                                     |
 
 `src/player/host/` is the other side of the functions that this code imports.

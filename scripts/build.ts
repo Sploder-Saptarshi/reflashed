@@ -12,7 +12,7 @@ import { cp } from 'node:fs/promises';
 import path from 'node:path';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { buildExtensions } from './extension';
-import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, WEB } from './paths';
+import { fromRoot, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, WEB } from './paths';
 import { buildSettingsPage } from './settings-page';
 import { buildSite } from './site';
 import { buildUserscript } from './userscript';
@@ -24,6 +24,7 @@ async function buildWeb(): Promise<void> {
     wasm: {
       withTailCalls: existsSync(PLAYER_WASM) ? PLAYER_WASM : undefined,
       withoutTailCalls: existsSync(PLAYER_WASM_NT) ? PLAYER_WASM_NT : undefined,
+      withThreads: existsSync(PLAYER_WASM_MT) ? PLAYER_WASM_MT : undefined,
     },
   });
   await copyAssets(WEB);

@@ -317,7 +317,7 @@ export function createVideoDecoder(context: HostContext) {
       streams.get(id)!.configure(memory.copy(at, length), acceleration || 'no-preference'),
 
     host_vdec_send: (id: number, at: number, length: number, time: number, isKey: number) =>
-      streams.get(id)!.decode(memory.bytes.subarray(at, at + length), time, !!isKey),
+      streams.get(id)!.decode(memory.copy(at, length), time, !!isKey),
 
     host_vdec_room: (id: number, reordered: number) => Number(streams.get(id)!.hasRoom(reordered)),
 

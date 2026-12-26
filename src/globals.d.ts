@@ -1,6 +1,6 @@
 // What the bundler puts in (scripts/build.ts), and what the DOM library does not know.
 
-/** The players' sizes before compression, by file name. */
+/** The sizes before compression of the players that this build has, by file name. */
 declare const WASM_BYTES: Record<string, number>;
 /** This build has only reflashed_nt.wasm. */
 declare const ONLY_NO_TAIL_CALLS: boolean;

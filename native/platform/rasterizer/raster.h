@@ -18,8 +18,11 @@ typedef struct Fill Fill;
 
 enum FillType {
   FILL_SOLID = 0,
-  FILL_OF_SURFACE = 3, /* its colour depends on what is on the surface */
+  FILL_BITMAP = 1,
+  FILL_OF_SURFACE = 3, /* text for LCDs: its colour depends on what is on the surface */
+  FILL_OF_GLYPHS = 4, /* text from distance fields */
   FILL_CLIP = 5, /* a mask's shape, which is not drawn */
+  FILL_BITMAP_3D = 6,
   FILL_WITH_ALPHA = 8, /* gives its alpha itself, also when it is opaque */
 };
 
@@ -119,13 +122,15 @@ struct Raster { /* CRaster */
   int unused20;
   int end_y;
   int y;
-  int unused32[4];
+  int shape_top;
+  int unused36[3];
   Run *runs; /* of this row of pixels */
   Run *current_run; /* where the next slab starts */
   int unused56;
   uint32_t *row; /* where the surface's row of pixels is */
   int unused64[2];
-  int antialias; /* sub-scanlines in a row of pixels: 1, 2 or 4 */
+  int antialias; /* sub-scanlines in a row of pixels: 1, 2 or 4; BitmapData.drawWithQuality has 8 and 16 too
+                  */
   int unused76[3];
   uint8_t shows_surface; /* not once the background is a fill of its own */
   RunAllocator *run_allocator;

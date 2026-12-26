@@ -1,0 +1,6 @@
+# Cloudflare Pages sends these with everything. The first two make the pages cross-origin isolated, so that the player
+# may use threads (docs/ARCHITECTURE.md) and precise timers; the third lets other sites' isolated pages use the player
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: cross-origin

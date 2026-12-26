@@ -31,7 +31,7 @@ AIR's iOS runtime is 1134 modules of armv7 bitcode. `retarget.sh` turns one into
 3. **ObjcLower** turns Objective-C messages and classes into calls of our small runtime (`apple/objc-runtime/`).
 4. `weak-symbols.txt` and `ir-patches.txt` change AIR's own code: they give a function another name, so that ours can
    stand in for it, or change a line of it. The comments there say why.
-5. **ThreadCoro** makes coroutines of the background threads of some modules. A page has one thread.
+5. **ThreadCoro** makes coroutines of the background threads of some modules: they run on the page's thread.
 6. **GcSpill**: the garbage collector (MMgc) looks for pointers on the stack, but WebAssembly's local variables are out
    of its reach. Every value that lives across a call which may collect is stored on the stack in memory first.
    `gc_graph.py` finds the functions that can never collect, for which this is not needed.
@@ -80,10 +80,17 @@ and answers what it asks until it lifts everything. Calls that leave AVM1 go to 
 `scripts/bundle.ts` makes two scripts of it: `reflashed.js`, which a page includes, and `js/player.js`, loaded with the
 first movie.
 
-## Two builds
+## Three builds
 
-WebAssembly's tail calls make the player 6 to 10% faster, but Chrome before 112, Firefox before 121 and Safari lack them
-or crash in them. They get a second build, `reflashed_nt.wasm`. The element chooses.
+The element chooses (`src/element/runtime.ts`):
+
+- `reflashed.wasm` is for most.
+- `reflashed_nt.wasm` has no WebAssembly tail calls. They make the player 6 to 10% faster, but Chrome before 112,
+  Firefox before 121 and Safari lack them or crash in them.
+- `reflashed_mt.wasm` paints and filters with several processors (`platform/threads/helpers.h`): AIR's own bands of a
+  picture run in web workers on the same memory. Browsers share memory with workers only on a page that is "cross-origin
+  isolated", which its server decides with two headers. Other pages, the extension and computers with one processor get
+  `reflashed.wasm`. Scripts always have one thread, and the pixels are the same.
 
 ## The extension (`extension/`)
 

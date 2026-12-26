@@ -22,7 +22,7 @@ sources=("$AVMPLUS"/core/{CodegenLIR,LirHelper,InvokerCompiler,Verifier,FrameSta
   "$AVMPLUS/MMgc/GCGlobalNew.cpp"
   "$NATIVE"/jit/*.cpp)
 shared=("$AVMPLUS"/{core,nanojit,MMgc}/*.h "$NATIVE"/jit/*.h "$NATIVE"/avmplus/config/* "$NATIVE/avmplus/air32.patch"
-  "$RETARGET/prepare_jit.py" "$NATIVE/build/jit.sh")
+  "$RETARGET/prepare_jit.py" "$PASSES/GcSpill.so" "$NATIVE/build/jit.sh")
 
 remove_stale_objects "$out" "${sources[@]}"
 

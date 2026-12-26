@@ -1,5 +1,6 @@
 // <reflashed-player>: states, events, pause and volume.
 
+import { IS_ISOLATED } from '../../scripts/paths';
 import type { Page } from '@playwright/test';
 import { colorAt, openPage } from '../lib/element';
 import { expect, test } from '../lib/test';
@@ -58,7 +59,8 @@ for (const tailCalls of [true, false]) {
 
       expect(await page.evaluate(() => [window.movie.readyState, window.movie.volume])).toEqual([0, 1]);
       await page.evaluate(() => window.movie.load('/movies/eitest.swf'));
-      expect(players[0]).toBe(tailCalls ? 'reflashed.wasm' : 'reflashed_nt.wasm');
+      const usual = IS_ISOLATED ? 'reflashed_mt.wasm' : 'reflashed.wasm';
+      expect(players[0]).toBe(tailCalls ? usual : 'reflashed_nt.wasm');
       expect(await page.evaluate(() => [window.movie.readyState, window.movie.isPlaying])).toEqual([4, true]);
       expect(await page.evaluate(() => window.movie.metadata)).toMatchObject({ w: 320, h: 240 });
       await expect.poll(events).toContain('movie ready');

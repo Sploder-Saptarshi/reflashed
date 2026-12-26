@@ -6,6 +6,7 @@ import { createCapture } from '../capture';
 import { HostContext, type HostImports } from './context';
 import { createImages } from './drawing/images';
 import { createText } from './drawing/text';
+import { createHelpers, createSharedMemory } from './engine/helpers';
 import { createJit } from './engine/jit';
 import { createRuntime, missingImports } from './engine/runtime';
 import { createThreads } from './engine/threads';
@@ -54,6 +55,7 @@ export function createHost(options: HostOptions) {
   const system = createSystem(context);
   const cursor = createCursor(context);
   const externalInterface = createExternalInterface(context);
+  const helpers = createHelpers(context);
   const jit = createJit(context);
   const audio = createAudio(context, stats);
   const videoDecoder = createVideoDecoder(context);
@@ -134,6 +136,22 @@ export function createHost(options: HostOptions) {
     context.gl = new Gles(options.gl, options.canvas, memory, options.sigs);
   };
 
+  const imports = { env: missingImports(context, env) } as unknown as WebAssembly.Imports;
+  let startHelpers = () => {};
+
+  /** Makes the player from its module. */
+  const instantiate = async (module: WebAssembly.Module): Promise<WebAssembly.Instance> => {
+    const sharedMemory = createSharedMemory(module);
+    if (sharedMemory) {
+      imports.env.memory = sharedMemory;
+      startHelpers = () => helpers.start(module, sharedMemory);
+    }
+
+    const instance = await WebAssembly.instantiate(module, imports);
+    attach(instance);
+    return instance;
+  };
+
   /** The movie, and what earlier visits left. */
   const load = (name: string, swf: Uint8Array) => {
     files.addBundle(name, swf);
@@ -144,6 +162,7 @@ export function createHost(options: HostOptions) {
   const boot = (): number => {
     const { exports } = memory;
     exports.__wasm_call_ctors();
+    startHelpers();
     exports.objc_run_loads();
 
     const name = memory.allocateString('AIRApp');
@@ -229,6 +248,7 @@ export function createHost(options: HostOptions) {
       externalInterface,
       cursor,
       threads,
+      helpers,
       capture,
       sockets,
       videoDecoder,
@@ -239,8 +259,8 @@ export function createHost(options: HostOptions) {
   };
 
   return {
-    imports: { env: missingImports(context, env) } as unknown as WebAssembly.Imports,
-    attach,
+    imports,
+    instantiate,
     load,
     boot,
     frame,
@@ -266,6 +286,8 @@ export function createHost(options: HostOptions) {
     stats,
     jitStats: jit.stats,
     videoStats: videoDecoder.stats,
+    /** Threads that paint beside the page's. */
+    helperCount: helpers.count,
     memoryBytes: () => memory.buffer.byteLength,
   };
 }

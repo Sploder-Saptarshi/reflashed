@@ -6,7 +6,7 @@ import { stat } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { fromRoot, PLAYER_WASM, PLAYER_WASM_NT, WEB } from '../../scripts/paths';
+import { fromRoot, IS_ISOLATED, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, WEB } from '../../scripts/paths';
 
 export type Handler = (request: IncomingMessage, response: ServerResponse, url: URL) => unknown;
 
@@ -39,6 +39,7 @@ const FOLDERS: Folders = [
 const PLAYERS: Record<string, string> = {
   '/assets/reflashed.wasm': PLAYER_WASM,
   '/assets/reflashed_nt.wasm': PLAYER_WASM_NT,
+  '/assets/reflashed_mt.wasm': PLAYER_WASM_MT,
 };
 
 export async function readBody(request: IncomingMessage): Promise<Buffer> {
@@ -64,9 +65,17 @@ export async function sendFile(response: ServerResponse, file: string): Promise<
 export class TestServer {
   /** What movies reported by loading report?m=<text>. */
   readonly reports: string[] = [];
+  /** Its pages may share memory with their workers. */
+  isolated = IS_ISOLATED;
   private readonly routes: { path: string | RegExp; handler: Handler }[] = [];
   private readonly folders: Folders = [...FOLDERS];
   private readonly http = http.createServer((request, response) => {
+    if (this.isolated) {
+      response.setHeader('cross-origin-opener-policy', 'same-origin');
+      response.setHeader('cross-origin-embedder-policy', 'require-corp');
+      response.setHeader('cross-origin-resource-policy', 'cross-origin');
+    }
+
     Promise.resolve(this.answer(request, response)).catch((e: Error) => {
       console.error(`${request.url}: ${e.message}`);
       response.destroy();
