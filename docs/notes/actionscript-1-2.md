@@ -97,3 +97,10 @@ What differs: only the depth at which the browser's own stack overflows, in movi
 re-entry through `try`/`finally` or `with` ends 2 sooner (360 for 362). A
 5 MiB shadow stack gave the same depths, so it is not the limit. With the default limit of 256, 40 recursion shapes were
 identical.
+
+Much of what the frames then held was never read: `SParser`'s readers made dozens of writes a call to slots nothing
+looks at. `native/retarget/strip_leaf_frames.py` drops those, only in leaf functions (they call nothing but each other
+and the assert report's `printf`), where nothing can collect while the frame lives, so MMgc's scan never sees it. It
+marks them `noinline` so that LLVM keeps `HandleDoActions`' frame as it was: a bigger one would change how deep a movie
+can recurse. `release.sh`'s `wasm-opt` still inlines 9 of them; the depths measured with `ScriptLimits` raised stayed the
+same. It adds 1.03 (`avm1-members`) to 1.24 (`avm1-calls`) times, one run each.

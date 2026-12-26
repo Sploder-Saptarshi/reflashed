@@ -96,8 +96,10 @@ build_avm1() {
   local avm1=$out/avm1
   llvm-dis-18 "$W/avm1/fp35.bc" -o "$avm1/fp35.ll"
   python3 -I "$RETARGET/forward_frame.py" "$avm1/fp35.ll" "$avm1/fp35.forward.ll"
-  opt-18 -O2 "$avm1/fp35.forward.ll" -o "$avm1/fp35.o2.bc"
-  rm "$avm1"/fp35{,.forward}.ll
+  opt-18 -O2 -S "$avm1/fp35.forward.ll" -o "$avm1/fp35.opt.ll"
+  python3 -I "$RETARGET/strip_leaf_frames.py" "$avm1/fp35.opt.ll" "$avm1/fp35.leaf.ll"
+  llvm-as-18 "$avm1/fp35.leaf.ll" -o "$avm1/fp35.o2.bc"
+  rm "$avm1"/fp35{,.forward,.opt,.leaf}.ll
   rename_symbols "$avm1/fp35.o2.bc" "$avm1/fp35lifted.bc" \
     's/@fp35__ZN10CorePlayer15HandleDoActionsEb\b/@_ZN10CorePlayer15HandleDoActionsEb/g'
   retarget "$avm1/fp35lifted.bc" "$avm1"
