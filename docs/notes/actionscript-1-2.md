@@ -66,3 +66,13 @@ function takes that warning's place.
 The lifted `DefineFunction2` gives `FunctionScriptObject::SetRegisterParameters` a `DebugRegisterRecord` from Flash
 Player's own allocator, and AIR's destructor frees it with `free()`, which traps. The call goes to a function of ours
 (`calls.tsv`, `avm1_gc.cpp`) that frees the record at once. AIR needs it for the debugger only.
+
+## Speed against the projectors
+
+swf2es's benchmarks (<https://github.com/swf2es/swf2es>, `tests/bench`), compiled here and played in Reflashed
+(Chromium) and Flash Player 32's release projectors, 2026-12: AVM1 sections that loop in one script take 5 to 27 times
+as long as the Windows projector's (integer arithmetic 8.4 s against 0.3 s); frames that run many short handlers are
+close (1.1 to 1.5 times). About 60% of the time is `CorePlayer::HandleDoActions`' own, about 18% in the lifted `SParser`
+checks, which are calls. Part is the browser's baseline compiler: wasm has no on-stack replacement, so a loop that never
+leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. The rest is
+not yet explained.
