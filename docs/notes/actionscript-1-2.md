@@ -70,17 +70,22 @@ Player's own allocator, and AIR's destructor frees it with `free()`, which traps
 ## Speed against the projectors
 
 swf2es's benchmarks (<https://github.com/swf2es/swf2es>, `tests/bench`), compiled here and played in Reflashed
-(Chromium) and Flash Player 32's release projectors, 2026-12: AVM1 sections that loop in one script take 5 to 27 times
-as long as the Windows projector's (integer arithmetic 8.4 s against 0.3 s); frames that run many short handlers are
-close (1.1 to 1.5 times). About 60% of the time is `CorePlayer::HandleDoActions`' own, about 18% in the lifted `SParser`
-checks, which are calls. Part is the browser's baseline compiler: wasm has no on-stack replacement, so a loop that never
-leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. Much of the
-rest was the volatile reads below. (These figures and Ruffle's are from before that change.)
+(Chromium) and Flash Player 32's release projectors, medians of 3 runs, 2026-12-26, after the two changes below. Output
+was the same in all three. Over the 27 AVM1 sections Reflashed takes a geometric mean of about 2.4 times as long as the
+Windows projector (under Wine) and 3.3 times as long as the Linux one. Loops in one script: 2.3 to 6.1 times the Windows
+one's time (integer arithmetic 1.9 s against 0.3 s); members and scopes 1.3 to 4.5; calls 1.6 to 2.7; clips 1.2 to 1.5;
+frames that run many short handlers 0.6 to 1.0.
+
+Before them the loops took 5 to 27 times as long. About 60% of the time was then `CorePlayer::HandleDoActions`' own,
+about 18% in the lifted `SParser` checks, which are calls. Part is the browser's baseline compiler: wasm has no on-stack
+replacement, so a loop that never leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` was
+1.5 to 2.3 times as fast.
 
 Ruffle (0.9.0 nightly, 2026-12-26, same Chromium, no GPU) on the same benchmarks: its AVM1 sections that loop are 5 to 9
 times as fast as Reflashed's, so the gap is in our interpreter's build and not in what a browser allows. Reflashed is
 1.2 to 5.7 times as fast on most ActionScript 3 and drawing benchmarks (`dictionary` is the exception, 1.8 times
-slower), and 53 times on `display-readd`. Without a GPU, Ruffle's drawing times are likely worse than on a real machine.
+slower), and 53 times on `display-readd`. (Ruffle was timed before the two changes below.) Without a GPU, Ruffle's
+drawing times are likely worse than on a real machine.
 
 ## Reading the frame
 
