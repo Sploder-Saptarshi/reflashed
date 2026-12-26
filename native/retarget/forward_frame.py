@@ -9,27 +9,27 @@
 import re
 import sys
 
-LOAD = re.compile(r"^(\s*)%([-\w.]+) = load volatile (i\d+|ptr|float|double|<[^>]*>), (ptr .*)$")
+LOAD = re.compile(r'^(\s*)%([-\w.]+) = load volatile (i\d+|ptr|float|double|<[^>]*>), (ptr .*)$')
 
 
 def forward(line, number):
-    found = LOAD.match(line.rstrip("\n"))
+    found = LOAD.match(line.rstrip('\n'))
     if not found:
-        assert "load volatile" not in line, "a volatile load of an unexpected form: " + line
+        assert 'load volatile' not in line, 'a volatile load of an unexpected form: ' + line
         return line
     indent, name, kind, rest = found.groups()
-    read = f"%frame.read{number}"
-    return f"{indent}{read} = load {kind}, {rest}\n{indent}%{name} = freeze {kind} {read}\n"
+    read = f'%frame.read{number}'
+    return f'{indent}{read} = load {kind}, {rest}\n{indent}%{name} = freeze {kind} {read}\n'
 
 
 def main(source, target):
     with open(source) as lines:
         text = lines.readlines()
     # a longjmp back into a function would need the loads after setjmp to stay volatile
-    assert not any("setjmp" in line for line in text), "lifted code calls setjmp"
-    with open(target, "w") as out:
+    assert not any('setjmp' in line for line in text), 'lifted code calls setjmp'
+    with open(target, 'w') as out:
         out.writelines(forward(line, number) for number, line in enumerate(text))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2])

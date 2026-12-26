@@ -1,11 +1,13 @@
 // Drops the writes to lifted frames that nothing can see.
 //
-// fp35lift makes frame accesses volatile so that callees and MMgc's conservative stack scan see what lifted code
-// keeps there. forward_frame.py makes the reads plain, after which opt leaves many slots that are only written: the
-// helpers it inlines into HandleDoActions bring theirs along. Such a write is seen only if the collector can run
-// before the slot ends or is written again, so it goes when no call that could collect comes first.
+// fp35lift makes frame accesses volatile so that callees and MMgc's conservative stack scan see what lifted
+// code keeps there. forward_frame.py makes the reads plain, after which opt leaves many slots that are only
+// written: the helpers it inlines into HandleDoActions bring theirs along. Such a write is seen only if the
+// collector can run before the slot ends or is written again, so it goes when no call that could collect
+// comes first.
 //
-//   opt -load-pass-plugin=./DeadFrame.so -passes=dead-frame in.ll -o out.ll     (after -O2, before retarget.sh)
+//   opt -load-pass-plugin=./DeadFrame.so -passes=dead-frame in.ll -o out.ll     (after -O2, before
+//   retarget.sh)
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/CFG.h"
@@ -22,8 +24,8 @@ namespace {
 
 using Quiet = SmallPtrSet<const Function *, 32>;
 
-// a call that may reach the collector: anything but intrinsics, the assert report (a printf, platform/script/avm1.c)
-// and the functions of this module that make no such call
+// a call that may reach the collector: anything but intrinsics, the assert report (a printf,
+// platform/script/avm1.c) and the functions of this module that make no such call
 bool mayCollect(const Instruction &instruction, const Quiet &quiet) {
   const auto *call = dyn_cast<CallBase>(&instruction);
   if (!call) {
@@ -131,7 +133,7 @@ struct DeadFramePass : PassInfoMixin<DeadFramePass> {
   }
 };
 
-} // namespace
+}  // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
   return {LLVM_PLUGIN_API_VERSION, "DeadFrame", "1", [](PassBuilder &builder) {
