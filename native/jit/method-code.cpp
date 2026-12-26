@@ -51,6 +51,16 @@ void MethodCompiler::emit(LIns *i, int cur) {
   case LIR_ldus2ui:
   case LIR_ldd:
   case LIR_ldf2d: {
+    if (variable[p] >= 0) {
+      lget(variable[p]);
+      set(i);
+      return;
+    }
+    if (pollLoop >= 0 && isPollCount(i->oprnd1())) {
+      lget(L_POLLS);
+      set(i);
+      return;
+    }
     int32_t d = i->disp();
     addr(i->oprnd1(), d);
     switch (op) {
@@ -97,6 +107,14 @@ void MethodCompiler::emit(LIns *i, int cur) {
     int32_t d = i->disp();
     addr(i->oprnd2(), d);
     get(i->oprnd1());
+    if (variable[p] >= 0) {
+      code.b(LOCAL_TEE);
+      code.u(variable[p]);
+    }
+    if (pollLoop >= 0 && isPollCount(i->oprnd2())) {
+      code.b(LOCAL_TEE);
+      code.u(L_POLLS);
+    }
     switch (op) {
     case LIR_sti: code.b(I32_STORE); break;
     case LIR_sti2c: code.b(I32_STORE8); break;
@@ -129,6 +147,9 @@ void MethodCompiler::emit(LIns *i, int cur) {
       lset(L_SJRES);
       return;  // the call's local is L_SJRES (see assignLocals)
     }
+    if (writeInline(i)) {
+      return;
+    }
     bool ind = ci->isIndirect();
     for (int32_t a = (int32_t)argc - 1 - (ind ? 1 : 0); a >= 0; a--) {
       get(i->arg(a));
@@ -147,6 +168,9 @@ void MethodCompiler::emit(LIns *i, int cur) {
       } else {
         code.b(DROP);
       }
+    }
+    if (pollLoop >= 0 && isPollHandler(i)) {
+      loadPolls();
     }
     return;
   }
@@ -337,6 +361,29 @@ void MethodCompiler::emit(LIns *i, int cur) {
   set(i);
 }
 
+// The blocks in LIR's order, behind the table that all jumps back go through
+void MethodCompiler::writeWithTable() {
+  for (int b = 0; b < nblocks; b++) {
+    code.b(BLOCK);
+    code.b(VOIDT);
+  }
+  lget(L_BB);
+  code.b(BR_TABLE);
+  code.u(nblocks);
+  for (int b = 0; b < nblocks; b++) {
+    code.u(b);
+  }
+  code.u(0);
+  int cur = -1;
+  for (uint32_t k = 0; k < nins && ok; k++) {
+    if (blockOf[k] >= 0) {
+      code.b(END);
+      cur = blockOf[k];
+    }
+    emit(ins[k], cur);
+  }
+}
+
 void MethodCompiler::writeBody() {
   // prologue
   code.b(GLOBAL_GET);
@@ -357,31 +404,20 @@ void MethodCompiler::writeBody() {
   code.b(GLOBAL_SET);
   code.u(0);
   // loop $dispatch
-  code.b(LOOP);
-  code.b(VOIDT);
+  bool dispatches = !nordered || setjmpPos >= 0;
+  if (dispatches) {
+    code.b(LOOP);
+    code.b(VOIDT);
+  }
   // try
   if (setjmpPos >= 0) {
     code.b(TRY);
     code.b(VOIDT);
   }
-  for (int b = 0; b < nblocks; b++) {
-    code.b(BLOCK);
-    code.b(VOIDT);
-  }
-  lget(L_BB);
-  code.b(BR_TABLE);
-  code.u(nblocks);
-  for (int b = 0; b < nblocks; b++) {
-    code.u(b);
-  }
-  code.u(0);
-  int cur = -1;
-  for (uint32_t k = 0; k < nins && ok; k++) {
-    if (blockOf[k] >= 0) {
-      code.b(END);
-      cur = blockOf[k];
-    }
-    emit(ins[k], cur);
+  if (nordered) {
+    writeOrdered();
+  } else {
+    writeWithTable();
   }
   if (setjmpPos >= 0) {
     // catch $longjmp (WasmLongjmpArgs*): ours if args->env == our jmpbuf
@@ -412,7 +448,9 @@ void MethodCompiler::writeBody() {
     code.u(0);
     code.b(END);  // end try
   }
-  code.b(END);  // end loop
+  if (dispatches) {
+    code.b(END);  // end loop
+  }
   code.b(UNREACHABLE);  // unreachable (every path returned)
   code.b(END);  // end function
   // V8's limit is 7,654,321 bytes per function body

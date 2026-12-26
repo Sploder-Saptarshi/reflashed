@@ -26,12 +26,17 @@ void *reflashed_jit_newIfaceSite(MethodInfo *m) {
 
 // JIT calls to a method that returns a Number (CodegenLIR, REFLASHED_JIT): a new MethodEnv's entry is
 // BaseExecMgr::delegateInvoke, which returns an Atom; in wasm an indirect call must match the callee's type,
-// so resolve the entry first (as delegateInvoke does), then call it as a Number-returning function.
+// so resolve the entry first (as delegateInvoke does), then call it as a Number-returning function. The back
+// end writes this out where it is called (MethodCompiler::callForNumber).
 double reflashed_jit_dcall(MethodEnv *env, int32_t argc, uint32_t *ap) {
   if (env->_implGPR == BaseExecMgr::delegateInvoke) {
-    env->_implGPR = env->method->_implGPR;
+    resolveNumberMethod(env);
   }
   return (*env->_implFPR)(env, argc, ap);
+}
+
+void resolveNumberMethod(MethodEnv *env) {
+  env->_implGPR = env->method->_implGPR;
 }
 
 // Find the receiver's implementation of interface method im: look the interface method's name up in the

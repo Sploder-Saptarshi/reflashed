@@ -8,6 +8,8 @@ bool MethodCompiler::analyse(Fragment *frag) {
   numberBlocks();
   spillForCollector();
   assignLocals();
+  findVariables();
+  orderBlocks();
   return ok;
 }
 

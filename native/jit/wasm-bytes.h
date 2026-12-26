@@ -16,6 +16,7 @@ enum WasmOpcode : uint8_t {
   BLOCK = 0x02,
   LOOP = 0x03,
   IF = 0x04,
+  ELSE = 0x05,
   TRY = 0x06,
   CATCH = 0x07,
   RETHROW = 0x09,
@@ -53,6 +54,7 @@ enum WasmOpcode : uint8_t {
   // Comparisons
   I32_EQZ = 0x45,
   I32_EQ = 0x46,
+  I32_NE = 0x47,
   I32_LT_S = 0x48,
   I32_LT_U = 0x49,
   I32_GT_S = 0x4a,
@@ -62,6 +64,7 @@ enum WasmOpcode : uint8_t {
   I32_GE_S = 0x4e,
   I32_GE_U = 0x4f,
   I64_NE = 0x52,
+  I64_LT_U = 0x54,
   F64_EQ = 0x61,
   F64_LT = 0x63,
   F64_GT = 0x64,
@@ -71,6 +74,7 @@ enum WasmOpcode : uint8_t {
   I32_ADD = 0x6a,
   I32_SUB = 0x6b,
   I32_MUL = 0x6c,
+  I32_REM_S = 0x6f,
   I32_AND = 0x71,
   I32_OR = 0x72,
   I32_XOR = 0x73,
@@ -105,7 +109,7 @@ enum WasmOpcode : uint8_t {
 };
 
 // The operation that follows NUMERIC_PREFIX
-enum { I32_TRUNC_SAT_F64_S = 2 };
+enum { I32_TRUNC_SAT_F64_S = 2, I64_TRUNC_SAT_F64_S = 6 };
 
 enum WasmSection : uint8_t { TYPES = 1, IMPORTS = 2, FUNCTIONS = 3, EXPORTS = 7, CODE = 10 };
 
@@ -147,7 +151,7 @@ struct WasmBytes {
     } while (v);
   }
 
-  void s(int32_t v) {
+  void s(int64_t v) {
     for (;;) {
       uint8_t c = v & 0x7f;
       v >>= 7;

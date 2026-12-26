@@ -138,6 +138,11 @@ rows at a time: 300x200 0.103 -> 0.027 ms, 60x60 0.004 -> 0.001. 12,000 random c
 - About 5 ms a picture under "(program)" in headless Chromium is its software compositor reading pixels back, which a
   machine with a GPU does not do.
 
+**Looking for surfaces** (Sploder's platformers, with hundreds of children). Before every frame
+`SObject::PrecomputeSurfaceBounds` walks the whole display list for objects with a filter, `cacheAsBitmap` or 3D, and
+multiplied each one's matrices before it found out that there was nothing to do. `ir-patches.txt` leaves at once for an
+object without auxiliary data, and for one whose data has no surface and no 3D viewport and that has no children.
+
 **Replaying after a death** (the same game, and a lighter one of the same engine):
 
 - The game froze for about a second. 638 of the 996 ms of tearing the level down was `SObject::CreateChildArrayCache`: a

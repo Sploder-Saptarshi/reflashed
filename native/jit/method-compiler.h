@@ -4,22 +4,29 @@
 // and longjmp tag):
 //
 //   prologue: frame = (sp - framesize) & -16; sp = frame; a LIR_allocp is frame + offset
-//   loop $dispatch
-//     try                                   (only if the method has a TRY: CodegenLIR's setjmp)
+//   loop $dispatch                          (this, try and catch only if the method has a TRY: CodegenLIR's
+//   setjmp)
+//     try
 //       block $B[n-1] ... block $B[0]
-//         br_table $bb                      (entry, and every backward jump, goes through here)
-//       end  <code of block 0>
-//       end  <code of block 1> ...
+//         if $bb, br to the block after the setjmp
+//         <code of the first block>
+//       end  <code of $B[0]>
+//       loop $L  <code of a loop's blocks, the header first, with blocks of its own>  end
+//       end  <code of $B[1]> ...
 //     catch longjmp                         (env == our jmpbuf: setjmp returns val, resume after it)
 //   end
 //
-// A LIR block starts at each label (and after the setjmp call). Forward jumps are plain br/br_if to the
-// block's label; backward jumps set $bb and branch to $dispatch. Every LIR value lives in a wasm local
-// (immediates are folded into their uses); unused pure values are not computed at all.
+// A LIR block starts at each label (and after the setjmp call); method-order.cpp has their order. A method
+// with a loop that is entered in several places keeps LIR's order: a br_table on $bb is what $dispatch starts
+// with, and backward jumps set $bb and branch there. Every LIR value lives in a wasm local (immediates are
+// folded into their uses); unused pure values are not computed at all.
 #pragma once
 
 #include "jit.h"
 #include "wasm-bytes.h"
+
+// The types that every module declares, before the signatures of the calls in it
+enum { T_FN_I32, T_FN_F64, T_TAG, T_SIGS };
 
 using namespace avmplus;
 using namespace nanojit;
@@ -31,6 +38,18 @@ extern "C" uint32_t reflashed_jit_wstats[4];
 
 inline bool isSetjmp(LIns *i) {
   return i->isCall() && i->callInfo()->_address == (uintptr_t)reflashed_jit_setjmp_marker;
+}
+
+extern "C" int reflashed_poll_left;
+extern "C" void
+reflashed_poll_handler(MethodEnv *) __asm__("_ZN7avmplus7AvmCore24handleInterruptMethodEnvEPNS_9MethodEnvE");
+
+inline bool isPollCount(LIns *address) {
+  return address->isImmI() && address->immI() == (int32_t)(uintptr_t)&reflashed_poll_left;
+}
+
+inline bool isPollHandler(LIns *i) {
+  return i->isCall() && i->callInfo()->_address == (uintptr_t)reflashed_poll_handler;
 }
 
 // The values that an instruction reads: the arguments of a call, or its operands
@@ -106,6 +125,8 @@ public:
     }
   }
 
+  void resize(uint32_t count) { numbers = (int32_t *)realloc(numbers, count * sizeof(int32_t)); }
+
   int32_t &operator[](uint32_t k) { return numbers[k]; }
 };
 
@@ -120,12 +141,28 @@ struct MethodCompiler {
   Numbers allocOff;  // position of an allocp -> frame offset
   Numbers spillOff;  // position -> frame slot for GC visibility (-1: not spilled)
   int nblocks;
+  // block -> position of its first instruction and after its last, and whether it goes on into the next block
+  Numbers blockStart, blockEnd, fallsThrough;
+  Numbers order;  // the blocks as they are written, nordered of them (0: in LIR's order)
+  int nordered;
+  Numbers place;  // block -> its index in `order` (-1: nothing jumps to it)
+  Numbers loopEnd;  // header of a loop -> index in `order` after the loop's last block (-1: not a header)
+  // The blocks that are jumped forward to, the last one first: the first one of those right inside a loop, by
+  // its header (nblocks: in no loop), and the one after each
+  Numbers targets, nextTarget;
+  // while writing: how many wasm blocks and loops are open, and around a target's block and a header's loop
+  int level;
+  Numbers targetLevel, loopLevel;
+  // header of the outermost open loop that counts its turns in L_POLLS, see countsPolls() (-1: none)
+  int pollLoop;
   uint32_t frameSize;
   int nsigs;  // signatures this method's module declares: allSigs[0..nsigs)
   int setjmpPos, resumeBlock;
   uint8_t fnRet;
   bool returns;  // has a return at all
   uint32_t nI32, nF64;  // value locals (after the fixed ones)
+  uint32_t nVarI32, nVarF64;  // locals of variables (after those)
+  Numbers variable;  // position of a load or store -> the local of the variable it is of (-1: it is of none)
   WasmBytes code;
   // A shared module is one for all methods of a shape: what tells them apart, large constants and the offsets
   // of fields, is in a table in memory (`constants`), whose address the module imports.
@@ -135,13 +172,14 @@ struct MethodCompiler {
   const char *why;
 
   // fixed locals: 0..2 params, then these
-  enum { L_BB = 3, L_FRAME, L_OLDSP, L_SJENV, L_SJRES, L_TMP, L_TMP64 /* i64 */, L_FIXED_END };
+  enum { L_BB = 3, L_FRAME, L_OLDSP, L_SJENV, L_SJRES, L_TMP, L_POLLS, L_TMP64 /* i64 */, L_FIXED_END };
 
   uint32_t firstI32, firstF64;
 
   MethodCompiler(Allocator &a)
-      : alloc(a), ins(NULL), nins(0), idx(a, 4096), nblocks(0), frameSize(0), nsigs(0), setjmpPos(-1),
-        resumeBlock(-1), fnRet(I32), returns(false), nI32(0), nF64(0), shared(false), ok(true), why(NULL) {}
+      : alloc(a), ins(NULL), nins(0), idx(a, 4096), nblocks(0), nordered(0), level(0), pollLoop(-1),
+        frameSize(0), nsigs(0), setjmpPos(-1), resumeBlock(-1), fnRet(I32), returns(false), nI32(0), nF64(0),
+        nVarI32(0), nVarF64(0), shared(false), ok(true), why(NULL) {}
 
   ~MethodCompiler() { free(ins); }
 
@@ -149,17 +187,44 @@ struct MethodCompiler {
   void writeBody();
   void writeModule(WasmBytes &m);
 
+  // the block that starts at a label
+  int targetBlock(LIns *label) {
+    int32_t p = pos(label);
+    if (blockOf[p] < 0) {
+      fail("branch to non-label");
+      return 0;
+    }
+    return blockOf[p];
+  }
+
 private:
   void readInstructions(Fragment *frag);
   void survey();
   void shareAllocations();
   void numberBlocks();
+  void orderBlocks();
+  void openTargets(int header);
+  void writeOrdered();
+  void writeWithTable();
   void spillForCollector();
   bool needsLocal(uint32_t k);
   void assignLocals();
+  void findVariables();
   void extendOverLoops(Numbers &last);
   int signatureIndex(const CallInfo *ci);
   void emit(LIns *i, int cur);
+  bool countsPolls(int header);
+  void loadPolls();
+  bool writeInline(LIns *call);
+  void callHelper(LIns *call);
+  void callForNumber(LIns *call);
+  void numberToInt(LIns *call);
+  void numberToAtom(LIns *call);
+  void atomToInt(LIns *call);
+  bool compareInts(LIns *call);
+  bool remainderOfInts(LIns *call);
+  void truncate(LIns *number);
+  void isTagged(LIns *atom, int32_t tag);
 
   void fail(const char *w) {
     if (ok) {
@@ -265,8 +330,14 @@ private:
     d = 0;
   }
 
-  // depth of branch target block j from code of block cur (we are inside $B[cur+1..n-1], try, loop)
+  // From the code of block cur, inside `extra` more wasm blocks, to block j. In LIR's order that is inside
+  // $B[cur+1..n-1], try and loop.
   void jumpTo(int cur, int j, int extra) {
+    if (nordered) {
+      code.b(BR);
+      code.u(depthOf(cur, j) + extra);
+      return;
+    }
     if (j > cur) {
       code.b(BR);
       code.u(j - cur - 1 + extra);
@@ -278,8 +349,18 @@ private:
     }
   }
 
+  // with the blocks in `order`: how many of the open wasm blocks and loops are inside j's
+  uint32_t depthOf(int cur, int j) {
+    return (uint32_t)(level - 1 - (place[j] > place[cur] ? targetLevel[j] : loopLevel[j]));
+  }
+
   // jump if the value on the stack is not 0
   void jumpIf(int cur, int j) {
+    if (nordered) {
+      code.b(BR_IF);
+      code.u(depthOf(cur, j));
+      return;
+    }
     if (j > cur) {
       code.b(BR_IF);
       code.u(j - cur - 1);
@@ -297,14 +378,6 @@ private:
       code.b(I32_EQZ);
     }
     jumpIf(cur, j);
-  }
-
-  int targetBlock(LIns *label) {
-    int32_t p = pos(label);
-    if (blockOf[p] < 0) {
-      fail("branch to non-label");
-    }
-    return blockOf[p];
   }
 
   bool hasEffect(LIns *i) {

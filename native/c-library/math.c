@@ -51,6 +51,13 @@ double pow(double x, double y) {
 }
 
 double fmod(double x, double y) {
+  // of whole numbers, which is most of what is asked for, without a call to the browser; -0 is not one
+  if (x >= 1 && y >= 1 && x < 0x1p53 && y < 0x1p53) {
+    uint64_t a = (uint64_t)x, b = (uint64_t)y;
+    if ((double)a == x && (double)b == y) {
+      return (double)(a % b);
+    }
+  }
   return m_fmod(x, y);
 }
 

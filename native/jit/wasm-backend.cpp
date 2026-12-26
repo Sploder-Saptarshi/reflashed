@@ -23,8 +23,6 @@ struct Sig {
 // Larger methods seldom have the shape of another
 const uint32_t MAX_SHARED_BYTES = 4096;
 
-enum { T_FN_I32, T_FN_F64, T_TAG, T_SIGS };
-
 Sig *allSigs;
 int nAllSigs, capAllSigs;
 
@@ -147,7 +145,7 @@ void MethodCompiler::writeModule(WasmBytes &m) {
 
   // the fixed locals after the parameters, then those of the values
   WasmBytes function;
-  function.u(4);
+  function.u(6);
   function.u(L_TMP64 - L_BB);
   function.b(I32);
   function.u(1);
@@ -155,6 +153,10 @@ void MethodCompiler::writeModule(WasmBytes &m) {
   function.u(nI32);
   function.b(I32);
   function.u(nF64);
+  function.b(F64);
+  function.u(nVarI32);
+  function.b(I32);
+  function.u(nVarF64);
   function.b(F64);
   function.bytes(code.p, code.n);
 

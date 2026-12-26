@@ -88,9 +88,33 @@ otherwise AIR's verifyMethod runs, plus an entry from compiled code into the int
 interpreter library has no interface method tables: `reflashed_jit_iface` (`calls.cpp`) finds the method through the
 receiver's traits, cached per call site and flushed before every sweep of the collector.
 
-**The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method, in LIR's
-order. Forward jumps leave nested blocks, backward jumps go through a `br_table` in a loop. A setjmp becomes wasm's own
-try and catch. Every value is a local.
+**The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method. A setjmp
+becomes wasm's own try and catch. Every value is a local.
+
+**Loops are loops of wasm** (`method-order.cpp`). LIR has a loop's condition at the end and a jump to it from before the
+loop. Written in that order, every backward jump went through one `br_table` around the whole method, and the browsers'
+compilers saw no loop at all, so they kept nothing in registers over it. The blocks are now written with a loop's header
+first and the rest of the loop after it; the loops are found as Havlak does. What cannot be written so (a loop entered
+in two places, or one that a longjmp comes back into) still goes through the `br_table`.
+
+**Variables are locals, too** (`method-variables.cpp`). CodegenLIR stores ActionScript's variables in the frame and
+loads them anew in each block. Loads now read a wasm local. The stores stay, because the collector looks in the frame.
+Places whose address goes anywhere (a call, a setjmp's catch) are left alone. The same is done with the counter that
+says when a loop has to look for the script time limit (`pollLoop`), in loops that call nothing else.
+
+These locals are not counted in what `writeBody` takes for the browser's own stack, so recursion ends as deep as it did
+before them. It costs headroom: in Chromium with `--stack-size=750` (984 is usual), recursion through `valueOf` ends in
+the browser's RangeError instead of ActionScript's error, with 4 variables already. With the usual stack Chromium,
+Chrome 95 and Firefox 100, 115 and the current one all give ActionScript's error, with up to 900 variables. Safari was
+not tried.
+
+**Helpers written into the method** (`method-inline.cpp`): Number to int, atom to int, Number to atom, `==`, `===` and
+`%` of ints. Only the usual case, which has to be the helper's result to the bit; -0, NaN and what is out of range call
+the helper as before. `fmod` (`c-library/math.c`) works out whole numbers itself instead of calling the browser.
+
+A benchmark of loops, in Chromium, times as fast as before these three: ints 1.6, Numbers 1.7, Vector 4.5, sieve 1.9,
+Mandelbrot 1.6, method calls 1.2, ByteArray 1.2, `switch` 2.1, Array 1.0. A game gains a few percent, as most of its
+time is in the player and not in its own code.
 
 | milliseconds, Node 22                     | interpreter | JIT       |
 | ----------------------------------------- | ----------- | --------- |
@@ -100,8 +124,8 @@ try and catch. Every value is a local.
 | chain of 3M arrays (mostly the collector) | 2240-2450   | 1660-1880 |
 
 **Methods that return a Number** can't be called through `env->_implFPR` directly: a new MethodEnv's entry is
-`BaseExecMgr::delegateInvoke`, which returns an Atom, and wasm checks signatures. `reflashed_jit_dcall` resolves it
-first, as delegateInvoke itself does.
+`BaseExecMgr::delegateInvoke`, which returns an Atom, and wasm checks signatures. The entry is compared with that before
+the call, and `resolveNumberMethod` resolves it first, as delegateInvoke itself does.
 
 **Frames are shared as nanojit shares them.** The back end gave every `LIR_allocp` and every spilled value a place of
 its own in the frame. CodegenLIR makes one allocp per call for the arguments, so SSF2 (supersmashflash.com) had a method
