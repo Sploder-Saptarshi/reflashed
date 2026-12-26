@@ -76,3 +76,8 @@ close (1.1 to 1.5 times). About 60% of the time is `CorePlayer::HandleDoActions`
 checks, which are calls. Part is the browser's baseline compiler: wasm has no on-stack replacement, so a loop that never
 leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. The rest is
 not yet explained.
+
+Ruffle (0.9.0 nightly, 2026-12-26, same Chromium, no GPU) on the same benchmarks: its AVM1 sections that loop are 5 to 9
+times as fast as Reflashed's, so the gap is in our interpreter's build and not in what a browser allows. Reflashed is
+1.2 to 5.7 times as fast on most ActionScript 3 and drawing benchmarks (`dictionary` is the exception, 1.8 times slower),
+and 53 times on `display-readd`. Without a GPU, Ruffle's drawing times are likely worse than on a real machine.
