@@ -134,7 +134,7 @@ llvm_passes() {
   mkdir -p "$PASSES"
   export RETARGET
   # each is a file or a folder of files
-  printf '%s\n' AsmFix FreezeLayout ObjcLower GcSpill ThreadCoro TraceFn LayoutDump FieldUse | in_parallel sh -c '
+  printf '%s\n' AsmFix FreezeLayout ObjcLower DeadFrame GcSpill ThreadCoro TraceFn LayoutDump FieldUse | in_parallel sh -c '
     clang++ -shared -fPIC -O1 $(llvm-config-18 --cxxflags) $(find "$RETARGET/passes" -path "*/{}*.cpp") \
       -o "$PASSES/{}.so"'
 }

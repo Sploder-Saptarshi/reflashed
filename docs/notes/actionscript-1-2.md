@@ -74,33 +74,37 @@ swf2es's benchmarks (<https://github.com/swf2es/swf2es>, `tests/bench`), compile
 as long as the Windows projector's (integer arithmetic 8.4 s against 0.3 s); frames that run many short handlers are
 close (1.1 to 1.5 times). About 60% of the time is `CorePlayer::HandleDoActions`' own, about 18% in the lifted `SParser`
 checks, which are calls. Part is the browser's baseline compiler: wasm has no on-stack replacement, so a loop that never
-leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. Much of the rest was the volatile reads below.
-(These figures and Ruffle's are from before that change.)
+leaves the interpreter stays in it, and Chromium with `--js-flags=--no-liftoff` is 1.5 to 2.3 times as fast. Much of the
+rest was the volatile reads below. (These figures and Ruffle's are from before that change.)
 
 Ruffle (0.9.0 nightly, 2026-12-26, same Chromium, no GPU) on the same benchmarks: its AVM1 sections that loop are 5 to 9
 times as fast as Reflashed's, so the gap is in our interpreter's build and not in what a browser allows. Reflashed is
-1.2 to 5.7 times as fast on most ActionScript 3 and drawing benchmarks (`dictionary` is the exception, 1.8 times slower),
-and 53 times on `display-readd`. Without a GPU, Ruffle's drawing times are likely worse than on a real machine.
+1.2 to 5.7 times as fast on most ActionScript 3 and drawing benchmarks (`dictionary` is the exception, 1.8 times
+slower), and 53 times on `display-readd`. Without a GPU, Ruffle's drawing times are likely worse than on a real machine.
 
 ## Reading the frame
 
 fp35lift makes every access to a lifted frame volatile (`usage.h`), so that a callee holding the frame's address and
 MMgc's stack scan see what lifted code keeps there. Only the writes are needed for that: the scan and the callees read
-memory, which the writes keep up to date, and nothing writes a lifted frame behind LLVM's back (no `setjmp`, no unwinding
-into it). The volatile reads kept every value in memory through `HandleDoActions`. `native/retarget/forward_frame.py`
-makes the reads plain before `opt -O2` (`freeze` of the result, as a branch on a slot never written must stay defined).
-With the same output, the AVM1 benchmarks run 1.4 (`avm1-frames`) to 3.1 (`avm1-members`) times as fast. Doing it
-after `opt -O2` instead gave a larger `HandleDoActions` frame.
+memory, which the writes keep up to date, and nothing writes a lifted frame behind LLVM's back (no `setjmp`, no
+unwinding into it). The volatile reads kept every value in memory through `HandleDoActions`.
+`native/retarget/forward_frame.py` makes the reads plain before `opt -O2` (`freeze` of the result, as a branch on a slot
+never written must stay defined). With the same output, the AVM1 benchmarks run 1.4 (`avm1-frames`) to 3.1
+(`avm1-members`) times as fast. Doing it after `opt -O2` instead gave a larger `HandleDoActions` frame.
 
 What differs: only the depth at which the browser's own stack overflows, in movies that raise the recursion limit with
-`ScriptLimits` and re-enter the interpreter natively. Most shapes get up to 16 levels deeper; `valueOf`
-re-entry through `try`/`finally` or `with` ends 2 sooner (360 for 362). A
-5 MiB shadow stack gave the same depths, so it is not the limit. With the default limit of 256, 40 recursion shapes were
-identical.
+`ScriptLimits` and re-enter the interpreter natively. Most shapes get up to 16 levels deeper; `valueOf` re-entry through
+`try`/`finally` or `with` ends 2 sooner (360 for 362). A 5 MiB shadow stack gave the same depths, so it is not the
+limit. With the default limit of 256, 40 recursion shapes were identical, and 16 were again with `DeadFrame.cpp`.
 
-Much of what the frames then held was never read: `SParser`'s readers made dozens of writes a call to slots nothing
-looks at. `native/retarget/strip_leaf_frames.py` drops those, only in leaf functions (they call nothing but each other
-and the assert report's `printf`), where nothing can collect while the frame lives, so MMgc's scan never sees it. It
-marks them `noinline` so that LLVM keeps `HandleDoActions`' frame as it was: a bigger one would change how deep a movie
-can recurse. `release.sh`'s `wasm-opt` still inlines 9 of them; the depths measured with `ScriptLimits` raised stayed the
-same. It adds 1.03 (`avm1-members`) to 1.24 (`avm1-calls`) times, one run each.
+Much of what the frames then held was never read: the helpers `opt` inlines into `HandleDoActions` bring slots that
+nothing looks at, and `SParser`'s readers made dozens of such writes a call. `retarget/passes/DeadFrame.cpp` drops a
+write when no call that could collect comes before its slot ends or is written again, so MMgc's scan never sees it (1741
+of them). It trusts only the module's own functions, intrinsics and the assert report's `printf`; adding `gc-free.txt`
+found 53 more, not worth the dependency. An earlier version did this only in leaf functions and kept them `noinline`.
+Medians of 5 runs, this one against that: `avm1-members` and `avm1-loop` 1.2x, `avm1-calls` 1.4x, and
+`HandleDoActions`'s object 7% smaller.
+
+Merging the readers into `HandleDoActions` (`alwaysinline`, or without the `noinline`) gave no gain that held up over
+repeated runs. A long loop stays in the browser's baseline code, so single runs vary by about 20%: compare medians of
+alternating runs.
