@@ -1,5 +1,6 @@
 // flash.globalization: what Windows' regional settings tell Flash Player about a locale, from the browser's Intl.
 
+import { listOf } from '../../../common/list-of';
 import type { HostContext, HostImports } from '../context';
 
 const REGIONS_BY_CURRENCY: Record<string, string> = {
@@ -166,8 +167,8 @@ function describe(name: string): string[] {
     return dates.map((date) => partOf(format.formatToParts(date), type, '')).join('|');
   };
 
-  const months = Array.from({ length: 12 }, (_, month) => Date.UTC(2023, month, 5));
-  const weekdays = Array.from({ length: 7 }, (_, day) => Date.UTC(2023, 0, 1 + day));
+  const months = listOf(12, (month) => Date.UTC(2023, month, 5));
+  const weekdays = listOf(7, (day) => Date.UTC(2023, 0, 1 + day));
 
   const dayPeriod = (hour: number, fallback: string) => {
     const format = new Intl.DateTimeFormat(id, {

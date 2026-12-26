@@ -68,3 +68,42 @@ test('scriptSeconds and scriptStuck answer whether a long script ends', async ({
   await addPlayer(page, MOVIE, { config: { scriptStuck: 'continue' } });
   expect(await ask()).toBe(0);
 });
+
+// What pages in the wild do to the browser's own functions
+test('plays where the page has replaced Array.from, as Prototype.js does (kongregate.com)', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    Array.from = (list: ArrayLike<unknown>) => {
+      const copy = new Array(list.length || 0);
+      for (let i = copy.length; i--;) {
+        copy[i] = list[i];
+      }
+      return copy;
+    };
+  });
+  await addPlayer(page, MOVIE);
+});
+
+test('plays where localStorage is a Proxy without a length (flashlegacy.com)', async ({ page }) => {
+  const key = 'reflashed:so:/Documents/#SharedObjects/x/y.sol';
+  await page.evaluate((key) => {
+    localStorage.setItem(key, btoa('kept'));
+    const asked: unknown[] = [];
+    const value = new Proxy(localStorage, {
+      get(store, name, receiver) {
+        const own = store[name as string] as unknown;
+        return typeof own === 'function'
+          ? (...args: unknown[]) => {
+              asked.push(args[0]);
+              return Reflect.apply(own, store, args);
+            }
+          : Reflect.get(store, name, receiver);
+      },
+    });
+    Object.defineProperty(window, 'localStorage', { value });
+    Object.assign(window, { asked });
+  }, key);
+  await addPlayer(page, MOVIE);
+  expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toContain(key);
+});

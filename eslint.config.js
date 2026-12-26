@@ -34,6 +34,19 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-return': 'off',
     },
   },
+  {
+    files: ['src/**', 'extension/src/**', 'userscript/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.object.name='Array'][callee.property.name='from'][arguments.length>1]",
+          message: "Pages' own Array.from ignore the function (Prototype.js): listOf() or .map().",
+        },
+      ],
+    },
+  },
   { files: ['tests/**', 'scripts/**', '*.js'], languageOptions: { globals: globals.node } },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
 );

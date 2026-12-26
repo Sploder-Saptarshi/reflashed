@@ -1,5 +1,7 @@
 // The outlines of TrueType glyphs, as canvas paths in font units.
 
+import { listOf } from '../../common/list-of';
+
 /** A font's tables by their tags. */
 export type TableMap = Map<number, Uint8Array>;
 
@@ -116,7 +118,7 @@ function readCoordinates(reader: Reader, flags: number[], isByte: number, isSame
 }
 
 function readSimpleGlyph(reader: Reader, contourCount: number): Contour[] {
-  const ends = Array.from({ length: contourCount }, () => reader.uint16());
+  const ends = listOf(contourCount, () => reader.uint16());
   const instructions = reader.uint16();
   reader.skip(instructions);
 

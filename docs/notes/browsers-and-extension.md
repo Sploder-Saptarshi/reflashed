@@ -98,6 +98,18 @@ installation.
 - Also as in Ruffle: a new `src`/`data`/`movie` loads another movie, an element taken out of the page stops, `.spl`,
   YouTube's `/v/` embeds and Flash inside `<video>`/`<audio>` are left to the browser.
 
+## Pages that replace the browser's own functions
+
+The player runs among the page's scripts, so what they put in place of the browser's functions is what it gets.
+
+- **kongregate.com** has Prototype.js 1.7.3 around its games. Its `Array.from` ignores the second argument, so a list
+  made with `Array.from({ length }, make)` held `undefined` and the player's script failed ("Iterator value undefined is
+  not an entry object"). `listOf()` (`src/common/list-of.ts`) makes such lists, and the linter refuses the other way.
+  Prototype's `map`, `find`, `some`, `every`, `reverse` and `Object.values` do what is asked of them here.
+- **flashlegacy.com** has a `Proxy` in `localStorage`'s place, to notice saves. It hands `Reflect.get` itself as the
+  receiver, so `length` throws "Illegal invocation"; methods and `Object.keys` work. The store is still used through it.
+  Whatever else goes wrong while files are restored is logged, and the movie starts without them.
+
 ## The userscript
 
 - **The userscript** (`userscript/`) is the extension's page code with another answering side. Its page part is called

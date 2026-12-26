@@ -3,6 +3,7 @@
 // glass: while loading, what has come in shows through it as water. A click on the play button turns the one into the
 // other: the triangle goes, the water and the ring's light come.
 
+import { listOf } from '../../common/list-of';
 import type { Download } from '../runtime';
 import errorOrb from './art/orb-error.svg';
 import orbGlass from './art/orb-glass.svg';
@@ -70,7 +71,7 @@ const between = (low: number, high: number) => low + Math.random() * (high - low
  */
 function crests(): string {
   const count = Math.round(between(3, 5));
-  const widths = Array.from({ length: count }, () => between(0.6, 1.4));
+  const widths = listOf(count, () => between(0.6, 1.4));
   const unit = 100 / widths.reduce((sum, width) => sum + width);
   const waves = widths.map((width, i) => ({
     width: width * unit,

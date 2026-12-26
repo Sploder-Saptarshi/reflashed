@@ -75,7 +75,7 @@ export function createFramebuffers(context: GLContext, canvas: HTMLCanvasElement
     })[name] ?? name;
 
   const invalidate = (target: number, count: number, at: number) =>
-    gl.invalidateFramebuffer(target, Array.from(memory.uint32(at, count), attachmentOf));
+    gl.invalidateFramebuffer(target, Array.from(memory.uint32(at, count)).map(attachmentOf));
 
   const calls: GLCalls = {
     ...createNameCalls(

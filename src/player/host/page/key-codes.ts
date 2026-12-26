@@ -1,5 +1,7 @@
 // The browser's names and numbers of keys, and Flash's.
 
+import { listOf } from '../../../common/list-of';
+
 /** AIR's FlashKey numbers of the keys that type nothing (native/retarget/keyboard_events.py), by KeyboardEvent.key. */
 export const FLASH_KEYS: Record<string, number> = {
   ArrowLeft: 1,
@@ -22,7 +24,7 @@ export const FLASH_KEYS: Record<string, number> = {
   NumLock: 24,
   ScrollLock: 25,
   ' ': 32,
-  ...Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`F${i + 1}`, 41 + i])),
+  ...Object.fromEntries(listOf(15, (i) => [`F${i + 1}`, 41 + i])),
   Meta: 56,
   ContextMenu: 58,
   Shift: 101,

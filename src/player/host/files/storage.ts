@@ -6,6 +6,7 @@
 // Files that changed are written once a frame. The site's storage limit is checked by the player (platform/system/shared_object_limits.c).
 
 import { fromBase64, toBase64 } from '../../../common/base64';
+import { listOf } from '../../../common/list-of';
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import type { Files } from './app-bundle';
 
@@ -16,6 +17,15 @@ const SHARED_OBJECT_PREFIX = 'reflashed:so:';
 // what host_storage_limit says in place of a number of bytes
 const NO_LIMIT = -2;
 const NO_STORAGE = -1;
+
+function keysOf(store: Pick<Storage, 'length' | 'key'>): string[] {
+  try {
+    return listOf(store.length, (i) => store.key(i) ?? '');
+  } catch {
+    // the page has a Proxy in localStorage's place, through which `length` throws (flashlegacy.com)
+    return Object.keys(store);
+  }
+}
 
 export function createStorage(context: HostContext, files: Files) {
   const { memory, options, log, logVerbose } = context;
@@ -72,8 +82,7 @@ export function createStorage(context: HostContext, files: Files) {
 
     isRestoring = true;
     try {
-      for (let i = 0; i < store.length; i++) {
-        const key = store.key(i) ?? '';
+      for (const key of keysOf(store)) {
         const prefix = [SHARED_OBJECT_PREFIX, moviePrefix].find((start) => key.startsWith(start));
         const path = prefix && key.slice(prefix.length);
 
@@ -81,6 +90,8 @@ export function createStorage(context: HostContext, files: Files) {
           files.add(HOME + path, fromBase64(store.getItem(key)!));
         }
       }
+    } catch (e) {
+      log('[store] ' + errorMessage(e)); // the movie runs without what it kept
     } finally {
       isRestoring = false;
     }

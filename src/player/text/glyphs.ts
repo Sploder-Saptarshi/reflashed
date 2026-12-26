@@ -199,7 +199,7 @@ export function createGlyphs(fontTables: FontTables) {
   const getImages = (font: TrueTypeFont, run: GlyphRun, reach: number): GlyphImage[] => {
     const images = getKept(run);
     const missing: MissingGlyph[] = [];
-    const found = Array.from(run.ids, (id, i) => {
+    const found = Array.from(run.ids).map((id, i) => {
       const offsetX = fraction(run.positions[2 * i]);
       const offsetY = fraction(run.positions[2 * i + 1]);
       const key =
