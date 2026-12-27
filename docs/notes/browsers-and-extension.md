@@ -178,8 +178,9 @@ beside it. The element therefore resizes once after the start if its size change
   waits for the server's 304; `site/_headers` gives pictures an hour. A changed picture that must be seen at once needs
   a new name.
 - **The background jumped from page to page** where a scroll bar takes room (Windows): Home and Demo fit a tall window,
-  Downloads and Branding do not, so a `cover` background and the column had 17px more or less. Every page has the bar
-  now. Firefox on Linux lays its bar over the page; `widget.gtk.overlay-scrollbars.enabled` = false shows it there.
+  Downloads and Branding do not, so a `cover` background and the column had 17px more or less. A bar on every page
+  (`overflow-y: scroll`) keeps it still, but the maintainer does not want one. Firefox on Linux lays its bar over the
+  page; `widget.gtk.overlay-scrollbars.enabled` = false shows it there.
 - **The demo's movie** (`site/assets/algorithmcrew.swf`) is in the repository by the maintainer's decision, who says
   they have the right to publish it: an exception to the rule against third-party SWFs, not a precedent. It calls
   `core.mochibot.com` when played. The window takes its shape, and any other movie's, from `loadedmetadata`.

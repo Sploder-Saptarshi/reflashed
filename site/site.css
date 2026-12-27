@@ -38,12 +38,6 @@
     linear-gradient(rgba(12, 34, 22, 0.82), rgba(12, 34, 22, 0.82));
 }
 
-/* a scroll bar on every page, also those that fit the window: where it takes room, the background and the column would
-   change size from one page to the next */
-html {
-  overflow-y: scroll;
-}
-
 /* in the dark, the loading screen's smoke on black behind everything, still while the page scrolls */
 :root[data-theme='dark'] .site {
   background: url(img/tint.webp) center / cover fixed #000;
