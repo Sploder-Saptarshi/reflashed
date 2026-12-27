@@ -229,8 +229,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
-      # the system's packages every time; the browser only when the cache did not have it
-      - run: npx playwright install --with-deps chromium
+      # Without --with-deps, which takes half a minute: the runner's image has Chrome, and with it the libraries
+      - run: npx playwright install chromium
 
       # a worker for each processor: Playwright's share of two is one
       - name: Test
