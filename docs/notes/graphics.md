@@ -78,6 +78,17 @@ with Adobe's x87 rounding: wide sums, the determinant and the last sum rounded t
 
 **Stage3D "software"** (platform/graphics/stage3d.c) gets the WebGL context instead of #3702.
 
+## The WebGL layer's names
+
+**Shaders and programs** (src/gl/programs.ts) follow OpenGL's lifetimes: a deleted shader keeps its name while a program
+has it attached, a deleted program while it is in use. After that the name stands for one deleted WebGL object shared by
+all of its kind, so a stray call gets what it got before (WebGL refuses deleted objects, but throws for null) and the
+old object and its uniform locations can go. Numbers are never given twice.
+
+**Functions** that WebGL lacks or names otherwise do nothing, and the console says so once. That hid glClearDepthf
+(WebGL: clearDepth) for long: every depth clear was to 1, whatever Context3D.clear() asked. Flash Player 32's projector
+(Linux, software) clears to the depth asked for: `st3dgreater.swf`.
+
 ## Exact pixels; four Stage3Ds
 
 Ruffle's suite (4,707 tests): 3,988 pass, 372 more differ only in float digits, order of warnings or the like (LOOSE),

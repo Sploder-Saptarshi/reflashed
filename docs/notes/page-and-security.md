@@ -26,6 +26,9 @@ comes from the wall clock (host_lc_ticks, 1/60 s) so tabs agree on message age. 
 status=status; recv tab + send tab got=1 (green), sender status; sender alone status=error (as native). **FlashVars**:
 CTStageView sets "" ; CTPlayer::GetFlashVarsString (what ScriptPlayer::PushDataBuf asks for the root movie) is renamed
 and `platform/page/flash_vars.c` returns the page's (`?flashvars=` in air.html, `flashVars` option, string or object).
+They are not cut at any length. Adobe's documentation speaks of 64 KB, "all browsers support string sizes up to", which
+is about the browsers' attributes: the player's own code copies the string (NsSetFlashVars, CreateStr) and
+DecodeQueryString makes its buffers as long as it is.
 
 ## The "remote" sandbox and the movie's address
 
@@ -47,7 +50,9 @@ runtime) and Security.sandboxType reads "application".
 - `loaderInfo.url` / `loaderURL` said app:/<name>; sitelocks compare them with their sites. platform/system/sandbox.c
   wraps AIR's two getters (renamed by `ir-patches.txt`, LoaderInfoGlue) and turns app:/ into the web address
   (src/player/host/ `host_map_url`: the page's SWF URL for the main movie, other files relative to it). Relative loads
-  still resolve against app:/ inside the runtime and go through the VFS (fetchSync next to the SWF), as before.
+  still resolve against app:/ inside the runtime and go through the VFS (fetchSync next to the SWF), as before. The
+  address has room for any length (a long query, a data: URL): an address left as app:/ would give a web movie the
+  "application" sandbox.
 - creator5: no error; served as www.sploder.com (Chromium `--host-resolver-rules`) its sitelock passes and the editor
   opens. From another host it shows its own "Sitelock activated." screen, as Flash Player would.
 - New corpus test `sec_sandbox` (sandboxType "remote", allowDomain / allowInsecureDomain / loadPolicyFile don't throw,

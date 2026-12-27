@@ -1,4 +1,6 @@
 // movie: swf=11.8 size=320:240 fps=12
+// movie: name=st3dgreater swf=11.8 size=320:240 fps=12 defs=greater
+// greater: the depth is cleared to 0 and the farther square is drawn first. Flash's projector paints that green too.
 import flash.display3D.*;
 import flash.display3D.textures.Texture;
 import flash.utils.ByteArray;
@@ -54,10 +56,7 @@ class Main extends flash.display.Sprite {
   }
 
   static function err(step:String, e:Dynamic) {
-    new flash.net.URLLoader().load(new flash.net.URLRequest('http://localhost/ERR/'
-      + step
-      + '/'
-      + StringTools.urlEncode(Std.string(e) + (e.errorID != null ? ' id=' + e.errorID : ''))));
+    trace(step + ': ' + Std.string(e));
   }
 
   public function new() {
@@ -89,21 +88,25 @@ class Main extends flash.display.Sprite {
         p.upload(agal(true, [[0, 0, 0xf, 3, 0, 0, -1, 0, 0]]),
           agal(false, [[0, 0, 0xf, 3, 0, 1, -1, 0, 0]])); // mov op,va0 ; mov oc,fc0
         step = 'draw';
+        #if greater
+        c.clear(0, 0, 0, 1, 0, 0);
+        c.setDepthTest(true, Context3DCompareMode.GREATER);
+        #else
         c.clear(0, 0, 0, 1, 1.0, 0);
         c.setDepthTest(true, Context3DCompareMode.LESS);
+        #end
         c.setProgram(p);
         c.setVertexBufferAt(0, vb, 0, Context3DVertexBufferFormat.FLOAT_3);
         c.setProgramConstantsFromVector(Context3DProgramType.FRAGMENT, 0, vec([0, 1, 0, 1]));
-        c.drawTriangles(ibA);
+        c.drawTriangles(#if greater ibB #else ibA #end);
         c.setProgramConstantsFromVector(Context3DProgramType.FRAGMENT, 0, vec([1, 0, 0, 1]));
-        c.drawTriangles(ibB);
+        c.drawTriangles(#if greater ibA #else ibB #end);
         step = 'drawn';
         c.present();
         step = 'presented';
       } catch (e:Dynamic) {
         err(step, e);
       }
-      new flash.net.URLLoader().load(new flash.net.URLRequest('http://localhost/DONE/' + step));
     });
     s3.requestContext3D();
   }

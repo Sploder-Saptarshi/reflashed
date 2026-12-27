@@ -22,6 +22,7 @@
 
 int strncmp(const char *, const char *, size_t);
 size_t strlen(const char *);
+void *realloc(void *, size_t);
 
 int host_map_url(const char *url, int length, char *address, int size);
 void *AvmCore_newStringUTF8(void *core, const char *text, int length, _Bool strict);
@@ -36,14 +37,21 @@ static _Bool begins_with(const char *text, const char *start) {
   return !strncmp(text, start, strlen(start));
 }
 
-// The web address of an app:/ URL, until the next call; NULL for other URLs
+// The web address of an app:/ URL, until the next call; NULL for other URLs. It has room for any length: with
+// NULL the movie would keep its app:/ URL, and AIR's "application" sandbox with it
 static const char *web_address(const char *url, int length) {
-  static char address[4096];
+  static char *address;
+  static int size;
   if (!url || !begins_with(url, "app:/")) {
     return NULL;
   }
-  int mapped = host_map_url(url, length, address, sizeof address);
-  return mapped > 0 && mapped < (int)sizeof address ? address : NULL;
+  int mapped = host_map_url(url, length, address, size);
+  if (mapped >= size) {  // no room: it says how much it takes
+    size = mapped + 1;
+    address = realloc(address, size);
+    mapped = host_map_url(url, length, address, size);
+  }
+  return mapped > 0 ? address : NULL;
 }
 
 static void *core_of(void *object) {

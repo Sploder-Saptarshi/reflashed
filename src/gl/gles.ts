@@ -112,6 +112,8 @@ export class Gles {
     ];
 
     if (!signature || !call) {
+      // once: call() keeps what this returns
+      console.warn(`[reflashed] the OpenGL ES function gl${name} is missing: its calls do nothing`);
       return () => 0;
     }
 

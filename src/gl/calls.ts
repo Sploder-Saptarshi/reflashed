@@ -47,8 +47,9 @@ export class GLObjects {
     return this.objects.push(object) - 1;
   }
 
-  remove(name: number): void {
-    this.objects[name] = null;
+  /** `standIn`: what the name stands for from now on. */
+  remove(name: number, standIn: object | null = null): void {
+    this.objects[name] = standIn;
   }
 
   /** 0 when it has none. */

@@ -101,12 +101,16 @@ export function createSystem({ memory, options, log, logVerbose }: HostContext) 
 
     host_page_param: (which: number, at: number, size: number) =>
       writeWhole(at, size, options.pageParam(which)),
-    // the root movie's FlashVars
+    // the root movie's FlashVars: written when there is room, and their length either way
     host_flashvars: (at: number, size: number) => {
       const text = options.flashVars ?? '';
-      logVerbose('[flashvars] ' + text);
-      memory.writeString(at, size, text);
-      return Math.min(encodeText(text).length, size - 1);
+      const bytes = encodeText(text + '\0');
+      if (bytes.length <= size) {
+        logVerbose('[flashvars] ' + text);
+        memory.write(at, bytes);
+      }
+
+      return bytes.length - 1;
     },
 
     host_fullscreen: (on: number) => {

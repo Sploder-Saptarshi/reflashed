@@ -3,6 +3,7 @@
 
 import { readdirSync } from 'node:fs';
 import { fromRoot } from '../../scripts/paths';
+import { colorOnScreen } from '../lib/pixels';
 import { openMovie, type Pixel, stageState } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
@@ -44,3 +45,23 @@ for (const [compiler, options] of [
     }
   });
 }
+
+// longer than any room set aside for them (platform/system/sandbox.c, platform/page/flash_vars.c)
+test('a web address and FlashVars of any length', async ({ page, server }) => {
+  server.page(
+    '/long',
+    `<!DOCTYPE html>
+<script>window.Reflashed = { config: { autoplay: 'on' } };</script>
+<script src="/reflashed.js"></script>
+<embed type="application/x-shockwave-flash" width="320" height="240"
+  src="/movies/corpus/sec_sandbox.swf?q=${'q'.repeat(5000)}" flashvars="long=${'x'.repeat(70_000)}&end=%C3%A9">`,
+  );
+  await page.goto(server.url('/long'));
+  const movie = page.locator('reflashed-player');
+  await expect
+    .poll(async () => verdict([...(await colorOnScreen(movie)), 255]) ?? 'no verdict yet', {
+      timeout: 45_000,
+    })
+    .toMatch(/^(?!no verdict yet)/);
+  expect(verdict([...(await colorOnScreen(movie)), 255])).toBe('passed');
+});

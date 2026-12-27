@@ -1,6 +1,6 @@
 // Shaders, programs and uniforms.
 
-import type { CallArguments, GLCalls, GLContext } from './calls';
+import type { CallArguments, GLCall, GLCalls, GLContext } from './calls';
 
 export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls {
   /** WebGL's uniform locations by the numbers OpenGL knows them by. */
@@ -23,6 +23,116 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
   const answerNumber = (at: number, value: number | boolean | null) => {
     memory.int32(at)[0] = Number(value);
   };
+
+  // OpenGL keeps a deleted shader while a program has it attached, and a deleted program while it is the one in use.
+  // Until then their names work; after that they stand for one deleted object each, so that the calls still get what
+  // WebGL takes and the old objects can go.
+  /** The names of the shaders attached to each program, by its name. */
+  const attached = new Map<number, number[]>();
+  /** The names of the shaders that are deleted but still attached. */
+  const flagged = new Set<number>();
+  /** The name of the program that is deleted but still in use, or 0. */
+  let doomed = 0;
+  let deadShader: WebGLShader | null = null;
+  let deadProgram: WebGLProgram | null = null;
+
+  const releaseShader = (name: number) => {
+    if (!flagged.has(name) || [...attached.values()].some((shaders) => shaders.includes(name))) {
+      return;
+    }
+
+    if (!deadShader) {
+      deadShader = gl.createShader(gl.VERTEX_SHADER);
+      gl.deleteShader(deadShader);
+    }
+
+    flagged.delete(name);
+    objects.remove(name, deadShader);
+  };
+
+  /** Linking makes a program's uniform locations useless. */
+  const forgetUniforms = (program: WebGLProgram) => {
+    for (const number of uniforms.get(program)?.values() ?? []) {
+      if (number > 0) {
+        locations[number] = null;
+      }
+    }
+
+    uniforms.delete(program);
+  };
+
+  const releaseProgram = (name: number) => {
+    if (!deadProgram) {
+      deadProgram = gl.createProgram();
+      gl.deleteProgram(deadProgram);
+    }
+
+    const shaders = attached.get(name) ?? [];
+    forgetUniforms(objects.get<WebGLProgram>(name)!);
+    attached.delete(name);
+    objects.remove(name, deadProgram);
+    shaders.forEach(releaseShader);
+  };
+
+  const createLifetimeCalls = (): GLCalls => ({
+    CreateShader: (args) => objects.add(gl.createShader(args.uint(1))),
+    DeleteShader: (args) => {
+      const shader = getShader(args);
+      gl.deleteShader(shader);
+      if (shader) {
+        flagged.add(args.uint(1));
+        releaseShader(args.uint(1));
+      }
+    },
+    AttachShader: (args) => {
+      gl.attachShader(getProgram(args), objects.get<WebGLShader>(args.uint(2))!);
+      const shaders = attached.get(args.uint(1)) ?? [];
+      attached.set(args.uint(1), [...shaders, args.uint(2)]);
+    },
+    DetachShader: (args) => {
+      gl.detachShader(getProgram(args), objects.get<WebGLShader>(args.uint(2))!);
+      const shaders = attached.get(args.uint(1)) ?? [];
+      attached.set(
+        args.uint(1),
+        shaders.filter((name) => name !== args.uint(2)),
+      );
+      releaseShader(args.uint(2));
+    },
+
+    CreateProgram: () => objects.add(gl.createProgram()),
+    DeleteProgram: (args) => {
+      const program = getProgram(args);
+      if (!program) {
+        return;
+      }
+
+      gl.deleteProgram(program);
+      if (gl.getParameter(gl.CURRENT_PROGRAM) === program) {
+        doomed = args.uint(1);
+      } else {
+        releaseProgram(args.uint(1));
+      }
+    },
+    UseProgram: (args) => {
+      gl.useProgram(getProgram(args));
+      if (doomed && gl.getParameter(gl.CURRENT_PROGRAM) !== objects.get(doomed)) {
+        releaseProgram(doomed);
+        doomed = 0;
+      }
+    },
+  });
+
+  /** glGetActiveAttrib and glGetActiveUniform: program, index, room, length, size, type, name. */
+  const getActive =
+    (get: (program: WebGLProgram, index: number) => WebGLActiveInfo | null): GLCall =>
+    (args) => {
+      const info = get(getProgram(args), args.uint(2));
+      if (info) {
+        answerText(info.name, args.uint(7), args.int(3), args.uint(4));
+        answerNumber(args.uint(5), info.size);
+        answerNumber(args.uint(6), info.type);
+      }
+    };
 
   const findUniform = (program: WebGLProgram, name: string): number => {
     const location = gl.getUniformLocation(program, name);
@@ -65,9 +175,8 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
 
   return {
     ...createUniformCalls(),
+    ...createLifetimeCalls(),
 
-    CreateShader: (args) => objects.add(gl.createShader(args.uint(1))),
-    DeleteShader: (args) => gl.deleteShader(getShader(args)),
     ShaderSource: (args) => {
       const count = args.uint(2);
       const strings = memory.uint32(args.uint(3), count);
@@ -90,17 +199,9 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
       answerNumber(args.uint(4), format?.precision ?? 0);
     },
 
-    CreateProgram: () => objects.add(gl.createProgram()),
-    DeleteProgram: (args) => {
-      const program = getProgram(args);
-      if (program) {
-        uniforms.delete(program);
-        gl.deleteProgram(program);
-      }
-    },
     LinkProgram: (args) => {
       const program = getProgram(args);
-      uniforms.delete(program);
+      forgetUniforms(program);
       gl.linkProgram(program);
     },
     GetProgramiv: (args) =>
@@ -111,26 +212,16 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
     GetAttribLocation: (args) => gl.getAttribLocation(getProgram(args), memory.string(args.uint(2))),
     BindAttribLocation: (args) =>
       gl.bindAttribLocation(getProgram(args), args.uint(2), memory.string(args.uint(3))),
-    GetActiveAttrib: (args) => {
-      const info = gl.getActiveAttrib(getProgram(args), args.uint(2));
-      if (info) {
-        answerText(info.name, args.uint(7), args.int(3), args.uint(4));
-        answerNumber(args.uint(5), info.size);
-        answerNumber(args.uint(6), info.type);
-      }
-    },
-    GetActiveUniform: (args) => {
-      const info = gl.getActiveUniform(getProgram(args), args.uint(2));
-      if (info) {
-        answerText(info.name, args.uint(7), args.int(3), args.uint(4));
-        answerNumber(args.uint(5), info.size);
-        answerNumber(args.uint(6), info.type);
-      }
-    },
+    GetActiveAttrib: getActive((program, index) => gl.getActiveAttrib(program, index)),
+    GetActiveUniform: getActive((program, index) => gl.getActiveUniform(program, index)),
     GetUniformLocation: (args) => {
       const program = getProgram(args);
-      const name = memory.string(args.uint(2));
+      // no program of that name: OpenGL answers -1
+      if (!program) {
+        return -1;
+      }
 
+      const name = memory.string(args.uint(2));
       let known = uniforms.get(program);
       if (!known) {
         known = new Map();

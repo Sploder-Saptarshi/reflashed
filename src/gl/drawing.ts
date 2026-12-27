@@ -227,6 +227,9 @@ export function createDrawingCalls(context: GLContext): GLCalls {
     VertexAttrib3fv: (args) => gl.vertexAttrib3fv(args.uint(1), memory.float32(args.uint(2), 3)),
     VertexAttrib4fv: (args) => gl.vertexAttrib4fv(args.uint(1), memory.float32(args.uint(2), 4)),
 
+    // WebGL has it by another name
+    ClearDepthf: (args) => gl.clearDepth(args.float(1)),
+
     DrawArrays: drawArrays((args) => gl.drawArrays(args.uint(1), args.int(2), args.int(3))),
     DrawArraysInstanced: drawArrays((args) =>
       gl.drawArraysInstanced(args.uint(1), args.int(2), args.int(3), args.int(4)),
