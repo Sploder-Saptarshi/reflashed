@@ -5,7 +5,7 @@ const KEY = 'theme';
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
-const isDark = () => (localStorage.getItem(KEY) ?? (systemDark.matches ? 'dark' : 'light')) === 'dark';
+export const isDark = () => (localStorage.getItem(KEY) ?? (systemDark.matches ? 'dark' : 'light')) === 'dark';
 
 /** Dresses the page, again whenever the choice or the system changes. `changed` hears which it is. */
 export function followTheme(changed: (dark: boolean) => void = () => {}): void {
@@ -19,6 +19,12 @@ export function followTheme(changed: (dark: boolean) => void = () => {}): void {
   systemDark.addEventListener('change', apply);
   // another of the extension's pages
   addEventListener('storage', apply);
+  // back on a page that the browser kept as it was, and which heard nothing in the meantime
+  addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      apply();
+    }
+  });
 }
 
 /** A switch that is on in the dark. */

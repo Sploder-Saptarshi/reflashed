@@ -170,6 +170,13 @@ beside it. The element therefore resizes once after the start if its size change
   kind of Flash markup.
 - **The Downloads page offers the extensions' zips**, which `build:site` copies from `build/extension`: build those
   first, or build the site again after them, as CI does.
+- **Complete at the first paint** (`site/first-paint.ts`, `scripts/first-paint.ts`). From page to page the dark theme's
+  visitors saw the light one, the switch sliding over, and in Firefox the logo gone for a moment, though all of it was
+  cached. A script at the end of the page is too late for the theme, so a small one in the head sets it, and ticks the
+  switch from a `MutationObserver`: a script right after the switch was still seen for one frame in Chrome, which paints
+  before it runs one. The header's pictures are in the page itself. Cloudflare Pages sends `max-age=0, must-revalidate`
+  with every file, so that a cached picture waits for the server's 304; `site/_headers` gives pictures a day. A changed
+  picture that must be seen at once needs a new name.
 - **The demo's movie** (`site/assets/algorithmcrew.swf`) is in the repository by the maintainer's decision, who says
   they have the right to publish it: an exception to the rule against third-party SWFs, not a precedent. It calls
   `core.mochibot.com` when played. The window takes its shape, and any other movie's, from `loadedmetadata`.

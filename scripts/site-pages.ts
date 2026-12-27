@@ -4,10 +4,11 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { readyAtFirstPaint } from './first-paint';
 import { EXTENSIONS, fromRoot } from './paths';
 
 export async function buildPages(outDir: string): Promise<void> {
-  const layout = await readFile(fromRoot('site/layout.html'), 'utf8');
+  const layout = await readyAtFirstPaint(await readFile(fromRoot('site/layout.html'), 'utf8'));
   const pages = await readdir(fromRoot('site/pages'));
   await Promise.all(
     pages.map(async (name) => {
@@ -18,7 +19,12 @@ export async function buildPages(outDir: string): Promise<void> {
       }
 
       const content = source.slice(title[0].length).trimEnd();
-      const html = layout.replace('{title}', () => title[1]).replace('{content}', () => content);
+      // the page's own name is lit in the bar
+      const address = name === 'index.html' ? './' : name;
+      const html = layout
+        .replace('{title}', () => title[1])
+        .replace(`<a href="${address}"`, `$& aria-current="page"`)
+        .replace('{content}', () => content);
       await writeFile(path.join(outDir, name), html);
     }),
   );

@@ -67,6 +67,23 @@ test('the player is there for a server that knows nothing of .br', async () => {
   ).toBe('\0asm');
 });
 
+for (const name of ['downloads.html', 'settings.html']) {
+  test(`${name} is dark, with its logo, before its script has come`, async ({ page }) => {
+    await page.goto(`${address}/${name}`);
+    await page.evaluate(() => localStorage.setItem('theme', 'dark'));
+    await page.route(/\/(site|settings)\.js$/, () => {}); // never comes
+    await page.route(/\/(icons|ui)\//, () => {});
+    await page.goto(`${address}/${name}`, { waitUntil: 'commit' });
+    await expect(page.locator('#dark')).toBeChecked();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const hasPictures = () =>
+      page
+        .locator('header img')
+        .evaluateAll((all) => all.every((img) => (img as HTMLImageElement).naturalWidth));
+    await expect.poll(hasPictures).toBe(true);
+  });
+}
+
 test('the viewer plays a file, then another, and a movie by its address', async ({ page }) => {
   await page.goto(`${address}/viewer.html`);
   const status = page.locator('#status');

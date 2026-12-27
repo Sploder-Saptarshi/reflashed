@@ -1,21 +1,11 @@
-// What every page of the site does: the header's light and dark switch (the extension's), and the current page's name
-// lit in the bar.
+// What every page of the site does: the header's light and dark switch (the extension's), and the demo's window.
 
 import type { ReflashedPlayer } from '../src/element/player-element';
-import { byId } from '../extension/src/dom';
+import { animateSwitches, byId } from '../extension/src/dom';
 import { themeSwitch } from '../extension/src/theme';
 import { aeroGlass } from '../src/windows/glass';
 
-/** A host may drop the .html of an address, and the front page's name is not in it. */
-const pageName = (address: string) =>
-  new URL(address).pathname.replace(/\.html$/, '').replace(/\/index$/, '/');
-
 themeSwitch(byId('dark'));
-for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
-  if (pageName(link.href) === pageName(location.href)) {
-    link.setAttribute('aria-current', 'page');
-  }
-}
 // the demo's window takes the shape of whatever movie it holds, once the player has read its size
 const demo = document.querySelector<HTMLElement>('.demo');
 // its glass as Windows 7 computes it, in the green of site.css
@@ -71,5 +61,4 @@ demo?.addEventListener(
   (event) => console.log((event as CustomEvent<string>).detail),
   true,
 );
-// switches move from here on, not while the page takes its colours
-requestAnimationFrame(() => document.body.classList.add('live'));
+animateSwitches();

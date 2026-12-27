@@ -3,10 +3,12 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { bundleText } from './bundle';
+import { readyAtFirstPaint } from './first-paint';
 import { fromRoot } from './paths';
 
 export async function buildSettingsPage(outDir: string, { minify = false } = {}): Promise<void> {
-  const html = await readFile(fromRoot('extension/src/options.html'), 'utf8');
+  const options = await readFile(fromRoot('extension/src/options.html'), 'utf8');
+  const html = await readyAtFirstPaint(options);
   await mkdir(path.join(outDir, 'icons'), { recursive: true });
   await Promise.all([
     writeFile(path.join(outDir, 'settings.html'), html.replace('src="options.js"', 'src="settings.js"')),
