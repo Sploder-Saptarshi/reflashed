@@ -6,13 +6,12 @@
   Cross-Origin-Resource-Policy: cross-origin
 
 # Pages has browsers ask again for every file at every use, for which pictures blink on the way from page to page. These
-# hardly change: used without asking for a day, and for a week more while a new one is fetched. Scripts and styles
-# belong to their page and keep Pages' rule
+# hardly change: used without asking for an hour. Scripts and styles belong to their page and keep Pages' rule
 /icons/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: public, max-age=3600
 /ui/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: public, max-age=3600
 /img/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: public, max-age=3600
 /reflashed.svg
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: public, max-age=3600
