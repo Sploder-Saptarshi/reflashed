@@ -56,9 +56,6 @@ export function createRuntime(
     host_objc_mutation: () => {
       throw new Error('collection mutated while enumerated');
     },
-    reflashed_asm_trap: (id: number) => {
-      throw new Error('ARM asm with no port, id ' + id);
-    },
 
     // AVM1's question about a script that runs for 15 seconds
     host_kill_script: () => {
