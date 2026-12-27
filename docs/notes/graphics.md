@@ -81,6 +81,14 @@ What the first of these steps gained (medians of 3):
 Wherever we replaced a routine of AIR's with SIMD, the bytes are the same unless it says otherwise below, and
 `tests/native` checks it on random input.
 
+**8-bit bitmaps.** A game drawn in pixel art and scaled up to a large window spends most of its painting in
+`CRaster::Blt8toI`, which reads a row of an indexed bitmap. AIR's (grafted from the arm64 build) looks at the palette
+pointer for every pixel. Ours (`platform/graphics/row_copies.c`) reads it once, looks up four pixels at a time, and
+writes a run at once where magnification repeats one bitmap pixel. `tests/native/blit8.spec.ts` compares the two. It was
+what slowed Super Mario 63 at 2560x1440: half of the profiler's samples on its title screen and a third in a level. A
+frame there went from 43 ms to 29 ms on the title screen and from 45 ms to 22 ms in the level, both inside the 31 ms
+that the movie's 32 frames a second allow. These time the player's own work, without the upload to the GPU.
+
 ### 3D bitmaps
 
 "3d rainbow is so awesome 3" has four planes in 3D at 1080x1080. 68% of a frame was `CRaster::Blt32Perspective`, which

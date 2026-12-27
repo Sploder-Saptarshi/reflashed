@@ -100,3 +100,79 @@ void CRaster_Blt32toI(BlitInfo *info, SPoint *at, int count, RGBI *output) {
   at->x = end;
   widen((const uint32_t *)row + x, output, count, wasm_i16x8_const_splat(0));
 }
+
+// ---- A row of an 8-bit bitmap: each byte is an entry of the bitmap's colour table. AIR's own, grafted from
+// its arm64 build, takes a pixel at a time and asks the bitmap for the table and checks it at each one.
+
+char *SBitmapCore_GetBMColorTable(void *bitmap);
+void air_orig_Blt8toI(BlitInfo *info, SPoint *at, int count, RGBI *output);
+
+#define COLORS 4  // where the entries are in SColorTable, after their number
+
+static inline void put_four(const uint32_t *colors, const uint8_t *row, int x0, int x1, int x2, int x3,
+                            RGBI *output) {
+  v128_t pixels = wasm_v128_load32_zero(&colors[row[x0]]);
+  pixels = wasm_v128_load32_lane(&colors[row[x1]], pixels, 1);
+  pixels = wasm_v128_load32_lane(&colors[row[x2]], pixels, 2);
+  pixels = wasm_v128_load32_lane(&colors[row[x3]], pixels, 3);
+  wasm_v128_store(output, wasm_u16x8_extend_low_u8x16(pixels));
+  wasm_v128_store(output + 2, wasm_u16x8_extend_high_u8x16(pixels));
+}
+
+static inline void put_one(uint32_t color, RGBI *output) {
+  v128_t pixel = wasm_u16x8_extend_low_u8x16(wasm_u32x4_splat(color));
+  wasm_v128_store64_lane(output, pixel, 0);
+}
+
+void CRaster_Blt8toI(BlitInfo *info, SPoint *at, int count, RGBI *output) {
+  if (count < 1) {
+    return;
+  }
+  const uint8_t *base = (const uint8_t *)SBitmapCore_GetBMBaseAddr(info->bitmap);
+  const char *table = SBitmapCore_GetBMColorTable(info->bitmap);
+  if (!table) {
+    air_orig_Blt8toI(info, at, count, output);
+    return;
+  }
+  const uint32_t *colors = (const uint32_t *)(table + COLORS);
+  int stride = FIELD(info->bitmap, BITMAP_STRIDE, int);
+  int x = at->x, step = info->step_x;
+
+  if (!info->step_y) {
+    const uint8_t *row = base + (at->y >> 16) * stride;
+    int end = (int)((unsigned)x + (unsigned)step * count);
+    at->x = end;
+    if (end >> 16 == count + (x >> 16)) {
+      // pixel for pixel
+      for (row += x >> 16; count >= 4; count -= 4, row += 4, output += 4) {
+        put_four(colors, row, 0, 1, 2, 3, output);
+      }
+      for (; count > 0; count--, row++, output++) {
+        put_one(colors[*row], output);
+      }
+      return;
+    }
+    // Magnified, neighbours mostly have the same source pixel
+    for (; count >= 4; count -= 4, output += 4, x += 4 * step) {
+      if (((int64_t)x + 3 * (int64_t)step) >> 16 == x >> 16) {
+        v128_t pixels = wasm_u16x8_extend_low_u8x16(wasm_u32x4_splat(colors[row[x >> 16]]));
+        wasm_v128_store(output, pixels);
+        wasm_v128_store(output + 2, pixels);
+      } else {
+        put_four(colors, row, x >> 16, (x + step) >> 16, (x + 2 * step) >> 16, (x + 3 * step) >> 16, output);
+      }
+    }
+    for (; count > 0; count--, output++, x += step) {
+      put_one(colors[row[x >> 16]], output);
+    }
+    return;
+  }
+
+  // Turned: the row changes too
+  int y = at->y;
+  for (; count > 0; count--, output++, x += step, y += info->step_y) {
+    put_one(colors[base[(y >> 16) * stride + (x >> 16)]], output);
+  }
+  at->x = x;
+  at->y = y;
+}

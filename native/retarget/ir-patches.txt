@@ -457,6 +457,8 @@ raster s/^define (.*)@_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb\(/define \1@air_o
 raster $a declare void @_ZN7CRaster13DrawRGBSlab32EPS_iiPK4RGBIb(ptr, i32, i32, ptr, i1 zeroext)
 raster s/^define (.*)@_ZN7CRaster15GetBackground32EPS_iiP4RGBI\(/define \1@air_orig_GetBackground32(/
 raster $a declare void @_ZN7CRaster15GetBackground32EPS_iiP4RGBI(ptr, i32, i32, ptr)
+raster s/^define (.*)@_ZN7CRaster7Blt8toIERK7BltInfoR6SPOINTiP4RGBI\(/define \1@air_orig_Blt8toI(/
+raster $a declare void @_ZN7CRaster7Blt8toIERK7BltInfoR6SPOINTiP4RGBI(ptr, ptr, i32, ptr)
 raster s/^define (.*)@_ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI\(/define \1@air_orig_Blt32toI(/
 raster $a declare void @_ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI(ptr, ptr, i32, ptr)
 # radial gradients the way Flash Player for Windows computes them (platform/graphics/radial_gradient.c)

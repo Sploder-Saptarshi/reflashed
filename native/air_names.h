@@ -259,6 +259,8 @@
 #define CRaster_Blt32Perspective _ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPKhijP4RGBIbbS3_
 // CRaster::Blt32to32BA(BltInfo const&, SPOINT&, int, unsigned int*)
 #define CRaster_Blt32to32BA _ZN7CRaster11Blt32to32BAERK7BltInfoR6SPOINTiPj
+// CRaster::Blt8toI(BltInfo const&, SPOINT&, int, RGBI*)
+#define CRaster_Blt8toI _ZN7CRaster7Blt8toIERK7BltInfoR6SPOINTiP4RGBI
 // CRaster::Blt32toI(BltInfo const&, SPOINT&, int, RGBI*)
 #define CRaster_Blt32toI _ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI
 // CRaster::Blt32toIBA(BltInfo const&, SPOINT&, int, RGBI*)
@@ -803,6 +805,8 @@
 // vtable for SaveDialogResult
 #define SaveDialogResult_vtable _ZTV16SaveDialogResult
 
+// SBitmapCore::GetBMColorTable()
+#define SBitmapCore_GetBMColorTable _ZN11SBitmapCore15GetBMColorTableEv
 // SBitmapCore::GetBMBaseAddr()
 #define SBitmapCore_GetBMBaseAddr _ZN11SBitmapCore13GetBMBaseAddrEv
 // SBitmapCore::LockBits(bool)
