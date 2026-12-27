@@ -32,9 +32,10 @@ const PATIENCE = { timeout: 25_000 };
 
 test('in one page', async ({ page, server }) => {
   const reports = await openReporting(page, server, '/page');
-  const receiver = addMovie(page, 'recv');
-  await page.waitForTimeout(300);
-  await Promise.all([receiver, addMovie(page, 'send')]);
+  await addMovie(page, 'recv');
+  // it connects in its first frame; the sender sends a while after its own start
+  await page.waitForFunction(() => window.movie.instance!.player.frames > 1);
+  await addMovie(page, 'send');
 
   await expect.poll(reports, PATIENCE).toMatch(/LCTEST recv recv hi 7 2/);
   await expect.poll(reports, PATIENCE).toMatch(/LCTEST recv got=1/);

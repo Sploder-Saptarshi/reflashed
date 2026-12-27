@@ -22,25 +22,31 @@ test('opens for the movie and takes its input', async ({ page, server }) => {
   const { call, panel } = movie;
   expect(await call('mic'), 'no microphone').toBe('null');
 
-  expect(await call('show', 'nonsense')).toMatch(/Error #2008|ok/);
+  let got = '';
+  const input = async () => (got += await call('take'));
+  // the movie has the keyboard when the panel comes
+  await page.mouse.click(20, 20);
+  await page.keyboard.press('b');
+  await expect.poll(input).toBe('down key66 ');
+  got = '';
+
   expect(await call('show', 'privacy')).toBe('ok');
   await panel.waitUntilOpen();
   expect(await panel.position(), 'in the middle, at whole pixels').toEqual([167, 131]);
   expect((await record(movie)).player.panel).toBe(TABS.privacy.panel);
 
-  await call('take');
+  await page.keyboard.press('a');
   await page.mouse.click(20, 20);
   await page.keyboard.press('Escape');
-  await page.keyboard.press('a');
-  await page.waitForTimeout(200);
-  expect(await call('take'), 'the movie gets no input').toBe('');
-  expect(await panel.position(), 'and it stays open').not.toBeNull();
-
+  // the panel's buttons take no click before then
   await page.waitForTimeout(GUARD);
+  expect(await panel.position(), 'it stays open').not.toBeNull();
   await panel.click(Button.Close);
   await panel.waitUntilClosed();
+
   await page.mouse.click(20, 20);
-  await expect.poll(() => call('take')).toMatch(/down/);
+  // this click, and nothing of what came while the panel was open
+  await expect.poll(input).toBe('down ');
 });
 
 test('its tabs', async ({ page, server }) => {
@@ -48,6 +54,7 @@ test('its tabs', async ({ page, server }) => {
   const { call, panel } = movie;
   await call('show', 'privacy');
   await panel.waitUntilOpen();
+  // the panel's buttons take no click before then
   await page.waitForTimeout(GUARD);
 
   for (const [name, { panel: number }] of Object.entries(TABS)) {
@@ -69,6 +76,7 @@ test('Allow, Remember and Deny', async ({ page, server }) => {
 
   await call('show', 'privacy');
   await panel.waitUntilOpen();
+  // the panel's buttons take no click before then
   await page.waitForTimeout(GUARD);
 
   await panel.click(Button.Allow);
@@ -105,6 +113,7 @@ test('storage: Deny in the panel deletes what there is', async ({ page, server }
 
   await panel.click(Button.NeverStore);
   expect((await sitesRecord(movie)).klimit, 'not in the first second').not.toBe(-1);
+  // the panel's buttons take no click before then
   await page.waitForTimeout(GUARD);
   await panel.click(Button.NeverStore);
   expect((await sitesRecord(movie)).klimit).toBe(-1);
@@ -119,12 +128,13 @@ test('a player too small for the panel', async ({ page, server }) => {
   const movie = await open(page, server, { width: 200, height: 130 });
   const { call, panel } = movie;
   await call('show', 'privacy');
-  await page.waitForTimeout(800);
+  // nothing opens, and nothing says so: longer than the panel takes to come
+  await page.waitForTimeout(1500);
   expect(await panel.position()).toBeNull();
 
   // what it cannot ask is refused
-  expect(await call('write', 'b', 200_000)).toMatch(/pending|Error #2130/);
-  await page.waitForTimeout(500);
-  expect(await call('take')).toMatch(/Failed|^$/);
+  expect(await call('write', 'b', 200_000)).toBe('pending');
+  let got = '';
+  await expect.poll(async () => (got += await call('take'))).toBe('SharedObject.Flush.Failed ');
   expect((await sitesRecord(movie)).klimit).toBeUndefined();
 });

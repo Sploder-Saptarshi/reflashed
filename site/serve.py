@@ -101,7 +101,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
     server = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler)
-    print(f'Open http://localhost:{port}/', flush=True)
+    # the port taken, which is not the one given if that was 0
+    print(f'Open http://localhost:{server.server_port}/', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

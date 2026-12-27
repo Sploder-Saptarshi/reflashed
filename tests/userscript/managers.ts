@@ -9,7 +9,7 @@ import type firefox from 'selenium-webdriver/firefox.js';
 import { buildUserscript } from '../../scripts/userscript';
 import { type ExtensionBrowser, PlaywrightBrowser, WebDriverBrowser } from '../extension/browser';
 import type { TestServer } from '../lib/server';
-import { FIREFOX, startFirefox } from '../lib/webdriver';
+import { FIREFOX, NO_DISPLAY, startFirefox } from '../lib/webdriver';
 
 const SCRIPT = '/reflashed.user.js';
 
@@ -184,20 +184,21 @@ async function startManager(server: TestServer, addon: string, install: By): Pro
   const driver = (await startFirefox(FIREFOX!)) as firefox.Driver;
   await driver.installAddon(addon, true);
   const browser = new WebDriverBrowser(driver);
-  // the manager takes a moment to begin
+  // The manager takes a moment to begin, and nothing tells a test when it has: no event, no page to ask
   await driver.sleep(3000);
   await browser.open(server.url('/movies/data.txt'));
   // WebDriver would wait for an address that the manager takes over
   await driver.executeScript('location.href = arguments[0];', server.url(SCRIPT));
   await press(driver, install);
+  // it saves the script after the click, and says nothing of that either
   await driver.sleep(2000);
   return browser;
 }
 
 export interface Manager {
   name: string;
-  /** What to set to test with it. */
-  variable?: string;
+  /** Set for the real managers: why their tests are skipped where `start` is null. */
+  missing?: string;
   start: ((server: TestServer, file: string) => Promise<ExtensionBrowser>) | null;
   /** Whether the settings page can switch the player off: the manager can read settings before a page runs. */
   noSwitches?: boolean;
@@ -207,10 +208,11 @@ export interface Manager {
 
 const manager = (name: string, variable: string, button: By): Manager => {
   const addon = process.env[variable];
+  const isThere = !!FIREFOX && !!addon;
   return {
     name,
-    variable: `FIREFOX and ${variable}`,
-    start: FIREFOX && addon ? (server) => startManager(server, addon, button) : null,
+    missing: isThere ? NO_DISPLAY : `set FIREFOX and ${variable} to test with it`,
+    start: isThere && !NO_DISPLAY ? (server) => startManager(server, addon, button) : null,
   };
 };
 

@@ -88,7 +88,10 @@ a movie. Nothing stopped or hung in 150 corpus movies with input or text, or in 
 It has a reason. `WORKERS=8` or `npm test -- <file> --repeat-each=20 --retries=0` brings it out. Those found so far: the
 extension's scripts are registered a moment after the browser has started, so `tests/extension/browser.ts` waits for
 them; code that is not optimised yet needs more stack (above); a userscript manager may start the script after the
-page's own scripts.
+page's own scripts; a page sets `window.Reflashed` for its config before the player's script has made the list of
+players; and twice the player was at fault: an empty stage showed black for some frames under a page that had hidden it,
+and a test that looked only once a frame saw it only under load (a `MutationObserver` sees every state). A userscript's
+`js/player.js: HTTP 404` came from builds in one folder: `scripts/bundle.ts` empties it first.
 
 **Runs at the same time.** Each builds into and writes to `build/runs/<process id>` (`playwright.config.ts`), so none
 empties or rebuilds what another reads. What a test takes is built by a project that the test's project depends on
@@ -97,10 +100,13 @@ kind of build gets a dependency, not an `existsSync`. Servers listen on any free
 (FlashVars, or a path relative to where it came from), not compiled with one. `--last-failed` finds nothing, its list
 being in the folder of the run before.
 
-**Waiting in a browser test.** For the thing itself (a trace, a pixel, a log line), or for animation frames
-(`waitForTurns`), not for a time. To show that something does not happen, wait for a later event that would come after
-it. Where the outcome depends on when frames fall, or on time passing, hold the page's clock (`page.clock`): the player
-goes by it, so a test can also jump over a second as if the page had been busy. Install it before the page opens.
+**Waiting in a browser test.** For the thing itself (a trace, a pixel, a log line, the end of a window's animation:
+`settled` in `tests/lib/dialogs.ts`), or for animation frames (`waitForTurns`), not for a time. To show that something
+does not happen, wait for a later event that would come after it. Where the outcome depends on when frames fall, or on
+time passing, hold the page's clock (`page.clock`): the player goes by it, so a test can also jump over a second as if
+the page had been busy. Install it before the page opens. Where nothing says that it is time (the Settings panel's guard
+of a second, a userscript manager that begins), the wait has a comment. A test of a context menu or of the number of
+tabs looks at other tabs before it opens a menu: by WebDriver, looking takes the focus.
 
 ## Where a new test goes
 

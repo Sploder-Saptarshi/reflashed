@@ -7,6 +7,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import type { Page } from '@playwright/test';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { fromRoot, SITE } from '../../scripts/paths';
 import { expect, test } from '../lib/test';
@@ -15,19 +16,11 @@ import { colorOnScreen } from '../lib/pixels';
 let server: ChildProcess;
 let address: string;
 
-async function freePort(): Promise<number> {
-  const probe = createServer().listen(0);
-  await new Promise((done) => probe.once('listening', done));
-  const { port } = probe.address() as AddressInfo;
-  await new Promise((done) => probe.close(done));
-  return port;
-}
-
 test.beforeAll(async () => {
-  const port = await freePort();
-  address = `http://localhost:${port}`;
-  server = spawn('python3', [path.join(SITE, 'serve.py'), String(port)], { stdio: 'ignore' });
-  await expect.poll(async () => (await fetch(address).catch(() => null))?.status).toBe(200);
+  // port 0: it takes a free one, and says which
+  server = spawn('python3', [path.join(SITE, 'serve.py'), '0'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const [line] = (await once(server.stdout!, 'data')) as [Buffer];
+  address = /http:\/\/localhost:\d+/.exec(line.toString())![0];
 });
 
 test.afterAll(() => {
@@ -103,9 +96,12 @@ test('the page of markup has a player for each kind of markup', async ({ page })
     .toEqual(Array(4).fill('running'));
 });
 
-test('the pages share their header and bar, and the demo plays', async ({ page }) => {
-  // the demo's movie stays off the network
-  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+/** The demo's movie stays off the network. */
+const keepOffTheNetwork = (page: Page) =>
+  page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+
+test('each page is marked in the bar, and has the theme switch', async ({ page }) => {
+  await keepOffTheNetwork(page);
   for (const [name, link] of [
     ['', 'Home'],
     ['downloads.html', 'Downloads'],
@@ -117,7 +113,13 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
     await expect(page.locator('header .theme')).toBeVisible();
   }
 
-  await expect(page.locator('nav a', { hasText: 'Discord' })).toHaveAttribute('target', '_blank');
+  // the branding page's download is a file of the repository, which its ignored zips are not
+  expect(execFileSync('git', ['ls-files', 'site/downloads'], { encoding: 'utf8' })).toContain('branding.zip');
+});
+
+test("the demo's window keeps to the page, and plays the visitor's file", async ({ page }) => {
+  await keepOffTheNetwork(page);
+  await page.goto(`${address}/demo.html`);
 
   // a movie of any size keeps to the window
   const player = page.locator('reflashed-player');
@@ -143,11 +145,8 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
   });
   expect(filled[0]).toBeCloseTo(filled[1], 0);
 
-  // a file of the repository, which its ignored zips are not
-  expect(execFileSync('git', ['ls-files', 'site/downloads'], { encoding: 'utf8' })).toContain('branding.zip');
-
   // the visitor's own file plays in the same window
-  await page.locator('input[type=file]').setInputFiles('tests/movies/hover.swf');
+  await page.locator('input[type=file]').setInputFiles(fromRoot('tests/movies/hover.swf'));
   await expect
     .poll(() => player.evaluate((one) => (one as ReflashedPlayer).swfUrl), { timeout: 30_000 })
     .toBe('file:///hover.swf');
@@ -167,7 +166,7 @@ test('the pages share their header and bar, and the demo plays', async ({ page }
 });
 
 test('a file dropped on the demo plays, and its traces are in the console', async ({ page }) => {
-  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
+  await keepOffTheNetwork(page);
   const lines: string[] = [];
   page.on('console', (message) => lines.push(message.text()));
   await page.goto(`${address}/demo.html`);

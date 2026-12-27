@@ -24,11 +24,11 @@ async function ruffleWasFirst(tab: Tab): Promise<boolean> {
   return (await element()) === "Ruffle's";
 }
 
-for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
+for (const { name, missing, start, allowOtherSites, noSwitches } of MANAGERS) {
   test.describe(name, () => {
     // one browser for them all
     test.describe.configure({ mode: 'default' });
-    test.skip(!start, `set ${variable} to test with it`);
+    test.skip(!start, missing);
 
     let browser: ExtensionBrowser;
     let sites: Sites;
@@ -74,16 +74,22 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       });
     }
 
-    test("starting after the site's own Ruffle, takes its movie", async () => {
-      // only Userscripts' stand-in can be made to start late
-      test.skip(!noSwitches, 'the stand-in for Userscripts only');
-      const tab = await browser.open(sites.server.url('/ruffle?late-script'));
-      // Ruffle's first, ours then
-      expect(await ruffleWasFirst(tab)).toBe(true);
-      await expect.poll(() => ruffleWasFirst(tab), { timeout: 20_000 }).toBe(false);
-      expect(await movieState(tab)).toBe('running');
-      await tab.close();
-    });
+    // only Userscripts' stand-in can be made to start late
+    if (noSwitches) {
+      test("starting after the site's own Ruffle, takes its movie", async () => {
+        const tab = await browser.open(sites.server.url('/ruffle?late-script'));
+        // Ruffle's first, ours then
+        expect(await ruffleWasFirst(tab)).toBe(true);
+        await expect.poll(() => ruffleWasFirst(tab), { timeout: 20_000 }).toBe(false);
+        expect(await movieState(tab)).toBe('running');
+        await tab.close();
+      });
+    }
+
+    // what is left needs no real manager: the stand-ins only
+    if (missing !== undefined) {
+      return;
+    }
 
     for (const [system, notice] of [
       ['another system', '<div class="flash-unsupported"><h3>This content uses Adobe Flash</h3></div>'],
@@ -94,7 +100,6 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       ['Windows, the longer link', '<div><a href="newgroundsplayer:1__1">Launch</a></div><p>Flash</p>'],
     ]) {
       test(`Newgrounds' notice on ${system} becomes the game`, async () => {
-        test.skip(!!variable, 'the stand-in only');
         const { context } = browser as PlaywrightBrowser;
         // a stand-in for their page: the notice comes with a click, and the answer is what their Player is told
         const site = 'https://www.newgrounds.com/portal/';
@@ -128,7 +133,6 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
     }
 
     test('the settings page holds for every site', async () => {
-      test.skip(!!variable, 'the stand-in only');
       const { context } = browser as PlaywrightBrowser;
       const page = await context.newPage();
       // by the address that Cloudflare Pages sends it on to
@@ -138,11 +142,20 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       const movie = async () => {
         const tab = await context.newPage();
         await tab.goto(sites.server.url('/plain').replace('localhost', '127.0.0.1'));
-        await tab.waitForTimeout(1500);
-        const answer = await tab.evaluate(() => {
-          const element = document.getElementById('movie') as MovieElement;
-          return element.localName === 'embed' ? 'left alone' : String(element.option('volume'));
-        });
+        const look = () =>
+          tab.evaluate(() => {
+            const element = document.getElementById('movie') as MovieElement;
+            return element.localName === 'embed' ? 'left alone' : String(element.option('volume'));
+          });
+        // Where it can be switched off, the script runs before the page's own, which notes whether there is a plug-in.
+        // Switched on, the player takes the movie's place a moment later.
+        const isOn =
+          noSwitches || (await tab.evaluate(() => !!(window as unknown as { plugin?: string }).plugin));
+        if (isOn) {
+          await expect.poll(look).not.toBe('left alone');
+        }
+
+        const answer = await look();
         await tab.close();
         return answer;
       };
@@ -150,10 +163,10 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       await page.waitForSelector('body[data-ready]');
       await expect(page.locator('[data-only="extension"]')).toHaveCount(0);
       await page.selectOption('[data-opt="volume"]', '0.25');
-      expect(await movie()).toBe('0.25');
+      await expect.poll(movie).toBe('0.25');
       if (!noSwitches) {
         await page.click('#enabled');
-        expect(await movie()).toBe('left alone');
+        await expect.poll(movie).toBe('left alone');
         await page.click('#enabled');
       }
 
@@ -161,11 +174,13 @@ for (const { name, variable, start, allowOtherSites, noSwitches } of MANAGERS) {
       await page.close();
     });
 
-    test('a page that forbids WebAssembly says what would play there', async () => {
-      test.skip(!!variable || !!noSwitches, 'nothing shows where the script cannot run code in the page');
-      const tab = await browser.open(sites.server.url('/csp'));
-      expect(await movieState(tab)).toMatch(/^error[^]*browser extension/);
-      await tab.close();
-    });
+    // nothing shows where the script cannot run code in the page
+    if (!noSwitches) {
+      test('a page that forbids WebAssembly says what would play there', async () => {
+        const tab = await browser.open(sites.server.url('/csp'));
+        expect(await movieState(tab)).toMatch(/^error[^]*browser extension/);
+        await tab.close();
+      });
+    }
   });
 }

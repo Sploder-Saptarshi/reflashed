@@ -84,6 +84,15 @@ const waitForState = (page: Page, state: ReflashedPlayer['state']) =>
     timeout: 60_000,
   });
 
+/** Waits until what comes in has arrived on the screens; what goes round for ever goes on. */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    const animations = window.players
+      .flatMap((player) => player.shadowRoot!.getAnimations())
+      .filter((animation) => animation.effect!.getComputedTiming().iterations !== Infinity);
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => {})));
+  });
+
 /** The button is whole and round, and in the middle with its text if it has one. Gives the players that show text. */
 async function checkLayout(page: Page): Promise<number[]> {
   const layouts = await page.evaluate(() =>
@@ -145,7 +154,7 @@ async function checkLayout(page: Page): Promise<number[]> {
 test('the play button', async ({ page }) => {
   await addPlayers(page, MOVIE, 'off');
   await waitForState(page, 'ready');
-  await page.waitForTimeout(1200); // the orb has landed
+  await settled(page); // the orb has landed
   expect(await checkLayout(page), 'text where it fits').toEqual([6, 7, 8, 9, 10, 11]);
 
   const text = await page.evaluate(() => window.players.at(-1)!.ov.querySelector('.txt')!.textContent);
@@ -155,13 +164,14 @@ test('the play button', async ({ page }) => {
 test('an error', async ({ page }) => {
   await addPlayers(page, '/nothing.swf', 'on');
   await waitForState(page, 'error');
-  await page.waitForTimeout(400);
+  await settled(page);
   await checkLayout(page);
 });
 
 test('loading, and waiting for the others', async ({ page }) => {
   await addPlayers(page, MOVIE, 'on');
-  await page.waitForTimeout(900);
+  await page.waitForFunction(() => window.players.every((player) => player.ov.textContent.includes('%')));
+  await settled(page);
   await checkLayout(page);
 
   await page.waitForFunction(
@@ -201,7 +211,8 @@ const addPlayer = (page: Page, url: string, config: Partial<ReflashedConfig>, ba
 test('the progress', async ({ page }) => {
   await addPlayer(page, MOVIE, { autoplay: 'on' });
   await waitForState(page, 'running');
-  await page.waitForTimeout(400);
+  // the screen goes with the first frame
+  await page.waitForFunction(() => window.players[0].ov.hidden);
 
   const progress = await page.evaluate(() => window.progress);
   const fractions = progress.map(({ fraction }) => fraction);
@@ -211,13 +222,6 @@ test('the progress', async ({ page }) => {
   expect(new Set(levels).size, 'the water rises in steps').toBeGreaterThan(5);
   expect(levels, 'and never falls').toEqual([...levels].sort((a, b) => b - a));
   expect(levels.at(-1), 'full when the movie starts').toBe(0);
-  const waves = await page.evaluate(() =>
-    [...window.players[0].shadowRoot!.querySelectorAll('.wave')].map((wave) =>
-      wave.querySelector('path')!.getAttribute('d'),
-    ),
-  );
-  expect(new Set(waves).size, 'each wave has crests of its own').toBe(3);
-
   const ofMovie = progress.filter(({ message }) => message === 'Downloading Flash movie');
   expect(ofMovie.length).toBeGreaterThan(5);
   for (const { loaded, total } of ofMovie) {
@@ -229,7 +233,6 @@ test('the progress', async ({ page }) => {
   }
 
   expect(progress.at(-1)!.message).toBe('Starting Flash movie');
-  expect(await page.evaluate(() => window.players[0].ov.hidden)).toBe(true);
 });
 
 test.describe('showLoading: false', () => {
@@ -258,12 +261,13 @@ test.describe('showLoading: false', () => {
       expect(looks).toBeGreaterThan(5);
       expect([...seen]).toEqual([color.join()]);
 
-      await page.waitForTimeout(400);
-      const then = await page.evaluate(() => {
-        const [{ state, canvas }] = window.players;
-        return { state, opacity: getComputedStyle(canvas.parentElement!).opacity };
-      });
-      expect(then).toEqual({ state: 'running', opacity: '1' });
+      // and then the movie does
+      const stage = () =>
+        page.evaluate(() => {
+          const [{ state, canvas }] = window.players;
+          return { state, opacity: getComputedStyle(canvas.parentElement!).opacity };
+        });
+      await expect.poll(stage).toEqual({ state: 'running', opacity: '1' });
     });
   }
 

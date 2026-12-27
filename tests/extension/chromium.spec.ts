@@ -7,6 +7,7 @@ import { colorOnScreen } from '../lib/pixels';
 import { Chromium, type MovieElement, movieState } from './browser';
 import { movieFile, type Sites, startSites } from './pages';
 
+// one browser for them all
 test.describe.configure({ mode: 'default' });
 
 let browser: Chromium;
@@ -36,8 +37,10 @@ test('where sound needs a click, a hidden movie for scripts starts and the visib
     Object.defineProperty(navigator, 'getAutoplayPolicy', { value: () => 'disallowed' });
   });
   await page.goto(sites.server.url('/helper'));
-  await page.waitForFunction(() => (document.getElementById('movie') as MovieElement).state === 'running');
-  await page.waitForTimeout(1500);
+  // by when the movie for scripts has played a while, the visible one would have started too, were it not waiting
+  await page.waitForFunction(
+    () => ((document.getElementById('movie') as MovieElement).instance?.player.frames ?? 0) > 30,
+  );
   expect(await page.evaluate(() => (document.getElementById('visible') as MovieElement).state)).toBe('ready');
   await page.close();
 });
@@ -108,19 +111,19 @@ test.describe("Ruffle's options", () => {
       () =>
         ['a', 'b', 'c'].every((id) => {
           const player = document.getElementById(id) as (RufflePlayer & { look?: unknown }) | null;
-          return player?.state === 'running' && typeof player.look === 'function';
+          const frames = player?.instance?.player.frames ?? 0;
+          return player?.state === 'running' && typeof player.look === 'function' && frames > 10;
         }),
       null,
       { timeout: 60_000 },
     );
-    await page.waitForTimeout(1500);
   });
   test.afterAll(() => page?.close());
 
   const colorIn = (id: string, x: number) => colorOnScreen(page.locator(`#${id}`), x, 50);
 
   test('forceScale keeps the scale that the page gives; letterbox', async () => {
-    expect(await colorIn('a', 80)).toEqual([0, 255, 0]);
+    await expect.poll(() => colorIn('a', 80)).toEqual([0, 255, 0]);
     expect(await colorIn('a', 30)).toEqual([0, 0, 0]);
     expect(await barsOf(page, 'a')).toEqual(['50x100', '50x100']);
     expect((await lookAt(page, 'a')).a).toBe('1 & 2');
@@ -128,7 +131,7 @@ test.describe("Ruffle's options", () => {
 
   test("without them the movie's own noScale stays, and what is outside its stage shows", async () => {
     expect((await lookAt(page, 'b')).scaleMode).toBe('noScale');
-    expect(await colorIn('b', 80)).toEqual([255, 0, 0]);
+    await expect.poll(() => colorIn('b', 80)).toEqual([255, 0, 0]);
     expect(await colorIn('b', 95)).toEqual([0, 0, 255]);
     expect(await barsOf(page, 'b')).toEqual([]);
   });
@@ -145,12 +148,20 @@ test.describe("Ruffle's options", () => {
   });
 
   test('frameRate', async () => {
-    const before = await lookAt(page, 'c');
-    await page.waitForTimeout(2000);
-    const after = await lookAt(page, 'c');
-    const rate = ((after.frames - before.frames) / (after.milliseconds - before.milliseconds)) * 1000;
-    // it asks for 50 in place of 20
-    expect(rate).toBeGreaterThan(26);
+    // over each second of the movie's own clock; it asks for 50 in place of 20
+    let before = await lookAt(page, 'c');
+    const rate = async () => {
+      const after = await lookAt(page, 'c');
+      const milliseconds = after.milliseconds - before.milliseconds;
+      if (milliseconds < 1000) {
+        return 0;
+      }
+
+      const perSecond = ((after.frames - before.frames) / milliseconds) * 1000;
+      before = after;
+      return perSecond;
+    };
+    await expect.poll(rate, { timeout: 20_000 }).toBeGreaterThan(26);
     const other = await lookAt(page, 'b');
     expect((other.frames / other.milliseconds) * 1000).toBeLessThan(24);
   });
@@ -161,12 +172,13 @@ test.describe("Ruffle's options", () => {
 
   test('gamepadButtonMapping', async () => {
     await page.bringToFront();
-    for (const isPadPressed of [true, false]) {
+    for (const [isPadPressed, keys] of [
+      [true, '+32'],
+      [false, '+32-32'],
+    ] as const) {
       await page.evaluate((isPadPressed) => Object.assign(window, { isPadPressed }), isPadPressed);
-      await page.waitForTimeout(500);
+      await expect.poll(async () => (await lookAt(page, 'c')).keys).toBe(keys);
     }
-
-    expect((await lookAt(page, 'c')).keys).toBe('+32-32');
   });
 
   test("keys from the page's own controls", async () => {
@@ -181,9 +193,9 @@ test.describe("Ruffle's options", () => {
       send(player, 'keydown', { code: 'KeyA', key: 'a' });
       send(player, 'keyup', { code: 'KeyA', key: 'a' });
     });
-    await page.waitForTimeout(500);
+    // sent last
+    await expect.poll(async () => (await lookAt(page, 'a')).keys, 'to a player').toBe('+65-65');
     expect((await lookAt(page, 'b')).keys, 'to the page: the movie with the focus').toBe('+37-37');
-    expect((await lookAt(page, 'a')).keys, 'to a player').toBe('+65-65');
   });
 
   test('loadedConfig, metadata, readyState', async () => {
@@ -258,7 +270,9 @@ test('the loading screen: by the page, or as the visitor wants it', async () => 
   const choose = async (value: 'true' | 'false' | '') => {
     const { page } = await browser.open(browser.page('options.html'));
     await page.selectOption('[data-opt=showLoading]', value);
-    await page.waitForTimeout(300);
+    const stored = () =>
+      page.evaluate(async () => (await chrome.storage.sync.get<Partial<Settings>>('opts')).opts?.showLoading);
+    await expect.poll(stored).toBe(value ? value === 'true' : undefined);
     await page.close();
   };
 
@@ -312,14 +326,16 @@ test('a movie at its original size stays inside a smaller window', async () => {
   await page.close();
 });
 
-test('Global Settings opens only by a click', async () => {
+test('no script opens Global Settings without a click', async () => {
   const page = await openMovie('/plain');
-  await page.waitForTimeout(5200);
+  const refusal = page.waitForEvent('console', (message) =>
+    message.text().includes('only after a click or a key'),
+  );
   await page.evaluate(() => {
     const { instance } = document.getElementById('movie') as MovieElement;
     void window.FlashSettings!.show(instance!.player, 4);
   });
-  await page.waitForTimeout(700);
+  await refusal;
   expect((await browser.tabs()).filter((url) => url.endsWith('/options.html'))).toEqual([]);
   await page.close();
 });

@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { FlashPlayer } from '../../src/player/options';
 import { colorAt, openPage } from '../lib/element';
+import { waitForTurns } from '../lib/stage';
 import type { TestServer } from '../lib/server';
 import { expect, test } from '../lib/test';
 
@@ -107,7 +108,7 @@ for (const tailCalls of [true, false]) {
         expect(await page.evaluate(() => window.movie.isPlaying)).toBe(false);
         expect(await events()).toContain('pause');
         await setColor(page, 0xcc2222);
-        await page.waitForTimeout(1000);
+        await waitForTurns(page, 30);
         expect(await colorAt(page), 'not drawn').toEqual(blue);
 
         await page.evaluate(() => window.movie.resume());
@@ -193,18 +194,19 @@ test("the page's style sheets beat the width and height attributes", async ({ pa
   await expect.poll(() => size('reflashed-player#plain')).toEqual([320, 240]);
 });
 
-/** A movie that takes until `release()` to arrive. */
+/** A movie that arrives when the function this gives is called. */
 function heldMovie(server: TestServer, address: string) {
-  let release = () => {};
-  server.on(address, (request, response) => {
-    release = () => response.end(readFileSync(fromRoot('tests/movies/hover.swf')));
+  let asked: (release: () => void) => void;
+  const request = new Promise<() => void>((resolve) => (asked = resolve));
+  server.on(address, (_request, response) => {
+    asked(() => response.end(readFileSync(fromRoot('tests/movies/hover.swf'))));
   });
-  return () => release();
+  return async () => (await request)();
 }
 
 // the click that started the first movie must not start it once another has taken its place
 test('a new movie while the player waits for a click ends the first load', async ({ page, server }) => {
-  heldMovie(server, '/held.swf');
+  const release = heldMovie(server, '/held.swf');
   await openPage(page, server, { config: { autoplay: 'off' } });
   await page.evaluate(() => {
     window.movie = window.Reflashed!.createPlayer();
@@ -217,8 +219,9 @@ test('a new movie while the player waits for a click ends the first load', async
   await page.waitForFunction(() => window.movie.state === 'loading');
 
   await page.evaluate(() => window.movie.ov.click());
-  await page.waitForTimeout(200);
-  expect(await page.evaluate(() => window.movie.state)).toBe('loading');
+  await release();
+  // the new movie waits for a click of its own
+  await expect.poll(() => page.evaluate(() => window.movie.state)).toBe('ready');
 });
 
 test('play() starts a movie that waits for a click, and ends the wait', async ({ page, server }) => {
@@ -253,15 +256,18 @@ for (const [name, interrupt, state] of [
               const started = loaded.start(canvas, options);
               if (!window.first) {
                 window.first = started;
-                setTimeout(() => {
-                  if (interrupt === 'movie') {
-                    window.movie.movie = '/movies/pageapi.swf';
-                  } else {
-                    window.movie[interrupt]();
-                  }
-                });
-                // late, so that the interruption comes first
-                await new Promise((resolve) => setTimeout(resolve, 100));
+                // what the start gives comes only after the interruption, and after what that puts off
+                await new Promise<void>((resolve) =>
+                  setTimeout(() => {
+                    if (interrupt === 'movie') {
+                      window.movie.movie = '/movies/pageapi.swf';
+                    } else {
+                      window.movie[interrupt]();
+                    }
+
+                    setTimeout(resolve);
+                  }),
+                );
               }
 
               return started;
@@ -305,6 +311,7 @@ test('Reflashed.players lists the players that are in the page', async ({ page, 
         document.body.append(a);
       }
 
+      // after the timer by which an element taken out is seen to have stayed out
       await new Promise((resolve) => setTimeout(resolve, 10));
       return window.Reflashed!.players.map((player) => player.id).join();
     }, change);

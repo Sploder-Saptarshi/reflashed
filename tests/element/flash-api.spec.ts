@@ -67,7 +67,8 @@ test('the time line', async ({ page }) => {
 
 test("a clip's time line and properties", async ({ page }) => {
   await addPlayer(page, MOVIE);
-  await page.waitForTimeout(500);
+  // the clip is there once the first frame has run
+  await expectVariable(page, 'score').toBe('5');
   const frame = (target: string) => call(page, 'TCurrentFrame', target);
   await call(page, 'TGotoFrame', '/clip', 2);
   expect([await frame('/clip'), await frame('/')]).toEqual([2, 0]);
@@ -89,10 +90,18 @@ test("a clip's time line and properties", async ({ page }) => {
 
 test('Zoom', async ({ page }) => {
   await addPlayer(page, MOVIE);
-  for (const percent of [200, 0]) {
+  // the red clip at the left is out of view while zoomed in
+  const left = () => colorAt(page, 25, 50);
+  await expect.poll(left).toEqual(RED);
+  // below 100 zooms in, above it out again, 0 shows all
+  for (const [percent, color] of [
+    [50, BLUE],
+    [200, RED],
+    [50, BLUE],
+    [0, RED],
+  ] as const) {
     await call(page, 'Zoom', percent);
-    await page.waitForTimeout(300);
-    expect(await colorAt(page, 190, 50)).toEqual(BLUE);
+    await expect.poll(left, `Zoom(${percent})`).toEqual(color);
   }
 });
 
@@ -159,12 +168,15 @@ test('an ActionScript 3 movie has some of them', async ({ page }) => {
     functions.eiReport = functions.eiReady = () => {};
   });
   await addPlayer(page, '/movies/eitest.swf');
-  await page.waitForTimeout(1000);
+  const frames = () => page.evaluate(() => window.movie.instance!.player.frames);
+  await expect.poll(frames).toBeGreaterThan(1);
   await call(page, 'SetVariable', 'a', 1);
   expect(await call(page, 'GetVariable', 'a')).toBe('1');
   expect(await call(page, 'TotalFrames')).toBe(1);
   expect(await call(page, 'TGetProperty', '/', 0)).toBe('0');
-  await page.waitForTimeout(300);
+  // none of the calls stops it
+  const before = await frames();
+  await expect.poll(frames).toBeGreaterThan(before + 5);
   expect(await page.evaluate(() => window.movie.isPlaying)).toBe(true);
 });
 

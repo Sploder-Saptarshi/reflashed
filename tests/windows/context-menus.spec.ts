@@ -79,10 +79,8 @@ for (const [i, one] of cases.entries()) {
     server.folder('/menus/', folder);
     await openMovie(page, server, `/menus/${movie}.swf`);
     await waitForFrames(page);
-    await page.waitForTimeout(500);
 
     await page.locator('#stage').click({ button: 'right', position: { x, y } });
-    await page.waitForTimeout(500);
-    expect(await menuItems(page)).toEqual(items);
+    await expect.poll(() => menuItems(page)).toEqual(items);
   });
 }

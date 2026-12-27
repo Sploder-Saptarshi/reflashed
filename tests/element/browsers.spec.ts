@@ -6,6 +6,7 @@ import {
   FIREFOX100,
   FIREFOX115,
   CHROME95,
+  NO_DISPLAY,
   startChrome,
   startFirefox,
 } from '../lib/webdriver';
@@ -43,6 +44,8 @@ const BROWSERS: [name: string, variable: string, path: string | undefined, start
 for (const [name, variable, path, start] of BROWSERS) {
   test.describe(name, () => {
     test.skip(!path, `${variable} is not set`);
+    test.skip(!!NO_DISPLAY, NO_DISPLAY);
+    // one browser for them all
     test.describe.configure({ mode: 'default' });
     let driver: WebDriver;
 

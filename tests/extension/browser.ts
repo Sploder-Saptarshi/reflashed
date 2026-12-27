@@ -17,6 +17,7 @@ import {
   evaluate,
   FIREFOX,
   FIREFOX115,
+  NO_DISPLAY,
   startChrome,
   startDisplay,
   startFirefox,
@@ -191,6 +192,7 @@ class WebDriverTab implements Tab {
     const which = button === 'left' ? 1 : 3;
 
     xdotool('mousemove', Math.round((left + x) * scale), Math.round((top + y) * scale));
+    // as a hand does: the browser takes the move in before the button goes down, and sees it held
     await sleep(100);
     xdotool('mousedown', which);
     await sleep(80);
@@ -291,8 +293,8 @@ async function startChrome95WithExtension(binary: string): Promise<ExtensionBrow
 
 export interface BrowserUnderTest {
   name: string;
-  /** What to set to test in it. */
-  variable?: string;
+  /** Why its tests are skipped where `start` is null. */
+  missing?: string;
   start: (() => Promise<ExtensionBrowser>) | null;
 }
 
@@ -301,13 +303,22 @@ const fromVariable = (
   variable: string,
   binary: string | undefined,
   start: (binary: string) => Promise<ExtensionBrowser>,
-): BrowserUnderTest => ({ name, variable, start: binary ? () => start(binary) : null });
+  noDisplay = NO_DISPLAY,
+): BrowserUnderTest => ({
+  name,
+  missing: binary ? noDisplay : `set ${variable} to test in it`,
+  start: binary && !noDisplay ? () => start(binary) : null,
+});
 
 export const BROWSERS: BrowserUnderTest[] = [
   { name: 'Chromium', start: () => Chromium.start() },
   fromVariable('Firefox', 'FIREFOX', FIREFOX, (binary) => startFirefoxWithExtension(binary, 'firefox')),
-  fromVariable('Firefox 115', 'FIREFOX115', FIREFOX115, (binary) =>
-    startFirefoxWithExtension(binary, 'firefox115'),
+  fromVariable(
+    'Firefox 115',
+    'FIREFOX115',
+    FIREFOX115,
+    (binary) => startFirefoxWithExtension(binary, 'firefox115'),
+    '', // it starts a display of its own
   ),
   fromVariable('Chrome 95', 'CHROME95', CHROME95, startChrome95WithExtension),
 ];

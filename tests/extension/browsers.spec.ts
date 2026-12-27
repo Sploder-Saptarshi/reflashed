@@ -1,7 +1,6 @@
 // The extension in every browser it is made for: Chromium, and those whose program is named by FIREFOX, FIREFOX115 and
 // CHROME95. `npm run build:extension` first.
 
-import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
 import type { Settings } from '../../extension/src/settings';
 import { BROWSERS, type ExtensionBrowser, movieState, type MovieElement, type Tab } from './browser';
@@ -19,15 +18,22 @@ const playersOf = (tab: Tab) =>
 
 /** The page of the extension's that shows movies, looked at from inside. */
 const ownPlayerState = () => {
-  const player = window.Reflashed?.players[0];
+  // the page sets window.Reflashed for its config before the player's script has made the list
+  const player = window.Reflashed?.players?.[0];
   return `${player?.state} ${player?.instance?.player.error}`;
 };
 
-for (const { name, variable, start } of BROWSERS) {
+/** Null until the movie has played a while, by when a JIT has compiled what it runs; then its error, or ''. */
+const errorAfterAWhile = () => {
+  const player = window.Reflashed?.players?.[0]?.instance?.player;
+  return player && (player.error || player.frames > 90) ? (player.error ?? '') : null;
+};
+
+for (const { name, missing, start } of BROWSERS) {
   test.describe(name, () => {
     // one browser for them all
     test.describe.configure({ mode: 'default' });
-    test.skip(!start, `set ${variable} to test in it`);
+    test.skip(!start, missing);
 
     let browser: ExtensionBrowser;
     let sites: Sites;
@@ -69,16 +75,11 @@ for (const { name, variable, start } of BROWSERS) {
     test('a strict Content-Security-Policy', async () => {
       const tab = await open('/csp');
       expect(await movieState(tab)).toBe('running');
-      if (name === 'Chromium') {
-        const error = () => (document.getElementById('movie') as MovieElement).instance?.player.error;
-        // its JIT compiles in the first seconds
-        await sleep(3000);
-        expect(await tab.evaluate(error)).toBeNull();
-      } else {
-        await expect.poll(() => tab.evaluateInFrame(ownPlayerState)).toBe('running null');
-        await sleep(3000);
-        expect(await tab.evaluateInFrame(ownPlayerState)).toBe('running null');
-      }
+      // the others play it in a frame of the extension's
+      const error = () =>
+        name === 'Chromium' ? tab.evaluate(errorAfterAWhile) : tab.evaluateInFrame(errorAfterAWhile);
+      await expect.poll(error, { timeout: 45_000 }).not.toBeNull();
+      expect(await error()).toBe('');
 
       await tab.close();
     });
@@ -110,8 +111,17 @@ for (const { name, variable, start } of BROWSERS) {
     test("the menu's Global Settings opens the extension's page", async () => {
       const tab = await open('/plain');
       await movieState(tab);
-      // the menu comes from the movie
-      await sleep(1000);
+      // the menu comes from the movie, which has to have started
+      await expect
+        .poll(() =>
+          tab.evaluate(() => (document.getElementById('movie') as MovieElement).instance?.player.frames ?? 0),
+        )
+        .toBeGreaterThan(1);
+
+      // counted now: looking through the tabs later would take the focus from this one, and the menu with it
+      const optionsPages = async () =>
+        (await browser.tabs()).filter((url) => url.endsWith('/options.html')).length;
+      const before = await optionsPages();
 
       const [x, y] = await tab.evaluate(() => {
         const { left, top } = document.getElementById('movie')!.getBoundingClientRect();
@@ -136,9 +146,7 @@ for (const { name, variable, start } of BROWSERS) {
       const [itemX, itemY] = (await itemPlace())!;
       await tab.click(itemX, itemY);
 
-      await expect
-        .poll(async () => (await browser.tabs()).filter((url) => url.endsWith('/options.html')).length)
-        .toBe(1);
+      await expect.poll(optionsPages).toBe(before + 1);
       await tab.close();
     });
 
@@ -153,31 +161,34 @@ for (const { name, variable, start } of BROWSERS) {
       // the extension's own page tells its address, and may change its settings
       const own = await open('/movies/pageapi.swf');
       await expect.poll(() => own.url()).toContain('player.html');
-      const change = async (changes: Partial<Settings>) => {
-        await own.evaluate((changes) => chrome.storage.sync.set(changes), changes);
-        await sleep(500);
-      };
+      // the extension acts on a change a moment later: each look() below is repeated until it has
+      const change = (changes: Partial<Settings>) =>
+        own.evaluate((changes) => chrome.storage.sync.set(changes), changes);
 
       /** On the page now: 'player', or the page's own 'embed'. */
       const look = async () => {
         const tab = await open('/plain');
-        await sleep(900);
-        const found = await tab.evaluate(() => {
-          const { localName } = document.getElementById('movie')!;
-          return window.Reflashed && localName !== 'embed' ? 'player' : localName;
-        });
+        // set by the page's own script, which runs after the extension's, if it has any there
+        const isOn = await tab.evaluate(() => !!(window as unknown as { plugin?: string }).plugin);
+        if (isOn) {
+          await expect
+            .poll(() => tab.evaluate(() => document.getElementById('movie')!.localName))
+            .not.toBe('embed');
+        }
+
         await tab.close();
-        return found;
+        return isOn ? 'player' : 'embed';
       };
 
       await change({ off: { localhost: true } });
-      expect(await look(), 'off on this site').toBe('embed');
+      await expect.poll(look, 'off on this site').toBe('embed');
       await change({ off: {} });
-      expect(await look(), 'and on again').toBe('player');
+      await expect.poll(look, 'and on again').toBe('player');
 
       await change({ enabled: false });
-      expect(await look(), 'off everywhere').toBe('embed');
+      await expect.poll(look, 'off everywhere').toBe('embed');
       await change({ enabled: true });
+      await expect.poll(look, 'on everywhere again').toBe('player');
 
       await change({ opts: { volume: 0.25 } });
       const tab = await open('/plain');

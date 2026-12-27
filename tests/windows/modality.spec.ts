@@ -2,7 +2,7 @@
 // looks active, who has the focus afterwards, and Windows' beep.
 
 import type { Page } from '@playwright/test';
-import { ANIMATION, Dialogs } from '../lib/dialogs';
+import { Dialogs, settled } from '../lib/dialogs';
 import { expect, test } from '../lib/test';
 import type { FlashPlayer } from '../../src/player/options';
 
@@ -50,7 +50,8 @@ test.beforeEach(async ({ page, server }) => {
     window.fakePlayer = { canvas: document.getElementById('movie') } as unknown as FlashPlayer;
     window.FlashSettings!.about(window.fakePlayer);
   });
-  await page.waitForTimeout(ANIMATION);
+  await dialogs.window.waitFor();
+  await settled(page);
 });
 
 test('in the middle of the player, also when that moves', async ({ page }) => {
@@ -179,23 +180,23 @@ test("Windows' beep: once for each click on the movie, and for nothing else", as
     window.FlashSettings!.close();
     window.FlashSettings!.about(window.fakePlayer);
   }, wav());
-  await page.waitForTimeout(ANIMATION);
+  await dialogs.window.waitFor();
+  await settled(page);
 
   await clickInWindow(page);
   await page.mouse.click(...BESIDE_THE_MOVIE);
   await clickInWindow(page);
   expect(await happened(page)).toEqual(['ding.wav']);
 
-  for (let i = 0; i < 2; i++) {
-    await page.mouse.click(...ON_THE_MOVIE);
-    await page.waitForTimeout(100);
-  }
-
+  const sounds = () => page.evaluate(() => window.happened);
+  await page.mouse.click(...ON_THE_MOVIE);
+  await expect.poll(sounds).toEqual(['start 0.5']);
   // the second one starts it again
-  expect(await happened(page)).toEqual(['start 0.5', 'stop', 'start 0.5']);
+  await page.mouse.click(...ON_THE_MOVIE);
+  await expect.poll(sounds).toEqual(['start 0.5', 'stop', 'start 0.5']);
+  await happened(page);
 
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(100);
   expect(await dialogs.isOpen()).toBe(false);
   expect(await happened(page)).toEqual([]);
 });

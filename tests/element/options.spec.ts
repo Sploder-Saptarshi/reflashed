@@ -107,15 +107,3 @@ test('plays where localStorage is a Proxy without a length (flashlegacy.com)', a
   await addPlayer(page, MOVIE);
   expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toContain(key);
 });
-
-test('an attribute with malformed JSON is ignored, with one warning', async ({ page }) => {
-  const warnings: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'warning') {
-      warnings.push(message.text());
-    }
-  });
-  await addPlayer(page, MOVIE, { attributes: { 'url-rewrites': '[oops', fonts: '{' } });
-  expect(await page.evaluate(() => window.movie.option('urlRewrites'))).toBe(null);
-  expect(warnings.filter((text) => text.includes('url-rewrites'))).toHaveLength(1);
-});

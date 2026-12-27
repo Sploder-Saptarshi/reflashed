@@ -5,8 +5,17 @@ import type { TestServer } from './server';
 
 export type Box = [left: number, top: number, width: number, height: number];
 
-/** Longer than a window takes to open or close. */
-export const ANIMATION = 350;
+/**
+ * Waits until the windows and menus on the page have stopped moving: their animations in and out are over. The glow of a
+ * focused button goes on for ever.
+ */
+export const settled = (page: Page) =>
+  page.evaluate(async () => {
+    const animations = [...document.querySelectorAll('reflashed-window')]
+      .flatMap((host) => host.shadowRoot!.getAnimations())
+      .filter((animation) => animation.effect!.getComputedTiming().iterations !== Infinity);
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => {})));
+  });
 
 export class Dialogs {
   readonly window: Locator;
@@ -31,7 +40,8 @@ export class Dialogs {
 
   async openAbout(): Promise<void> {
     await this.page.evaluate(() => window.FlashSettings!.about(null));
-    await this.page.waitForTimeout(ANIMATION);
+    await this.window.waitFor();
+    await settled(this.page);
   }
 
   async isOpen(): Promise<boolean> {

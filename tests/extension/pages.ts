@@ -29,7 +29,7 @@ const withRuffleApi = (config: object, script: string) => `
     window.addEventListener('load', () => {${script}});
   </script>`;
 
-/** window.seen: what showed, frame by frame, before the movie did. */
+/** window.seen: what showed, state by state, before the movie did. */
 const splashPage = (splashScreen: boolean) => `
   <style>body { background: #456 }</style>
   <script>window.seen = [];</script>
@@ -37,12 +37,11 @@ const splashPage = (splashScreen: boolean) => `
     { polyfills: false, splashScreen },
     `
       const player = addPlayer('movie', 300, 200);
-      player.ruffle().load({ url: '${RUFFLE_OPT}', autoplay: 'on' });
+      const root = player.shadowRoot;
 
       const isClear = (element) => getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)';
       const whatShows = () => {
         if (player.ov && !player.ov.hidden) return 'screen';
-        const root = player.shadowRoot;
         const isEmpty = root.querySelector('iframe') || getComputedStyle(root.querySelector('.stage')).opacity === '0';
         return isClear(player) && isEmpty ? 'page' : 'box';
       };
@@ -51,9 +50,15 @@ const splashPage = (splashScreen: boolean) => `
         if (player.instance && player.instance.player && player.instance.player.frames) return;
         const now = whatShows();
         if (!window.seen.includes(now)) window.seen.push(now);
-        requestAnimationFrame(look);
       };
-      look();`,
+      // every change of the element's look, also one that lasts for a frame or two only
+      const changes = new MutationObserver(look);
+      for (const node of [player, root]) {
+        changes.observe(node, { subtree: true, childList: true, attributes: true });
+      }
+
+      look();
+      player.ruffle().load({ url: '${RUFFLE_OPT}', autoplay: 'on' });`,
   )}`;
 
 // "a" as Newgrounds loads its movies, "b" with no options, "c" with every option that has an effect here

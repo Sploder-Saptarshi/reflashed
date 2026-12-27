@@ -10,6 +10,12 @@ import firefox from 'selenium-webdriver/firefox.js';
 /** Browsers to test in, as paths; a test without its browser is skipped. */
 export const { FIREFOX, FIREFOX115, FIREFOX100, CHROME95 } = process.env;
 
+/** Why a browser that has windows cannot start here, if it cannot. */
+export const NO_DISPLAY =
+  process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY
+    ? 'needs a display: set DISPLAY (Xvfb will do)'
+    : '';
+
 // Extensions installed by geckodriver 0.37 have no files: Firefox says "Unable to load script". 0.36 cannot install them in Firefox 115.
 const GECKODRIVER = '0.36.0';
 const GECKODRIVER_FOR_OLD = '0.35.0';

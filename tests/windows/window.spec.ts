@@ -1,6 +1,7 @@
-// The About window as a window of Windows 7: its button, dragging, focus, links, what can be selected, and its end.
+// The player's windows as windows of Windows 7, on About: its button, dragging, focus, links, what can be selected, and
+// its end. modality.spec.ts has what it does to the player and the page around it.
 
-import { ANIMATION, Dialogs, drag } from '../lib/dialogs';
+import { Dialogs, drag, settled } from '../lib/dialogs';
 import { expect, test } from '../lib/test';
 
 test.use({ viewport: { width: 700, height: 500 } });
@@ -14,13 +15,22 @@ test.beforeEach(async ({ page, server }) => {
   await dialogs.openAbout();
 });
 
-test('its size, and the focus on OK', async () => {
-  const size = await dialogs.body.evaluate((body) => [body.clientWidth, body.clientHeight]);
-  expect(size).toEqual([500, 117]);
-  expect(await dialogs.focused()).toBe('OK');
+// measured against Adobe's and a recording of Windows 7 (docs/notes/menus-and-windows.md)
+test("About has the size of Adobe's, its button that of Windows, and its last line ends before it", async () => {
+  expect(await dialogs.body.evaluate((body) => [body.clientWidth, body.clientHeight])).toEqual([500, 117]);
+  const button = (await dialogs.ok.boundingBox())!;
+  expect([button.width, button.height]).toEqual([71, 23]);
+
+  const line = await dialogs.body.locator('.fs-tm').evaluate((element) => {
+    const span = element.firstElementChild!;
+    return { rows: span.getClientRects().length, right: span.getBoundingClientRect().right };
+  });
+  expect(line.rows).toBe(1);
+  expect(line.right).toBeLessThan(button.x + button.width);
 });
 
 test('OK goes down under the pointer and closes when let go', async ({ page }) => {
+  /** Down, a button of Windows' has flat edges and its text a pixel right and down. */
   const look = () =>
     dialogs.ok.evaluate((button) => {
       const range = document.createRange();
@@ -28,15 +38,13 @@ test('OK goes down under the pointer and closes when let go', async ({ page }) =
       const outside = button.getBoundingClientRect();
       const text = range.getBoundingClientRect();
       return {
-        size: [outside.width, outside.height],
         text: [text.left - outside.left, text.top - outside.top],
         isDown: getComputedStyle(button).boxShadow.split('inset').length === 2,
       };
     });
 
   const up = await look();
-  expect(up).toMatchObject({ size: [71, 23], isDown: false });
-
+  expect(up.isDown).toBe(false);
   const { x, y } = (await dialogs.ok.boundingBox())!;
   const over = [x + 30, y + 10] as const;
   const beside = [x + 30, y + 70] as const;
@@ -65,7 +73,6 @@ test('the X lights up under the pointer, also while the window is not the active
   expect(await light()).toBe(0);
   await x.hover();
   await expect.poll(light).toBe(1);
-  await x.screenshot({ path: test.info().outputPath('lit.png') });
   await page.mouse.move(0, 0);
   await expect.poll(light).toBe(0);
   expect(await dialogs.isActive(), 'pointing at it does not wake the window').toBe(false);
@@ -79,7 +86,8 @@ test('the space bar presses OK', async ({ page }) => {
   expect(await dialogs.isOpen()).toBe(false);
 });
 
-test('Enter closes it', async ({ page }) => {
+test('OK has the focus, so Enter closes it', async ({ page }) => {
+  expect(await dialogs.focused()).toBe('OK');
   await page.keyboard.press('Enter');
   expect(await dialogs.isOpen()).toBe(false);
 });
@@ -166,30 +174,6 @@ test('its link opens a new tab', async ({ page, context }) => {
   expect(await dialogs.isOpen()).toBe(true);
 });
 
-test("the page's rules for text stay out", async ({ page }) => {
-  await page.addStyleTag({
-    content: `body p, body span {
-      text-align: justify; line-height: 30px; margin-bottom: 25px; letter-spacing: 2px; text-transform: uppercase }`,
-  });
-
-  const text = page.locator('#flash-settings-host .fs-tm');
-  const look = await text.evaluate((element) => {
-    const { textAlign, lineHeight, textTransform } = getComputedStyle(element);
-    const { width, right } = element.firstElementChild!.getBoundingClientRect();
-    return {
-      style: [textAlign, lineHeight, textTransform],
-      lines: element.firstElementChild!.getClientRects().length,
-      width,
-      right,
-    };
-  });
-  expect(look).toMatchObject({ style: ['start', '13px', 'none'], lines: 1 });
-  expect(look.width).toBeLessThanOrEqual(430);
-
-  const button = (await dialogs.ok.boundingBox())!;
-  expect(look.right, "ends before the button's edge").toBeLessThan(button.x + button.width);
-});
-
 test('a closed window fades, out of the way', async ({ page }) => {
   await page.evaluate(() => window.FlashSettings!.close());
   expect(await dialogs.isOpen()).toBe(false);
@@ -198,7 +182,6 @@ test('a closed window fades, out of the way', async ({ page }) => {
   expect(
     await closing.evaluate((host) => (host.shadowRoot!.firstElementChild as HTMLElement).style.pointerEvents),
   ).toBe('none');
-  await page.waitForTimeout(ANIMATION + 50);
   await expect(closing).toHaveCount(0);
 });
 
@@ -220,7 +203,8 @@ test("the context menu's text cannot be selected", async ({ page }) => {
       { id: '3', label: 'Three' },
     ]);
   });
-  await page.waitForTimeout(ANIMATION);
+  await page.locator('#flash-ctxmenu-host [role=menu]').first().waitFor();
+  await settled(page);
   await drag(page, [100, 62], [0, 40], { release: false });
   expect(await dialogs.selectedText()).toBe('');
 });

@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import type { MenuItem } from '../../src/windows/context-menu';
-import { Dialogs } from '../lib/dialogs';
+import { Dialogs, settled } from '../lib/dialogs';
 import { expect, test } from '../lib/test';
 
 test.use({ viewport: { width: 700, height: 420 } });
@@ -74,8 +74,9 @@ const ITEMS: MenuItem[] = [
 /** Opens each window in turn; gives their pictures by name. */
 async function pictures(page: Page, styles: string): Promise<Record<string, PNG>> {
   const taken: Record<string, PNG> = {};
-  const picture = async (name: string, wait: number) => {
-    await page.waitForTimeout(wait);
+  const picture = async (name: string, shown: string) => {
+    await expect(page.locator(shown)).toBeVisible();
+    await settled(page);
     taken[name] = PNG.sync.read(await page.screenshot());
   };
 
@@ -89,9 +90,9 @@ async function pictures(page: Page, styles: string): Promise<Record<string, PNG>
     (items) => window.FlashContextMenu!.show(20, 20, items).then((item) => item?.id),
     ITEMS,
   );
-  await picture('menu', 300);
+  await picture('menu', '#flash-ctxmenu-host [role=menu] >> nth=0');
   await page.mouse.move(60, 130);
-  await picture('submenu', 300);
+  await picture('submenu', '#flash-ctxmenu-host [aria-haspopup] [role=menu]');
 
   const high = await page.evaluate(() => {
     const { shadowRoot } = document.getElementById('flash-ctxmenu-host')!;
@@ -106,17 +107,19 @@ async function pictures(page: Page, styles: string): Promise<Record<string, PNG>
   await page.mouse.up();
   expect(await picked, 'the item clicked').toBe('High');
 
-  await page.waitForTimeout(400);
+  // the chosen item has faded away
+  await expect(page.locator('#flash-ctxmenu-picked-host')).toHaveCount(0);
   await page.mouse.move(690, 410);
   await page.evaluate(() => window.FlashSettings!.about(null));
-  await picture('about', 400);
+  await picture('about', '#flash-settings-host .window');
   await page.evaluate(() => window.FlashSettings!.openHtml(null));
-  await picture('settings', 600);
+  await picture('settings', '#flash-settings-host .window');
   await page.evaluate(() => {
     window.FlashSettings!.close();
     void window.FlashSettings!.show(null, 4);
   });
-  await picture('global settings', 600);
+  await expect(page.locator('#flash-settings-host .title-bar-text')).toHaveText('Reflashed Global Settings');
+  await picture('global settings', '#flash-settings-host .window');
 
   await page.keyboard.press('Escape');
   await expect(page.locator('reflashed-window')).toHaveCount(0);

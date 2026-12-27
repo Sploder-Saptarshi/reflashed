@@ -444,7 +444,11 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   /** Plays another movie in place of this one, with the parameters the page gave the first. */
   async _reload(source: string | MovieBytes, options?: LoadOptions) {
-    this.destroy();
+    // a player that never had a movie has none to end, and destroy() would uncover its empty stage, black
+    if (this.state !== 'idle') {
+      this.destroy();
+    }
+
     this.params = { ...this._given };
     if (!this.params.base) {
       this.swfBase = undefined;
