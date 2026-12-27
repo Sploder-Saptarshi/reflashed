@@ -233,6 +233,19 @@ export async function startSites(): Promise<Sites> {
 
   server.folder('/fonts/', fromRoot('src/assets/fonts'));
   page('/ruffle-options', RUFFLE_OPTIONS_PAGE);
+  // ?<port> of a WebSocket server for game.example:6112
+  page(
+    '/ruffle-socket',
+    withRuffleApi(
+      {},
+      `const proxyUrl = 'ws://127.0.0.1:' + location.search.slice(1);
+      RufflePlayer.config.socketProxy = [{ host: 'game.example', port: 6112, proxyUrl }];
+      addPlayer('movie', 100, 50).ruffle().load({
+        url: '/movies/xmlsocket.swf', autoplay: 'on', allowScriptAccess: true,
+        parameters: { host: 'game.example', port: '6112' },
+      });`,
+    ),
+  );
   page('/late-size', LATE_SIZE_PAGE);
   page('/own-fetch', OWN_FETCH_PAGE);
 

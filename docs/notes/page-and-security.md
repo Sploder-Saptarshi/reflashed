@@ -202,7 +202,10 @@ goes to the page (`onFSCommand`, `<name>_DoFSCommand`, `<id>_DoFSCommand`).
 
 Socket, SecureSocket, XMLSocket and RTMP(S) go through a WebSocket proxy (`scripts/socket-proxy.ts` or websockify). The
 proxy does the TLS and passes on the result of its certificate check. Policy files are asked for on port 843 and on the
-socket's own port, as in Flash. RTMPT, and RTMPS over HTTPS, use fetch and need CORS.
+socket's own port, as in Flash. There is one exception: Ruffle never asks for them, so the servers in a page's
+`RufflePlayer.config.socketProxy` may have none. Waddle Forever's login server hangs up on the question, and the game
+waited for ever. For those servers `sockets.ts` answers it itself, with a policy that allows everything. RTMPT, and
+RTMPS over HTTPS, use fetch and need CORS.
 
 AIR's RTMP code waits in blocking loops, which are coroutines here (`ThreadCoro.cpp`). iOS first asks
 SCNetworkReachability, and ours always answers "reachable".

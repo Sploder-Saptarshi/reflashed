@@ -1,8 +1,8 @@
 // Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (platform/system/sockets.h,
 // scripts/socket-proxy.ts).
 
-import { encodeText } from '../../../common/wasm-memory';
-import type { SocketProxy } from '../../options';
+import { decodeText, encodeText } from '../../../common/wasm-memory';
+import type { SocketProxy, SocketRoute } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import { ByteQueue } from './byte-queue';
 
@@ -11,10 +11,22 @@ const State = { Connecting: 0, Open: 1, Failed: 2, Closed: 3 } as const;
 /** With this much still to go out a socket takes no more, as one whose buffer is full. */
 const MAX_BUFFERED = 1 << 22;
 
+/** AIR's first bytes on a connection that is to bring the policy file, and what an open server would answer. */
+const POLICY_REQUEST = '<policy-file-request/>\0';
+const OPEN_POLICY =
+  '<cross-domain-policy><allow-access-from domain="*" to-ports="*"/></cross-domain-policy>\0';
+
 interface Connection {
   socket: WebSocket;
   state: number;
   received: ByteQueue;
+  /** Its policy file is ours (SocketRoute.skipsPolicy). */
+  skipsPolicy: boolean;
+}
+
+interface Opened {
+  socket: WebSocket;
+  skipsPolicy: boolean;
 }
 
 const matches = (wanted: string | number | null | undefined, actual: string | number) =>
@@ -24,9 +36,15 @@ const matches = (wanted: string | number | null | undefined, actual: string | nu
   String(wanted).toLowerCase() === String(actual).toLowerCase();
 
 /**
- * What the page's `socketProxy` says about a server: the proxy's address, a WebSocket of the page's own, or nothing.
+ * What the page's `socketProxy` says about a server: the proxy's address, that and more in a route, a WebSocket of the
+ * page's own, or nothing.
  */
-function chooseProxy(proxy: SocketProxy | undefined, host: string, port: number, isTls: boolean) {
+function chooseProxy(
+  proxy: SocketProxy | undefined,
+  host: string,
+  port: number,
+  isTls: boolean,
+): string | SocketRoute | WebSocket | null | undefined {
   if (typeof proxy === 'function') {
     return proxy(host, port, isTls);
   }
@@ -35,7 +53,7 @@ function chooseProxy(proxy: SocketProxy | undefined, host: string, port: number,
     return proxy;
   }
 
-  return proxy?.find((entry) => matches(entry.host, host) && matches(entry.port, port))?.proxyUrl;
+  return proxy?.find((route) => route && matches(route.host, host) && matches(route.port, port));
 }
 
 function connect(proxyUrl: string, host: string, port: number, isTls: boolean): WebSocket {
@@ -49,10 +67,20 @@ export function createSockets({ memory, options, log, logVerbose }: HostContext)
   const connections = new Map<number, Connection>();
   let lastId = 0;
 
-  const open = (host: string, port: number, isTls: boolean): WebSocket | null => {
+  const open = (host: string, port: number, isTls: boolean): Opened | null => {
     try {
       const proxy = chooseProxy(options.socketProxy, host, port, isTls);
-      return typeof proxy === 'string' ? connect(proxy, host, port, isTls) : (proxy ?? null);
+      if (!proxy) {
+        return null;
+      }
+
+      if (typeof proxy === 'string') {
+        return { socket: connect(proxy, host, port, isTls), skipsPolicy: false };
+      }
+
+      return 'proxyUrl' in proxy
+        ? { socket: connect(proxy.proxyUrl, host, port, isTls), skipsPolicy: proxy.skipsPolicy === true }
+        : { socket: proxy, skipsPolicy: false };
     } catch (e) {
       log('[socket] ' + errorMessage(e));
       return null;
@@ -77,16 +105,23 @@ export function createSockets({ memory, options, log, logVerbose }: HostContext)
   const imports: HostImports = {
     host_sock_open: (hostAt: number, port: number, tls: number) => {
       const host = memory.string(hostAt);
-      const socket = open(host, port, !!tls);
-      if (!socket) {
+      const opened = open(host, port, !!tls);
+      if (!opened) {
         log(`[socket] no proxy for ${host}:${port}`);
         return 0;
       }
 
+      const { socket, skipsPolicy } = opened;
+
       logVerbose(`[socket] ${host}:${port}${tls ? ' (TLS)' : ''} by ${socket.url || 'the page'}`);
 
       const id = ++lastId;
-      const connection: Connection = { socket, state: State.Connecting, received: new ByteQueue() };
+      const connection: Connection = {
+        socket,
+        state: State.Connecting,
+        received: new ByteQueue(),
+        skipsPolicy,
+      };
       connections.set(id, connection);
 
       const onOpen = () => {
@@ -135,7 +170,17 @@ export function createSockets({ memory, options, log, logVerbose }: HostContext)
         return 0;
       }
 
-      connection.socket.send(memory.copy(at, length));
+      const bytes = memory.copy(at, length);
+      if (
+        connection.skipsPolicy &&
+        length === POLICY_REQUEST.length &&
+        decodeText(bytes) === POLICY_REQUEST
+      ) {
+        connection.received.push(encodeText(OPEN_POLICY));
+      } else {
+        connection.socket.send(bytes);
+      }
+
       return length;
     },
 

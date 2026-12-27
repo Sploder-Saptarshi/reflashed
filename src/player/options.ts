@@ -25,10 +25,19 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 /** Where getURL and navigateToURL go. */
 export type OpenUrl = (url: string, target: string, post?: Uint8Array | null, headers?: string) => void;
 
+/** Where connections to a server go. */
+export interface SocketRoute {
+  host?: string;
+  port?: number | string;
+  proxyUrl: string;
+  /** The server is not asked for its policy file: every movie of the page may connect. */
+  skipsPolicy?: boolean;
+}
+
 /** Which WebSocket stands for a TCP connection. */
 export type SocketProxy =
   | string
-  | { host?: string; port?: number | string; proxyUrl: string }[]
+  | SocketRoute[]
   | ((host: string, port: number, tls: boolean) => string | WebSocket | null | undefined);
 
 /** A SharedObject's flush() needs more room than the movie's site has. */

@@ -1,6 +1,9 @@
 // The extension in Chromium: what need not be tested in every browser (browsers.spec.ts).
 
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
+import { WebSocketServer } from 'ws';
 import type { Settings } from '../../src/options-page/settings';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { colorOnScreen } from '../lib/pixels';
@@ -219,6 +222,32 @@ test.describe("Ruffle's options", () => {
       suspended: false,
     });
   });
+});
+
+test("a server in the page's socketProxy needs no policy file, which Ruffle never asks for", async () => {
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  await once(server, 'listening');
+  const asked: string[] = [];
+  server.on('connection', (socket) =>
+    socket.on('message', (data) => {
+      const text = String(data);
+      asked.push(text);
+      // as Waddle Forever's: it answers a question for the policy file by hanging up
+      if (text.startsWith('<policy-file-request')) {
+        socket.close();
+      } else {
+        socket.send(Buffer.from('<welcome/>\0'));
+      }
+    }),
+  );
+
+  const page = await openMovie(`/ruffle-socket?${(server.address() as AddressInfo).port}`);
+  const log = () =>
+    page.evaluate(() => (document.getElementById('movie') as MovieElement & { log(): string }).log());
+  await expect.poll(log).toBe('open, <welcome/>');
+  expect(asked).toEqual(['<hello/>\0']);
+  await page.close();
+  server.close();
 });
 
 test('a page without Ruffle: its scripts find no more than Flash has', async () => {

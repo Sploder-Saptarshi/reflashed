@@ -1,6 +1,7 @@
 // Ruffle's options, for pages written for Ruffle, as ours.
 
 import type { ReflashedConfig, UrlRewrite } from '../../../element/options/config';
+import type { SocketRoute } from '../../../player/options';
 import { Reflashed } from '../global';
 
 /** Options as Ruffle names them (https://ruffle.rs/js-docs): pages give anything. */
@@ -87,6 +88,15 @@ const urlRewrites = (rules: Iterable<UrlRewrite>): UrlRewrite[] =>
       : [from, to],
   );
 
+/**
+ * Ruffle never asks for a socket policy file, so a server behind such a page's WebSocket may not have one: Waddle
+ * Forever's closes the connection. The page has named the server itself, and its scripts could talk to it anyway.
+ */
+const socketRoutes = (routes: unknown): unknown =>
+  Array.isArray(routes)
+    ? routes.map((route: SocketRoute | null): SocketRoute | null => route && { ...route, skipsPolicy: true })
+    : routes;
+
 export function toOurOptions(config: RuffleConfig | null | undefined): Partial<ReflashedConfig> {
   const ours: Partial<ReflashedConfig> = {};
   for (const [name, value] of Object.entries(config || {})) {
@@ -127,6 +137,9 @@ export function toOurOptions(config: RuffleConfig | null | undefined): Partial<R
         break;
       }
 
+      case 'socketProxy':
+        ours.socketProxy = socketRoutes(value);
+        break;
       case 'scrollingBehavior':
         ours.wheel = lower(value) === 'always' ? 'page' : '';
         break;
