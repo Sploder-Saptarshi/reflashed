@@ -1,5 +1,5 @@
 // printf and scanf. <stdio.h>'s files are platform/system/stdio.c's.
-#include "c-library.h"
+#include "c_library.h"
 
 typedef struct {
   char *at, *end;

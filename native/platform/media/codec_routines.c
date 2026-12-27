@@ -1,7 +1,7 @@
 // C versions of the few AIR codec routines whose armv7 version is assembly and that the arm64 slice cannot
 // supply.
 
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 // Each 16-bit half of v clipped to 0..255 (used by the VP6/Spark intra IDCT before taking the low bytes).
 int ClipPackedShorts(int v) {

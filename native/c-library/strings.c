@@ -1,5 +1,5 @@
 // <string.h> and the Darwin character tables of <ctype.h>.
-#include "c-library.h"
+#include "c_library.h"
 
 size_t strlen(const char *s) {
   size_t n = 0;

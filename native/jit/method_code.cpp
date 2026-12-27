@@ -1,5 +1,5 @@
 // The instructions of a method, as wasm.
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 void MethodCompiler::emit(LIns *i, int cur) {
   LOpcode op = i->opcode();

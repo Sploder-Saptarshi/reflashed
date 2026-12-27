@@ -1,7 +1,7 @@
 // The rasteriser's row copies, eight or four pixels at a time: 32-bit surface <-> the 16-bit rows it
 // composites in. AIR's own (air_orig_*) take one pixel at a time on this build; same results.
 // tests/native/blend.spec.ts compares them. native/retarget/ir-patches.txt renames AIR's.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 #include "pixels.h"
 

@@ -6,7 +6,7 @@
 #include "libavcodec/avcodec.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/mem.h"
-#include "../air-names.h"
+#include "../air_names.h"
 
 enum { ZEROED = 1 };
 

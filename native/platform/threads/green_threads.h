@@ -2,7 +2,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 #define IMPORT(name) __attribute__((import_module("env"), import_name(name)))
 IMPORT("host_now") double host_now(void);

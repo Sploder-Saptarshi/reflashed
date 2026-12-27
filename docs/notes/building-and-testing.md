@@ -60,7 +60,11 @@ element, which loads it as a script.
 
 ## Names
 
-`reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air-names.h` has AIR's
+Files are named by their language: TypeScript and shell scripts `kebab-case`, C, C++ and Python `snake_case`.
+Exceptions: Objective-C files have the name of their class, the files that stand in for headers or settings of others
+(`native/avmplus/`) the name those have, and LLVM's passes the name of the pass.
+
+`reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air_names.h` has AIR's
 mangled names. What movies and pages can ask for is unchanged: version strings, the "Shockwave Flash" plug-in,
 ExternalInterface, SharedObject paths.
 

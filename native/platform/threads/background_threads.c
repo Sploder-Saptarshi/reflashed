@@ -11,7 +11,7 @@
 //
 // AIR's own TSafeThread::Start, Stop, CheckForSuspend and TThreadWait::Wait are air_orig_*
 // (native/retarget/ir-patches.txt).
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 #include "../system/sockets.h"
 

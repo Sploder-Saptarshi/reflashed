@@ -4,7 +4,7 @@
 //
 // LIR is SSA in program order, so a value lives from its definition to its last use, stretched over every
 // loop it is live into, and over the setjmp resume point (to the end).
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 namespace {
 

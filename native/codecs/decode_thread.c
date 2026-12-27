@@ -4,7 +4,7 @@
 // picture is released (ReleaseVideoFrame). But the first picture stays on the screen until the second is
 // there, so nothing was released, and a stream without B-frames stood still for its first second. Here the
 // thread also wakes when the picture is taken.
-#include "../air-names.h"
+#include "../air_names.h"
 
 enum { DECODE_THREAD_WAIT = 612 };  // AsyncAVDecoder's TThreadWait
 

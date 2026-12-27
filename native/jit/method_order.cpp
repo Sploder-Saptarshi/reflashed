@@ -5,7 +5,7 @@
 // first and the rest of the loop right after it, every jump either leaves blocks or goes back to the header
 // of a loop around it. Nothing else depends on this order: which values may share a local or a place in the
 // frame follows from LIR's.
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 namespace {
 

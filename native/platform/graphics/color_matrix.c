@@ -8,7 +8,7 @@
 // output = (sum of (channel * 128 * k) >> 16, k = matrix * 2048, + 2) >> 2, in 16 bits; coefficients out of
 // range or NaN are 0. The premultiplied source is divided by its alpha with one bit less than UnMultiplyColor
 // keeps, except in the last width % 4 pixels of a row, which use UnMultiplyColor.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "canvas.h"
 #include "pixels.h"
 

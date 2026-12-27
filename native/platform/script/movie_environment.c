@@ -1,7 +1,7 @@
 // What a movie's ActionScript 3 runs in, as in Flash Player rather than an AIR app: its application domain,
 // API version and bug compatibility. native/retarget/ir-patches.txt calls these.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 void GC_WriteBarrier(const void *address, const void *value);
 int air_orig_getDefaultAPI(void *core);

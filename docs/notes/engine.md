@@ -88,16 +88,16 @@ otherwise AIR's verifyMethod runs, plus an entry from compiled code into the int
 interpreter library has no interface method tables: `reflashed_jit_iface` (`calls.cpp`) finds the method through the
 receiver's traits, cached per call site and flushed before every sweep of the collector.
 
-**The back end** (`wasm-backend.cpp`; a method's code in `method-*.cpp`) writes one wasm module per method. A setjmp
+**The back end** (`wasm_backend.cpp`; a method's code in `method_*.cpp`) writes one wasm module per method. A setjmp
 becomes wasm's own try and catch. Every value is a local.
 
-**Loops are loops of wasm** (`method-order.cpp`). LIR has a loop's condition at the end and a jump to it from before the
+**Loops are loops of wasm** (`method_order.cpp`). LIR has a loop's condition at the end and a jump to it from before the
 loop. Written in that order, every backward jump went through one `br_table` around the whole method, and the browsers'
 compilers saw no loop at all, so they kept nothing in registers over it. The blocks are now written with a loop's header
 first and the rest of the loop after it; the loops are found as Havlak does. What cannot be written so (a loop entered
 in two places, or one that a longjmp comes back into) still goes through the `br_table`.
 
-**Variables are locals, too** (`method-variables.cpp`). CodegenLIR stores ActionScript's variables in the frame and
+**Variables are locals, too** (`method_variables.cpp`). CodegenLIR stores ActionScript's variables in the frame and
 loads them anew in each block. Loads now read a wasm local. The stores stay, because the collector looks in the frame.
 Places whose address goes anywhere (a call, a setjmp's catch) are left alone. The same is done with the counter that
 says when a loop has to look for the script time limit (`pollLoop`), in loops that call nothing else.
@@ -108,7 +108,7 @@ the browser's RangeError instead of ActionScript's error, with 4 variables alrea
 Chrome 95 and Firefox 100, 115 and the current one all give ActionScript's error, with up to 900 variables. Safari was
 not tried.
 
-**Helpers written into the method** (`method-inline.cpp`): Number to int, atom to int, Number to atom, `==`, `===` and
+**Helpers written into the method** (`method_inline.cpp`): Number to int, atom to int, Number to atom, `==`, `===` and
 `%` of ints. Only the usual case, which has to be the helper's result to the bit; -0, NaN and what is out of range call
 the helper as before. `fmod` (`c-library/math.c`) works out whole numbers itself instead of calling the browser.
 

@@ -1,7 +1,7 @@
 /* The stage's coreplayer::View, for code of ours that runs inside the player, and what is found through it.
  */
 #pragma once
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 // RichEdit

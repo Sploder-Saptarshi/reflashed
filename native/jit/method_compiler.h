@@ -16,14 +16,14 @@
 //     catch longjmp                         (env == our jmpbuf: setjmp returns val, resume after it)
 //   end
 //
-// A LIR block starts at each label (and after the setjmp call); method-order.cpp has their order. A method
+// A LIR block starts at each label (and after the setjmp call); method_order.cpp has their order. A method
 // with a loop that is entered in several places keeps LIR's order: a br_table on $bb is what $dispatch starts
 // with, and backward jumps set $bb and branch there. Every LIR value lives in a wasm local (immediates are
 // folded into their uses); unused pure values are not computed at all.
 #pragma once
 
 #include "jit.h"
-#include "wasm-bytes.h"
+#include "wasm_bytes.h"
 
 // The types that every module declares, before the signatures of the calls in it
 enum { T_FN_I32, T_FN_F64, T_TAG, T_SIGS };

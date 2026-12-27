@@ -2,7 +2,7 @@
  * offset, plus one hour by THIS year's daylight saving rule, whatever the year of the date. AIR's own
  * (PosixPortUtils, weak) asks localtime_r, which is UTC here. host_tz_rule
  * (src/player/host/language/time-zone.ts) finds the rule from the browser's time zone. */
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 struct rule {
   int month, dow, week, minute;

@@ -8,7 +8,7 @@
  * drops; Flash Player in a page calls the page's <id>_DoFSCommand(name, args), the projector carries out a
  * few commands itself.
  */
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 int strncasecmp(const char *, const char *, __SIZE_TYPE__);
 void View_SetFullScreen(void *view, _Bool on, _Bool interactive);

@@ -35,7 +35,7 @@ link_objects() {
   done
 }
 link_objects objects "${patched[@]}"
-link_objects jit wasm-backend
+link_objects jit wasm_backend
 
 export AIR_THREADS=1
 W=$variant

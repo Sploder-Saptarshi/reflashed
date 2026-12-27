@@ -2,7 +2,7 @@
 // that returns the nearest sample), so sound that isn't at 44.1 kHz aliased; Flash Player on the desktop
 // interpolates with a 32-tap Kaiser-windowed sinc, which this is (CSoundFilterBank::createFilter and
 // CSoundDecomp::filter in FP35).
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef __SIZE_TYPE__ size_t;
 void *SystemNew(size_t n, int opts);

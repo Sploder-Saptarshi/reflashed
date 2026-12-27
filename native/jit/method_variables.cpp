@@ -7,7 +7,7 @@
 // that.
 //
 // The stores stay: the collector finds in the frame what the variables refer to.
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 namespace {
 

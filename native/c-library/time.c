@@ -1,5 +1,5 @@
 // <time.h> and Mach's clock.
-#include "c-library.h"
+#include "c_library.h"
 
 typedef long time_t_;
 

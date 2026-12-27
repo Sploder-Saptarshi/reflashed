@@ -9,7 +9,7 @@
 // free. Then the request gets an id in the SharedObject (Flash Player's field for it) and the page asks the
 // user. The answer goes to Flash Player's own SharedObjectList::DiskUsageCallback, which writes the data and
 // sends the netStatus event, or sends Failed.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 // SharedObject

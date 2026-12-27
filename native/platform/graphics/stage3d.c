@@ -1,6 +1,6 @@
 /* CTPlayer::CreateContext3DRenderStage: AIR for iOS makes a context for the render modes 0 (auto), 2 and 4; a
  * movie that asks for "software" got Error #3702. There is one renderer here, so every mode gets it. */
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 void *air_orig_CreateContext3DRenderStage(void *player, void *view, int mode, int profile, _Bool *pending,
                                           int n);

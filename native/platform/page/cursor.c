@@ -2,7 +2,7 @@
 // it does what the desktop player's PlatformPlayerBase::UpdateCursorImpl does, and the page sets the
 // element's CSS cursor (src/player/host/page/cursor.ts). native/retarget/weak-symbols.txt makes AIR's two
 // definitions weak.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "cursor.h"
 
 // WindowCursorType. 2 is a pointing hand (buttons, links), 3 an open hand, 4 an I-beam (text), 6 the movie's

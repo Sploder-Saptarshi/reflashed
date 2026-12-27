@@ -2,7 +2,7 @@
 // video be smoothed, only unsmoothed.
 #include <stddef.h>
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 #define VIDEO_OBJECT 44  // VideoObject: its SObject

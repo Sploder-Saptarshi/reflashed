@@ -1,6 +1,6 @@
 // Scripts that run too long.
 #include <stdbool.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 // "A script in this movie is causing Adobe Flash Player to run slowly": AVM1 asks after 15 seconds
 // (CorePlayer::CheckScriptStuck).
 __attribute__((import_module("env"), import_name("host_kill_script"))) int host_kill_script(void);

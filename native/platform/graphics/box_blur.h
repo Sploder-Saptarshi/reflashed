@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <wasm_simd128.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 void *malloc(size_t size);
 void free(void *memory);

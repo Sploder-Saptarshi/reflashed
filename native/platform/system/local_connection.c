@@ -4,7 +4,7 @@
 //
 // Below them: how players on other pages and tabs come to share the messages.
 #include "../script/native_methods.h"
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 void LocalConnectionObject_close(void *connection);
 void LocalConnectionObject_connect(void *connection, void *name);

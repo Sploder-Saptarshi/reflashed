@@ -1,6 +1,6 @@
 // malloc, and memcpy and its relatives.
 #include "../platform/threads/helpers.h"
-#include "c-library.h"
+#include "c_library.h"
 
 // Helper threads allocate too, the only time that there are others
 #ifdef REFLASHED_THREADS

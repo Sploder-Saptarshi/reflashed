@@ -4,7 +4,7 @@
 // callers turn into that error.
 #include <stdint.h>
 #include <stdbool.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 extern bool air_orig_ExpandHeap(void *partition, uint32_t blocks, int *status);
 
 bool GCHeap_Partition_ExpandHeapInternal(void *partition, uint32_t blocks, int *status) {

@@ -10,7 +10,7 @@
 //
 // weak-symbols.txt makes AIR's copies weak.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 // CorePlayer

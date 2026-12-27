@@ -1,7 +1,7 @@
 // PixelBlit32Ato32 (AIR's module mcbmpcache): a row of premultiplied pixels over an opaque or premultiplied
 // row, four at a time. The arithmetic is AIR's own, on 32-bit lanes, so the pixels are the same bit for bit,
 // also for colours above their alpha; runs of four transparent or four opaque pixels skip it.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "pixels.h"
 
 typedef struct {

@@ -1,5 +1,5 @@
 // <math.h>: the browser's Math, and what wasm has no instruction for.
-#include "c-library.h"
+#include "c_library.h"
 
 IMPORT("m_sin") double m_sin(double);
 IMPORT("m_cos") double m_cos(double);

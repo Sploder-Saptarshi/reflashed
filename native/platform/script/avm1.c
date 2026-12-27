@@ -3,7 +3,7 @@
 // it puts up an alert. This player runs that ActionScript (AVM1 is lifted from Flash Player 35, AS3 runs in
 // AIR's interpreter and the JIT), so the hook does nothing; native/retarget/weak-symbols.txt makes AIR's
 // own definition weak.
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 void showAOTUncompiledABCWarning(void) {}
 

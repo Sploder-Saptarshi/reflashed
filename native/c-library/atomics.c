@@ -1,7 +1,7 @@
 // <libkern/OSAtomic.h>. Workers take turns on one thread, so nothing here has to be atomic but while helper
 // threads have work (platform/threads/helpers.h).
 #include "../platform/threads/helpers.h"
-#include "c-library.h"
+#include "c_library.h"
 
 #ifdef REFLASHED_THREADS
 #  define ADD(p, n) (jobs_in_flight ? __atomic_add_fetch(p, n, __ATOMIC_SEQ_CST) : (*(p) += (n)))

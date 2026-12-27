@@ -68,7 +68,7 @@ installation.
 - **Too old a browser** is told so in words ("Reflashed needs a newer browser: ..."), not with the compiler's error.
 - Firefox warns that wasm's `try` is deprecated. It is harmless; `try_table` would need Chrome 137, Firefox 131, Safari
   18.4. Binaryen 134 converts the player (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates);
-  the JIT's own `try` (jit/method-code.cpp) would have to change too.
+  the JIT's own `try` (jit/method_code.cpp) would have to change too.
 
 ## Chrome 95 to 111; smaller downloads
 

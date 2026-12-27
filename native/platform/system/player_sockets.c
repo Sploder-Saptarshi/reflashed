@@ -1,7 +1,7 @@
 // Sockets that are AIR's own classes: the TLS of a SecureSocket, and NetConnection's (RTMP). Over the
 // connections of sockets.h.
 #include "sockets.h"
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 // SecureSocket: the proxy speaks TLS to the server (host_sock_open's tls), so what goes through here is plain
 // data already. State 1 of PlatformSecureSocket (offset 960; 2 and 3 are its own TLS session's) sends and

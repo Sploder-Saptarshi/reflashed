@@ -8,7 +8,7 @@
 // for it, Sorenson goes out as before. SorensonVideoCompressor::CreateVideoMessage, HaveMessage and the
 // destructors' notes come from native/retarget/ir-patches.txt.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 #include "../utf8_string.h"
 

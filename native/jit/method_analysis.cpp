@@ -1,6 +1,6 @@
 // What has to be known of a method before its code can be written: its blocks, its frame, and which values
 // are used.
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 bool MethodCompiler::analyse(Fragment *frag) {
   readInstructions(frag);

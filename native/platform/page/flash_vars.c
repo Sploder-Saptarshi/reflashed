@@ -3,7 +3,7 @@
 // asks for the root movie's FlashVars, so the page's FlashVars (src/player/host/page/system.ts
 // host_flashvars) are used when it has any.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 void *malloc(size_t);
 const char *air_orig_GetFlashVarsString(const void *player);

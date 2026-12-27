@@ -1,5 +1,5 @@
 // What Darwin answers about the process and the system: an iPad of one processor with one process.
-#include "c-library.h"
+#include "c_library.h"
 
 typedef struct {
   char sysname[256], nodename[256], release[256], version[256], machine[256];

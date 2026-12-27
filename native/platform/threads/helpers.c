@@ -10,7 +10,7 @@
 
 #ifdef REFLASHED_THREADS
 
-#  include "../../air-names.h"
+#  include "../../air_names.h"
 #  include "../fields.h"
 #  include "../graphics/canvas.h"
 

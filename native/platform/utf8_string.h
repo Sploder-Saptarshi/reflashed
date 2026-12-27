@@ -1,6 +1,6 @@
 // avmplus::StUTF8String: an ActionScript string's text, for as long as this is there
 #pragma once
-#include "../air-names.h"
+#include "../air_names.h"
 
 typedef struct {
   const char *text;

@@ -2,7 +2,7 @@
  *
  * AIR's BaseExecMgr has no JIT. We keep its code and swap one virtual, verifyMethod, in the object's vtable:
  * a method the JIT can take is verified with the JIT's own verifier (CodegenLIR as the code writer) and its
- * LIR is turned into a wasm function by wasm-backend.cpp; anything else goes to AIR's verifyMethod, after
+ * LIR is turned into a wasm function by wasm_backend.cpp; anything else goes to AIR's verifyMethod, after
  * which the method also gets a JIT->interpreter entry so compiled code can call it. Compiled with
  * native/avmplus/config/air-features-jit.h (JIT on, AIR's layouts kept; see that file).
  */
@@ -36,7 +36,7 @@ uint32_t JITNoise::getValue32() {
 }
 }  // namespace avmplus
 
-// never called: wasm-backend.cpp emits its own
+// never called: wasm_backend.cpp emits its own
 extern "C" int reflashed_jit_setjmp_marker(void *, int) {
   return 0;
 }

@@ -6,7 +6,7 @@
  * not looked at: the movie itself names the digest it wants. */
 #include <stdint.h>
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 extern void *malloc(size_t);
 extern void free(void *);
 extern int memcmp(const void *, const void *, size_t);

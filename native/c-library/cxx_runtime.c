@@ -1,7 +1,7 @@
 // The C++ runtime: static objects, new and delete, and the exceptions of libc++, which end the program (the
 // player is built without them).
-#include "c-library.h"
-#include "../air-names.h"
+#include "c_library.h"
+#include "../air_names.h"
 
 void *__dso_handle = 0;
 

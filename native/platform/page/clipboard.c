@@ -1,7 +1,7 @@
 // The clipboard of text fields and System.setClipboard (stubs in AIR for iOS): the page's, through
 // src/player/host/page/system.ts. Text is UTF-8 from SWF 6 on and Latin-1 before.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 enum { MAX_TEXT = 1 << 20, FIRST_UNICODE_VERSION = 6 };
 

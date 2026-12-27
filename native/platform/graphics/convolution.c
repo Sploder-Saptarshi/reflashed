@@ -3,7 +3,7 @@
 // are summed together, in the same order, so the rounding is the same. native/retarget/ir-patches.txt renames
 // AIR's.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "canvas.h"
 #include "pixels.h"
 

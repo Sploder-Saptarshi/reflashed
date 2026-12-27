@@ -2,7 +2,7 @@
 // of its class.
 #pragma once
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef struct {
   uint32_t bits;

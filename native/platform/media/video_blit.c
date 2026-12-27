@@ -4,7 +4,7 @@
  * next pixel as the right one and the 16 bit fraction as a signed number, so that from half way on they
  * extrapolate from the left one. */
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef struct {
   int32_t x, y;

@@ -1,7 +1,7 @@
 // Binds the functions of native_methods.h to their ActionScript 3 methods: PlayerAvmCore's fillInMethods call
 // comes here (native/retarget/ir-patches.txt), so that our table follows the one AIR fills in.
 #include "native_methods.h"
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef struct {
   NativeFunction thunker, sampler_thunker;

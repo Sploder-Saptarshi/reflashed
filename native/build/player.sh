@@ -149,7 +149,7 @@ build_placeholders() {
     for (const { kind, name } of WebAssembly.Module.imports(module)) if (kind == 'function') console.log(name);
   " > "$out/funcs.txt"
 
-  # A C++ method or a function of ours can't be the page's: its declaration lacks air-names.h, or its file is not linked
+  # A C++ method or a function of ours can't be the page's: its declaration lacks air_names.h, or its file is not linked
   missing=$(grep -E '^_Z|^[A-Z][A-Za-z0-9]*_|^(reflashed|air_orig|fw)_' "$out/funcs.txt" || true)
   [ -z "$missing" ] || fail "nothing defines $(tr '\n' ' ' <<< "$missing")"
 

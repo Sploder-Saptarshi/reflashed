@@ -5,7 +5,7 @@
 // AIR's modules (native/retarget/weak-symbols.txt, ir-patches.txt).
 #include <stdint.h>
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 int strcmp(const char *, const char *);
 void *memcpy(void *, const void *, size_t);
 

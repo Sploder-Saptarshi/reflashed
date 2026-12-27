@@ -227,7 +227,7 @@ index 2fd7909..b753c6e 100644
 +    MethodEnv* reflashed_jit_iface(VTable* vtable, void* site);
 +    void* reflashed_jit_newIfaceSite(MethodInfo* m);
 +    extern "C" int reflashed_poll_left;   // native/platform/threads/green_threads.c
-+    // LIR -> wasm back end (native/jit/wasm-backend.cpp); returns a function-table index or NULL.
++    // LIR -> wasm back end (native/jit/wasm_backend.cpp); returns a function-table index or NULL.
 +    GprMethodProc reflashed_jit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +    FUNCTION(FUNCADDR(reflashed_jit_iface), SIG2(P,P,P), reflashed_jit_iface)
 +    // a call to a method that returns a Number: the MethodEnv's entry can still be BaseExecMgr::delegateInvoke,
@@ -371,7 +371,7 @@ index 501f918..1cadc95 100644
      }
  
 +#ifdef REFLASHED_JIT
-+    // LIR -> wasm back end (native/jit/wasm-backend.cpp); returns a function-table index or NULL.
++    // LIR -> wasm back end (native/jit/wasm_backend.cpp); returns a function-table index or NULL.
 +    GprMethodProc reflashed_jit_assemble(nanojit::Fragment* frag, MethodInfo* info, nanojit::Allocator& alloc);
 +#endif
 +

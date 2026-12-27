@@ -13,7 +13,7 @@
 #include "h264.h"
 #include <string.h>
 #include "libavutil/mem.h"
-#include "../air-names.h"
+#include "../air_names.h"
 
 void *SystemNew(unsigned long size, int options);  // options 1: zeroed
 void SystemDelete(void *p);

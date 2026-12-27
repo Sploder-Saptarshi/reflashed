@@ -6,7 +6,7 @@
 //
 // The mark is the string "constructor", which AvmCore keeps: the collector may meet it in the field, it is
 // counted as any other object there, and a script cannot set a prototype to a string.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 #define OBJECT_VTABLE 8

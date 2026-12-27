@@ -10,7 +10,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 enum { CAMERA = 1, MICROPHONE = 2 };

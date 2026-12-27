@@ -4,7 +4,7 @@
 // pictures, of streams, have none). The two differ by up to 2/255.
 #include <stdint.h>
 #include <wasm_simd128.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef struct {  // ColorConverter_t
   uint32_t y_table[256], v_table[256], u_table[256];

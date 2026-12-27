@@ -5,7 +5,7 @@
 // renames what is wrapped here to air_orig_*.
 #include <stddef.h>
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 enum { STAGES = 4 };

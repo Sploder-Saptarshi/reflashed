@@ -4,7 +4,7 @@
 // the last count % 4 pixels (or a short row) by table. Translucent pixels show the difference (up to 36
 // levels), opaque ones by 1. Read from Flash Player 35's x86_64 code and the same in the Windows projector;
 // tests/movies/adobe/src/colortransform compares them. native/retarget/ir-patches.txt renames AIR's.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "pixels.h"
 
 enum { OPAQUE = 0, ALPHA_MULTIPLIER_ALONE = 3 };  // types

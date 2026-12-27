@@ -5,7 +5,7 @@
 // native/retarget/ir-patches.txt renames AIR's.
 #include <stdint.h>
 #include <wasm_simd128.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 typedef struct {

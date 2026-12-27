@@ -3,7 +3,7 @@
 // bitmap onto itself copies through one that also has what lies outside of the bitmap. Where memory had been
 // used before, parts of older pictures then showed, another time others. New memory of the system is 0, so
 // that Flash mostly shows none.
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "canvas.h"
 
 void FillRect(Canvas *canvas, const SRect *area, int color);

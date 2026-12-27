@@ -1,7 +1,7 @@
 // Helpers whose usual case is written into the method, with the call for what is left.
 //
 // Each has to give what the helper gives, to the bit: a number that is -0, NaN or out of range is left to it.
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 extern "C" {
 int reflashed_integer_d(double) __asm__("_ZN7avmplus7AvmCore9integer_dEd");

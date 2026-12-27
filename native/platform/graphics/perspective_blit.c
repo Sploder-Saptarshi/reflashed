@@ -15,7 +15,7 @@
 // this one about 3 or less.
 #include <stdint.h>
 #include <wasm_simd128.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef struct {  // PerspectiveStepperLocal (armv7)
   float x, y, w, unused_1;

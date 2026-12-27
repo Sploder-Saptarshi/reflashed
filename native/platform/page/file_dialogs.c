@@ -9,7 +9,7 @@
 // The files the user picked are in the VFS as /fileref/<n>/<name>; a file to save is written to such a path
 // as well, and the host stores it where the user said when it is closed (src/player/host/files/app-bundle.ts
 // host_file_dialog, host_vfs_changed).
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 #define EXPORT(n) __attribute__((export_name(n)))
 typedef unsigned char u8;

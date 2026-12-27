@@ -13,7 +13,7 @@
 //
 // native/retarget/ir-patches.txt (SecurityContext, LoaderInfoGlue) renames AIR's functions.
 #include <stddef.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 #include "../utf8_string.h"
 

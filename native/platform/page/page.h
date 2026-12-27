@@ -8,7 +8,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #include "../fields.h"
 
 // What the page tells the player, in the order of pageParameters() in src/player/player.ts

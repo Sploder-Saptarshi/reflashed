@@ -1,5 +1,5 @@
 // setjmp and longjmp, as LLVM 18 compiles them to wasm exceptions.
-#include "c-library.h"
+#include "c_library.h"
 
 typedef struct {
   uint32_t id, label;

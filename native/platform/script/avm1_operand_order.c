@@ -1,7 +1,7 @@
 /* The order AVM1's ActionAdd (SWF 4) and ActionMultiply convert their operands in: Flash Player for Windows
    calls the left one's valueOf() first, the lifted Mac code the right one's. native/avm1/tables/calls.tsv
    sends these calls of CorePlayer::HandleDoActions here. */
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 typedef unsigned Atom;  // ScriptAtom: one tagged word
 void ActionScriptStack_Pop(Atom *ret, void *stack, _Bool *empty);

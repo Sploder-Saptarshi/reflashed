@@ -1,6 +1,6 @@
 // The JIT's back end: makes a wasm module of a method and has the page compile it (host_jit_compile), which
 // places it in the function table.
-#include "method-compiler.h"
+#include "method_compiler.h"
 
 // Instantiates `shared`, when there is one, with `constants` for its table, and takes `bytes` for the module
 // of many methods that replaces it later

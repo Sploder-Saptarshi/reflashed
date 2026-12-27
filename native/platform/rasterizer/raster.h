@@ -5,7 +5,7 @@
 #pragma once
 #include <stdint.h>
 #include <wasm_simd128.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 
 /* A colour multiplied by its alpha, 16 bits for each channel so that several can be added up. Alpha is on top
  */

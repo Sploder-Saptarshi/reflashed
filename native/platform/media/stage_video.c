@@ -2,7 +2,7 @@
  * under the display list. iOS's code is the same but for one plane: View has a single m_softwarePlanes entry
  * and the display list draws just that. */
 #include <stdint.h>
-#include "../../air-names.h"
+#include "../../air_names.h"
 #define PLANES 8
 #define VIEW(dl) (*(uint8_t **)((uint8_t *)(dl) + 668)) /* DisplayList::m_view */
 #define PLANE(view) (*(void **)((view) + 92)) /* View's software plane */
