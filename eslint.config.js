@@ -65,10 +65,17 @@ const layers = Object.entries(MAY_IMPORT).map(([place, may]) => {
 });
 
 export default tseslint.config(
-  { ignores: ['build/', 'node_modules/'] },
+  { ignores: ['build/', 'node_modules/', '.claude/'] },
   eslint.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
-  { languageOptions: { parserOptions: { project: ['tsconfig.json', 'scripts/tsconfig.json'] } } },
+  {
+    languageOptions: {
+      parserOptions: {
+        project: ['tsconfig.json', 'scripts/tsconfig.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
   {
     rules: {
       eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -112,8 +119,13 @@ export default tseslint.config(
         'error',
         {
           selector:
-            "CallExpression[callee.object.name='Array'][callee.property.name='from'][arguments.length>1]",
-          message: "Pages' own Array.from ignore the function (Prototype.js): listOf() or .map().",
+            "CallExpression[callee.object.name='Array'][callee.property.name='from'], CallExpression[callee.property.name='reduce']",
+          message: 'Pages have their own (Prototype.js, MooTools): spread, listOf(), sum() or .map().',
+        },
+        {
+          selector:
+            "BinaryExpression[operator='instanceof'][right.name=/^(Element|Node)$/], NewExpression[callee.name=/^(Image|Option)$/]",
+          message: 'Pages have their own (Prototype.js, MooTools): .nodeType, document.createElement().',
         },
       ],
     },

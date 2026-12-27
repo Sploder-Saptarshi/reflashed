@@ -32,6 +32,8 @@ interface PlayerPage {
   movie: ReflashedPlayer;
 }
 
+type Methods = Record<string, (...args: unknown[]) => unknown>;
+
 const startOld = (path: string) => startFirefox(path, { isOld: true });
 
 /** Its name, the variable with its path, and how it starts. */
@@ -95,7 +97,7 @@ for (const [name, variable, path, start] of BROWSERS) {
           driver,
           (method, args) => {
             const { movie } = window as unknown as PlayerPage;
-            return (movie as unknown as Record<string, (...args: unknown[]) => unknown>)[method](...args);
+            return (movie as unknown as Methods)[method](...args);
           },
           method,
           args,
@@ -107,6 +109,27 @@ for (const [name, variable, path, start] of BROWSERS) {
       expect(await call('TotalFrames')).toBe(5);
       await call('GotoFrame', 2);
       expect(await call('TCurrentFrame', '/')).toBe(2);
+    });
+
+    // wasm code for older browsers is made in another way
+    test('a callback that throws', async () => {
+      await load('eitest');
+      const call = (name: string) =>
+        evaluate(
+          driver,
+          (name) => {
+            const movie = (window as unknown as PlayerPage).movie as unknown as Methods;
+            try {
+              return name in movie ? movie[name](4, 5) : null;
+            } catch (e) {
+              return String(e);
+            }
+          },
+          name,
+        );
+      await expect.poll(() => call('add')).toBe(9);
+      expect(await call('fail')).toContain('Error calling method on NPObject!');
+      expect(await call('add')).toBe(9);
     });
 
     test('Stage3D', async () => {

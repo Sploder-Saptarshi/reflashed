@@ -15,6 +15,7 @@ import spinner from './art/spinner.svg';
 import tint from './art/tint.webp';
 import water from './art/water.svg';
 import wave from './art/wave.svg';
+import { sum } from '../../common/sum';
 
 export type ScreenMode = 'play' | 'load' | 'err';
 
@@ -72,7 +73,7 @@ const between = (low: number, high: number) => low + Math.random() * (high - low
 function crests(): string {
   const count = Math.round(between(3, 5));
   const widths = listOf(count, () => between(0.6, 1.4));
-  const unit = 100 / widths.reduce((sum, width) => sum + width);
+  const unit = 100 / sum(widths);
   const waves = widths.map((width, i) => ({
     width: width * unit,
     peak: between(0.45, 0.75), // where along it the tip is

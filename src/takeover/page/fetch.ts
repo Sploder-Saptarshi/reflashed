@@ -2,6 +2,7 @@
 
 import { errorText, makeResponse } from '../messages';
 import { ask } from './bridge-client';
+import { page } from './ruffle/config';
 
 const browserFetch = window.fetch;
 const nativeFetch = browserFetch.bind(window);
@@ -12,8 +13,8 @@ const isHooked = () => window.fetch !== browserFetch;
 const isRead = (init: RequestInit) => !init.method || /^(GET|HEAD)$/i.test(init.method);
 
 /**
- * In this order: the page's own fetch where it has one (archives that keep a movie's files in a zip do), with a
- * Request, as Ruffle calls it; as the page (its cookies, its CORS rights); the same without cookies; the extension, by
+ * In this order: on a page that uses Ruffle its own fetch, if it has one (archives that keep a movie's files in a zip
+ * do), with a Request, as Ruffle calls it; as the page (its cookies, its CORS rights); the same without cookies; the extension, by
  * Flash's own rules (policy.ts).
  */
 export async function pageFetch(url: string, init: RequestInit = {}): Promise<Response> {
@@ -22,7 +23,7 @@ export async function pageFetch(url: string, init: RequestInit = {}): Promise<Re
     read && init.credentials === 'include' ? { ...init, credentials: 'omit' as const } : null;
   let error: unknown;
 
-  if (isHooked()) {
+  if (page.usesRuffle && isHooked()) {
     for (const attempt of withoutCookies ? [init, withoutCookies] : [init]) {
       try {
         return await window.fetch(new Request(new URL(url, document.baseURI), attempt));

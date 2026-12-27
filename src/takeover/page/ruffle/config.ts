@@ -116,6 +116,7 @@ export function toOurOptions(config: RuffleConfig | null | undefined): Partial<R
         break;
       case 'urlRewriteRules':
         ours.urlRewrites = urlRewrites(value as Iterable<UrlRewrite>);
+        ours.showRewrites = true;
         break;
       case 'maxExecutionDuration': {
         const seconds = Number(typeof value === 'object' ? (value as { secs: number }).secs : value);

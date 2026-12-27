@@ -59,6 +59,19 @@ void *CorePlayer_GetExternalInterfaceGlobalData(void *core);
 char *_ZN27ExternalInterfaceGlobalDataCallIn(void *gd, char *xml, void *args) __asm__(
     "_ZN27ExternalInterfaceGlobalData6CallInEPcN4MMgc5GCAPI5GCRefIN7avmplus11ArrayObjectEEE");
 
+// avmplus::ExceptionFrame, which its TRY keeps on the stack: a jmp_buf, five pointers and what the catch does
+#define FRAME_CATCH_ACTION 132
+#define FRAME_SIZE 136
+
+enum { REPORT_AS_ERROR = 2 };
+
+void ExceptionFrame_beginTry(void *frame, void *avm_core);
+void ExceptionFrame_endTry(void *frame);
+void ExceptionFrame_beginCatch(void *frame);
+int setjmp(void *) __attribute__((returns_twice));
+
+#define FAILED ((char *)-1)
+
 struct callin {
   char *xml;
   char *result;
@@ -70,11 +83,26 @@ static void do_callin(void *view, void *arg) {
   char *rt = runtime_AIRRuntime_getRuntime();
   void *core = *(void **)(rt + 52);
   void *gd = CorePlayer_GetExternalInterfaceGlobalData(core);
-  c->result = gd ? _ZN27ExternalInterfaceGlobalDataCallIn(gd, c->xml, NULL) : NULL;
+  if (!gd) {
+    return;
+  }
+
+  // what ActionScript throws would go on to whatever called the page, or to nothing, and leave the player
+  // unusable
+  char frame[FRAME_SIZE] __attribute__((aligned(8)));
+  ExceptionFrame_beginTry(frame, FIELD(core, PLAYER_AVM_CORE, void *));
+  FIELD(frame, FRAME_CATCH_ACTION, int) = REPORT_AS_ERROR;
+  if (setjmp(frame) == 0) {
+    c->result = _ZN27ExternalInterfaceGlobalDataCallIn(gd, c->xml, NULL);
+  } else {
+    ExceptionFrame_beginCatch(frame);
+    c->result = FAILED;
+  }
+  ExceptionFrame_endTry(frame);
 }
 
 /* exported: the request XML in wasm memory -> the result XML (owned by the player; NULL when nothing
- * answered) */
+ * answered, FAILED when ActionScript threw) */
 char *reflashed_ei_callin(char *xml) {
   struct callin c = {xml, NULL};
   return reflashed_enter(do_callin, &c) ? c.result : NULL;

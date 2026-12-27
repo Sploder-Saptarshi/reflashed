@@ -79,7 +79,7 @@ export function createFramebuffers(context: GLContext, canvas: HTMLCanvasElement
     })[name] ?? name;
 
   const invalidate = (target: number, count: number, at: number) =>
-    gl.invalidateFramebuffer(target, Array.from(memory.uint32(at, count)).map(attachmentOf));
+    gl.invalidateFramebuffer(target, [...memory.uint32(at, count)].map(attachmentOf));
 
   const calls: GLCalls = {
     ...createNameCalls(
@@ -130,7 +130,7 @@ export function createFramebuffers(context: GLContext, canvas: HTMLCanvasElement
     },
 
     // target, count, attachments
-    DrawBuffers: (args) => gl.drawBuffers(Array.from(memory.uint32(args.uint(2), args.uint(1)))),
+    DrawBuffers: (args) => gl.drawBuffers([...memory.uint32(args.uint(2), args.uint(1))]),
     InvalidateFramebuffer: (args) => invalidate(args.uint(1), args.uint(2), args.uint(3)),
     DiscardFramebufferEXT: (args) => invalidate(args.uint(1), args.uint(2), args.uint(3)),
 

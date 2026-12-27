@@ -25,6 +25,7 @@ import {
 } from './options/config';
 import { cssSize, HTML_PARAMS, type HtmlParams } from './options/html-params';
 import { playerOptions } from './options/player-options';
+import { describe } from './page/flash-markup';
 import css from './player-element.css';
 import { assetUrl, loadGlSignatures, loadPlayerScript, loadWasm } from './runtime';
 import { Overlay } from './screen/overlay';
@@ -114,7 +115,7 @@ export class ReflashedPlayer extends FlashPluginElement {
       setSwfSize: (size) => this._setSwfSize(size),
       addFrame: (frame) => stage.append(frame),
       removeFrame: () => stage.querySelector(':scope > iframe')?.remove(),
-      makePlayer: (isCurrent, beforeStart, onError) => this._makePlayer(isCurrent, beforeStart, onError),
+      makePlayer: (isCurrent, inTurn, onError) => this._makePlayer(isCurrent, inTurn, onError),
     });
     new ResizeObserver(() => this._size.fit()).observe(this);
   }
@@ -177,7 +178,27 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
   }
 
+  /** As the element it stands for: swfobject and others ask for OBJECT. */
+  get nodeName() {
+    return this.original ? this.original.nodeName : super.nodeName;
+  }
+
   // ---- its size
+
+  /** The size that the page's style sheets gave the element it stands for. */
+  _setPageSize(axis: 'width' | 'height', size: string) {
+    this._size.setByPage(axis, size);
+  }
+
+  /** Behind the movie while it loads: what its parameters say. */
+  _setColor() {
+    const color = this.params.bgcolor?.trim() ?? '';
+    if (isTransparent(this.params.wmode?.trim())) {
+      this._clearBackground();
+    } else if (/^#?[0-9a-f]{3,8}$/i.test(color)) {
+      this._size.setColor(color.startsWith('#') ? color : '#' + color);
+    }
+  }
 
   protected get _defaultSize() {
     return this._size.own;
@@ -260,6 +281,15 @@ export class ReflashedPlayer extends FlashPluginElement {
     this.dispatchEvent(new CustomEvent('volumechange'));
   }
 
+  /** The keyboard goes to the movie, as with the plug-in's element. */
+  focus(options?: FocusOptions) {
+    this.canvas.focus(options);
+  }
+
+  blur() {
+    this.canvas.blur();
+  }
+
   pause() {
     this._paused = true;
     this.instance?.player.pause();
@@ -274,7 +304,6 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   _set(state: PlayerState, message?: string) {
     this.state = state;
-    this.dataset.state = state;
     this.dispatchEvent(new CustomEvent('reflashed-state', { detail: { state, message } }));
     if (state === 'running') {
       this.dispatchEvent(new CustomEvent('ready'));
@@ -318,8 +347,13 @@ export class ReflashedPlayer extends FlashPluginElement {
       return own;
     }
 
+    // those of a page's <embed> are Flash's or its own
     const attribute = attributeName(name);
-    if (this.hasAttribute(attribute) && !(HTML_PARAMS as readonly string[]).includes(attribute)) {
+    if (
+      !this.original &&
+      this.hasAttribute(attribute) &&
+      !(HTML_PARAMS as readonly string[]).includes(attribute)
+    ) {
       const value = attributeValue(attribute, this.getAttribute(attribute)!);
       if (value !== undefined) {
         return value;
@@ -352,6 +386,11 @@ export class ReflashedPlayer extends FlashPluginElement {
     return player.call(op, args);
   }
 
+  protected _callIn(xml: string) {
+    const player = this.instance?.player;
+    return player && !player.stopped ? player.callFunction(xml) : undefined;
+  }
+
   /** Calls what the movie registered with ExternalInterface.addCallback; element.name(...args) works as well. */
   callExternal(name: string, ...args: unknown[]): unknown {
     if (!this.instance) {
@@ -375,6 +414,21 @@ export class ReflashedPlayer extends FlashPluginElement {
   /** Plays a movie: an address, relative to the page, or its bytes. May wait for a click (option `autoplay`). */
   load(source: string | MovieBytes, options?: LoadOptions): Promise<this> {
     return this._life.load(source, options) as Promise<this>;
+  }
+
+  /** Plays what its own attributes and <param>s say. */
+  _playMarkup() {
+    const { url, params } = describe(this);
+    if (!url) {
+      return;
+    }
+
+    const absolute = (address: string) => new URL(address, document.baseURI).href;
+    this.params = params;
+    this._setColor();
+    // "." is the movie's own folder, any other relative to the page
+    const swfBase = params.base && params.base !== '.' ? absolute(params.base) : undefined;
+    this.load(absolute(url), { swfBase }).catch(logError);
   }
 
   /** Plays another movie in place of this one, with the parameters the page gave the first. */
@@ -403,7 +457,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   /** See ElementParts.makePlayer (lifecycle.ts). */
   private async _makePlayer(
     isCurrent: () => boolean,
-    beforeStart: () => Promise<void>,
+    inTurn: (start: () => Promise<void>) => Promise<void>,
     onError: (error: unknown) => void,
   ) {
     const file = this._file!;
@@ -412,49 +466,50 @@ export class ReflashedPlayer extends FlashPluginElement {
       return;
     }
 
-    const canvas = this._freshCanvas();
-    if (isTransparent(this.params.wmode)) {
-      this.style.background = 'transparent';
-    }
-
-    const view = this._size.measureForStart();
     const [wasm, sigs] = await Promise.all([loadWasm(), loadGlSignatures(), loadPlayerScript()]);
-    await beforeStart();
     if (!isCurrent()) {
       return;
     }
 
-    const player = await window.ReflashedEngine!.start(canvas, {
-      swf: bytes,
-      swfAgain: file.again,
-      swfUrl: file.url || this.swfBase || location.href,
-      name: file.name,
-      wasm,
-      sigs,
-      assets: assetUrl(''),
-      size: () => [this._size.view!.w, this._size.view!.h],
-      dpr: view.dpr,
-      fullscreenElement: this,
-      ...playerOptions(this),
-      keys: canvas,
-      eiTarget: this,
-      objectId: this.id || this.getAttribute('name') || '',
-      log: (text) => this._log(text),
-      onError,
+    await inTurn(async () => {
+      const canvas = this._freshCanvas();
+      if (isTransparent(this.params.wmode)) {
+        this._clearBackground();
+      }
+
+      const view = this._size.measureForStart();
+      const player = await window.ReflashedEngine!.start(canvas, {
+        swf: bytes,
+        swfAgain: file.again,
+        swfUrl: file.url || this.swfBase || location.href,
+        name: file.name,
+        wasm,
+        sigs,
+        assets: assetUrl(''),
+        size: () => [this._size.view!.w, this._size.view!.h],
+        fullscreenElement: this,
+        ...playerOptions(this),
+        keys: canvas,
+        eiTarget: this,
+        objectId: this.getAttribute('name') || this.id,
+        onMovie: () => this._runEarly(),
+        log: (text) => this._log(text),
+        onError,
+      });
+
+      if (!isCurrent()) {
+        player.stop();
+        return;
+      }
+
+      file.release();
+      this.instance = { player, canvas };
+      this._size.fit();
+      // a size that changed while the player loaded found no one to tell: its stage may still have the old one
+      if (this._size.view !== view) {
+        player.resize();
+      }
     });
-
-    if (!isCurrent()) {
-      player.stop();
-      return;
-    }
-
-    file.release();
-    this.instance = { player, canvas };
-    this._size.fit();
-    // a size that changed while the player loaded found no one to tell: its stage may still have the old one
-    if (this._size.view !== view) {
-      player.resize();
-    }
   }
 
   /** A stopped player's WebGL context is gone for good: the next one gets a new canvas. */
@@ -472,6 +527,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   destroy() {
+    this._forgetEarly();
     this._life.end();
     const running = this.instance;
     this.instance = null;
@@ -507,7 +563,7 @@ export class ReflashedPlayer extends FlashPluginElement {
       gl.UNSIGNED_BYTE,
       pixel,
     );
-    return Array.from(pixel);
+    return [...pixel];
   }
 }
 

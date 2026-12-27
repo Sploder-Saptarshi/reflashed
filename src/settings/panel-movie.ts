@@ -89,7 +89,7 @@ function loadMovie(player: FlashPlayer): Promise<ArrayBuffer | null> {
 
 /** The panel opens only where the player's area holds it whole (SettingsManager::CanDisplay). */
 export function canDisplay(player: FlashPlayer): boolean {
-  const { width, height } = player.canvas.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = player.canvas;
   return width >= WIDTH && height >= HEIGHT;
 }
 
@@ -182,7 +182,8 @@ function createPanel(player: FlashPlayer, note: HTMLElement, cleanup: Cleanup) {
 
   // in the middle at its own size, whatever the movie's scale mode (SettingsManager::DoLayout), on whole pixels
   const place = () => {
-    const { width, height } = movieCanvas.getBoundingClientRect();
+    // not getBoundingClientRect(): the page may have scaled the player, and the cover with it
+    const { offsetWidth: width, offsetHeight: height } = movieCanvas;
     Object.assign(cover.style, {
       left: movieCanvas.offsetLeft + 'px',
       top: movieCanvas.offsetTop + 'px',
@@ -270,8 +271,7 @@ export async function openPanel(
   const panel = createPanel(player, note.element, cleanup);
 
   panel.canvas.addEventListener('click', (e) => {
-    const y = e.clientY - panel.canvas.getBoundingClientRect().top;
-    if (y > DEVICE_AREA.top && y < DEVICE_AREA.bottom) {
+    if (e.offsetY > DEVICE_AREA.top && e.offsetY < DEVICE_AREA.bottom) {
       note.request();
     }
   });

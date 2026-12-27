@@ -1,6 +1,6 @@
 // navigator.plugins and navigator.mimeTypes: whether the real Flash Player is there, and a stand-in for it.
 
-import { FLASH_MIME } from '../../common/flash-types';
+import { FLASH_MIME, FLASH_TYPES } from '../../common/flash-types';
 
 const NAME = 'Shockwave Flash';
 
@@ -24,62 +24,70 @@ export function hasRealFlash(): boolean {
   }
 }
 
-/** A list of plug-ins or types with one more entry at its end. */
-const withEntry = <T extends PluginArray | MimeTypeArray>(list: T, entry: object, name: string) =>
-  new Proxy(list, {
-    get(target, key): unknown {
-      switch (key) {
-        case name:
-        case String(target.length):
-          return entry;
-        case 'length':
-          return target.length + 1;
-        case 'namedItem':
-          return (n: string) => (n === name ? entry : target.namedItem(n));
-        case 'item':
-          return (i: number) => (i === target.length ? entry : target.item(i));
-      }
+/**
+ * An object of one of the browser's own classes, so that `instanceof` says so. Its members have to be on itself (those
+ * of the prototype work on the browser's objects only) and hidden, as the browser's are from JSON.stringify().
+ */
+function make(prototype: object, members: Record<string, unknown>): object {
+  const made = Object.create(prototype) as object;
+  for (const name of Object.keys(members)) {
+    Object.defineProperty(made, name, { value: members[name], configurable: true });
+  }
 
-      const value = Reflect.get(target, key, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
+  return made;
+}
+
+/** The entries by number, by name, and by item() and namedItem(). */
+function fill<T extends object>(list: object, entries: T[], nameOf: (entry: T) => string): void {
+  entries.forEach((entry, i) => {
+    Object.defineProperty(list, nameOf(entry), { value: entry, configurable: true });
+    Object.defineProperty(list, i, { value: entry, configurable: true, enumerable: true });
   });
+
+  Object.defineProperties(list, {
+    length: { value: entries.length },
+    item: { value: (i: number) => entries[i >>> 0] ?? null },
+    namedItem: { value: (name: string) => entries.find((entry) => nameOf(entry) === String(name)) ?? null },
+  });
+}
 
 /** Lets scripts that look for the plug-in (swfobject) find Flash 32, so that they embed the movie instead of a hint. */
 export function spoofPlugin(): void {
   try {
-    const type = {
-      type: FLASH_MIME,
-      suffixes: 'swf',
-      description: NAME,
-      enabledPlugin: null as object | null,
-    };
+    const { plugins, mimeTypes } = navigator;
+    if (plugins.namedItem(NAME)) {
+      return;
+    }
 
-    const plugin = {
+    const plugin = make(Plugin.prototype, {
       name: NAME,
       description: 'Shockwave Flash 32.0 r0',
       filename: 'reflashed.js',
-      length: 1,
-      0: type,
       __reflashed: true,
-      item: (i: number) => (i === 0 ? type : null),
-      namedItem: (n: string) => (n === FLASH_MIME ? type : null),
-    };
+    }) as Plugin;
 
-    type.enabledPlugin = plugin;
+    const types = FLASH_TYPES.map(
+      (type) =>
+        make(MimeType.prototype, {
+          type,
+          suffixes: type === 'application/futuresplash' ? 'spl' : 'swf',
+          description: NAME,
+          enabledPlugin: plugin,
+        }) as MimeType,
+    );
+    fill(plugin, types, ({ type }) => type);
 
-    const add = (list: 'plugins' | 'mimeTypes', entry: object, name: string) => {
-      const native = Object.getOwnPropertyDescriptor(Navigator.prototype, list)!.get as (
-        this: Navigator,
-      ) => PluginArray | MimeTypeArray;
-      Object.defineProperty(navigator, list, {
-        configurable: true,
-        get: () => withEntry(native.call(navigator), entry, name),
-      });
-    };
+    const allPlugins = make(PluginArray.prototype, { refresh: () => {} });
+    fill(allPlugins, [...plugins, plugin], ({ name }) => name);
+    const allTypes = make(MimeTypeArray.prototype, {});
+    fill(allTypes, [...mimeTypes, ...types], ({ type }) => type);
 
-    add('plugins', plugin, NAME);
-    add('mimeTypes', type, FLASH_MIME);
+    for (const [list, value] of [
+      ['plugins', allPlugins],
+      ['mimeTypes', allTypes],
+    ] as const) {
+      Object.defineProperty(navigator, list, { configurable: true, get: () => value });
+    }
   } catch {
     // a browser that does not let us: only the page's own test fails
   }

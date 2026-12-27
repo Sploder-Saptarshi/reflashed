@@ -17,6 +17,11 @@ element's in `Event.RESIZE`.
 Coordinates passed to `reflashed_mouse(type, x, y, buttons)` (`platform/page/mouse.c`) are pixels of the drawing buffer.
 After a resize, `DisplayList::Invalidate` makes `noScale` stages redraw.
 
+The ratio changes when the visitor zooms the page or moves the window to another screen. An iPad's never does, so AIR
+asks for it once: `+[CTUtilities scale]` keeps the first answer, and its view hands it to the layer once. After a zoom
+the movie was drawn with the old number of pixels, and blurred. `ir-patches.txt` now makes AIR ask each time, and
+`fw_resize` tells the layers (`rescaleTo:`).
+
 ## Mouse
 
 `mouse.c` drives the entry points of `coreplayer::View` for the left, right and middle button.

@@ -1,5 +1,5 @@
 // Keys that a page's script makes (its own touch controls, a pad): Ruffle hears them anywhere in the page, when it has
-// the focus. So do our players on pages that use Ruffle.
+// the focus. So do our players on pages that use Ruffle, and only there: Flash gets the visitor's own keys alone.
 
 import { page } from './config';
 import type { RufflePlayer } from './player';
@@ -64,7 +64,17 @@ const isPlayersCanvas = (node: EventTarget) =>
 export function hearMadeKeys(players: () => RufflePlayer[]): void {
   /** The player that was last clicked or focused. */
   let lastPlayer: RufflePlayer | null = null;
-  document.addEventListener('pointerdown', (e) => (lastPlayer = playerOf(e) ?? null), true);
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      lastPlayer = playerOf(e) ?? null;
+      // the browser gives the focus for the visitor's clicks only
+      if (lastPlayer && !e.isTrusted && page.usesRuffle) {
+        lastPlayer.focus();
+      }
+    },
+    true,
+  );
   document.addEventListener(
     'focusin',
     (e) => (lastPlayer = playerOf(e) ?? (e.isTrusted ? null : lastPlayer)),

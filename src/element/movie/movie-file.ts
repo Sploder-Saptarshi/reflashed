@@ -4,7 +4,7 @@ import { finalAddress } from '../../common/final-address';
 import { extension } from '../options/config';
 import type { ReflashedPlayer } from '../player-element';
 import type { Download } from '../runtime';
-import { movieName, readBody, request, rewriteAddress } from './request';
+import { movieName, readBody, request, rewriteAddress, shownAddress } from './request';
 
 /** The bytes of a movie; `url`: where they came from (loaderInfo.url, the SharedObjects' folder). */
 export interface MovieBytes {
@@ -48,9 +48,10 @@ export class MovieFile {
   /** Gets the bytes, unless the page gave them. */
   async download(progress: Download, onProgress: () => void): Promise<Uint8Array> {
     if (!this.bytes) {
-      const address = rewriteAddress(this.player, this.url!);
+      this.url = shownAddress(this.player, this.url!);
+      const address = rewriteAddress(this.player, this.url);
       const response = await this.request(address);
-      this.url = finalAddress(this.url!, address, response.url);
+      this.url = finalAddress(this.url, address, response.url);
       this.bytes = await readBody(response, progress, onProgress);
       this.again = this.canLoadAgain() ? rewriteAddress(this.player, this.url) : null;
     }

@@ -17,7 +17,9 @@ One script tag is enough:
 ```
 
 It replaces every Flash `<object>` and `<embed>` on the page, including any that a script such as SWFObject adds later.
-If the visitor's browser still has the real Flash Player, Reflashed stays out of the way.
+If the visitor's browser still has the real Flash Player, Reflashed stays out of the way. Frames of your own site get
+the script too, with the same options. A page in a frame that should be left alone says so with
+`<html data-reflashed-optout>`.
 
 To host it yourself, unzip [reflashed-selfhost.zip](https://reflashed.pages.dev/downloads/reflashed-selfhost.zip) on
 your server (or build the site with `npm run build:site`) and point the tag at its `reflashed.js`:
@@ -133,6 +135,7 @@ promise. Whatever you set, the browser asks its own question as well. Browsers o
 | ---------------- | -------- | ----------------------------------------------------------------------------------------- |
 | `baseUrl`        | the page | What a movie's relative addresses are relative to                                         |
 | `urlRewrites`    | none     | Replacements for the addresses a movie asks for                                           |
+| `showRewrites`   | `false`  | The movie sees the replaced addresses, and the links it opens are replaced too            |
 | `upgradeToHttps` | `true`   | On an `https:` page, load `http:` addresses over https                                    |
 | `fetch`          | none     | A function like the browser's `fetch(url, init)`, to add headers or a cache, for instance |
 | `socketProxy`    | none     | Address of a WebSocket proxy for sockets and RTMP                                         |
@@ -229,19 +232,24 @@ player you remove from the page leaves the list, and returns to it if you put it
 ## The plug-in's own methods
 
 A page written for the Flash plug-in can keep calling it. The replaced `<object>` or `<embed>` keeps its `id` and
-`name`, and once the movie runs it has the plug-in's methods:
+`name`, and scripts find it as they did the plug-in's: by its id, as `document.name` or `window.name`, in
+`document.embeds` and with `getElementsByTagName('embed')`. It has the plug-in's methods:
 
-`GetVariable`, `SetVariable`, `GotoFrame`, `IsPlaying`, `LoadMovie`, `Pan`, `PercentLoaded`, `Play`, `Rewind`,
-`SetZoomRect`, `StopPlay`, `TotalFrames`, `Zoom`, `TCallFrame`, `TCallLabel`, `TCurrentFrame`, `TCurrentLabel`,
-`TGetProperty`, `TGetPropertyAsNumber`, `TGotoFrame`, `TGotoLabel`, `TPlay`, `TSetProperty`, `TStopPlay`
+`GetVariable`, `SetVariable`, `Back`, `CallFunction`, `CurrentFrame`, `Forward`, `GotoFrame`, `IsPlaying`, `LoadMovie`,
+`Pan`, `PercentLoaded`, `Play`, `Rewind`, `SetZoomRect`, `StopPlay`, `TotalFrames`, `Zoom`, `TCallFrame`, `TCallLabel`,
+`TCurrentFrame`, `TCurrentLabel`, `TGetProperty`, `TGetPropertyAsNumber`, `TGotoFrame`, `TGotoLabel`, `TPlay`,
+`TSetProperty`, `TStopPlay`
 
 As in Flash, `GetVariable` and `SetVariable` only reach ActionScript 1 and 2 variables. Use ExternalInterface for
 ActionScript 3.
 
-Calls made before the movie is there are lost, which was also true of the plug-in. Wait until `PercentLoaded()`
-returns 100.
+You can call them as soon as the element is on the page. `SetVariable` then sets the variable before the movie's first
+frame, and the other calls wait until the movie is there. Methods that return something about the movie have nothing to
+say until then: `TotalFrames()` is 0, and so is `PercentLoaded()`, except that it says 100 for a movie that has loaded
+and waits for a click.
 
-When the movie calls `fscommand`, the page's function `<id>_DoFSCommand(command, args)` is called.
+When the movie calls `fscommand`, the page's function `<name>_DoFSCommand(command, args)` is called, or
+`<id>_DoFSCommand` if there is none.
 
 ## Global Settings
 

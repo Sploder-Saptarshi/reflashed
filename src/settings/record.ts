@@ -2,6 +2,7 @@
 // "settings" SharedObject, and each of `domains` the "<domain>/settings" one of the site a movie came from.
 
 import type { ReflashedConfig } from './config';
+import { toJSON } from '../common/to-json';
 
 const KEY = 'reflashed.settings:' + location.origin;
 
@@ -68,7 +69,7 @@ export function readRecord(): SettingsRecord {
 
 export function saveRecord(record: SettingsRecord): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(record));
+    localStorage.setItem(KEY, toJSON(record));
   } catch {
     // private browsing
   }

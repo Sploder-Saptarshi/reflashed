@@ -69,6 +69,7 @@ export function listenToPointer(
   const clicks = createClickCounter();
   const pressed = new Set<number>();
   let isOver = false;
+  let lastMove: PointerEvent | null = null;
 
   // The movie hears once that the mouse left (Event.MOUSE_LEAVE), also in the middle of a drag, whose moves go on out
   // there. A lifted finger does not leave.
@@ -116,6 +117,7 @@ export function listenToPointer(
       return;
     }
 
+    lastMove = e;
     const { x, y, isInside } = stage.locate(e);
     input.mouse(MouseEventType.Move, x, y, e.buttons);
     if (isInside) {
@@ -156,7 +158,8 @@ export function listenToPointer(
     lines -= e.deltaY * LINES[e.deltaMode];
     const whole = Math.trunc(lines);
     if (whole) {
-      const { x, y } = stage.locate(e);
+      // an event that a script made often says no place: then the mouse is where it was
+      const { x, y } = stage.locate(e.isTrusted || e.clientX || e.clientY ? e : (lastMove ?? e));
       lines -= whole;
       input.mouse(MouseEventType.Move, x, y, e.buttons);
       input.mouse(MouseEventType.Wheel, x, y, whole);

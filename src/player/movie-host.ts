@@ -66,7 +66,7 @@ function createFsCommand(player: FlashPlayer, { onFSCommand, objectId }: PlayerO
     }
 
     setTimeout(() => {
-      const listener = onFSCommand ?? pageFsCommand(objectId);
+      const listener = onFSCommand ?? pageFsCommand([objectId]);
       if (typeof listener === 'function') {
         (listener as NonNullable<PlayerOptions['onFSCommand']>)(command, args);
       }
@@ -140,6 +140,7 @@ export function createMovieHost(
   };
 
   const { swfAgain } = options;
+  const open = options.openURL ?? (options.confirmURL ? openWhenConfirmed : openAddress);
   return createHost({
     ...options,
     ...visitorsChoices(player, options, swfUrl, settings),
@@ -162,7 +163,7 @@ export function createMovieHost(
 
     eiTarget: options.eiTarget ?? player,
     pageParam: (which) => parameters()[which] ?? '',
-    openURL: options.openURL ?? (options.confirmURL ? openWhenConfirmed : openAddress),
+    openURL: (url, ...rest) => open(options.replaceUrl?.(url) ?? url, ...rest),
     fscommand: createFsCommand(player, options),
 
     store: options.store === undefined ? localStorageOrNull() : options.store,

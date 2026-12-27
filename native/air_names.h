@@ -430,6 +430,12 @@
 // DisplayList::Zoom(int)
 #define DisplayList_Zoom _ZN11DisplayList4ZoomEi
 
+// ExceptionFrame::beginCatch()
+#define ExceptionFrame_beginCatch _ZN7avmplus14ExceptionFrame10beginCatchEv
+// ExceptionFrame::beginTry(AvmCore*)
+#define ExceptionFrame_beginTry _ZN7avmplus14ExceptionFrame8beginTryEPNS_7AvmCoreE
+// ExceptionFrame::endTry()
+#define ExceptionFrame_endTry _ZN7avmplus14ExceptionFrame6endTryEv
 // FillRect(Canvas*, SRECT const&, int)
 #define FillRect _Z8FillRectP6CanvasRK5SRECTi
 // EDevice::FillRect(int, int, int, int, SRGB)

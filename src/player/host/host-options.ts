@@ -33,6 +33,7 @@ type FromPlayer = Pick<
   | 'lcTrace'
   | 'log'
   | 'objectId'
+  | 'replaceUrl'
   | 'rewriteUrl'
   | 'scriptStuck'
   | 'socketProxy'

@@ -46,7 +46,7 @@ const listExtensions = (gl: WebGL2RenderingContext): string => {
 /** glGetIntegerv's and glGetFloatv's kinds of answers. */
 const toNumbers = (value: unknown): number[] =>
   ArrayBuffer.isView(value) || Array.isArray(value)
-    ? Array.from(value as unknown as ArrayLike<number>)
+    ? [...(value as unknown as Iterable<number>)]
     : [Number(value) || 0];
 
 export function createQueryCalls({ gl, memory, getError }: GLContext, looksForErrors: boolean): GLCalls {

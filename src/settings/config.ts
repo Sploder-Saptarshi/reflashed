@@ -35,6 +35,8 @@ export interface ReflashedConfig {
   /** ActionScript Workers. */
   workers: boolean;
   urlRewrites: UrlRewrite[] | ((url: string) => string | null | undefined) | null;
+  /** As with Ruffle's rules: the movie sees the new addresses, and links get them too. */
+  showRewrites: boolean;
   /** http: addresses over https: on an https: page, whose browser refuses them otherwise. */
   upgradeToHttps: boolean;
   /** Device fonts: { 'Font name': 'address of a TrueType file' }. */

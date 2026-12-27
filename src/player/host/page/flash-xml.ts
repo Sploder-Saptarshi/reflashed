@@ -130,7 +130,7 @@ export function parseFlashXml(source: string): XmlNode | null {
     }
 
     while (position < source.length) {
-      if (source.startsWith('</', position)) {
+      if (source.slice(position, position + 2) === '</') {
         position = source.indexOf('>', position) + 1;
         return node;
       }

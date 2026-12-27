@@ -34,6 +34,8 @@ export class ElementSize {
   private _keepsRatio = false;
   private _swf: SwfHeader | null = null;
   private _hasBackground = true;
+  /** The page's for its movie, instead of black. */
+  private _color = '';
   private _setStyles?: (css: string) => void;
 
   constructor(
@@ -102,6 +104,11 @@ export class ElementSize {
     this._setOwn();
   }
 
+  setColor(color: string): void {
+    this._color = color;
+    this._setOwn();
+  }
+
   /** Measures again, and tells the player if something changed. */
   fit(): void {
     const view = this._measure();
@@ -135,7 +142,8 @@ export class ElementSize {
       const size = this._page[axis] || (this._own[axis] && `${this._own[axis]}px`);
       return size && `${axis}:${size}`;
     };
-    const rules = [rule('width'), rule('height'), !this._hasBackground && 'background:none'];
+    const background = this._color || (!this._hasBackground && 'none');
+    const rules = [rule('width'), rule('height'), background && `background:${background}`];
 
     this._setStyles ??= addStyles(this._element.shadowRoot!, '');
     this._setStyles(`:host{${rules.filter(Boolean).join(';')}}`);

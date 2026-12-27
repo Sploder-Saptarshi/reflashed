@@ -55,7 +55,7 @@ function listenToVisitor(
   const isCovered = () => {
     const root = canvas.getRootNode() as Partial<Document | ShadowRoot>;
     const panel = (root.getElementById ? (root as Document) : document).getElementById(WINDOW_HOST_ID);
-    return !!panel && !(options.keys instanceof Node && panel.contains(options.keys));
+    return !!panel && !(options.keys && 'nodeType' in options.keys && panel.contains(options.keys as Node));
   };
 
   const keyboard = createKeyboard(
@@ -147,6 +147,7 @@ function bootMovie(player: FlashPlayer, host: FlashHost, log: (text: string) => 
 function createFrames(
   player: FlashPlayer,
   host: FlashHost,
+  stage: Stage,
   log: (text: string) => void,
   pollGamepad: (() => void) | undefined,
   printer: Printer,
@@ -154,6 +155,7 @@ function createFrames(
 ): FrameLoop {
   const options = player.startOpts;
   const isRunning = runs(player);
+  let isMovieThere = false;
 
   const onError = (error: Error) => {
     if (!isRunning()) {
@@ -180,9 +182,14 @@ function createFrames(
           player.exports.reflashed_page_rate(Number(options.frameRate));
         }
 
+        isMovieThere ||= options.onMovie?.() ?? true;
         pollGamepad?.();
       },
       onFrame: (isVisible) => {
+        if (stage.isRescaled()) {
+          player.resize();
+        }
+
         player.frames++;
         if (!isVisible) {
           return;
@@ -216,10 +223,14 @@ function addPageMethods(
   frameLoop: FrameLoop,
   release: () => void,
 ) {
-  player.resize = () => host.input.resize(...stage.place());
+  player.resize = () => {
+    host.input.resize(...stage.place());
+    player.dpr = stage.scale;
+  };
   player.setVolume = host.setVolume;
   player.cmd = (name, argument) => host.commands.run(name, argument);
   player.call = host.commands.callMethod;
+  player.callFunction = host.callFunction;
   player.press = press;
 
   player.pause = () => {
@@ -300,7 +311,7 @@ export async function start(
     throw e;
   }
 
-  const frameLoop = createFrames(player, host, log, visitor.pollGamepad, printer, cleanup);
+  const frameLoop = createFrames(player, host, stage, log, visitor.pollGamepad, printer, cleanup);
   addPageMethods(player, host, stage, visitor.keyboard.press, frameLoop, release);
   frameLoop.start();
   return player;

@@ -23,7 +23,7 @@ const initialRatio = window.devicePixelRatio || 1;
 /** The entry of `list` nearest to `value`, or null when none is within the tolerance. */
 function nearest(value: number, list: number[]): number | null {
   const off = (x: number) => Math.abs(value / x - 1);
-  const best = list.reduce((a, b) => (off(b) < off(a) ? b : a));
+  const best = [...list].sort((a, b) => off(a) - off(b))[0];
 
   return off(best) <= TOLERANCE ? best : null;
 }

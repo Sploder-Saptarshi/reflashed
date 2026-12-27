@@ -5,6 +5,7 @@
 import type { ReflashedPlayer } from '../../element/player-element';
 import { FRAME_OPTIONS, type FrameRequest } from '../frame-request';
 import { ask, askNow, connected } from './bridge-client';
+import { toJSON } from '../../common/to-json';
 
 const NativeModule = WebAssembly.Module;
 
@@ -92,6 +93,6 @@ export async function makeFrame(player: ReflashedPlayer, url: string): Promise<H
   const frame = document.createElement('iframe');
   frame.allow = 'autoplay; fullscreen; camera; microphone';
   frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
-  frame.src = await ask('page', { hash: JSON.stringify(request) });
+  frame.src = await ask('page', { hash: toJSON(request) });
   return frame;
 }

@@ -20,8 +20,8 @@ export function request(player: ReflashedPlayer, url: string): Promise<Response>
   return extension ? extension.fetch(url) : fetch(url);
 }
 
-/** Where a request really goes: the options `urlRewrites` and `upgradeToHttps`. */
-export function rewriteAddress(player: ReflashedPlayer, url: string): string {
+/** The address after the option `urlRewrites`. */
+function rewrite(player: ReflashedPlayer, url: string): string {
   const rewrites = player.option('urlRewrites');
   if (typeof rewrites === 'function') {
     url = rewrites(url) || url;
@@ -31,6 +31,29 @@ export function rewriteAddress(player: ReflashedPlayer, url: string): string {
     if (rule) {
       url = url.replace(rule[0], rule[1]);
     }
+  }
+
+  return url;
+}
+
+/** What a movie gets for an address that it asks for or links to, where it is to see the page's rewriting. */
+export function shownAddress(player: ReflashedPlayer, url: string): string {
+  if (!player.option('urlRewrites') || !player.option('showRewrites')) {
+    return url;
+  }
+
+  try {
+    const base = new URL(player.option('baseUrl') || '', document.baseURI).href;
+    return new URL(rewrite(player, new URL(url, base).href), base).href;
+  } catch {
+    return url; // not an address
+  }
+}
+
+/** Where a request really goes: the options `urlRewrites` and `upgradeToHttps`. */
+export function rewriteAddress(player: ReflashedPlayer, url: string): string {
+  if (!player.option('showRewrites')) {
+    url = rewrite(player, url);
   }
 
   const upgrade =

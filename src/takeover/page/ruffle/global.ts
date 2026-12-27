@@ -16,7 +16,12 @@ const source = {
   options: {},
 };
 
-const pickSource = () => source;
+/** The page asks for Ruffle. */
+const pickSource = () => {
+  page.usesRuffle = true;
+  return source;
+};
+
 const sources = { extension: source };
 Object.defineProperty(sources, 'local', { get: pickSource, set() {}, enumerable: false });
 
@@ -37,6 +42,7 @@ const standIn = {
   init() {},
   superseded() {},
   get config() {
+    page.usesRuffle = true;
     return page.config;
   },
   set config(config: RuffleConfig) {

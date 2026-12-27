@@ -6,6 +6,7 @@ import { downloadedPart } from './start-screen';
 /** What the screens call a movie: never by its file's name. */
 export const MOVIE_LABEL = 'Flash movie';
 
+/** 'wait': all is in, but another movie is starting. */
 export type LoadingStage = '' | 'wait' | 'player' | 'start';
 
 export interface Loading {
@@ -23,7 +24,7 @@ export function advance(load: Loading): void {
   // with the player at hand the movie's download is all there is; else the player is the larger one
   const fraction = isPlayerLocal()
     ? downloadedPart(movie)
-    : stage === 'start'
+    : stage === 'start' || stage === 'wait'
       ? 0.9
       : 0.3 * downloadedPart(movie) + 0.55 * downloadedPart(wasmDownload);
   load.fraction = Math.max(load.fraction, fraction);

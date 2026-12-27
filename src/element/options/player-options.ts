@@ -2,7 +2,7 @@
 
 import { pageFsCommand } from '../../common/fs-command';
 import type { PlayerOptions, PrivacyAnswer } from '../../player/options';
-import { rewriteAddress } from '../movie/request';
+import { rewriteAddress, shownAddress } from '../movie/request';
 import type { ReflashedPlayer } from '../player-element';
 import { config, extension, type ReflashedConfig } from './config';
 
@@ -29,6 +29,7 @@ export function playerOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
     baseUrl: player.option('baseUrl') || document.baseURI,
     volume: player.volume,
     onFSCommand: (command, args) => fsCommand(player, command, args),
+    replaceUrl: (url) => shownAddress(player, url),
     rewriteUrl: (url) => rewriteAddress(player, url),
   };
 
@@ -78,14 +79,14 @@ export function playerOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
 function htmlOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
   const { params } = player;
   return {
-    flashVars: params.flashvars || '',
+    flashVars: () => [params.flashvars, player._earlyVariables()].filter(Boolean).join('&'),
     allowScriptAccess: params.allowscriptaccess,
     allowNetworking: params.allownetworking,
     allowFullScreen: params.allowfullscreen,
     allowFullScreenInteractive: params.allowfullscreeninteractive,
     quality: params.quality ? String(params.quality).toLowerCase() : undefined,
     params: {
-      scale: params.scale,
+      scale: params.scale?.trim().toLowerCase() || undefined,
       salign: params.salign,
       bgcolor: params.bgcolor,
       menu: params.menu,
@@ -229,7 +230,7 @@ function scriptLimit(player: ReflashedPlayer, seconds?: number): (() => boolean)
 
 /** fscommand(): the player's onFSCommand, Ruffle's listeners and the page's <id>_DoFSCommand. */
 function fsCommand(player: ReflashedPlayer, command: string, args: string): void {
-  const pageFunction = pageFsCommand(player.id || player.getAttribute('name'));
+  const pageFunction = pageFsCommand([player.getAttribute('name'), player.id]);
 
   for (const listener of [player.onFSCommand, ...(player._fs ?? []), pageFunction]) {
     if (typeof listener === 'function') {

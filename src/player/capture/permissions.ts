@@ -4,6 +4,7 @@ import { CAMERA, KINDS, type Kind, MICROPHONE } from './devices';
 import type { Sources } from './sources';
 import { type CaptureState, isRefusal } from './state';
 import { getUserMedia, KEEP_GIVEN, type Tracks } from './tracks';
+import { sum } from '../../common/sum';
 
 export const BOTH = CAMERA | MICROPHONE;
 
@@ -43,7 +44,7 @@ export function createPermissions(
       return;
     }
 
-    const wantedBits = wanted.reduce((sum, kind) => sum | kind, 0);
+    const wantedBits = sum(wanted);
     prompting |= wantedBits;
     try {
       const stream = await getUserMedia(sources.promptConstraints(wantedBits));

@@ -10,13 +10,22 @@ are empty. `platform/page/external_interface.c` supplies it.
 
 CallOut and EvalJS go to the page (`src/player/host/`), which takes a dotted name or an expression, in Flash's XML
 format. AddCallback defines `player.name(...)`. That calls `reflashed_ei_callin(xml)`, which reaches
-`ExternalInterfaceGlobalData::CallIn` inside the player. `objectID` is the canvas's id, or the option `objectId`.
+`ExternalInterfaceGlobalData::CallIn` inside the player. `objectID` is the element's `name`, as with the plug-in, and
+only without one its `id`.
+
+**A callback that throws** used to unwind past our code with nothing to catch it, and the next call hung the page.
+`do_callin` now holds avmplus's own TRY. The page gets the plug-in's `Error calling method on NPObject!`.
 
 ## The plug-in's JavaScript methods and HTML parameters
 
 GetVariable, SetVariable, TGotoLabel and the rest go through `reflashed_page_call`. [API.md](../API.md) describes them.
-The engine runs for some frames before it has a main movie, and a call does nothing then. PercentLoaded used to say 100
-during that time, so a page that waited for it, as pages did for the plug-in, could still lose its call.
+We compared them with Adobe's plug-in, 32.0.0.465, in Pale Moon on Linux. It still plays movies from a site that its
+`mms.cfg` allows (`EnableAllowList`, `AllowListUrlPattern`).
+
+**Early calls.** The plug-in was there as soon as its element was, and pages call SetVariable in the next `<script>`.
+The movie then has the variable in its first frame. Our player has to load first, so `flash-api.ts` keeps such calls.
+Variables of the main timeline join the FlashVars; everything else runs once the movie has frames. An ActionScript 3
+movie's variables don't join them, because it would see them in `loaderInfo.parameters`.
 
 The HTML parameters (`platform/page/page_parameters.c`) scale, salign, bgcolor, menu, wmode, quality, base, play and
 loop are set before the movie's first frame. The page's `bgcolor` beats the movie's (`DisplayList::SetBackgroundColor`).
@@ -27,11 +36,12 @@ cleared with the movie's colour unless the view's render mode is 5, a transparen
 
 **Relative addresses** are resolved against the page, as the browser plug-in did, and `base` changes that. NetStream
 stays relative to the movie. In AIR, slot 98 of the virtual table (ResolveURL) is the one iOS uses, and slot 100
-(ResolveURL2) is the page's. This follows Adobe's documentation and Ruffle. We had no browser with the plug-in to
-compare with.
+(ResolveURL2) is the page's. This follows Adobe's documentation and Ruffle.
 
 **FlashVars** (`platform/page/flash_vars.c`) are never cut. Adobe's documentation mentions 64 KB, but that is about what
-browsers allow in attributes. The player's own code copies the string at any length.
+browsers allow in attributes. The player's own code copies the string at any length. A variable that is also in the
+movie's address (`movie.swf?a=1`) has the value from the FlashVars. The player reads the address itself; when we added
+its variables to the FlashVars as well, the address won.
 
 ## LocalConnection
 
@@ -68,7 +78,9 @@ SecurityDecisionCallout, and SharedObjects would move to a different folder.
 
 **After a redirect**, `loaderInfo.url` is the final address, for the main movie too, and HTTPStatusEvent says
 `redirected=true`, as in Flash Player 32's projector. A main movie's SharedObjects therefore belong to the site it was
-redirected to. What the page's `urlRewrites` do stays hidden from the movie (`src/common/final-address.ts`).
+redirected to. What the page's `urlRewrites` do stays hidden from the movie (`src/common/final-address.ts`), unless
+`showRewrites` is on, as it is for Ruffle's `urlRewriteRules`. Those also apply to links, and a query that they add
+becomes the loaded movie's parameters.
 
 **A file that the visitor opens** has the address `file:///<name>` and the sandbox `localTrusted`, as in Adobe's
 projector. Some games, such as SonicSpindrift.swf, stop when they are neither on their own site nor a local file. The
@@ -162,7 +174,7 @@ now, which anything the page says beats, at any time. With Newgrounds' own loade
 ## Ruffle's options
 
 These options of Ruffle 0.8 work: `forceScale`, `letterbox`, `frameRate`, `playerVersion`, `maxExecutionDuration`,
-`scrollingBehavior`, `gamepadButtonMapping`, `urlRewriteRules` with exact addresses, `fontSources`, `defaultFonts`,
+`scrollingBehavior`, `gamepadButtonMapping`, `urlRewriteRules`, `fontSources`, `defaultFonts`,
 `backgroundExecutionMode`, `fullScreenAspectRatio`, defaults in `loadedConfig`, and keys that a page makes itself
 (on-screen buttons). Our own player has options for the same things ([API.md](../API.md)). `forceScale` has no
 equivalent in Flash, where Super Mario 63 on Newgrounds would be just as small.
@@ -184,7 +196,7 @@ and the movie never hears back. That happened about once in 60 dialogs.
 
 `platform/page/full_screen.c` handles `allowFullScreen` and `allowFullScreenInteractive`, `fullScreenSourceRect` and
 Escape. It needs a click or key within the time Flash allows. Clipboard writes and pop-ups have the same rule. fscommand
-goes to the page (`onFSCommand`, `<id>_DoFSCommand`).
+goes to the page (`onFSCommand`, `<name>_DoFSCommand`, `<id>_DoFSCommand`).
 
 ## Sockets
 

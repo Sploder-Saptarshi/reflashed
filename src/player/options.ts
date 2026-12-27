@@ -60,7 +60,10 @@ export interface PlayerOptions {
   /** The file's name (default: from swfUrl). */
   name?: string;
   params?: MovieParams;
-  flashVars?: string;
+  /** A function is asked when the movie takes them, before its first frame. */
+  flashVars?: string | (() => string);
+  /** Asked before each turn until it says true: whether the movie is there. */
+  onMovie?: () => boolean;
   quality?: string;
   /** What relative addresses in the movie are relative to (default: the movie's own). */
   baseUrl?: string;
@@ -131,6 +134,8 @@ export interface PlayerOptions {
   /** Ask before a movie opens a link. */
   confirmURL?: boolean;
   onFSCommand?: (command: string, args: string) => void;
+  /** Another address for a load or a link, which the movie sees. */
+  replaceUrl?: (url: string) => string;
   /** Where a load really goes; the movie sees the address it asked for. */
   rewriteUrl?: (url: string) => string;
   fetch?: Fetch;
@@ -208,6 +213,8 @@ export interface FlashPlayer {
   setVolume(volume: number): void;
   /** One of the plug-in's own methods (native/platform/page/page_methods.c). */
   call(op: number, args?: PageCall): unknown;
+  /** The plug-in's CallFunction(): ExternalInterface's request, as XML. */
+  callFunction(xml: string): string | undefined;
   /** A command of the context menu. */
   cmd(name: CommandName | number, argument?: string | number): number;
   /** A key that no keyboard sent, by its name (KeyboardEvent.key) or Flash's key code. */

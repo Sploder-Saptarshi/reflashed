@@ -47,6 +47,7 @@
 - (void)setHidden:(BOOL)hidden;
 - (void)layoutSubviews;
 - (void)resizeSubviewsFrom:(CGSize)old;
+- (void)rescaleTo:(CGFloat)scale;
 @end
 
 @interface UIWindow : UIView {

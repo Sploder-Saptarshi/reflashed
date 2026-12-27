@@ -1,6 +1,7 @@
 // The outlines of TrueType glyphs, as canvas paths in font units.
 
 import { listOf } from '../../common/list-of';
+import { sum } from '../../common/sum';
 
 /** A font's tables by their tags. */
 export type TableMap = Map<number, Uint8Array>;
@@ -37,7 +38,7 @@ const HAS_XY_SCALE = 0x40;
 const HAS_2X2 = 0x80;
 
 /** A table's tag: its four letters. */
-const tag = (name: string) => [...name].reduce((value, letter) => value * 256 + letter.charCodeAt(0), 0);
+const tag = (name: string) => sum([...name].map((letter, i) => letter.charCodeAt(0) * 256 ** (3 - i)));
 
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 

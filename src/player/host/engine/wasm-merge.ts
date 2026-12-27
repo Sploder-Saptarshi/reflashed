@@ -3,6 +3,7 @@
 // functions' bodies go in as they are.
 
 import { encodeText } from '../../../common/wasm-memory';
+import { sum } from '../../../common/sum';
 
 const HEADER = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
 const Section = { Type: 1, Import: 2, Function: 3, Export: 7, Code: 10 } as const;
@@ -44,7 +45,7 @@ function readSections(module: Uint8Array): Record<number, Uint8Array> {
   return sections;
 }
 
-const sizeOf = (parts: Bytes[]) => parts.reduce((sum, part) => sum + part.length, 0);
+const sizeOf = (parts: Bytes[]) => sum(parts.map((part) => part.length));
 
 function concatenate(parts: Bytes[]): Uint8Array<ArrayBuffer> {
   const all = new Uint8Array(sizeOf(parts));
@@ -64,9 +65,7 @@ export function mergeModules(modules: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const count = encodeNumber(modules.length);
 
   // each one's types are the first of the longest list's
-  const types = sections
-    .map((own) => own[Section.Type])
-    .reduce((longest, own) => (own.length > longest.length ? own : longest));
+  const [types] = sections.map((own) => own[Section.Type]).sort((a, b) => b.length - a.length);
 
   // each list begins with its length: 1, a byte
   const withoutCount = (id: number) => sections.map((own) => own[id].subarray(1));

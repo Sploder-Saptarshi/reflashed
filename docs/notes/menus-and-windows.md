@@ -246,14 +246,15 @@ in `screen/art/` is by Lily (ZesCrew2): a glass orb in a ring over a dark tint.
 
 The orb fills with water as the download comes in. The numbers are real: the movie's bytes are 30%, the player's 55%,
 and starting it 15%, in one step, because browsers don't say how far they are with compiling. The text gives name, size
-and speed, or "Waiting for another movie" when players start one after another.
+and speed, or "Waiting for another movie": players start one after another, because each needs hundreds of MB while it
+does.
 
 - The player's bytes are counted on `response.clone()`, so Chrome still fills its cache of compiled code. A compressed
   answer doesn't tell its real length, so `scripts/bundle.ts` writes it into `WASM_BYTES`.
 - In the extension the player is on disk (`isPlayerLocal`), so the water stands for the movie alone. The userscript
   downloads the player, as a website does (`ExtensionHost.remote`).
 - When the start begins, the water is drawn full and the start waits 0.5 s (`FILL_MS`). If everything is at hand, as in
-  the extension, the screen would otherwise go with the glass half full.
+  the extension, the screen would otherwise go with the glass half full. Another movie may start during that wait.
 - The screen goes without a fade once the movie has drawn its first frame. That frame can block the page for a second
   (sploder.net/make/plat.php). A fade that began earlier would be interrupted, and the screen could come back after it.
 - A movie that starts by itself loads at the same time as the player.

@@ -32,7 +32,7 @@ let pictures: Promise<boolean> | null = null;
 /** Whether the page lets data: pictures load (the ticks, the X, a list's arrow in the style sheets). */
 function picturesAllowed(): Promise<boolean> {
   pictures ??= new Promise((resolve) => {
-    const image = new Image();
+    const image = document.createElement('img');
     image.onload = () => resolve(true);
     image.onerror = () => resolve(false);
     image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';

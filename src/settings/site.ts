@@ -3,6 +3,7 @@
 import { SHARED_OBJECT_PREFIX, SHARED_OBJECTS } from '../common/storage-keys';
 import type { PrivacyAnswer } from '../player/options';
 import { domainSettings, domainsWithSettings, forgetDomain, Limit } from './record';
+import { sum } from '../common/sum';
 
 const toUrl = (url?: string): URL | null => {
   try {
@@ -89,7 +90,7 @@ export function used(host: string): [bytes: number, files: number] {
     .filter(([key]) => isSharedObject(key))
     .map(([key]) => ((localStorage.getItem(key)?.length ?? 0) * 3) / 4);
 
-  return [sizes.reduce((sum, size) => sum + size, 0), sizes.length];
+  return [sum(sizes), sizes.length];
 }
 
 export const clear = (host: string) => filesOf(host).forEach(([key]) => localStorage.removeItem(key));

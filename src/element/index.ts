@@ -7,7 +7,9 @@
 // the tag, or belong to one player: docs/API.md.
 
 import { version } from '../../package.json';
-import { config, initConfig, Reflashed, TAG } from './options/config';
+import { config, extension, initConfig, Reflashed, TAG } from './options/config';
+import { watchFrames } from './page/frames';
+import { patchCollections } from './page/lookups';
 import { scan, watchPage } from './page/page-content';
 import { hasRealFlash, spoofPlugin } from './page/plugin';
 import { definePlayer, type ReflashedPlayer } from './player-element';
@@ -39,7 +41,11 @@ if (!Reflashed.__loaded) {
       spoofPlugin();
     }
 
+    patchCollections();
     watchPage();
+    if (!extension) {
+      watchFrames();
+    }
   }
 }
 

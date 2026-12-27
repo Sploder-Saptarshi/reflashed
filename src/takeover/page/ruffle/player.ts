@@ -188,10 +188,60 @@ const makeMethods = (ownPlay: () => Promise<ReflashedPlayer>) =>
     },
   }) satisfies Methods & ThisType<RufflePlayer>;
 
+/** As Ruffle reads a yes or no: any other word is no answer. */
+const YES_NO: Record<string, boolean> = { true: true, false: false };
+const yesNo = (text = '') => YES_NO[text.toLowerCase()];
+
+/** The configuration of a movie that is in the page's markup: Ruffle has it from the parameters. */
+function markupConfig({ swfUrl, original, params, _given }: RufflePlayer): RuffleConfig | null {
+  if (!swfUrl || !original) {
+    return null;
+  }
+
+  const config: RuffleConfig = { ...DEFAULTS, ...page.config, url: swfUrl };
+  const { allowscriptaccess, menu, allowfullscreen, flashvars, bgcolor, ...others } = _given ?? params;
+  const { allownetworking, base, quality, salign, scale, wmode } = others;
+  const given: RuffleConfig = {
+    allowNetworking: allownetworking,
+    allowScriptAccess:
+      allowscriptaccess &&
+      (lower(allowscriptaccess) === 'always' ||
+        (lower(allowscriptaccess) !== 'never' && new URL(swfUrl).origin === location.origin)),
+    backgroundColor: bgcolor,
+    base,
+    menu: yesNo(menu),
+    allowFullscreen: yesNo(allowfullscreen),
+    parameters: flashvars,
+    quality,
+    salign,
+    scale,
+    wmode,
+  };
+  for (const [name, value] of Object.entries(given)) {
+    if (value !== undefined) {
+      config[name] = value;
+    }
+  }
+
+  return config;
+}
+
+/** The header's fields that Ruffle has. */
+const METADATA = [
+  'width',
+  'height',
+  'frameRate',
+  'numFrames',
+  'swfVersion',
+  'backgroundColor',
+  'isActionScript3',
+  'uncompressedLength',
+] as const;
+
 const READ_ONLY: Record<string, (player: RufflePlayer) => unknown> = {
   fullscreenEnabled: () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled),
   isFullscreen: (player) => fullscreenElement() === (player as unknown as Element),
-  loadedConfig: (player) => player._loaded || null,
+  loadedConfig: (player) => player._loaded || markupConfig(player),
   suspended: (player) => !player.isPlaying,
 };
 
@@ -213,6 +263,23 @@ const traceObserver: PropertyDescriptor & ThisType<RufflePlayer> = {
   },
 };
 
+/**
+ * A member that Flash's <object> or <embed> does not have. A page that knows nothing of Ruffle does not see it on the
+ * player in their place: many wait for a function of the movie to be there.
+ */
+const onlyWithRuffle = (
+  name: string,
+  read: (player: RufflePlayer) => unknown,
+): PropertyDescriptor & ThisType<RufflePlayer> => ({
+  configurable: true,
+  get() {
+    return page.usesRuffle || !this.original ? read(this) : undefined;
+  },
+  set(value: unknown) {
+    Object.defineProperty(this, name, { value, configurable: true, enumerable: true, writable: true });
+  },
+});
+
 /** Puts them on our element; reflashed.js calls this before it defines it. */
 export function addRuffleMethods(Player: typeof ReflashedPlayer): void {
   const members: PropertyDescriptorMap & ThisType<RufflePlayer> = {
@@ -221,6 +288,7 @@ export function addRuffleMethods(Player: typeof ReflashedPlayer): void {
       configurable: true,
       writable: true,
       value(this: RufflePlayer, version = 1) {
+        page.usesRuffle = true;
         if (version !== 1) {
           throw new Error(`Version ${version} not supported.`);
         }
@@ -230,17 +298,15 @@ export function addRuffleMethods(Player: typeof ReflashedPlayer): void {
     },
   };
 
-  for (const [name, value] of Object.entries(makeMethods(Player.prototype.play))) {
-    members[name] = { value, configurable: true, writable: true };
+  const { play, ...methods } = makeMethods(Player.prototype.play);
+  members.play = { value: play, configurable: true, writable: true };
+
+  for (const [name, method] of Object.entries(methods)) {
+    members[name] = onlyWithRuffle(name, () => method);
   }
 
   for (const [name, read] of Object.entries(READ_ONLY)) {
-    members[name] = {
-      configurable: true,
-      get() {
-        return read(this as unknown as RufflePlayer);
-      },
-    };
+    members[name] = onlyWithRuffle(name, read);
   }
 
   Object.defineProperties(Player.prototype, members);
@@ -256,14 +322,7 @@ const API_METHODS = [
   'callExternalInterface',
 ];
 
-const API_PROPERTIES = [
-  'volume',
-  'metadata',
-  'config',
-  'isPlaying',
-  'traceObserver',
-  ...Object.keys(READ_ONLY),
-];
+const API_PROPERTIES = ['volume', 'config', 'isPlaying', 'traceObserver', ...Object.keys(READ_ONLY)];
 
 function makeApi(player: RufflePlayer): RuffleApi {
   const members = membersOf(player);
@@ -293,6 +352,14 @@ function makeApi(player: RufflePlayer): RuffleApi {
       },
     });
   }
+
+  Object.defineProperty(api, 'metadata', {
+    enumerable: true,
+    get() {
+      const { metadata } = player;
+      return metadata && Object.fromEntries(METADATA.map((name) => [name, metadata[name]]));
+    },
+  });
 
   // Ruffle knows 0 (nothing), 1 (loading) and 2 (loaded)
   Object.defineProperty(api, 'readyState', {

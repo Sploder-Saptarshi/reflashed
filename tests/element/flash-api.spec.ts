@@ -48,10 +48,11 @@ test('the time line', async ({ page }) => {
   expect(await call(page, 'TotalFrames')).toBe(5);
   expect(await call(page, 'PercentLoaded')).toBe(100);
   expect(await frame()).toBe(0);
-  expect(await call(page, 'TCurrentLabel', '/')).toBeNull();
+  expect(await call(page, 'TCurrentLabel', '/')).toBe('');
 
   await call(page, 'GotoFrame', 2);
   expect(await frame()).toBe(2);
+  expect(await call(page, 'TCurrentLabel', '/'), 'the last label before it').toBe('second');
   await expectVariable(page, 'three').toBe('yes');
   await call(page, 'TGotoLabel', '/', 'second');
   expect(await frame()).toBe(1);
@@ -195,14 +196,17 @@ test('an ActionScript 3 movie has some of them', async ({ page }) => {
 test.describe('a dense display', () => {
   test.use({ deviceScaleFactor: 2 });
 
-  // resize.swf is noScale: it reports the stage's size and where it is clicked, and marks the bottom right corner
-  test('the stage is in CSS pixels, drawn with all of the pixels', async ({ page, server }) => {
-    const reports: string[] = [];
+  let reports: string[];
+  test.beforeEach(({ server }) => {
+    reports = [];
     server.on('/site/report', (request, response) => {
       reports.push(new URL(request.url!, server.url('/')).searchParams.get('m')!);
       response.end();
     });
+  });
 
+  // resize.swf is noScale: it reports the stage's size and where it is clicked, and marks the bottom right corner
+  test('the stage is in CSS pixels, drawn with all of the pixels', async ({ page }) => {
     await addPlayer(page, '/movies/resize.swf', { width: 400, height: 300 });
     await expect.poll(() => reports).toContain('RESIZE 400x300');
     await expect.poll(() => colorAt(page, 790, 590)).toEqual([255, 0, 255, 255]);
@@ -212,5 +216,29 @@ test.describe('a dense display', () => {
 
     await page.evaluate(() => Object.assign(window.movie.style, { width: '300px', height: '200px' }));
     await expect.poll(() => reports).toContain('RESIZE 300x200');
+  });
+
+  test('the visitor zooms the page: drawn anew with the pixels there are now', async ({ page }) => {
+    await addPlayer(page, '/movies/resize.swf', { width: 400, height: 300 });
+    await expect.poll(() => colorAt(page, 790, 590)).toEqual([255, 0, 255, 255]);
+
+    const zoom = async (deviceScaleFactor: number) => {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        deviceScaleFactor,
+        width: 1000,
+        height: 700,
+        mobile: false,
+      });
+    };
+    await zoom(1);
+    await expect.poll(() => colorAt(page, 395, 295)).toEqual([255, 0, 255, 255]);
+    await expect.poll(() => colorAt(page, 375, 275)).toEqual([32, 32, 32, 255]);
+    await zoom(3);
+    await expect.poll(() => colorAt(page, 1190, 890)).toEqual([255, 0, 255, 255]);
+
+    // the stage is as large as before, in the page's pixels
+    await page.mouse.click(100, 50);
+    await expect.poll(() => reports).toContain('DOWN 100,50');
   });
 });

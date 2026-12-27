@@ -1,7 +1,7 @@
 // Mouse and keyboard in a window, as in Windows: only what can be edited has text to select, and the page gets no keys.
 
 const isEditable = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest('input, textarea, select');
+  !!(target as Partial<Element> | null)?.closest?.('input, textarea, select');
 
 export interface InputOptions {
   focused: () => HTMLElement | null;

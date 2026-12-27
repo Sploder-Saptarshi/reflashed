@@ -1,11 +1,14 @@
 // ExternalInterface (platform/page/external_interface.c): the movie calls the page's functions, and adds its own to the
 // player's element.
 
+import { CALL_ERROR } from '../../../common/flash-types';
 import { encodeText } from '../../../common/wasm-memory';
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import { escapeXml, fromFlashXml, parseFlashXml, toFlashXml } from './flash-xml';
 
 const NOTHING = '<undefined/>';
+/** reflashed_ei_callin's answer when ActionScript threw an error. */
+const FAILED = -1;
 const FUNCTION_PATH = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
 
 /** What callbacks are added to: <reflashed-player>, or an object of the page. */
@@ -59,14 +62,32 @@ export function createExternalInterface({ memory, options, log }: HostContext) {
     }
   };
 
+  /** Passes a request to the movie. The answer is undefined if there is no such callback. */
+  const callIn = (xml: string): string | typeof FAILED | undefined => {
+    const answer: number = memory.withString(xml, (at) => memory.exports.reflashed_ei_callin(at));
+    if (answer === FAILED) {
+      return FAILED;
+    }
+
+    return answer ? memory.string(answer) : undefined;
+  };
+
   const callMovie = (name: string, args: unknown[]): unknown => {
     const values = args.map((arg) => toFlashXml(arg)).join('');
-    const answer = memory.withString(
+    const answer = callIn(
       `<invoke name="${escapeXml(name)}" returntype="xml"><arguments>${values}</arguments></invoke>`,
-      (at) => memory.exports.reflashed_ei_callin(at),
     );
+    if (answer === FAILED) {
+      throw new Error(CALL_ERROR);
+    }
 
-    return answer ? fromFlashXml(parseFlashXml(memory.string(answer))) : undefined;
+    return answer === undefined ? undefined : fromFlashXml(parseFlashXml(answer));
+  };
+
+  /** The plug-in's CallFunction(): the answer is a JavaScript expression or XML, as the request's returntype says. */
+  const callFunction = (xml: string): string | undefined => {
+    const answer = callIn(xml);
+    return answer === FAILED ? undefined : answer;
   };
 
   const addCallback = (name: string) => {
@@ -78,7 +99,13 @@ export function createExternalInterface({ memory, options, log }: HostContext) {
     target.dispatchEvent?.(new CustomEvent('reflashed-callback', { detail: { name } }));
 
     const callback = (...args: unknown[]) => callMovie(name, args);
-    target[name] = callback;
+    // not by assignment: the element may have a property of that name that cannot be set, such as isPlaying
+    Object.defineProperty(target, name, {
+      value: callback,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
     added.set(name, callback);
   };
 
@@ -130,5 +157,5 @@ export function createExternalInterface({ memory, options, log }: HostContext) {
     added.clear();
   };
 
-  return { imports, close };
+  return { imports, callFunction, close };
 }

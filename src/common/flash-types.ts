@@ -8,3 +8,6 @@ export const FLASH_TYPES = [
   'application/x-shockwave-flash2-preview',
   'application/vnd.adobe.flash.movie',
 ];
+
+/** What browsers threw when a call into the plug-in failed. */
+export const CALL_ERROR = 'Error calling method on NPObject!';

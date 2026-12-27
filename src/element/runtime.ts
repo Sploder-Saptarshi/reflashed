@@ -6,7 +6,8 @@
 import type { GLSignatures } from '../gl/signatures';
 import { config, extension, Reflashed } from './options/config';
 
-const scriptUrl = findScriptUrl();
+/** This script's address. */
+export const scriptUrl = findScriptUrl();
 
 function findScriptUrl(): string {
   const current = document.currentScript as HTMLScriptElement | null;

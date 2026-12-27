@@ -4,10 +4,13 @@
 import type { PlayerOptions } from './options';
 
 export function createStage(canvas: HTMLCanvasElement, options: PlayerOptions) {
-  const scale = options.dpr || window.devicePixelRatio || 1;
+  // the visitor zooms the page, or moves it to another screen
+  const currentScale = () => options.dpr || window.devicePixelRatio || 1;
+  let scale = currentScale();
   let isCanvasFullScreen = false;
 
   const place = (): [width: number, height: number, scale: number] => {
+    scale = currentScale();
     const [width, height] = isCanvasFullScreen ? [innerWidth, innerHeight] : options.size();
     canvas.style.width = width + 'px';
     canvas.style.height = height + 'px';
@@ -21,7 +24,11 @@ export function createStage(canvas: HTMLCanvasElement, options: PlayerOptions) {
   canvas.height = Math.round(initialSize[1] * scale);
 
   return {
-    scale,
+    get scale() {
+      return scale;
+    },
+    /** The display's pixels are of another size than when the stage was last placed. Not every browser sends an event. */
+    isRescaled: () => scale !== currentScale(),
     initialSize,
     /** Gives the canvas the stage's size as it is now. */
     place,

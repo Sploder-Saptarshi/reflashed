@@ -8,6 +8,7 @@ import { build, confirmTwice, fillSelect, initTabs } from '../windows/controls';
 import { canSave, changeDomainSettings, changeOption, readRecord } from './record';
 import { close, isShown, type Owner, showDialog, tellPrivacyChanged } from './shown';
 import { forgetSessionAnswers, forgetSite, formatBytes, knownSites, rememberedAnswer, used } from './site';
+import { sum } from '../common/sum';
 
 const WIDTH = 430;
 
@@ -210,7 +211,7 @@ function openWindow(player: Owner): void {
 
   const showSites = () => {
     const hosts = knownSites();
-    const total = hosts.reduce((sum, host) => sum + used(host)[0], 0);
+    const total = sum(hosts.map((host) => used(host)[0]));
 
     find('.fs-sites').replaceChildren(
       ...hosts.map((host) => buildSite(host, onPrivacy, () => deleteSites([host]))),

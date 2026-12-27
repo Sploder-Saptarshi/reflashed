@@ -290,6 +290,8 @@ sobject $a declare void @reflashed_destroy_focus(ptr)
 callbacks /^define .*@_ZN15NativeClipboardL12DispatchProcEP10NativeInfo\(/,/^}/s/(@_ZN10CorePlayer33DoesExecutionResultFromUserAction[A-Za-z0-9]*\(ptr %[0-9]+, \[1 x i32\]) %[0-9]+\)/\1 zeroinitializer)/
 CTViewClient s/^define (.*)@_ZN12CTViewClient10ClientRectEP5SRECT\(/define \1@air_orig_ClientRect(/
 CTViewClient $a declare void @_ZN12CTViewClient10ClientRectEP5SRECT(ptr, ptr)
+# The display's scale, which AIR asks for once, changes with the page's zoom
+CTUtilities /scaleComputed"/s/^  store i1 true/  store i1 false/
 # Math's exp, pow, log, atan2, atan, asin, acos: platform/system/x87_math.c gives the digits Adobe's 32-bit player gives
 MathClass s/(call .*double) @(llvm\.)?exp(\.f64)?\(/\1 @reflashed_x87_exp(/
 MathClass $a declare double @reflashed_x87_exp(double)

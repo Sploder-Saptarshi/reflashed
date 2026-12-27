@@ -43,11 +43,11 @@ export interface ElementParts {
   removeFrame(): void;
   /**
    * Makes the player of element._file and puts it in element.instance; leaves none behind once isCurrent() says no.
-   * `beforeStart` is waited for when all that it needs is in.
+   * Once all that it needs is in, it gives the start itself to `inTurn`, to run when its turn comes.
    */
   makePlayer(
     isCurrent: () => boolean,
-    beforeStart: () => Promise<void>,
+    inTurn: (start: () => Promise<void>) => Promise<void>,
     onError: (error: unknown) => void,
   ): Promise<void>;
 }
@@ -174,7 +174,6 @@ export class Lifecycle {
       script.catch(() => {});
 
       if (!isBytes(source)) {
-        this._addVariables(new URL(source, location.href));
         element._set('loading', 'swf');
         this.progress();
       }
@@ -236,15 +235,6 @@ export class Lifecycle {
     );
   }
 
-  /** Flash gives a movie the variables of its address too (loaderInfo.parameters). */
-  private _addVariables(url: URL) {
-    const { params } = this._element;
-    const query = url.search.slice(1);
-    if (query && !/(^|&)flashvars=/.test(query)) {
-      params.flashvars = params.flashvars ? params.flashvars + '&' + query : query;
-    }
-  }
-
   private async _waitForClick(size: number) {
     const element = this._element;
     element._set('ready', 'click to play');
@@ -284,20 +274,26 @@ export class Lifecycle {
       this._load.movie.done = true;
     }
 
-    this.progress(isStarting() ? 'wait' : 'player');
+    this.progress('player');
 
-    this._starting = startInTurn(async () => {
+    this._starting = (async () => {
       try {
-        if (!isCurrent()) {
-          return element;
-        }
-
-        this.progress('player');
         await this._parts.makePlayer(
           isCurrent,
-          () => {
+          async (start) => {
             this.progress('start');
-            return this._filled();
+            // not in its turn: a movie that a script waits for need not wait for this one's screen
+            await this._filled();
+            if (isCurrent() && isStarting()) {
+              this.progress('wait');
+            }
+
+            await startInTurn(async () => {
+              if (isCurrent()) {
+                this.progress('start');
+                await start();
+              }
+            });
           },
           (error) => {
             if (isCurrent()) {
@@ -325,7 +321,7 @@ export class Lifecycle {
         this._fail(e);
         throw e;
       }
-    });
+    })();
     return this._starting;
   }
 
@@ -371,7 +367,7 @@ export class Lifecycle {
       screen.hideAll();
     } else {
       // the water is full when the movie is about to start: that takes no time anyone can measure
-      const water = load.stage === 'start' ? 1 : load.fraction;
+      const water = load.stage === 'start' || load.stage === 'wait' ? 1 : load.fraction;
       screen.show('load', message, download ? describeDownload(download) : '', water);
     }
   }

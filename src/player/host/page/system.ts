@@ -103,6 +103,10 @@ export function createSystem({ memory, options, log, logVerbose }: HostContext) 
       writeWhole(at, size, options.pageParam(which)),
     // the root movie's FlashVars: written when there is room, and their length either way
     host_flashvars: (at: number, size: number) => {
+      if (typeof options.flashVars === 'function') {
+        options.flashVars = options.flashVars();
+      }
+
       const text = options.flashVars ?? '';
       const bytes = encodeText(text + '\0');
       if (bytes.length <= size) {

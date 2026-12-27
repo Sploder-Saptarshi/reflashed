@@ -219,6 +219,7 @@ export function createHost(options: HostOptions) {
 
     input,
     commands,
+    callFunction: externalInterface.callFunction,
     capture,
     /** Resolves when the page's cameras and microphones are known, or it has taken too long. */
     captureReady: () =>

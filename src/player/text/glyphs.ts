@@ -199,7 +199,7 @@ export function createGlyphs(fontTables: FontTables) {
   const getImages = (font: TrueTypeFont, run: GlyphRun, reach: number): GlyphImage[] => {
     const images = getKept(run);
     const missing: MissingGlyph[] = [];
-    const found = Array.from(run.ids).map((id, i) => {
+    const found = [...run.ids].map((id, i) => {
       const offsetX = fraction(run.positions[2 * i]);
       const offsetY = fraction(run.positions[2 * i + 1]);
       const key =
@@ -253,10 +253,10 @@ export function createGlyphs(fontTables: FontTables) {
 
     const box = clip(
       target,
-      placed.reduce((least, { x }) => Math.min(least, x), Infinity),
-      placed.reduce((least, { y }) => Math.min(least, y), Infinity),
-      placed.reduce((most, { x, image }) => Math.max(most, x + image.width), 0),
-      placed.reduce((most, { y, image }) => Math.max(most, y + image.height), 0),
+      Math.min(...placed.map(({ x }) => x)),
+      Math.min(...placed.map(({ y }) => y)),
+      Math.max(0, ...placed.map(({ x, image }) => x + image.width)),
+      Math.max(0, ...placed.map(({ y, image }) => y + image.height)),
     );
     if (!box) {
       return;

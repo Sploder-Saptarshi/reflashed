@@ -178,6 +178,16 @@ export async function startSites(): Promise<Sites> {
     embed(PAGE_API) +
       '<script>window.plugin = (navigator.plugins["Shockwave Flash"] || {}).description;</script>',
   );
+  // knows nothing of Ruffle, and has a fetch() of its own for its statistics
+  page(
+    '/flash-only',
+    `<script>
+      window.fetched = [];
+      const realFetch = window.fetch;
+      window.fetch = (...request) => { window.fetched.push(String(request[0])); return realFetch(...request); };
+    </script>
+    ${embed(RUFFLE_OPT)}`,
+  );
   page('/csp', `<embed id="movie" src="${TRIANGLE}" width="200" height="200">`, {
     'content-security-policy': "default-src 'none'; script-src 'self'; object-src 'self'; style-src 'none'",
   });

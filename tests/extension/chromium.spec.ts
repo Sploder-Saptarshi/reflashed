@@ -221,6 +221,35 @@ test.describe("Ruffle's options", () => {
   });
 });
 
+test('a page without Ruffle: its scripts find no more than Flash has', async () => {
+  const page = await openMovie('/flash-only');
+  const keys = () =>
+    page.evaluate(() => (document.getElementById('movie') as unknown as { look(): string[] }).look()[3]);
+  await page.waitForFunction(() => 'look' in document.getElementById('movie')!);
+
+  const found = await page.evaluate(() => {
+    const movie = document.getElementById('movie') as unknown as Record<string, unknown> & Element;
+    for (const target of [movie, document, window]) {
+      for (const type of ['keydown', 'keyup']) {
+        target.dispatchEvent(new KeyboardEvent(type, { key: 'a', code: 'KeyA', keyCode: 65, bubbles: true }));
+      }
+    }
+
+    return {
+      members: ['reload', 'enterFullscreen', 'isFullscreen', 'loadedConfig'].map(
+        (name) => typeof movie[name],
+      ),
+      fetched: (window as unknown as { fetched: string[] }).fetched,
+    };
+  });
+  expect(found).toEqual({ members: Array(4).fill('undefined'), fetched: [] });
+
+  await page.locator('#movie').click();
+  await page.keyboard.press('b');
+  await expect.poll(keys, "the visitor's keys only").toBe('+66-66');
+  await page.close();
+});
+
 test("a page's own fetch(), other movies, and an element taken out and put back", async () => {
   const page = await openMovie('/own-fetch');
   const found = await page.evaluate(() => {

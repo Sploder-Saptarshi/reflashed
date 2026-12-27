@@ -233,6 +233,7 @@ int fw_set_ivar_obj(id o, const char *name, id v) {
 // its drawable and the stage gets RESIZE), as a rotation or split-screen change does on iOS
 void fw_resize(void) {
   UIApplication *a = fw_app;
+  float density = fw_screen_size[2];
   fw_screen_update();
   if (!a) {
     return;
@@ -246,6 +247,10 @@ void fw_resize(void) {
     UIViewController *vc = [w rootViewController];
     if (vc && vc->_view) {
       [vc->_view setFrame:b];
+    }
+    // the page's zoom, or another screen: AIR gives its view the scale only once
+    if (fw_screen_size[2] != density) {
+      [w rescaleTo:fw_screen_size[2]];
     }
   }
 }

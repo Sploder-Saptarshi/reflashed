@@ -115,15 +115,62 @@ attributes are copied.
 As in Ruffle, setting a new `src`, `data` or `movie` loads another movie, and an element taken out of the page stops.
 `.spl` files, YouTube's `/v/` embeds, and Flash inside `<video>` and `<audio>` are left to the browser.
 
-ooooooooo.ooo keeps its movies in archives and answers `window.fetch` itself. So if a page has replaced `fetch`, movies
-are asked for through that, with a `Request`, as Ruffle does.
+ooooooooo.ooo keeps its movies in archives and answers `window.fetch` itself. So if a page that uses Ruffle has replaced
+`fetch`, movies are asked for through that, with a `Request`, as Ruffle does.
+
+**Only on pages that use Ruffle.** Flash does some of this differently, or not at all. So these wait until the page has
+asked for a player, or has set or read Ruffle's `config` (`page.usesRuffle` in `src/takeover/page/ruffle/config.ts`):
+the page's own `fetch`, keys and focus from events that a script made (emulators' touch buttons send those), and names
+that Ruffle's element has and the plug-in's hadn't, like `reload` or `suspended`. The element's names (`ruffle-embed`)
+and `window.RufflePlayer` are always there, because a page may look for them before it uses anything.
+
+**Ruffle's own tests.** Its `web/packages/selfhosted/test` drives real pages with WebdriverIO. It runs against our
+extension when its Chrome starts with `--load-extension`, and most of it passes. What doesn't is about Ruffle itself:
+its context menu, its device fonts, its translations, a `#container` in its shadow root, and whether the page scrolls
+too when a movie takes the wheel. It also expects a `trace()` of several lines in one piece. Flash Player splits it into
+lines, so we do too.
 
 What Ruffle's options do here is in [page-and-security.md](page-and-security.md#ruffles-options).
 
+## Finding Flash on a page
+
+**The markup** is judged by `src/element/page/flash-markup.ts`. Old pages nest an `<embed>` for Netscape in an
+`<object>` for Internet Explorer. One of the two is replaced, and the outer one, which often has the id, passes the
+plug-in's methods on.
+
+**The ways to a movie** besides its id were made for `<object>` and `<embed>`: `document.embeds`, `document.name`,
+`getElementsByTagName`. `src/element/page/lookups.ts` makes them find our element.
+
+**Frames.** The extension runs in every frame. A site's own copy puts the script into those of the same site
+(`src/element/page/frames.ts`). Three things went wrong there. A new frame has an empty page first, whose window the
+frame's own page then takes over, so a mark on the window doesn't mean that the script is there. Chrome replaces that
+empty page even in a frame without an address, and `document.write()` replaces it too; either one drops a script that is
+still loading, with no event. And `document.write()` ends every MutationObserver of the page, so we begin to watch again
+after one.
+
+**Scripts that keep the element.** sonicrelvl.pages.dev looks its `<embed>` up once and then scales it to the screen
+with a `transform`. We used to replace the element a few milliseconds after that, so the style went to one that was no
+longer in the page, and the game was too large on phones. Now we replace it at once, and what a script still does to the
+old one's style is copied (`followStyle`).
+
+**Scripts that test for Flash.** 4399.com writes a movie of 10 by 10 pixels into the page and calls its ActionScript
+function every 0.1 s. After six tries it puts a notice, "this browser has no Flash", in the game's place. The plug-in
+answered at once. We waited for the rest of the page, up to a second, and then for the loading screen of another movie.
+So now a movie too small to see starts as soon as it is there (`isTiny`), a movie takes its turn only after its loading
+screen, and the extension compiles the player when the first Flash shows up, not when a movie starts. Our answer now
+comes after 0.3 to 0.4 s, on a computer without a graphics card. The site also covers the game until `PercentLoaded()`
+says 100, so it says that for a movie that waits for a click, as Ruffle's does.
+
 ## Pages that replace the browser's own functions
 
-The player runs among the page's scripts, so it gets whatever they have put in place of the browser's functions.
+The player runs among the page's scripts, so it gets whatever they have put in place of the browser's functions. The
+build gives all our scripts the browser's own `Map`, `Promise`, `URL` and so on (`src/common/natives.ts`), from an empty
+frame if the page was faster. `localStorage`, `WebSocket` and `AudioContext` stay the page's, and so does `fetch` where
+the page uses Ruffle, since pages replace those on purpose, to change the volume for instance.
 
+- **Prototype.js 1.6 and MooTools** put a `reduce` without a function on arrays, an `Array.from` for one argument, an
+  `Element` of their own, and a `toJSON` that makes `JSON.stringify` write arrays as text. The linter refuses what they
+  break. `sum()` and `toJSON()` in `src/common/` stand in.
 - **kongregate.com** has Prototype.js 1.7.3 around its games. Its `Array.from` ignores the second argument, so
   `Array.from({ length }, make)` gives a list of `undefined`, and the player's script failed. `listOf()`
   (`src/common/list-of.ts`) makes such lists now, and the linter refuses the other form. Prototype's `map`, `find`,

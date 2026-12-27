@@ -1,29 +1,13 @@
-// The names of Ruffle's elements, which pages style and look for: always for a player that a script made, and for the
-// page's movies where the page knows Ruffle.
+// The names of Ruffle's elements, which pages style and look for.
 
 import type { ReflashedPlayer } from '../../../element/player-element';
-import { errorText } from '../../messages';
 import { Reflashed } from '../global';
-import { applyPageConfig, page } from './config';
 import { load, type RufflePlayer } from './player';
 
 type RuffleTag = 'ruffle-player' | 'ruffle-embed' | 'ruffle-object';
 
 /** What the elements that stand for the page's own say they are. */
 const NODE_NAMES: Partial<Record<string, string>> = { 'ruffle-embed': 'EMBED', 'ruffle-object': 'OBJECT' };
-
-/** Attributes of one written in the page. */
-const PARAMS = [
-  'flashvars',
-  'base',
-  'scale',
-  'salign',
-  'wmode',
-  'quality',
-  'bgcolor',
-  'allowscriptaccess',
-  'menu',
-];
 
 const defined = new Set<string>();
 
@@ -57,33 +41,18 @@ function makeElement(nodeName?: string): CustomElementConstructor {
 
     /** Written in the page itself: Ruffle plays it as soon as the tag is known. */
     _playOwn() {
-      const address = this.getAttribute('src') || this.getAttribute('data');
-      if (!address || !this.isConnected || this._given || this.state !== 'idle') {
-        return;
+      if (this.isConnected && !this.original && !this._given && this.state === 'idle') {
+        this._playMarkup();
       }
-
-      const present = PARAMS.filter((name) => this.hasAttribute(name));
-      this.params = Object.fromEntries(present.map((name) => [name, this.getAttribute(name)!]));
-
-      const { base } = this.params;
-      const swfBase = base ? new URL(base, document.baseURI).href : undefined;
-      this.load(new URL(address, document.baseURI).href, { swfBase }).catch((e) =>
-        console.info('[Reflashed] ' + errorText(e)),
-      );
     }
   };
 }
 
-/** The tag of the element that takes the place of a page's <object> or <embed>. */
-export function replacementTag(localName: string): string {
-  page.usesRuffle ||= !!document.querySelector('script[src*="ruffle" i]');
-  if (!page.usesRuffle) {
-    return Reflashed.TAG;
-  }
-
-  applyPageConfig();
-  return tagName(`ruffle-${localName}` as RuffleTag);
-}
+/**
+ * The tag of the element that takes the place of a page's <object> or <embed>. Always Ruffle's: a page may only show
+ * later that it was made for Ruffle.
+ */
+export const replacementTag = (localName: string) => tagName(`ruffle-${localName}` as RuffleTag);
 
 /** A player for a page's script, with Ruffle's load(). */
 export function createRufflePlayer(): HTMLElement {

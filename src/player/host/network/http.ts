@@ -130,7 +130,7 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
       const exchange: Exchange = {
         state: State.Waiting,
         status: 0,
-        url: memory.string(urlAt),
+        url: options.replaceUrl?.(memory.string(urlAt)) ?? memory.string(urlAt),
         headers: '',
         body: new ByteQueue(),
         length: -1,

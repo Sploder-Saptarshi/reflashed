@@ -16,6 +16,8 @@ const ESBUILD_OPTIONS = {
   bundle: true,
   format: 'iife',
   target: BROWSERS,
+  // the browser's own classes, also on pages that have replaced them
+  inject: [fromRoot('src/common/natives.ts')],
   legalComments: 'inline',
   loader: { '.css': 'text', '.svg': 'text', '.webp': 'dataurl' },
   logLevel: 'warning',

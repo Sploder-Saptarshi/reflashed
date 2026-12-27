@@ -261,6 +261,14 @@ static void autoresize(CGFloat *o, CGFloat *l, CGFloat sup, CGFloat d, NSUIntege
   _layer->_scale = s;
 }
 
+- (void)rescaleTo:(CGFloat)s {
+  _layer->_scale = s;
+  [self setNeedsLayout];
+  for (UIView *v in _subviews) {
+    [v rescaleTo:s];
+  }
+}
+
 - (BOOL)isUserInteractionEnabled {
   return _userInteraction;
 }

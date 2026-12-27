@@ -130,7 +130,11 @@ static void call_target(char *player, char *target, Call *call) {
   switch (call->method) {
   case CURRENT_FRAME: call->result = FIELD(target, THREAD_FRAME, int); break;
   case CURRENT_LABEL: {
-    char *label = ScriptThread_FindFrameLabel(target, FIELD(target, THREAD_FRAME, int));
+    // of the frame, or the last one before it
+    char *label = NULL;
+    for (int frame = FIELD(target, THREAD_FRAME, int); frame >= 0 && !label; frame--) {
+      label = ScriptThread_FindFrameLabel(target, frame);
+    }
     call->text = label ? CreateStr(label) : NULL;
     break;
   }

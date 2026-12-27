@@ -15,7 +15,15 @@ export function fillSelect(
   selected: number,
   choose: (index: number) => void,
 ): void {
-  select.append(...labels.map((label, i) => new Option(label, String(i), i === selected, i === selected)));
+  select.append(
+    ...labels.map((label, i) => {
+      const option = document.createElement('option');
+      option.text = label;
+      option.value = String(i);
+      option.defaultSelected = i === selected;
+      return option;
+    }),
+  );
   select.addEventListener('change', () => choose(select.selectedIndex));
 }
 

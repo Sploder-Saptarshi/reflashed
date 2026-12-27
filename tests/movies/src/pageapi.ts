@@ -30,6 +30,7 @@ export const pageapi = movie({ version: 7, width: 200, height: 100 }, [
   actions(`
     score = '5';
     one = '1';
+    seen = given;
     loadVariables('vars.txt', '_level0');
     stop();
   `),

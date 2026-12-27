@@ -70,6 +70,7 @@ const DEFAULTS: ReflashedConfig = {
   socketProxy: null,
   workers: true,
   urlRewrites: null,
+  showRewrites: false,
   upgradeToHttps: true,
   fonts: null,
   contextMenu: true,
