@@ -1,6 +1,7 @@
 // Chrome 95 to 111, first in the background page, the extension's pages and the content scripts of the package for old
-// Chrome (a version 2 manifest: these versions let a version 3 extension run no WebAssembly of its own, or have no scripts
-// for the page's world). Gives them the calls the other files use: promises, chrome.scripting, chrome.storage.session.
+// Chrome (a version 2 manifest: these versions let a version 3 extension run no WebAssembly of its own, or have no
+// scripts for the page's world). Gives them the calls the other files use: promises, chrome.scripting,
+// chrome.storage.session.
 
 import { getSettings, type Settings } from './settings';
 

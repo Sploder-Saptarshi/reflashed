@@ -1,5 +1,6 @@
-// The network as Ruffle's tests have it (its tests/framework/src/backends/navigator.rs): addresses with "?debug-…" answer
-// by themselves, http://host/x is the test's own file host/x, and with log_fetch each request is part of the output.
+// The network as Ruffle's tests have it (its tests/framework/src/backends/navigator.rs): addresses with "?debug-…"
+// answer by themselves, http://host/x is the test's own file host/x, and with log_fetch each request is part of the
+// output.
 
 import type { SocketEvent, TraceJob } from '../protocol';
 import { sleep } from './sleep';

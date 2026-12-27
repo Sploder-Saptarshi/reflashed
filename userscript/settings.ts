@@ -1,5 +1,5 @@
-// The visitor's settings, the same for every site: in the manager's storage. Only the settings page on the site, which is
-// ours, changes them: any other page could ask for a change as well as the player in it.
+// The visitor's settings, the same for every site: in the manager's storage. Only the settings page on the site, which
+// is ours, changes them: any other page could ask for a change as well as the player in it.
 
 import { defaultSettings, type Settings } from '../extension/src/settings';
 import { type Ask, ASK, type Tell, TELL } from './settings-events';

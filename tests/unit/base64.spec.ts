@@ -1,4 +1,5 @@
-// src/common/base64.ts, which carries stored files and the bytes of requests between worlds. Node's Buffer is the judge.
+// src/common/base64.ts, which carries stored files and the bytes of requests between worlds. Node's Buffer is the
+// judge.
 
 import { expect, test } from '@playwright/test';
 import { fromBase64, toBase64 } from '../../src/common/base64';

@@ -1,5 +1,6 @@
-// The context menu against Flash Player 32's own. tests/movies/menus.txt has, item by item, what its projector showed for
-// the same movies: the movie, the place of the right click, and the items: '|' a separator, '-' greyed, '*' checked.
+// The context menu against Flash Player 32's own. tests/movies/menus.txt has, item by item, what its projector showed
+// for the same movies: the movie, the place of the right click, and the items: '|' a separator, '-' greyed, '*'
+// checked.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

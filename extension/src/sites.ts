@@ -1,6 +1,6 @@
 /**
- * Sites that take a browser with a Flash plug-in for an old or automated one and refuse to work. Found by Ruffle's users:
- * the list is from its extension's manifest.
+ * Sites that take a browser with a Flash plug-in for an old or automated one and refuse to work. Found by Ruffle's
+ * users: the list is from its extension's manifest.
  */
 export const LEAVE_ALONE = [
   'https://sso.godaddy.com/*',

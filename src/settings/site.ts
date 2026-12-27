@@ -1,5 +1,6 @@
 // What a movie's site may do and has stored. A site is the host of the movie's address.
 
+import { SHARED_OBJECT_PREFIX, SHARED_OBJECTS } from '../common/storage-keys';
 import type { PrivacyAnswer } from '../player/options';
 import { domainSettings, domainsWithSettings, forgetDomain, Limit } from './record';
 
@@ -59,10 +60,10 @@ export function limitBytes(url?: string): number {
 }
 
 /**
- * The keys that host/files/app-bundle.ts keeps files under. Flash Player names a site's folder after its host, with a "#" for some:
- * .../#SharedObjects/<random>/#localhost/...
+ * The keys that host/files/storage.ts keeps files under. Flash Player names a site's folder after its host, with a "#"
+ * for some: .../#SharedObjects/<random>/#localhost/...
  */
-const STORED_FILE = /^reflashed:so:\/Documents\/#SharedObjects\/[^/]+\/#?([^/]+)\//;
+const STORED_FILE = new RegExp(`^${SHARED_OBJECT_PREFIX}${SHARED_OBJECTS}[^/]+/#?([^/]+)/`);
 
 /** What each site keeps: [key, host]. */
 function storedFiles(): [key: string, host: string][] {

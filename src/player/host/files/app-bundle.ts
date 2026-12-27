@@ -1,5 +1,5 @@
-// The files of the app the player believes it runs in (platform/system/file_system.c): the bundle AIR's packager would build around the
-// movie, files loaded relative to it, and the ones the visitor picks in FileReference's dialogs.
+// The files of the app the player believes it runs in (platform/system/file_system.c): the bundle AIR's packager would
+// build around the movie, files loaded relative to it, and the ones the visitor picks in FileReference's dialogs.
 
 import type { FileQuery } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';
@@ -202,8 +202,9 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
     host_file_read: (id: number, position: number, at: number, length: number) => {
       let bytes = held[id - 1];
       if (!bytes) {
-        bytes = options.swfAgain?.() ?? new Uint8Array(0);
-        log('the movie is read again: fetched again');
+        const again = options.swfAgain?.();
+        bytes = again ?? new Uint8Array(0);
+        log(`the movie is read again: ${again ? 'fetched again' : 'it could not be fetched'}`);
       }
 
       const end = position + length;
@@ -241,8 +242,8 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
       }
     },
 
-    // loaderInfo.url and loaderURL (platform/system/sandbox.c): app:/<name>, the movie in AIR's bundle, to its web address; other
-    // files relative to it
+    // loaderInfo.url and loaderURL (platform/system/sandbox.c): app:/<name>, the movie in AIR's bundle, to its web
+    // address; other files relative to it
     host_map_url: (at: number, length: number, out: number, size: number) => {
       const url = memory.text(at, length);
       const { swfUrl, swfName } = options;

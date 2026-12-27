@@ -20,7 +20,10 @@ export const SITE = path.join(OUT, 'site');
 export const EXTENSIONS = path.join(OUT, 'extension');
 export const USERSCRIPT = path.join(OUT, 'reflashed.user.js');
 
-/** The native build's folder (native/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
+/**
+ * The native build's folder (native/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever
+ * committed.
+ */
 export const WORK = process.env.W ?? path.join(homedir(), 'reflashed-build/work');
 
 const { REFLASHED_WASM, REFLASHED_WASM_NT, REFLASHED_WASM_MT, THREADS, SETTINGS_SWF, DING_WAV } = process.env;
@@ -34,7 +37,10 @@ export const PLAYER_WASM =
   REFLASHED_WASM ?? (IS_ISOLATED ? PLAYER_WASM_MT : path.join(WORK, 'player/reflashed.opt.wasm'));
 export const PLAYER_WASM_NT = REFLASHED_WASM_NT ?? path.join(WORK, 'no-tail-calls/player/reflashed.opt.wasm');
 
-/** Flash Player's own Settings movie (native/avm1/movies/copy_movies.py), and Windows 7's ding (native/build/windows-ding.sh). */
+/**
+ * Flash Player's own Settings movie (native/avm1/movies/copy_movies.py), and Windows 7's ding
+ * (native/build/windows-ding.sh).
+ */
 export const OPTIONAL_ASSETS = {
   'settings.swf': {
     file: SETTINGS_SWF ?? path.join(WORK, 'avm1/settings.swf'),
@@ -57,3 +63,6 @@ export function optionalAssets(): [name: string, file: string][] {
     return [];
   });
 }
+
+/** The extension's packages, one for each range of browsers (extension.ts); the site offers them all. */
+export const EXTENSION_PACKAGES = ['chrome', 'firefox', 'chrome95', 'firefox115'] as const;

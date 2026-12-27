@@ -1,5 +1,6 @@
-/* The color behind each background is its average, not to be seen to change when the picture comes. Light: the green background and the colours of the design; dark: the black background with the same shapes (theme.ts
-   says which). Pictures in extension/ui. */
+/* The color behind each background is its average, not to be seen to change when the picture comes. Light: the green
+   background and the colours of the design; dark: the black background with the same shapes (theme.ts says which).
+   Pictures in extension/ui. */
 :root {
   color-scheme: light;
   --bg: #136d33 url(ui/greenbg.webp) center top / cover fixed;
@@ -189,7 +190,8 @@ input::placeholder {
 .col input {
   margin: 8px 0 3px;
 }
-/* The switch: green flows in behind the knob, whose leading edge goes first and trailing edge follows, so it stretches and springs back round. .live: not while the page fills in its values. */
+/* The switch: green flows in behind the knob, whose leading edge goes first and trailing edge follows, so it stretches
+   and springs back round. .live: not while the page fills in its values. */
 input[type='checkbox'] {
   appearance: none;
   width: 40px;

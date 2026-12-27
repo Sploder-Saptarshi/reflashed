@@ -1,7 +1,7 @@
-// Global Settings. Adobe's was a page of its site, gone now, that set Flash Player up for every site. The browser extension
-// has a settings page for that (option `globalSettings` opens it). A site that brings the player itself gets this window
-// instead, for all movies of the site: a page can keep nothing for other sites. Its last tab is Adobe's Website Storage
-// and Website Privacy panels.
+// Global Settings. Adobe's was a page of its site, gone now, that set Flash Player up for every site. The browser
+// extension has a settings page for that (option `globalSettings` opens it). A site that brings the player itself gets
+// this window instead, for all movies of the site: a page can keep nothing for other sites. Its last tab is Adobe's
+// Website Storage and Website Privacy panels.
 
 import { proxyProblem } from '../common/proxy-address';
 import { build, confirmTwice, fillSelect, initTabs } from '../windows/controls';

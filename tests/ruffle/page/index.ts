@@ -1,5 +1,6 @@
-// The page of the trace tests: window.run() plays a movie and gives what it traced. Ruffle's test corpus (../run.ts) and
-// the recordings of Adobe's player (tests/movies/adobe) use it. The movies run one after the other in the same page.
+// The page of the trace tests: window.run() plays a movie and gives what it traced. Ruffle's test corpus (../run.ts)
+// and the recordings of Adobe's player (tests/movies/adobe) use it. The movies run one after the other in the same
+// page.
 
 import type { FileQuery, FlashPlayer, OpenUrl } from '../../../src/player/options';
 import type { TraceJob, TraceResult } from '../protocol';

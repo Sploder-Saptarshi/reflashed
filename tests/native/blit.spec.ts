@@ -1,4 +1,5 @@
-// native/platform/graphics/bitmap_blit.c against AIR's own row blit: random rows, lengths, alignments and overlaps give the same bytes.
+// native/platform/graphics/bitmap_blit.c against AIR's own row blit: random rows, lengths, alignments and overlaps give
+// the same bytes.
 
 import { test } from '@playwright/test';
 import { expectSame, isMissing } from './link';

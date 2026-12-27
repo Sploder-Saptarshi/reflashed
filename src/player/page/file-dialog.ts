@@ -1,5 +1,5 @@
-// FileReference's dialogs, as the browser has them: its own file picker; and to save, its save dialog where there is one,
-// or else a download, for which it asks or not as the visitor has set it.
+// FileReference's dialogs, as the browser has them: its own file picker; and to save, its save dialog where there is
+// one, or else a download, for which it asks or not as the visitor has set it.
 
 import type { FileAnswer, PickedFile, SaveTarget } from '../host/host-options';
 import type { FileQuery } from '../options';

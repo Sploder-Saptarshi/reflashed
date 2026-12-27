@@ -10,8 +10,9 @@ export const SOFTWARE_WEBGL = [
 ];
 
 /**
- * Without Chromium's profiler of its own heap, which it runs in some of its processes and which crashes on JSPI's stacks
- * (docs/notes/building-and-testing.md). The browser obeys the last of these switches: the other feature is Playwright's.
+ * Without Chromium's profiler of its own heap, which it runs in some of its processes and which crashes on JSPI's
+ * stacks (docs/notes/building-and-testing.md). The browser obeys the last of these switches: the other feature is
+ * Playwright's.
  */
 const NO_HEAP_PROFILER =
   '--enable-features=CDPScreenshotNewSurface,HeapProfilerReporting:stable-probability/0/nonstable-probability/0';

@@ -3,16 +3,16 @@
 // Both live in the app's home folder. The page's store (localStorage) has each file as base64:
 //   reflashed:so:<path>                  SharedObjects, by site and path as in Flash Player: a site's movies share them
 //   reflashed:<movie's address>:<path>   the movie's other files
-// Files that changed are written once a frame. The site's storage limit is checked by the player (platform/system/shared_object_limits.c).
+// Files that changed are written once a frame. The site's storage limit is checked by the player
+// (platform/system/shared_object_limits.c).
 
 import { fromBase64, toBase64 } from '../../../common/base64';
 import { listOf } from '../../../common/list-of';
+import { SHARED_OBJECT_PREFIX, SHARED_OBJECTS } from '../../../common/storage-keys';
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import type { Files } from './app-bundle';
 
 const HOME = '/var/mobile/Containers/Data/Application/AIR';
-const SHARED_OBJECTS = '/Documents/#SharedObjects/';
-const SHARED_OBJECT_PREFIX = 'reflashed:so:';
 
 // what host_storage_limit says in place of a number of bytes
 const NO_LIMIT = -2;

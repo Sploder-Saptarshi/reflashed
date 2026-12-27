@@ -24,7 +24,9 @@ fetching and compiling).
 - A page's Content-Security-Policy that lacks `wasm-unsafe-eval` forbids `new WebAssembly.Module` in the page's world.
   In Chromium the isolated world may compile, and a synchronous CustomEvent's detail carries the module over, so the JIT
   works at full speed. Firefox refuses to clone a module across principals (cloneInto throws, postMessage gives
-  `messageerror`): a frame of `player.html` there.
+  `messageerror`): a frame of `player.html` there. The element puts the frame in itself (the extension only makes it),
+  so that the turn that ends a load ends a frame's too: destroy() or another movie takes the frame away, whose movie
+  would else go on with its sound behind the next.
 - `player.html` is an extension page: a plain fetch there has the extension's host permissions and the visitor's
   cookies. Movies in it load through `policy.ts` with the rights of their own address, and allowScriptAccess is never.
 - `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies

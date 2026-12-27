@@ -1,5 +1,5 @@
-// The start of an LZMA stream, for the header of a compressed SWF: the algorithm of the LZMA SDK's small decoder. The packages
-// there are decode a whole file, and a SWF's has another header.
+// The start of an LZMA stream, for the header of a compressed SWF: the algorithm of the LZMA SDK's small decoder. The
+// packages there are decode a whole file, and a SWF's has another header.
 
 /** `src`: the 5 property bytes, then the raw stream. Decodes `outLen` bytes; the output is the dictionary. */
 export function decodeLzma(src: Uint8Array, outLen: number): Uint8Array {

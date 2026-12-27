@@ -1,7 +1,9 @@
-/* Windows 7 (Aero, 96 DPI) context-menu metrics on top of the 7.css package.
-   In the menu's and the windows' shadow trees after 7.css (layer.ts: the page's own styles do not get there); every rule is scoped to #flash-ctxmenu (the menu root, class win7), so it beats 7.css on specificity.
-   Measured native values: Segoe UI 9pt = 12px, item 22px high, 2px border+padding (1px #979797 border, 1px light inner edge, 2px padding), icon gutter 28px with a 2px
-   (grey + white) vertical line, text starts 5px after the line, separator 8px (line centred), shadow 2px 2px 3px. Browser-zoom counter scaling: zoom.ts. */
+/* Windows 7 (Aero, 96 DPI) context-menu metrics on top of the 7.css package. In the menu's and the windows' shadow
+   trees after 7.css (layer.ts: the page's own styles do not get there); every rule is scoped to #flash-ctxmenu (the
+   menu root, class win7), so it beats 7.css on specificity. Measured native values: Segoe UI 9pt = 12px, item 22px
+   high, 2px border+padding (1px #979797 border, 1px light inner edge, 2px padding), icon gutter 28px with a 2px (grey +
+   white) vertical line, text starts 5px after the line, separator 8px (line centred), shadow 2px 2px 3px. Browser-zoom
+   counter scaling: zoom.ts. */
 :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7 {
   --w7-mn-left: 27px;
   font:
@@ -119,7 +121,8 @@
     inset 0 1px #e2e3e3,
     inset 0 -1px #fff;
 } /* a line with no item above it */
-/* 7.css draws the separator and the sub-menu arrow with the same :after, so an item with a sub-menu loses its separator: draw it with :before instead */
+/* 7.css draws the separator and the sub-menu arrow with the same :after, so an item with a sub-menu loses its
+   separator: draw it with :before instead */
 :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7
   ul[role='menu']
   > [role='menuitem'][aria-haspopup='true'].has-divider {
@@ -181,8 +184,9 @@
   user-select: none;
   cursor: default;
 } /* a menu has no text to select */
-/* Aero glass for the dialogs' frame. Windows 7 mixes the blurred picture behind (49%), its brightness in the window colour (43%) and
-   the colour itself (8%); for the default colour #74b8fc that is, within 4/255 on average, this filter and this tint. */
+/* Aero glass for the dialogs' frame. Windows 7 mixes the blurred picture behind (49%), its brightness in the window
+   colour (43%) and the colour itself (8%); for the default colour #74b8fc that is, within 4/255 on average, this filter
+   and this tint. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .flash-window.win7 .window {
     --glass: var(--accent, rgba(0, 120, 250, 0.154));
@@ -308,8 +312,9 @@
     var(--w7-el-grad) !important;
   background-repeat: no-repeat !important;
 }
-/* About's button is Windows' classic one, the default of its dialog (Adobe's has no visual styles there): grey, raised in a dark frame; pressed it is
-   flat, and its text moves a pixel right and down. It comes up when the pointer leaves it with the button held */
+/* About's button is Windows' classic one, the default of its dialog (Adobe's has no visual styles there): grey, raised
+   in a dark frame; pressed it is flat, and its text moves a pixel right and down. It comes up when the pointer leaves
+   it with the button held */
 .win7 button.classic,
 .win7 button.classic:is(:hover, :focus, :focus-visible, :active) {
   animation: none;

@@ -1,4 +1,5 @@
-// The player's wasm memory, as its C code passes things in it: pointers to NUL-terminated UTF-8, arrays, bytes with a length.
+// The player's wasm memory, as its C code passes things in it: pointers to NUL-terminated UTF-8, arrays, bytes with a
+// length.
 
 import type { PlayerExports } from '../../options';
 

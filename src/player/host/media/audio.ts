@@ -1,5 +1,5 @@
-// The player's sound (Audio Queue output, apple/AudioToolbox/AudioQueue.m) on Web Audio: each stream's buffers follow one another on
-// one AudioContext, at the player's own rate, so that they join without being resampled one by one.
+// The player's sound (Audio Queue output, apple/AudioToolbox/AudioQueue.m) on Web Audio: each stream's buffers follow
+// one another on one AudioContext, at the player's own rate, so that they join without being resampled one by one.
 //
 // A context the browser will not start (autoplay blocked, a phone call on iOS) does not hold the movie up: the sound
 // goes on unheard, on the page's clock, and is heard from where it is then as soon as the browser allows it.

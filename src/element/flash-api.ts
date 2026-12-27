@@ -1,5 +1,5 @@
-// The Flash plug-in's own methods, and the properties of its <object> or <embed>, on the element that stands for them. The
-// methods do nothing before the movie runs. Frames count from 0; targets are "/" or "/clip/clip".
+// The Flash plug-in's own methods, and the properties of its <object> or <embed>, on the element that stands for them.
+// The methods do nothing before the movie runs. Frames count from 0; targets are "/" or "/clip/clip".
 
 import type { PageCall } from '../player/host/page/commands';
 

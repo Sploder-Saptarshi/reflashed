@@ -1,5 +1,6 @@
 // From the page's configuration (config.ts) to the player's options (player/options.ts).
 
+import { pageFsCommand } from '../../common/fs-command';
 import type { PlayerOptions, PrivacyAnswer } from '../../player/options';
 import { rewriteAddress } from '../movie/request';
 import type { ReflashedPlayer } from '../player-element';
@@ -196,7 +197,12 @@ function linkOptions(player: ReflashedPlayer): Partial<PlayerOptions> {
   return {};
 }
 
-/** What ends an ActionScript 1 or 2 script that runs for long. The player asks every 15 seconds. */
+/** The player asks about a running script this often (CorePlayer::CheckScriptStuck). */
+const ASKS_EVERY_SECONDS = 15;
+/** A question that follows the last one within this is about the same script: the 15 seconds, and some slack. */
+const SAME_SCRIPT_MS = 17_000;
+
+/** What ends an ActionScript 1 or 2 script that runs for long. */
 function scriptLimit(player: ReflashedPlayer, seconds?: number): (() => boolean) | null {
   const stuck: ReflashedConfig['scriptStuck'] = player.option('scriptStuck');
   if (typeof stuck === 'function') {
@@ -215,7 +221,7 @@ function scriptLimit(player: ReflashedPlayer, seconds?: number): (() => boolean)
   let askedAt = 0;
   return () => {
     const now = performance.now();
-    ranFor = now - askedAt < 17000 ? ranFor + 15 : 15;
+    ranFor = now - askedAt < SAME_SCRIPT_MS ? ranFor + ASKS_EVERY_SECONDS : ASKS_EVERY_SECONDS;
     askedAt = now;
     return ranFor >= seconds;
   };
@@ -223,8 +229,7 @@ function scriptLimit(player: ReflashedPlayer, seconds?: number): (() => boolean)
 
 /** fscommand(): the player's onFSCommand, Ruffle's listeners and the page's <id>_DoFSCommand. */
 function fsCommand(player: ReflashedPlayer, command: string, args: string): void {
-  const id = player.id || player.getAttribute('name');
-  const pageFunction = id && (window as unknown as Record<string, unknown>)[id + '_DoFSCommand'];
+  const pageFunction = pageFsCommand(player.id || player.getAttribute('name'));
 
   for (const listener of [player.onFSCommand, ...(player._fs ?? []), pageFunction]) {
     if (typeof listener === 'function') {

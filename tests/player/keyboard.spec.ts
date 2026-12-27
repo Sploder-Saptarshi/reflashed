@@ -1,5 +1,5 @@
-// Keys, focus, the clipboard, input methods and the caret, with real browser events. Key events of keys.swf are traced as
-// "down <key code> <character code> <KeyLocation> [S: Shift]"; locations: 1 left, 2 right, 3 keypad.
+// Keys, focus, the clipboard, input methods and the caret, with real browser events. Key events of keys.swf are traced
+// as "down <key code> <character code> <KeyLocation> [S: Shift]"; locations: 1 left, 2 right, 3 keypad.
 
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';

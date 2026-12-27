@@ -1,5 +1,5 @@
-// The context menu and the windows look the same, and do the same, whatever styles the page has: rules for every element
-// with !important, what the page's root hands down, transforms and filters around the player.
+// The context menu and the windows look the same, and do the same, whatever styles the page has: rules for every
+// element with !important, what the page's root hands down, transforms and filters around the player.
 
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';

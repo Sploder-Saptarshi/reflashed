@@ -6,8 +6,8 @@ import type { TestServer } from './server';
 export type Box = [left: number, top: number, width: number, height: number];
 
 /**
- * Waits until the windows and menus on the page have stopped moving: their animations in and out are over. The glow of a
- * focused button goes on for ever.
+ * Waits until the windows and menus on the page have stopped moving: their animations in and out are over. The glow of
+ * a focused button goes on for ever.
  */
 export const settled = (page: Page) =>
   page.evaluate(async () => {

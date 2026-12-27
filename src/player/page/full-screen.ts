@@ -1,5 +1,5 @@
-// Stage.displayState (platform/page/full_screen.c): the browser's full screen. The movie is in full screen at once; it is told when
-// the browser refuses, or the visitor leaves with Esc.
+// Stage.displayState (platform/page/full_screen.c): the browser's full screen. The movie is in full screen at once; it
+// is told when the browser refuses, or the visitor leaves with Esc.
 
 import type { Cleanup } from '../../common/cleanup';
 import { errorMessage } from '../host/context';

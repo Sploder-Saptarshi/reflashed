@@ -1,6 +1,6 @@
 // Joins the JIT's modules, each with one function exported as "f", into one that exports "f0", "f1", ...
-// The JIT (jit/wasm-backend.cpp) numbers all its modules' types alike and gives them the same imports, so the functions'
-// bodies go in as they are.
+// The JIT (jit/wasm-backend.cpp) numbers all its modules' types alike and gives them the same imports, so the
+// functions' bodies go in as they are.
 
 import { encodeText } from './memory';
 

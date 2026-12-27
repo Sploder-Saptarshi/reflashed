@@ -1,13 +1,8 @@
 // A .swf in the address bar opens in player.html: rules for the browser, which redirects by itself.
 
-type HeaderInfo = chrome.declarativeNetRequest.HeaderInfo;
+import { FLASH_TYPES } from '../../src/common/flash-types';
 
-const FLASH_TYPES = [
-  'application/x-shockwave-flash',
-  'application/futuresplash',
-  'application/x-shockwave-flash2-preview',
-  'application/vnd.adobe.flash.movie',
-];
+type HeaderInfo = chrome.declarativeNetRequest.HeaderInfo;
 
 /** What a server says that does not know the type. */
 const UNKNOWN_TYPES = ['application/octet-stream', 'application/binary-stream', 'binary/octet-stream', ''];

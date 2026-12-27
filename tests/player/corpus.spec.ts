@@ -1,5 +1,5 @@
-// The movies of tests/movies/corpus test one part of the player each (their source: tests/movies/corpus/src) and paint the result:
-// green (0, 204, 0), or (204, <number of the check that failed>, <error>). AS2 movies are called as2_*.
+// The movies of tests/movies/corpus test one part of the player each (their source: tests/movies/corpus/src) and paint
+// the result: green (0, 204, 0), or (204, <number of the check that failed>, <error>). AS2 movies are called as2_*.
 
 import { readdirSync } from 'node:fs';
 import { fromRoot } from '../../scripts/paths';

@@ -1,5 +1,8 @@
 // Whether a movie may start without a click.
 
+/** An element narrower or lower than this, in CSS pixels, is one that nobody looks at or clicks. */
+export const TINY_PX = 16;
+
 /** Whether the browser lets a movie that starts now be heard. */
 export function canAutoplay(): boolean {
   try {
@@ -22,8 +25,8 @@ export function canAutoplay(): boolean {
 }
 
 /**
- * A movie no visitor can click (tiny, outside the page, transparent) is there for the page's scripts: it starts at once,
- * as in Flash; its sound still waits for a gesture.
+ * A movie no visitor can click (tiny, outside the page, transparent) is there for the page's scripts: it starts at
+ * once, as in Flash; its sound still waits for a gesture.
  */
 export function isUnclickable(el: Element): boolean {
   const rect = el.getBoundingClientRect();
@@ -31,7 +34,12 @@ export function isUnclickable(el: Element): boolean {
     return false;
   }
 
-  if (rect.width < 16 || rect.height < 16 || rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0) {
+  if (
+    rect.width < TINY_PX ||
+    rect.height < TINY_PX ||
+    rect.right + scrollX <= 0 ||
+    rect.bottom + scrollY <= 0
+  ) {
     return true;
   }
 

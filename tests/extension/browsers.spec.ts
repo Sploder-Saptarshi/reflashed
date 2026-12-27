@@ -84,6 +84,89 @@ for (const { name, missing, start } of BROWSERS) {
       await tab.close();
     });
 
+    // where the page forbids WebAssembly the movie is in a frame of the extension's: only Firefox's way
+    test.describe('the frame of a strict Content-Security-Policy', () => {
+      test.skip(!name.startsWith('Firefox'), 'this browser lets the extension compile for the page');
+
+      const openFramed = async () => {
+        const tab = await open('/csp');
+        expect(await movieState(tab)).toBe('running');
+        return tab;
+      };
+      const frames = (tab: Tab) =>
+        tab.evaluate(() => document.getElementById('movie')!.shadowRoot!.querySelectorAll('iframe').length);
+
+      test('destroy() takes it away', async () => {
+        const tab = await openFramed();
+        expect(await frames(tab)).toBe(1);
+        await tab.evaluate(() => (document.getElementById('movie') as MovieElement).destroy());
+        expect(await frames(tab)).toBe(0);
+        await tab.close();
+      });
+
+      test('another movie takes its place', async () => {
+        const tab = await openFramed();
+        await tab.evaluate(() => {
+          document.getElementById('movie')!.setAttribute('src', '/movies/pageapi.swf');
+        });
+        expect(await movieState(tab)).toBe('running');
+        expect(await frames(tab)).toBe(1);
+        await tab.close();
+      });
+
+      // the next call comes while the frame's address is asked for, or while the frame loads
+      for (const moment of ['asked for', 'loading']) {
+        for (const next of ['destroy()', 'load()']) {
+          test(`${next} while the frame is ${moment}`, async () => {
+            const tab = await openFramed();
+            const state = await tab.evaluate(
+              async (moment: string, next: string) => {
+                const player = document.getElementById('movie') as MovieElement;
+                const movie = '/movies/st3dtri60.swf';
+                player.destroy();
+
+                let second: Promise<unknown> | undefined;
+                let done = false;
+                const interrupt = () => {
+                  if (!done) {
+                    done = true;
+                    if (next === 'destroy()') {
+                      player.destroy();
+                    } else {
+                      second = player.load('/movies/pageapi.swf');
+                    }
+                  }
+                };
+                if (moment === 'loading') {
+                  const stage = player.shadowRoot!.querySelector('.stage')!;
+                  new MutationObserver(interrupt).observe(stage, { childList: true });
+                } else {
+                  // an option that is read for the frame only, just before its address is asked for
+                  const option = player.option;
+                  player.option = (key: Parameters<typeof option>[0]) => {
+                    if (key === 'gamepad') {
+                      queueMicrotask(interrupt);
+                    }
+
+                    return option.call(player, key);
+                  };
+                }
+
+                await player.load(movie);
+                await second;
+                return player.state;
+              },
+              moment,
+              next,
+            );
+            expect(state).toBe(next === 'destroy()' ? 'idle' : 'running');
+            expect(await frames(tab)).toBe(next === 'destroy()' ? 0 : 1);
+            await tab.close();
+          });
+        }
+      }
+    });
+
     test("the page's size, set after load()", async () => {
       const tab = await open('/late-size');
       const sizes = () =>

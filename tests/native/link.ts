@@ -1,6 +1,6 @@
-// Parts of the native player as WebAssembly modules of their own: sources of native/platform, linked with objects of AIR's
-// that the native build made (<W>/objects). AIR's version of a function that native/platform replaces is called air_orig_<name>
-// (native/retarget/ir-patches.txt), so both can run on the same data.
+// Parts of the native player as WebAssembly modules of their own: sources of native/platform, linked with objects of
+// AIR's that the native build made (<W>/objects). AIR's version of a function that native/platform replaces is called
+// air_orig_<name> (native/retarget/ir-patches.txt), so both can run on the same data.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';

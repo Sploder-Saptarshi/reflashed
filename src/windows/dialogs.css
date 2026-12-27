@@ -1,5 +1,5 @@
-/* The player's own windows (window.ts) and what is in them, and the Settings panel (settings/panel-movie.ts). In classes
-   and not in style attributes, which a page's Content-Security-Policy may forbid. */
+/* The player's own windows (window.ts) and what is in them, and the Settings panel (settings/panel-movie.ts). In
+   classes and not in style attributes, which a page's Content-Security-Policy may forbid. */
 
 .flash-window.win7 {
   position: fixed;

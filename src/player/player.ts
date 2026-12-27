@@ -2,7 +2,10 @@
 
 import { Cleanup } from '../common/cleanup';
 import { fetchBytesSync } from '../common/fetch-sync';
+import { pageFsCommand } from '../common/fs-command';
+import { isTransparent } from '../common/wmode';
 import { FlashSettings } from '../settings';
+import { WINDOW_HOST_ID } from '../windows/ids';
 import { createFrameLoop } from './frame-loop';
 import { createHost, type HostOptions } from './host';
 import { createGamepad } from './input/gamepad';
@@ -29,7 +32,7 @@ function createGraphics(canvas: HTMLCanvasElement, { params, test }: PlayerOptio
     depth: false,
     stencil: false,
     // the page shows through
-    alpha: /^\s*transparent\s*$/i.test(params?.wmode || ''),
+    alpha: isTransparent(params?.wmode?.trim()),
     preserveDrawingBuffer: !!test,
   });
 
@@ -95,8 +98,7 @@ function createFsCommand(player: FlashPlayer, { onFSCommand, objectId }: PlayerO
     }
 
     setTimeout(() => {
-      const pageFunctions = window as unknown as Record<string, unknown>;
-      const listener = onFSCommand ?? (objectId && pageFunctions[objectId + '_DoFSCommand']);
+      const listener = onFSCommand ?? pageFsCommand(objectId);
       if (typeof listener === 'function') {
         listener(command, args);
       }
@@ -230,10 +232,12 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
 
   // ---- input
 
-  /** The Settings panel is up, and this is not its own movie: it is beside the canvas, in an element's shadow root too. */
+  /**
+   * The Settings panel is up, and this is not its own movie: it is beside the canvas, in an element's shadow root too.
+   */
   const isCovered = () => {
     const root = canvas.getRootNode() as Partial<Document | ShadowRoot>;
-    const panel = (root.getElementById ? (root as Document) : document).getElementById('flash-settings-host');
+    const panel = (root.getElementById ? (root as Document) : document).getElementById(WINDOW_HOST_ID);
     return !!panel && !(options.keys instanceof Node && panel.contains(options.keys));
   };
 

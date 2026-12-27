@@ -46,7 +46,9 @@ export class ElementSize {
     return this._own;
   }
 
-  /** The element came into the page: what has no size (attribute, style or CSS) takes the SWF's once its header is read. */
+  /**
+   * The element came into the page: what has no size (attribute, style or CSS) takes the SWF's once its header is read.
+   */
   open(): void {
     const element = this._element;
     const isOpen = (axis: 'width' | 'height') =>
@@ -72,7 +74,10 @@ export class ElementSize {
     this._setOwn();
   }
 
-  /** The SWF's header is read (null: it could not be): the axes the page left open take its size; the height alone, its shape. */
+  /**
+   * The SWF's header is read (null: it could not be): the axes the page left open take its size; the height alone, its
+   * shape.
+   */
   setSwf(swf: SwfHeader | null): void {
     this._swf = swf;
     if (!swf) {
@@ -120,8 +125,8 @@ export class ElementSize {
   }
 
   /**
-   * The size where the page gives none. It is a :host rule, not the element's own style, so that whatever the page sets,
-   * now or later, wins: pages add the player, call load() and give it a size after that.
+   * The size where the page gives none. It is a :host rule, not the element's own style, so that whatever the page
+   * sets, now or later, wins: pages add the player, call load() and give it a size after that.
    */
   private _setOwn(width = 0, height = 0) {
     this._own = { width: width || this._own.width, height: height || this._own.height };

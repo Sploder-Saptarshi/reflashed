@@ -1,4 +1,5 @@
-// HTTP over fetch(). A request runs by itself; the player (apple/Foundation/URLLoad.m) asks for its state, headers and bytes.
+// HTTP over fetch(). A request runs by itself; the player (apple/Foundation/URLLoad.m) asks for its state, headers and
+// bytes.
 
 import { finalAddress } from '../../../common/final-address';
 import { errorMessage, type HostContext, type HostImports } from '../context';

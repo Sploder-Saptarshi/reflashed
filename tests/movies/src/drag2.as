@@ -1,5 +1,5 @@
-// tests/movies/drag2.swf: drag.hx in ActionScript 2. Traces the mouse's events of a listener and of a clip, and where the
-// square is that the clip's onPress starts to drag.
+// tests/movies/drag2.swf: drag.hx in ActionScript 2. Traces the mouse's events of a listener and of a clip, and where
+// the square is that the clip's onPress starts to drag.
 Stage.scaleMode = 'noScale';
 Stage.align = 'TL';
 

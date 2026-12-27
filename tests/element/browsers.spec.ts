@@ -1,4 +1,5 @@
-// The player in other browsers than Playwright's: methods and variables, Stage3D, sound, both kinds of video, the About window.
+// The player in other browsers than Playwright's: methods and variables, Stage3D, sound, both kinds of video, the About
+// window.
 
 import {
   evaluate,

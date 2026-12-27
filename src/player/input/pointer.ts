@@ -21,8 +21,8 @@ const DOUBLE_CLICK_DISTANCE = 4;
 const CLICKS_SHIFT = 8;
 
 /**
- * Flash's wheel delta is in lines, 3 for a notch on Windows. By WheelEvent.deltaMode: pixels (100 for a notch in Chrome),
- * lines, pages.
+ * Flash's wheel delta is in lines, 3 for a notch on Windows. By WheelEvent.deltaMode: pixels (100 for a notch in
+ * Chrome), lines, pages.
  */
 const LINES = [3 / 100, 1, 30];
 

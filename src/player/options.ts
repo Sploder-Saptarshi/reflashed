@@ -136,8 +136,8 @@ export interface PlayerOptions {
   fetch?: Fetch;
   fetchSync?: (relativeUrl: string) => Uint8Array | null;
   /**
-   * Where TCP connections go, as WebSockets (scripts/socket-proxy.ts): an address with {host}, {port} and {tls}, a list of
-   * { host, port, proxyUrl }, or a function that gives the address or null. Default: refused.
+   * Where TCP connections go, as WebSockets (scripts/socket-proxy.ts): an address with {host}, {port} and {tls}, a list
+   * of { host, port, proxyUrl }, or a function that gives the address or null. Default: refused.
    */
   socketProxy?: SocketProxy;
   /** false: no ActionScript Workers. */

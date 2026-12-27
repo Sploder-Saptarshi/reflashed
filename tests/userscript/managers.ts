@@ -1,5 +1,5 @@
-// Browsers that run a userscript: Chromium with stand-ins for a manager, and Firefox with the managers themselves, whose
-// .xpi files (from addons.mozilla.org) VIOLENTMONKEY, TAMPERMONKEY and GREASEMONKEY name.
+// Browsers that run a userscript: Chromium with stand-ins for a manager, and Firefox with the managers themselves,
+// whose .xpi files (from addons.mozilla.org) VIOLENTMONKEY, TAMPERMONKEY and GREASEMONKEY name.
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

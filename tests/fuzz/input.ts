@@ -1,5 +1,5 @@
-// Random mouse, wheel, keyboard, text, size, focus, pause and volume input on <reflashed-player>; prints the movies that
-// stop, trap or hang, with the last inputs. A seed gives the same inputs, though not at the same moments.
+// Random mouse, wheel, keyboard, text, size, focus, pause and volume input on <reflashed-player>; prints the movies
+// that stop, trap or hang, with the last inputs. A seed gives the same inputs, though not at the same moments.
 //
 //   npm run fuzz:input -- [options] <movie.swf>...
 //

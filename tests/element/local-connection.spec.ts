@@ -1,4 +1,5 @@
-// LocalConnection between movies: lctest.swf?role=recv connects, ?role=send sends to it, and both report after 4 seconds.
+// LocalConnection between movies: lctest.swf?role=recv connects, ?role=send sends to it, and both report after 4
+// seconds.
 
 import type { Page } from '@playwright/test';
 import { colorAt, openPage } from '../lib/element';

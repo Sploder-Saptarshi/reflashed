@@ -1,5 +1,5 @@
-// build/reflashed.user.js: the player for userscript managers. It holds the scripts that every page needs; the rest comes
-// from the site that npm run build:site makes, at REFLASHED_SITE (default: https://reflashed.pages.dev/).
+// build/reflashed.user.js: the player for userscript managers. It holds the scripts that every page needs; the rest
+// comes from the site that npm run build:site makes, at REFLASHED_SITE (default: https://reflashed.pages.dev/).
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -36,8 +36,8 @@ function header(site: string, version: string, icon: string): string {
     ...excluded.map((pattern): [string, string] => ['exclude', pattern]),
     ['run-at', 'document-start'],
     // in the page's own world where that can be: @sandbox is Tampermonkey's word for it. No @inject-into: with `page`
-    // Userscripts for Safari takes every GM function away, and with `auto` Tampermonkey in Firefox runs the script where
-    // the page cannot read what it makes. Both Violentmonkey and Userscripts take `auto` when there is none
+    // Userscripts for Safari takes every GM function away, and with `auto` Tampermonkey in Firefox runs the script
+    // where the page cannot read what it makes. Both Violentmonkey and Userscripts take `auto` when there is none
     ['sandbox', 'raw'],
     ['grant', 'unsafeWindow'],
     ['grant', 'GM_xmlhttpRequest'],

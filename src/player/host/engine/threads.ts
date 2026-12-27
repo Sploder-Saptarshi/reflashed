@@ -1,5 +1,5 @@
-// ActionScript Workers (platform/threads/green_threads.c): threads of the player on wasm stacks of their own (JSPI). One runs at a time,
-// until it finishes or parks in host_suspend, whose promise continues it.
+// ActionScript Workers (platform/threads/green_threads.c): threads of the player on wasm stacks of their own (JSPI).
+// One runs at a time, until it finishes or parks in host_suspend, whose promise continues it.
 //
 // The page's own thread can wait for them too: once there are workers its calls go through WebAssembly.promising.
 
@@ -9,7 +9,9 @@ import { workerUse } from './worker-code';
 
 /** Milliseconds the workers run before the page gets a turn. */
 const TIME_SLICE = 8;
-/** Frames for which the page's thread may wait when the movie may perhaps have workers: its first code may start one. */
+/**
+ * Frames for which the page's thread may wait when the movie may perhaps have workers: its first code may start one.
+ */
 const TRIAL_FRAMES = 60;
 /** The errno that says there can be no thread. */
 const EAGAIN = 35;

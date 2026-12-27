@@ -1,5 +1,5 @@
-// native/platform/graphics/box_blur_*.c against AIR's own BoxBlurPass: random images, sizes, radii, qualities and strides give the same
-// bytes. A pass blurs the rows and turns the image: its columns are the result's rows.
+// native/platform/graphics/box_blur_*.c against AIR's own BoxBlurPass: random images, sizes, radii, qualities and
+// strides give the same bytes. A pass blurs the rows and turns the image: its columns are the result's rows.
 
 import { test } from '@playwright/test';
 import { expectSame, isMissing, type NativeModule } from './link';

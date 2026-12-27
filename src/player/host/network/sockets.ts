@@ -1,4 +1,5 @@
-// Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (platform/system/sockets.h, scripts/socket-proxy.ts).
+// Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (platform/system/sockets.h,
+// scripts/socket-proxy.ts).
 
 import type { SocketProxy } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';
@@ -22,7 +23,9 @@ const matches = (wanted: string | number | null | undefined, actual: string | nu
   wanted === '*' ||
   String(wanted).toLowerCase() === String(actual).toLowerCase();
 
-/** What the page's `socketProxy` says about a server: the proxy's address, a WebSocket of the page's own, or nothing. */
+/**
+ * What the page's `socketProxy` says about a server: the proxy's address, a WebSocket of the page's own, or nothing.
+ */
 function chooseProxy(proxy: SocketProxy | undefined, host: string, port: number, isTls: boolean) {
   if (typeof proxy === 'function') {
     return proxy(host, port, isTls);

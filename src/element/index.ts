@@ -2,9 +2,9 @@
 //
 //   <script src="https://host/reflashed.js"></script>
 //
-// It puts a <reflashed-player> in the place of every Flash <object> and <embed>, also of those added later, and does nothing
-// where the real Flash Player is installed. Its options go into window.Reflashed = { config: { ... } } before the tag, or
-// belong to one player: docs/API.md.
+// It puts a <reflashed-player> in the place of every Flash <object> and <embed>, also of those added later, and does
+// nothing where the real Flash Player is installed. Its options go into window.Reflashed = { config: { ... } } before
+// the tag, or belong to one player: docs/API.md.
 
 import { version } from '../../package.json';
 import { config, initConfig, Reflashed, TAG } from './options/config';

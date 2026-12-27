@@ -1,4 +1,5 @@
-// The rasteriser's rows, eight or four pixels at a time (native/platform/graphics/blend_modes.c, row_copies.c), against AIR's own code.
+// The rasteriser's rows, eight or four pixels at a time (native/platform/graphics/blend_modes.c, row_copies.c), against
+// AIR's own code.
 
 import { expect, test } from '@playwright/test';
 import { isMissing } from './link';

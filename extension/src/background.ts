@@ -1,6 +1,6 @@
-// The background script: puts the content scripts on the pages (none where the visitor switched the extension off), adds the
-// player when a page has a movie, sends .swf addresses to the player page, and fetches for movies what the page itself may
-// not read.
+// The background script: puts the content scripts on the pages (none where the visitor switched the extension off),
+// adds the player when a page has a movie, sends .swf addresses to the player page, and fetches for movies what the
+// page itself may not read.
 
 import { errorText, FETCH_PORT, type FetchPart, type FetchRequest, type Message } from './messages';
 import { CAN_USE_PAGE_WORLD } from './page-world';

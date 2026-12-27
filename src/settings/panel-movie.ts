@@ -2,14 +2,16 @@
 // copies it: Adobe's data, which is not in the repository), played by a second player over the first as
 // SettingsManager::ShowSettings shows it, a modal layer: the movie behind gets no input until it closes.
 //
-// The page has SettingsManager's part here (HandleSettingsDialog). It gives the settings it keeps to the movie, and gets
-// them back whenever one changes, as addresses that the movie opens: http://reflashed-settings.invalid/<answer>?ps_...&ds_...
-// where the answer is 'ok' (the Close button), 'allow', 'klimit' and the like, ps_ a player's setting, ds_ a site's.
+// The page has SettingsManager's part here (HandleSettingsDialog). It gives the settings it keeps to the movie, and
+// gets them back whenever one changes, as addresses that the movie opens:
+// http://reflashed-settings.invalid/<answer>?ps_...&ds_... where the answer is 'ok' (the Close button), 'allow',
+// 'klimit' and the like, ps_ a player's setting, ds_ a site's.
 
 import { Cleanup } from '../common/cleanup';
 import { CAMERA, MICROPHONE } from '../player/capture/devices';
 import type { FlashPlayer } from '../player/options';
 import { start } from '../player/player';
+import { WINDOW_ID } from '../windows/ids';
 import { layer } from '../windows/layer';
 import { createDeviceNote } from './device-note';
 import {
@@ -164,7 +166,7 @@ function createPanel(player: FlashPlayer, note: HTMLElement, cleanup: Cleanup) {
   const shadow = document.createElement('div');
   const canvas = document.createElement('canvas');
 
-  cover.id = 'flash-settings';
+  cover.id = WINDOW_ID;
   cover.className = 'settings-panel';
   cover.style.opacity = '0';
   panel.className = 'panel';
@@ -226,8 +228,8 @@ function createPanel(player: FlashPlayer, note: HTMLElement, cleanup: Cleanup) {
 }
 
 /**
- * Shows the panel, or a question in it. 'unavailable' when there is no settings movie; 'too small': nothing opens, as in
- * Flash Player.
+ * Shows the panel, or a question in it. 'unavailable' when there is no settings movie; 'too small': nothing opens, as
+ * in Flash Player.
  */
 export async function openPanel(
   player: FlashPlayer,

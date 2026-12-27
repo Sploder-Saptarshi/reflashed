@@ -22,7 +22,9 @@ export interface ReflashedConfig {
   verbose: boolean;
   /** trace() output as reflashed-trace events. */
   trace: boolean;
-  /** A site's SharedObjects: 'ask' (as Flash Player, over 100 KB), 'allow', 'deny', bytes, or a function that answers. */
+  /**
+   * A site's SharedObjects: 'ask' (as Flash Player, over 100 KB), 'allow', 'deny', bytes, or a function that answers.
+   */
   storage: 'ask' | 'allow' | 'deny' | number | ((request: StorageRequest) => unknown);
   /** Where they are kept. */
   store: 'local' | 'session' | 'none' | Storage;
@@ -89,8 +91,8 @@ export interface ExtensionHost {
   assetSync(name: string): Uint8Array | null;
   module(name: string): Promise<WebAssembly.Module>;
   compile(bytes: BufferSource): WebAssembly.Module;
-  /** Plays the movie in a frame of the extension's where the page forbids WebAssembly; false: not needed. */
-  frame(player: ReflashedPlayer, url: string): Promise<boolean>;
+  /** A frame of the extension's to play the movie in where the page forbids WebAssembly; null: not needed. */
+  frame(player: ReflashedPlayer, url: string): Promise<HTMLIFrameElement | null>;
   fetch: Fetch;
   /** Opens the extension's options. A userscript has none: the player's Global Settings window opens. */
   settings?(): unknown;
@@ -119,8 +121,6 @@ export interface ReflashedGlobal {
 }
 
 export const TAG = 'reflashed-player';
-export const FLASH_MIME = 'application/x-shockwave-flash';
-
 const DEFAULTS: ReflashedConfig = {
   polyfills: true,
   favorFlash: true,

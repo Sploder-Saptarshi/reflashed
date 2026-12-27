@@ -1,5 +1,5 @@
-// Flash Player's About box: the dialog of its Windows projector (333 x 72 dialog units of MS Sans Serif 8, so 1.5 x 1.625
-// pixels each), whose controls keep the classic look. Then the credits and Adobe's text.
+// Flash Player's About box: the dialog of its Windows projector (333 x 72 dialog units of MS Sans Serif 8, so 1.5 x
+// 1.625 pixels each), whose controls keep the classic look. Then the credits and Adobe's text.
 
 import { build } from '../windows/controls';
 import icon from './icon.svg';

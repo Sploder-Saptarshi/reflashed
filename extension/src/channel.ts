@@ -1,6 +1,6 @@
 // How the page's own world (page/) and the one with rights (answering.ts: the extension's content script, a userscript)
-// talk: DOM events whose name only the two know. They meet at document_start, before any script of the page runs. The events are synchronous, so a question can be answered at
-// once where the ActionScript JIT needs it.
+// talk: DOM events whose name only the two know. They meet at document_start, before any script of the page runs. The
+// events are synchronous, so a question can be answered at once where the ActionScript JIT needs it.
 
 /** The page: is anyone there? */
 export const HELLO = 'reflashed-hello';

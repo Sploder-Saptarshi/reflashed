@@ -1,18 +1,16 @@
 // Finding the page's Flash content and putting players in its place.
 
-import { config, extension, FLASH_MIME, logError, Reflashed, TAG } from '../options/config';
+import { FLASH_TYPES } from '../../common/flash-types';
+import { isTransparent } from '../../common/wmode';
+import { config, extension, logError, Reflashed, TAG } from '../options/config';
 import { cssSize, HTML_PARAMS, type HtmlParams } from '../options/html-params';
 import { definePlayer, type ReflashedPlayer } from '../player-element';
 import { NEWGROUNDS_NOTICE, onNewgrounds, takeNewgrounds } from './newgrounds';
 
 const FLASH_CLASS_ID = 'clsid:d27cdb6e-ae6d-11cf-96b8-444553540000';
 
-const FLASH_TYPES = [
-  FLASH_MIME,
-  'application/futuresplash',
-  'application/x-shockwave-flash2-preview',
-  'application/vnd.adobe.flash.movie',
-];
+/** The page's additions are looked at this long after the last one: those that follow closely, in one go. */
+const SCAN_DELAY_MS = 10;
 
 /** Attributes the replacement keeps: scripts and style sheets find the element by them. */
 const KEPT_ATTRIBUTES = ['id', 'name', 'class', 'title', 'style', 'align', 'hspace', 'vspace'];
@@ -58,8 +56,8 @@ function movieAddress(el: Element): string | null {
 }
 
 /**
- * YouTube's old Flash embeds: browsers turn those into YouTube's own player themselves, over https: only. True: this is one
- * (and its address is now such that they do).
+ * YouTube's old Flash embeds: browsers turn those into YouTube's own player themselves, over https: only. True: this is
+ * one (and its address is now such that they do).
  */
 function isYouTube(el: Element): boolean {
   const address = movieAddress(el);
@@ -157,7 +155,7 @@ function replace(el: HTMLElement): void {
   }
 
   const color = given.bgcolor?.trim() ?? '';
-  if (lower(given.wmode) === 'transparent') {
+  if (isTransparent(given.wmode?.trim())) {
     player.style.background = 'transparent';
   } else if (/^#?[0-9a-f]{3,8}$/i.test(color)) {
     player.style.background = color.startsWith('#') ? color : '#' + color;
@@ -244,7 +242,7 @@ export function watchPage(): void {
   const observer = new MutationObserver((changes) => {
     if (changes.some((change) => [...change.addedNodes].some(holdsFlash))) {
       clearTimeout(timer);
-      timer = window.setTimeout(scan, 10);
+      timer = window.setTimeout(scan, SCAN_DELAY_MS);
     }
   });
 

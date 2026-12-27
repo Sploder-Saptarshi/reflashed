@@ -71,7 +71,9 @@ export function createQueryCalls({ gl, memory, getError }: GLContext, looksForEr
     }
   };
 
-  /** Clears the error that a name unknown to WebGL leaves; only the first time, since asking for it waits for the GPU. */
+  /**
+   * Clears the error that a name unknown to WebGL leaves; only the first time, since asking for it waits for the GPU.
+   */
   const thenClearError =
     (query: GLCall): GLCall =>
     (args) => {

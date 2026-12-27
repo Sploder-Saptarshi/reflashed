@@ -1,5 +1,5 @@
-// Keys that a page's script makes (its own touch controls, a pad): Ruffle hears them anywhere in the page, when it has the
-// focus. So do our players on pages that use Ruffle.
+// Keys that a page's script makes (its own touch controls, a pad): Ruffle hears them anywhere in the page, when it has
+// the focus. So do our players on pages that use Ruffle.
 
 import { page } from './config';
 import type { RufflePlayer } from './player';

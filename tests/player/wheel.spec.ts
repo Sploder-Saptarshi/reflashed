@@ -1,5 +1,5 @@
-// The mouse wheel (native/platform/page/mouse_wheel.c): three lines a notch, up is positive. The movies trace what they get,
-// and a click turns a text field's mouseWheelEnabled off, then on again.
+// The mouse wheel (native/platform/page/mouse_wheel.c): three lines a notch, up is positive. The movies trace what they
+// get, and a click turns a text field's mouseWheelEnabled off, then on again.
 
 import { EmbeddedMovie } from '../lib/embed';
 import { expect, test } from '../lib/test';

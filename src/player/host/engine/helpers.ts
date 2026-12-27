@@ -1,5 +1,5 @@
-// The helper threads of reflashed_mt.wasm (native/platform/threads/helpers.h): web workers that run the same module on the same
-// memory, and paint a band of the picture each. The other builds have a memory of their own, and none of this.
+// The helper threads of reflashed_mt.wasm (native/platform/threads/helpers.h): web workers that run the same module on
+// the same memory, and paint a band of the picture each. The other builds have a memory of their own, and none of this.
 
 import { errorMessage, type HostContext } from '../context';
 

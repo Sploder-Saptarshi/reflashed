@@ -5,7 +5,8 @@ import { page, type RuffleConfig, setPageConfig } from './config';
 import { createRufflePlayer } from './elements';
 
 /**
- * The version's date is today's: sites that prefer a new enough extension to their own copy then do not load that at all.
+ * The version's date is today's: sites that prefer a new enough extension to their own copy then do not load that at
+ * all.
  */
 const source = {
   version: '1.0.0+' + new Date().toISOString().slice(0, 10),

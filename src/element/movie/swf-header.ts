@@ -3,6 +3,7 @@
 
 import { decodeLzma } from './lzma';
 
+/** Pages see this (the element's `metadata`): the size and version have our names and those of Ruffle's metadata. */
 export interface SwfHeader {
   /** The stage in pixels. */
   w: number;

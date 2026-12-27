@@ -1,4 +1,5 @@
-// tests/movies/wheel2.swf: the mouse wheel in ActionScript 2. Traces what a Mouse listener is told, and the text's scroll.
+// tests/movies/wheel2.swf: the mouse wheel in ActionScript 2. Traces what a Mouse listener is told, and the text's
+// scroll.
 Stage.scaleMode = 'noScale';
 Stage.align = 'TL';
 

@@ -1,9 +1,10 @@
 // The content script where the browser has none for the page's own world: runs page.js and reflashed.js there itself.
 //
-// - Firefox before 128: as code where the page's Content-Security-Policy lets it (at once, before the page's own scripts),
-//   otherwise as <script> elements, which Firefox lets an extension add to any page.
-// - Chrome before 112 (oldchrome.ts): an element with the text does it, whatever the page's policy. The background script
-//   refuses page.js on sites where the extension is off, by the site's name after the "?"; no page.js, no player.
+// - Firefox before 128: as code where the page's Content-Security-Policy lets it (at once, before the page's own
+//   scripts), otherwise as <script> elements, which Firefox lets an extension add to any page.
+// - Chrome before 112 (oldchrome.ts): an element with the text does it, whatever the page's policy. The background
+//   script refuses page.js on sites where the extension is off, by the site's name after the "?"; no page.js, no
+//   player.
 
 const isFirefox = 'cloneInto' in globalThis;
 

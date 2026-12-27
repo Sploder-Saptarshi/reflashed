@@ -3,8 +3,8 @@
 //   chrome       Chrome and Edge 112 and later      firefox      Firefox 121 and later
 //   chrome95     Chrome 95 to 111                   firefox115   Firefox 115 to 120
 //
-// The older two have the player without wasm tail calls. To try one: chrome://extensions, Developer mode, Load unpacked;
-// about:debugging in Firefox. AMO=1 adds what addons.mozilla.org asks for.
+// The older two have the player without wasm tail calls. To try one: chrome://extensions, Developer mode, Load
+// unpacked; about:debugging in Firefox. AMO=1 adds what addons.mozilla.org asks for.
 
 import { existsSync } from 'node:fs';
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -12,12 +12,12 @@ import path from 'node:path';
 import { LEAVE_ALONE } from '../extension/src/sites';
 import { zipFolder } from './archive';
 import { bundle, copyAssets } from './bundle';
-import { EXTENSIONS, fromRoot, PLAYER_WASM, PLAYER_WASM_NT } from './paths';
+import { EXTENSION_PACKAGES, EXTENSIONS, fromRoot, PLAYER_WASM, PLAYER_WASM_NT } from './paths';
 
 type Manifest = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 interface Package {
-  name: 'chrome' | 'firefox' | 'chrome95' | 'firefox115';
+  name: (typeof EXTENSION_PACKAGES)[number];
   tailCalls: boolean;
   /** Scripts of extension/src it does not need. */
   without: string[];

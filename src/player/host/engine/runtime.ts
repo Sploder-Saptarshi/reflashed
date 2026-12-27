@@ -2,6 +2,9 @@
 
 import type { HostContext, HostImports } from '../context';
 
+/** A dialog answered faster than this was never shown: no visitor is that quick. */
+const NO_DIALOG_MS = 50;
+
 const STUCK_SCRIPT =
   'A script in this movie is causing Reflashed to run slowly. If it continues to run, your computer may become ' +
   'unresponsive. Do you want to abort the script?';
@@ -69,7 +72,7 @@ export function createRuntime(
 
       // A frame that may not show dialogs answers "no" at once: end the script then, for nothing else would
       const askedAt = performance.now();
-      return confirm(STUCK_SCRIPT) || performance.now() - askedAt < 50 ? 1 : 0;
+      return confirm(STUCK_SCRIPT) || performance.now() - askedAt < NO_DIALOG_MS ? 1 : 0;
     },
 
     host_random: (at: number, length: number) => {

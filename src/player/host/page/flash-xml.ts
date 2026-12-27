@@ -25,7 +25,9 @@ export const escapeXml = (text: string) => text.replace(/[&<>"']/g, (character) 
 const unescapeXml = (text: string) =>
   text.replace(/&(?:lt|gt|quot|apos|amp);/g, (entity) => UNESCAPES[entity]);
 
-/** A JavaScript value for Flash. Functions are null, and an object the second time it comes: it may be inside itself. */
+/**
+ * A JavaScript value for Flash. Functions are null, and an object the second time it comes: it may be inside itself.
+ */
 export function toFlashXml(value: unknown, seen = new Set<object>()): string {
   switch (typeof value) {
     case 'undefined':

@@ -1,5 +1,6 @@
 // Where the manager runs the script: most run it in the page's own world. Greasemonkey (Firefox's wrappedJSObject),
-// Userscripts for Safari (no unsafeWindow) and Violentmonkey on a page whose policy forbids it run it in one of their own.
+// Userscripts for Safari (no unsafeWindow) and Violentmonkey on a page whose policy forbids it run it in one of their
+// own.
 
 const hasUnsafeWindow = typeof unsafeWindow !== 'undefined';
 

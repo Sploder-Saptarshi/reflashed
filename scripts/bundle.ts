@@ -28,7 +28,10 @@ export const PLAYER_ENTRIES = {
 
 export interface BundleOptions {
   outDir: string;
-  /** For the web: smaller, and no source maps: a site hands out what is in it. The extensions' stores want to read the code. */
+  /**
+   * For the web: smaller, and no source maps: a site hands out what is in it. The extensions' stores want to read the
+   * code.
+   */
   minify?: boolean;
   /** Which players the build has. */
   wasm: { withTailCalls?: string; withoutTailCalls?: string; withThreads?: string };

@@ -1,8 +1,8 @@
 // The userscript: the browser extension's player for a page (extension/src/page/), with a userscript manager in the
 // extension's place. The player's files come from SITE.
 //
-// The manager runs it in the page's own world, but for Greasemonkey, whose scripts have one of their own: from there the
-// page's part goes into the page as text.
+// The manager runs it in the page's own world, but for Greasemonkey, whose scripts have one of their own: from there
+// the page's part goes into the page as text.
 
 import { answerQuestions } from '../extension/src/answering';
 import { watchClicks } from '../extension/src/clicks';

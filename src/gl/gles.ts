@@ -1,5 +1,5 @@
-// OpenGL ES for the player, on a WebGL 2 context. The player calls every function through host_gl, with its name and the
-// address of its arguments (native/build/gl_entry_points.py makes that side).
+// OpenGL ES for the player, on a WebGL 2 context. The player calls every function through host_gl, with its name and
+// the address of its arguments (native/build/gl_entry_points.py makes that side).
 //
 // Functions that pass memory, or that differ between the two, are in the other files of this folder; the rest have the
 // same parameters in WebGL and are called by their signatures.

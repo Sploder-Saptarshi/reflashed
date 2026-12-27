@@ -9,7 +9,9 @@ import { zipSync, type Zippable } from 'fflate';
 
 const compress = promisify(brotliCompress);
 
-/** The smallest, which takes minutes for a site; the tests, which only look that the copies are served, ask for less. */
+/**
+ * The smallest, which takes minutes for a site; the tests, which only look that the copies are served, ask for less.
+ */
 const BROTLI_QUALITY = Number(process.env.BROTLI_QUALITY ?? 11);
 
 const brotliSettings = (data: Uint8Array, windowBits: number) => ({

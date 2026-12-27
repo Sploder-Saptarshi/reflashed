@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readyAtFirstPaint } from './first-paint';
-import { EXTENSIONS, fromRoot } from './paths';
+import { EXTENSION_PACKAGES, EXTENSIONS, fromRoot } from './paths';
 
 export async function buildPages(outDir: string): Promise<void> {
   const layout = await readyAtFirstPaint(await readFile(fromRoot('site/layout.html'), 'utf8'));
@@ -33,7 +33,7 @@ export async function buildPages(outDir: string): Promise<void> {
 export async function buildDownloads(outDir: string): Promise<void> {
   const downloads = path.join(outDir, 'downloads');
   await mkdir(downloads, { recursive: true });
-  for (const name of ['chrome', 'chrome95', 'firefox', 'firefox115']) {
+  for (const name of EXTENSION_PACKAGES) {
     const zip = path.join(EXTENSIONS, `reflashed-${name}.zip`);
     if (existsSync(zip)) {
       await cp(zip, path.join(downloads, path.basename(zip)));

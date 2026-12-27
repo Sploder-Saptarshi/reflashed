@@ -53,7 +53,8 @@ class Main extends flash.display.Sprite {
     }
   }
 
-  function onf2() { // (BitmapData.draw(video) throws SecurityError 2123 for appendBytes streams, so no pixel readback in AS3)
+  function onf2() {
+    // (BitmapData.draw(video) throws SecurityError 2123 for appendBytes streams, so no pixel readback in AS3)
     frames++;
     var tm = ns.time;
     if (tm != prev) changes++;

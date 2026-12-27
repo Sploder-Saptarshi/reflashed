@@ -107,7 +107,8 @@ export class Microphone {
   private audio: AudioContext | null = null;
   private disconnect: (() => void) | null = null;
 
-  // resampling, when the context has another rate: the place of the next sample in the block, and the last one before it
+  // resampling, when the context has another rate: the place of the next sample in the block, and the last one before
+  // it
   private step = 1;
   private position = 0;
   private previous = 0;

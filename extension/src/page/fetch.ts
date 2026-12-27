@@ -12,9 +12,9 @@ const isHooked = () => window.fetch !== browserFetch;
 const isRead = (init: RequestInit) => !init.method || /^(GET|HEAD)$/i.test(init.method);
 
 /**
- * In this order: the page's own fetch where it has one (archives that keep a movie's files in a zip do), with a Request, as
- * Ruffle calls it; as the page (its cookies, its CORS rights); the same without cookies; the extension, by Flash's own
- * rules (policy.ts).
+ * In this order: the page's own fetch where it has one (archives that keep a movie's files in a zip do), with a
+ * Request, as Ruffle calls it; as the page (its cookies, its CORS rights); the same without cookies; the extension, by
+ * Flash's own rules (policy.ts).
  */
 export async function pageFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const read = isRead(init);

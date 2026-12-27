@@ -1,6 +1,6 @@
-// Draws glyphs into a CoreGraphics bitmap context (CGContextShowGlyphs, apple/CoreGraphics/CGContext.m). AIR's classic text
-// engine lays device text out itself, from the font's tables, and hands Quartz glyph ids and positions. A 2D canvas
-// fills the outlines, and the result is blended into the context's pixels.
+// Draws glyphs into a CoreGraphics bitmap context (CGContextShowGlyphs, apple/CoreGraphics/CGContext.m). AIR's classic
+// text engine lays device text out itself, from the font's tables, and hands Quartz glyph ids and positions. A 2D
+// canvas fills the outlines, and the result is blended into the context's pixels.
 //
 // "Coverage" is how much of each pixel the glyphs cover, 0 to 255.
 

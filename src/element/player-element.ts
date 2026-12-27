@@ -1,12 +1,14 @@
 // <reflashed-player>: one movie. docs/API.md describes what a page may use of it.
 //
-// ExternalInterface callbacks of the movie become methods of the element. Names of our own that a page need not know start
-// with "_", so that they do not meet a movie's.
+// ExternalInterface callbacks of the movie become methods of the element. Names of our own that a page need not know
+// start with "_", so that they do not meet a movie's.
 
 import { addStyles } from '../common/styles';
+import { isTransparent } from '../common/wmode';
+import { WINDOW_HOST_ID } from '../windows/ids';
 import type { PageCall } from '../player/host/page/commands';
 import type { FlashPlayer } from '../player/options';
-import { canAutoplay, isUnclickable } from './autoplay';
+import { canAutoplay, isUnclickable, TINY_PX } from './autoplay';
 import { FlashPluginElement } from './flash-api';
 import { isBytes, type MovieBytes, MovieFile } from './movie/movie-file';
 import { parse as parseHeader, type SwfHeader } from './movie/swf-header';
@@ -22,7 +24,7 @@ import {
   TAG,
   visitorOptions,
 } from './options/config';
-import { cssSize, HTML_PARAMS, type HtmlParams, isTransparent } from './options/html-params';
+import { cssSize, HTML_PARAMS, type HtmlParams } from './options/html-params';
 import { playerOptions } from './options/player-options';
 import css from './player-element.css';
 import { assetUrl, isStarting, loadGlSignatures, loadPlayerScript, loadWasm, startInTurn } from './runtime';
@@ -232,7 +234,13 @@ export class ReflashedPlayer extends FlashPluginElement {
     const { view } = this._size;
     const swf = this.swfSize;
 
-    if (exports && view && swf && !(exports.reflashed_page_scale() & 255) && !isTransparent(this.params)) {
+    if (
+      exports &&
+      view &&
+      swf &&
+      !(exports.reflashed_page_scale() & 255) &&
+      !isTransparent(this.params.wmode)
+    ) {
       this._bars.draw(view, swf);
     } else {
       this._bars.clear();
@@ -320,7 +328,9 @@ export class ReflashedPlayer extends FlashPluginElement {
     this.onLog?.(text);
   }
 
-  /** An option: the visitor's, or else the site's. A site's own window colour comes first unless the visitor says not. */
+  /**
+   * An option: the visitor's, or else the site's. A site's own window colour comes first unless the visitor says not.
+   */
   option<K extends keyof ReflashedConfig & string>(name: K): ReflashedConfig[K] {
     const chosen = visitorOptions();
     if (name === 'windowColor' && chosen.siteWindowColor !== false && this._siteOption(name)) {
@@ -357,8 +367,8 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   /**
-   * Where the start is, by what has come in: 30 % the movie, 55 % the player (once a page), the rest its start. Also as an
-   * event, for pages that draw their own screen.
+   * Where the start is, by what has come in: 30 % the movie, 55 % the player (once a page), the rest its start. Also as
+   * an event, for pages that draw their own screen.
    */
   _progress(stage?: LoadingStage) {
     const load = this._load;
@@ -396,7 +406,7 @@ export class ReflashedPlayer extends FlashPluginElement {
    * extension), and the screen would be gone with the glass half full.
    */
   private async _filled(): Promise<void> {
-    const unseen = this.option('showLoading') === false || document.hidden || this.offsetWidth < 16;
+    const unseen = this.option('showLoading') === false || document.hidden || this.offsetWidth < TINY_PX;
     if (!unseen) {
       await new Promise((resolve) => setTimeout(resolve, FILL_MS));
     }
@@ -474,8 +484,18 @@ export class ReflashedPlayer extends FlashPluginElement {
     this.swfBase = options.swfBase || this.swfBase;
     this._size.fit();
     try {
-      const framed = !isBytes(source) && (await extension?.frame(this, new URL(source, location.href).href));
-      if (framed || turn !== this._turn) {
+      const url = isBytes(source) ? null : new URL(source, location.href).href;
+      const frame = url && (await extension?.frame(this, url));
+      if (turn !== this._turn) {
+        return this;
+      }
+
+      if (frame) {
+        await this._showFrame(frame);
+        if (turn === this._turn) {
+          this._set('running', url);
+        }
+
         return this;
       }
 
@@ -531,10 +551,29 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
   }
 
+  /** The movie plays in a frame of the extension's (extension/src/page/wasm.ts). Waits until that has loaded. */
+  private async _showFrame(frame: HTMLIFrameElement) {
+    this._hideScreen();
+    if (this.option('showLoading') === false) {
+      this._clearBackground();
+    }
+
+    await new Promise<void>((resolve) => {
+      this._endWait = () => {
+        this._endWait = undefined;
+        resolve();
+      };
+      frame.onload = this._endWait;
+      this.shadowRoot!.querySelector('.stage')!.append(frame);
+    });
+  }
+
   /** Ends the load or start under way; gives the number of what comes now. */
   private _supersede() {
     this._gone = false;
     this._endWait?.();
+    // a movie in a frame goes with its frame
+    this.shadowRoot!.querySelector('.stage > iframe')?.remove();
     return ++this._turn;
   }
 
@@ -638,7 +677,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
 
     const canvas = this._freshCanvas();
-    if (isTransparent(this.params)) {
+    if (isTransparent(this.params.wmode)) {
       this.style.background = 'transparent';
     }
 
@@ -708,7 +747,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     this.instance = null;
     this._bars.clear();
 
-    this.shadowRoot!.getElementById('flash-settings-host')?.remove();
+    this.shadowRoot!.getElementById(WINDOW_HOST_ID)?.remove();
     try {
       running?.player.stop();
     } catch {

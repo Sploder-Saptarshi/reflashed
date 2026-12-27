@@ -1,5 +1,5 @@
-// The player's VP6 decoder alone against FFmpeg's: every frame of every VP6 video in Ruffle's movies must have the same YUV
-// pixels; with alpha, picture and mask are two videos. More: VP6_MOVIES=a.swf:b.swf.
+// The player's VP6 decoder alone against FFmpeg's: every frame of every VP6 video in Ruffle's movies must have the same
+// YUV pixels; with alpha, picture and mask are two videos. More: VP6_MOVIES=a.swf:b.swf.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

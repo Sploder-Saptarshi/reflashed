@@ -1,5 +1,5 @@
-// Browsers that Playwright cannot drive (Firefox as people have it, old Chromes), over WebDriver. Selenium downloads the
-// driver that fits a browser by itself. They need a display (Xvfb will do): Firefox has no WebGL without one.
+// Browsers that Playwright cannot drive (Firefox as people have it, old Chromes), over WebDriver. Selenium downloads
+// the driver that fits a browser by itself. They need a display (Xvfb will do): Firefox has no WebGL without one.
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -16,7 +16,8 @@ export const NO_DISPLAY =
     ? 'needs a display: set DISPLAY (Xvfb will do)'
     : '';
 
-// Extensions installed by geckodriver 0.37 have no files: Firefox says "Unable to load script". 0.36 cannot install them in Firefox 115.
+// Extensions installed by geckodriver 0.37 have no files: Firefox says "Unable to load script". 0.36 cannot install
+// them in Firefox 115.
 const GECKODRIVER = '0.36.0';
 const GECKODRIVER_FOR_OLD = '0.35.0';
 

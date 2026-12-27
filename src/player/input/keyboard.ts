@@ -200,9 +200,9 @@ export function createKeyboard({ host, canvas, target, isBlocked }: KeyboardOpti
     held.clear();
   };
 
-  // The movie hears of the focus as Event.ACTIVATE and DEACTIVATE; many games pause on them. The page's window has it when
-  // the movie takes the whole page's keys, or else the movie's element. The player's own menu and Settings panel do not
-  // count as elsewhere.
+  // The movie hears of the focus as Event.ACTIVATE and DEACTIVATE; many games pause on them. The page's window has it
+  // when the movie takes the whole page's keys, or else the movie's element. The player's own menu and Settings panel
+  // do not count as elsewhere.
   let isActive = true;
 
   const setActive = (active: boolean) => {

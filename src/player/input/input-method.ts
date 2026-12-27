@@ -11,7 +11,9 @@ const STYLE = `position: fixed; left: 0; top: 0; width: 1px; height: 1em; paddin
 /** Something for a phone's Backspace to take. */
 const FILLING = '  ';
 
-/** Android's keyboards compose every word: it shows as it is typed. A desktop's input method has a window of its own. */
+/**
+ * Android's keyboards compose every word: it shows as it is typed. A desktop's input method has a window of its own.
+ */
 const SHOWS_COMPOSITION = /Android/.test(navigator.userAgent);
 
 function createField(): HTMLTextAreaElement {

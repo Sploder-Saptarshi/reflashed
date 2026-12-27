@@ -1,6 +1,6 @@
 // tests/movies/avm1/t_false.swf: ActionScript 1's `if` with a condition that does not hold. The movie goes to its red
-// frame, and would go on to its green one if the condition held. (The as2 movies of the corpus show what does hold: they
-// would pass just as well if every condition failed.)
+// frame, and would go on to its green one if the condition held. (The as2 movies of the corpus show what does hold:
+// they would pass just as well if every condition failed.)
 
 import { actions, backgroundColour, box, change, movie, place, showFrame } from '../../lib/swf/writer';
 

@@ -1,8 +1,10 @@
 // Newgrounds' games that its own page does not run in a browser. It offers them to the Newgrounds Player, a program for
-// Windows, by a link `newgroundsplayer:<id>` or `newgroundsplayer:<id>_<key>_1`, and on other systems says that they cannot run. The program asks
-// /portal/swf-player-meta/ for the movie, and so do we: the answer's movie goes where the notice was, as an <embed>.
+// Windows, by a link `newgroundsplayer:<id>` or `newgroundsplayer:<id>_<key>_1`, and on other systems says that they
+// cannot run. The program asks /portal/swf-player-meta/ for the movie, and so do we: the answer's movie goes where the
+// notice was, as an <embed>.
 
-import { FLASH_MIME, logError } from '../options/config';
+import { FLASH_MIME } from '../../common/flash-types';
+import { logError } from '../options/config';
 
 /** The page's box for the game. */
 const BOX = '#embed_sizer';

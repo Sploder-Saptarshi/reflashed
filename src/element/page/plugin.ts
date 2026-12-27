@@ -1,6 +1,6 @@
 // navigator.plugins and navigator.mimeTypes: whether the real Flash Player is there, and a stand-in for it.
 
-import { FLASH_MIME } from '../options/config';
+import { FLASH_MIME } from '../../common/flash-types';
 
 const NAME = 'Shockwave Flash';
 

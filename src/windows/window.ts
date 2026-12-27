@@ -6,6 +6,7 @@ import { Cleanup } from '../common/cleanup';
 import { animateClosing, animateOpening } from './animation';
 import { loadDing, type SoundSource } from './ding';
 import { aeroGlass } from './glass';
+import { hostId, WINDOW_ID } from './ids';
 import { manageFocus } from './window-focus';
 import { handleInput } from './window-input';
 import { placeWindow } from './window-place';
@@ -57,7 +58,7 @@ export function openWindow(options: WindowOptions) {
   const cleanup = new Cleanup();
 
   const container = document.createElement('div');
-  container.id = 'flash-settings';
+  container.id = WINDOW_ID;
   container.className = `win7 flash-window ${className}`.trim();
   container.innerHTML = FRAME;
 
@@ -115,8 +116,8 @@ export function openWindow(options: WindowOptions) {
       cover.remove();
 
       // it fades, out of the way of a new one
-      container.id = 'flash-settings-closing';
-      (container.getRootNode() as ShadowRoot).host.id = container.id + '-host';
+      container.id = `${WINDOW_ID}-closing`;
+      (container.getRootNode() as ShadowRoot).host.id = hostId(container.id);
       container.style.pointerEvents = frame.style.pointerEvents = 'none';
 
       const animation = animateClosing(frame);

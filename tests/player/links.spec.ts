@@ -1,7 +1,7 @@
-// What a movie may do to its page: getURL and navigateToURL, allowScriptAccess, allowNetworking, pageDomain. The SWF is on
-// localhost; the page too, or on 127.0.0.1, another domain. page.swf (tests/movies/src/page.hx) reports what each attempt
-// gave. The errors are Flash Player's: #2060 ExternalInterface, #2051 javascript:, #2137 _self, _top and _parent, #2146
-// allowNetworking, #2149 fscommand.
+// What a movie may do to its page: getURL and navigateToURL, allowScriptAccess, allowNetworking, pageDomain. The SWF is
+// on localhost; the page too, or on 127.0.0.1, another domain. page.swf (tests/movies/src/page.hx) reports what each
+// attempt gave. The errors are Flash Player's: #2060 ExternalInterface, #2051 javascript:, #2137 _self, _top and
+// _parent, #2146 allowNetworking, #2149 fscommand.
 
 import type { BrowserContext, Page } from '@playwright/test';
 import { fromRoot } from '../../scripts/paths';

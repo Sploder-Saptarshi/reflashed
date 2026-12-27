@@ -1,12 +1,12 @@
-// WebSocket -> TCP proxy for Flash sockets (Socket, XMLSocket, SecureSocket, RTMP): a page cannot open TCP connections, so
-// the player opens a WebSocket here and this passes the bytes on.
+// WebSocket -> TCP proxy for Flash sockets (Socket, XMLSocket, SecureSocket, RTMP): a page cannot open TCP connections,
+// so the player opens a WebSocket here and this passes the bytes on.
 //
 //   npm run socket-proxy -- --allow game.example.com:9339,843 [--allow '*.example.com:*'] [--origin https://site]
 //                           [--listen 8181] [--host 127.0.0.1] [--max 256] [--quiet]
 //
 // Then give the element the option socketProxy: 'ws://127.0.0.1:8181/{host}/{port}?tls={tls}' (docs/API.md). Only what
-// --allow names can be reached (host:port[,port or from-to...]; * for any), else anyone could use the proxy to look around
-// your network. --origin, repeatable, limits which sites may use it. websockify works too, for one server each:
+// --allow names can be reached (host:port[,port or from-to...]; * for any), else anyone could use the proxy to look
+// around your network. --origin, repeatable, limits which sites may use it. websockify works too, for one server each:
 // socketProxy: [{ host, port, proxyUrl: 'ws://...' }].
 
 import { createServer, type IncomingMessage, type Server } from 'node:http';

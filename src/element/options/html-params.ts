@@ -29,5 +29,3 @@ export function cssSize(value: string | null | undefined): string | null {
 
   return /^\d+(\.\d+)?(%|px|em|rem|vw|vh)$/.test(text) ? text : null;
 }
-
-export const isTransparent = (params: HtmlParams) => /^transparent$/i.test(params.wmode ?? '');

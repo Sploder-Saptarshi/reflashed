@@ -1,5 +1,5 @@
-// The canvas's size and place. The movie works in the pixels of its drawing buffer: on a display with a device pixel ratio
-// above 1 the stage has its full size in pixels and draws sharp, as AIR's "high" resolution does.
+// The canvas's size and place. The movie works in the pixels of its drawing buffer: on a display with a device pixel
+// ratio above 1 the stage has its full size in pixels and draws sharp, as AIR's "high" resolution does.
 
 import type { PlayerOptions } from './options';
 

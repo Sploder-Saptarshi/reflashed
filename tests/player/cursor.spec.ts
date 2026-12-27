@@ -1,5 +1,5 @@
-// Mouse.registerCursor: cursor.swf (tests/movies/src/cursor.hx) registers a cursor of two pictures, uses it, and with each
-// click hides it, shows it again and unregisters it.
+// Mouse.registerCursor: cursor.swf (tests/movies/src/cursor.hx) registers a cursor of two pictures, uses it, and with
+// each click hides it, shows it again and unregisters it.
 
 import { EmbeddedMovie } from '../lib/embed';
 import { expect, test } from '../lib/test';

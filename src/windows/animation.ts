@@ -1,5 +1,5 @@
-// How Windows 7's windows open and close, measured frame by frame from a recording: a window comes up tilted and a little
-// small, and tilts the other way as it goes.
+// How Windows 7's windows open and close, measured frame by frame from a recording: a window comes up tilted and a
+// little small, and tilts the other way as it goes.
 
 interface Step {
   /** Milliseconds from the start. */

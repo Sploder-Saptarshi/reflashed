@@ -1,6 +1,6 @@
-// WebAssembly on pages whose Content-Security-Policy forbids it: Chrome lets the bridge compile for them. Firefox keeps the
-// bridge's modules from the page, so there the movie plays in a frame of the extension's own page (player.ts), without
-// ExternalInterface.
+// WebAssembly on pages whose Content-Security-Policy forbids it: Chrome lets the bridge compile for them. Firefox keeps
+// the bridge's modules from the page, so there the movie plays in a frame of the extension's own page (player.ts),
+// without ExternalInterface.
 
 import type { ReflashedConfig } from '../../../src/element/options/config';
 import type { ReflashedPlayer } from '../../../src/element/player-element';
@@ -95,10 +95,12 @@ async function needsFrame(): Promise<boolean> {
   }
 }
 
-/** Plays the movie in a frame where nothing else works; false: something else does. */
-export async function playInFrame(player: ReflashedPlayer, url: string): Promise<boolean> {
+/**
+ * A frame to play the movie in, where nothing else works, for the player to put in itself; null: something else works.
+ */
+export async function makeFrame(player: ReflashedPlayer, url: string): Promise<HTMLIFrameElement | null> {
   if (!(await needsFrame())) {
-    return false;
+    return null;
   }
 
   const set: Record<string, unknown> = { baseUrl: document.baseURI };
@@ -114,16 +116,5 @@ export async function playInFrame(player: ReflashedPlayer, url: string): Promise
   frame.allow = 'autoplay; fullscreen; camera; microphone';
   frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
   frame.src = await ask('page', { hash: JSON.stringify(request) });
-
-  player._hideScreen();
-  if (player.option('showLoading') === false) {
-    player._clearBackground();
-  }
-
-  await new Promise((resolve) => {
-    frame.onload = resolve;
-    player.shadowRoot!.querySelector('.stage')!.append(frame);
-  });
-  player._set('running', url);
-  return true;
+  return frame;
 }

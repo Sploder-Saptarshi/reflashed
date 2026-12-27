@@ -1,10 +1,11 @@
-// Cross-origin loads for movies, done by the extension because Flash needed no CORS headers. The page asks, and pages are
-// not to be trusted: without the rules here any page could read any other site through the extension. What a page gets is
-// what Flash Player gave a movie:
+// Cross-origin loads for movies, done by the extension because Flash needed no CORS headers. The page asks, and pages
+// are not to be trusted: without the rules here any page could read any other site through the extension. What a page
+// gets is what Flash Player gave a movie:
 //
 // - never the visitor's cookies or logins (except for a movie opened by its address in player.html, at its own site);
 // - pictures, sound, video and movies from anywhere (Flash displayed them without asking);
-// - other files only from a site a movie of this page came from, or whose crossdomain.xml lets the page's site read them;
+// - other files only from a site a movie of this page came from, or whose crossdomain.xml lets the page's site read
+//   them;
 // - nothing from this computer or the local network, unless the page itself is there.
 
 import { fromBase64, toBase64 } from '../../src/common/base64';
@@ -89,8 +90,8 @@ function isMedia(bytes: Uint8Array): boolean {
 }
 
 /**
- * Whether a crossdomain.xml at `from` lets `page` read: <allow-access-from domain="*.site.com" secure="false"/>. A file on
- * an https: site needs an https: page unless secure="false".
+ * Whether a crossdomain.xml at `from` lets `page` read: <allow-access-from domain="*.site.com" secure="false"/>. A file
+ * on an https: site needs an https: page unless secure="false".
  */
 function grants(xml: string, page: URL, from: URL): boolean {
   if (!/<cross-domain-policy/i.test(xml)) {
@@ -143,6 +144,13 @@ async function policyFile(origin: string, access: Access): Promise<string> {
     // none
   }
 
+  // those out of date would be asked for again: they only take room
+  for (const [site, file] of policyFiles) {
+    if (Date.now() - file.at >= POLICY_FILE_LIFE_MS) {
+      policyFiles.delete(site);
+    }
+  }
+
   policyFiles.set(origin, { at: Date.now(), xml });
   return xml;
 }
@@ -166,7 +174,9 @@ async function addMovieSite(document: string, origin: string, access: Access): P
 const PIECE = 0x60000;
 const NEAR_ONLY = 'a page may not reach this computer or its network';
 
-/** Does a movie's request for `from`, if the rules allow it, and sends the answer in parts. Throws where they do not. */
+/**
+ * Does a movie's request for `from`, if the rules allow it, and sends the answer in parts. Throws where they do not.
+ */
 export async function serveFetch(
   request: FetchRequest,
   from: Requester,

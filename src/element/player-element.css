@@ -1,7 +1,7 @@
-/* The <reflashed-player> element: the canvas, and over it the start, loading and error screens. The sizes on those come from
-   the player's own (container queries): the text needs room under or beside the button, and a tiny movie has the button
-   alone, whole. While loading, the pulses grow and the spinner turns: transforms of i-elements, which go on while the
-   player's start keeps the page busy. */
+/* The <reflashed-player> element: the canvas, and over it the start, loading and error screens. The sizes on those come
+   from the player's own (container queries): the text needs room under or beside the button, and a tiny movie has the
+   button alone, whole. While loading, the pulses grow and the spinner turns: transforms of i-elements, which go on
+   while the player's start keeps the page busy. */
 :host {
   display: inline-block;
   position: relative;

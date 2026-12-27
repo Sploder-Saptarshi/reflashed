@@ -10,7 +10,7 @@ import { replacementTag } from './ruffle/elements';
 import { defineRufflePlayer } from './ruffle/global';
 import { hearMadeKeys } from './ruffle/keys';
 import { addRuffleMethods, followPage, type RufflePlayer } from './ruffle/player';
-import { compile, compileAsset, playInFrame } from './wasm';
+import { compile, compileAsset, makeFrame } from './wasm';
 
 /** `more`: what only one of the two has. */
 export function startPage(more: Partial<ExtensionHost> = {}): void {
@@ -27,7 +27,7 @@ export function startPage(more: Partial<ExtensionHost> = {}): void {
     assetSync: (name) => askNow('asset', { name }),
     module: compileAsset,
     compile,
-    frame: playInFrame,
+    frame: makeFrame,
     fetch: pageFetch,
     define: addRuffleMethods,
     tag: replacementTag,

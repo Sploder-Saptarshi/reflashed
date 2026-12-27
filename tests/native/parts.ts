@@ -3,7 +3,10 @@
 import { link, NativeModule } from './link';
 import type { Random } from '../lib/random';
 
-/** native/platform/graphics/bitmap_blit.c and AIR's own: `blit[isOurs](target, source, length)` draws a row over another. */
+/**
+ * native/platform/graphics/bitmap_blit.c and AIR's own: `blit[isOurs](target, source, length)` draws a row over
+ * another.
+ */
 export function loadBlit() {
   const names = ['air_orig_PixelBlit32Ato32', '_ZL18PixelBlit32Ato32_CRK11BlitContext'];
   const native = new NativeModule(

@@ -83,9 +83,10 @@ export function createFrameLoop(
   };
 
   /**
-   * A hidden page (another tab, a minimised window, a frame scrolled away) gets no animation frames, but a movie plays on
-   * there in Flash Player: browsers drove a hidden plug-in about every 100 ms, so that its sound would not break up. Here
-   * the sound drives it, whose events come on time, one for each buffer that has been heard; without sound a timer does.
+   * A hidden page (another tab, a minimised window, a frame scrolled away) gets no animation frames, but a movie plays
+   * on there in Flash Player: browsers drove a hidden plug-in about every 100 ms, so that its sound would not break up.
+   * Here the sound drives it, whose events come on time, one for each buffer that has been heard; without sound a timer
+   * does.
    */
   const keepGoing = () => {
     const idle = performance.now() - drawnAt;

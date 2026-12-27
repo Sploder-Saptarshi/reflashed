@@ -26,8 +26,8 @@ async function open(player: Owner, panel?: number): Promise<void> {
 }
 
 /**
- * SettingsManager::ShowSettings: the context menu's Settings... (-1: the tab last shown) and Global Settings... (4), and
- * the movie's Security.showSettings() and System.showSettings().
+ * SettingsManager::ShowSettings: the context menu's Settings... (-1: the tab last shown) and Global Settings... (4),
+ * and the movie's Security.showSettings() and System.showSettings().
  */
 function show(player: Owner, panel: number): Promise<void> | undefined {
   if (panel === SETTINGS_MANAGER) {

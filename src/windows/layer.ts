@@ -7,6 +7,7 @@
 
 import sevenCss from '7.css/dist/7.scoped.css';
 import dialogsCss from './dialogs.css';
+import { hostId } from './ids';
 import windowsCss from './windows.css';
 
 const HOST_CSS = `
@@ -48,7 +49,7 @@ export function layer(el: HTMLElement, parent?: Element | null): ShadowRoot {
   const host = document.createElement('reflashed-window');
   const root = host.attachShadow({ mode: 'open' });
 
-  host.id = el.id + '-host';
+  host.id = hostId(el.id);
   if (shared) {
     root.adoptedStyleSheets = [shared];
   } else {

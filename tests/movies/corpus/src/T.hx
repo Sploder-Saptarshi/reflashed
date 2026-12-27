@@ -1,7 +1,9 @@
 import flash.Lib;
 import flash.display.Sprite;
 
-/** Corpus harness: cover = blue-grey while pending, green (0,204,0) = pass, red (204,code,err) = fail at step `code`. */
+/**
+ * Corpus harness: cover = blue-grey while pending, green (0,204,0) = pass, red (204,code,err) = fail at step `code`.
+ */
 class T {
   static var cover:Sprite;
   static var done = false;

@@ -69,7 +69,8 @@ const LAST_STRICT_VERSION = 10;
 
 /**
  * A movie's caption as Flash Player 32 shows it (CorePlayer::ProcessCaption), or null when it drops the item: without
- * text, one of the player's commands, one that names the player, or the same as an earlier one. '&' marks an access key.
+ * text, one of the player's commands, one that names the player, or the same as an earlier one. '&' marks an access
+ * key.
  */
 function processCaption(text: string, earlier: Set<string>, swfVersion: number): string | null {
   const caption = text.replace(/^[\0-\x20\x7f]+|[\0-\x20\x7f]+$/g, '').slice(0, MAX_CAPTION);

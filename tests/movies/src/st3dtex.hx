@@ -91,7 +91,8 @@ class Main extends flash.display.Sprite {
         p.upload(agal(true,
           [[0, 0, 0xf, 3, 0, 0, -1, 0, 0], [0, 0, 0xf, 4, 1, 0, -1, 0, 0]]), // mov op,va0 ; mov v0,va1
           agal(false,
-            [[0x28, 0, 0xf, 2, 0, 4, 0, 5, 5 | (1 << 28)], [0, 0, 0xf, 3, 0, 2, -1, 0, 0]])); // tex ft0,v0,fs0<2d,clamp,nomip,linear> ; mov oc,ft0
+            // tex ft0,v0,fs0<2d,clamp,nomip,linear> ; mov oc,ft0
+            [[0x28, 0, 0xf, 2, 0, 4, 0, 5, 5 | (1 << 28)], [0, 0, 0xf, 3, 0, 2, -1, 0, 0]]));
         step = 'draw';
         c.clear(0, 0, 0, 1);
         c.setProgram(p);

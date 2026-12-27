@@ -103,7 +103,8 @@ const RUFFLE_OPTIONS_PAGE = withRuffleApi(
     );`,
 );
 
-// a and b get their size after load(), as on Newgrounds (b by a style sheet), c none, d and e a width alone, f long after the start
+// a and b get their size after load(), as on Newgrounds (b by a style sheet), c none, d and e a width alone, f long
+// after the start
 const LATE_SIZE_PAGE = `
   <style id="styles"></style>
   ${withRuffleApi(

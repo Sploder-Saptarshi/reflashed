@@ -5,8 +5,8 @@ import { config, extension } from './config';
 import { HTML_PARAMS, type HtmlParams } from './html-params';
 
 /**
- * Completes `player.params`, which has those of the markup: the element's attributes, its config, the page's config and at
- * last `ownParams`, load()'s.
+ * Completes `player.params`, which has those of the markup: the element's attributes, its config, the page's config and
+ * at last `ownParams`, load()'s.
  */
 export async function collectParams(player: ReflashedPlayer, ownParams?: HtmlParams): Promise<void> {
   const { params } = player;
