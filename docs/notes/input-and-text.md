@@ -1,131 +1,145 @@
 # Input and text
 
-Keyboard, mouse, cursors, focus, text fields, fonts.
+AIR for iOS expects a touch screen with a soft keyboard. This file is about giving movies a mouse, a keyboard, a caret
+and a focus that work as in Flash Player.
 
-## Mouse, wheel, stage size, device text
+## The stage on dense displays
 
-**Dense displays.** "high" resolution alone makes the stage as many pixels wide as the drawing buffer, as an iPad app's
-is, so a noScale movie showed at 1/devicePixelRatio of its size in the top left corner (sploder's game creators on a
-phone). Flash Player in a browser keeps the stage in CSS pixels and draws it with all of the display's. The core has
-that in `CorePlayer::SetContentsScaleFactor` (`DisplayList::UpdateMovieLayout` divides by it), which AIR for iOS never
-calls: platform/page calls it before the movie's first frame and after a resize. `Stage.contentsScaleFactor` is then
-devicePixelRatio, as in Flash. A movie may first see its own size, then the element's in Event.RESIZE.
+On an iPad, the stage is as many pixels wide as the screen. A `noScale` movie then shows at 1/devicePixelRatio of its
+size in the top left corner, which is what happened to Sploder's game creators on phones. Flash Player in a browser
+keeps the stage in CSS pixels and only draws it with all the pixels of the display.
 
-**Input and stage.** `reflashed_mouse(type, x, y, buttons)` (platform/page/mouse.c) drives coreplayer::View's
-Mouse*/RightMouse*/ MiddleMouse* entry points; coordinates are drawing-buffer pixels (the bundle asks for AIR's "high"
-display resolution when devicePixelRatio > 1, as a Retina iPad). Cursor: AIR never asks, so View::CalculateCursor runs
-after each mouse event and the page sets the CSS cursor (hand, I-beam). Resize: UIKit autoresizing in apple/fw and
-DisplayList::Invalidate after a resize (noScale stages redraw). Wheel: AIR has no View::MouseWheel; mouse_wheel.c does
-Flash Player's part: MouseEvent.MOUSE_WHEEL to the object under the mouse (HitButton, else the root), AS2 `Mouse`
-listeners' onMouseWheel through CorePlayer::InvokeListenerScripts, and TextField scrolling. TextField.mouseWheelEnabled
-is a stub (false) in AIR: kept in mouse_wheel.c (on unless turned off). A notch is 3 lines and 100 px in Chrome:
-input/pointer.ts keeps what is left over of a line, so the factor has to be exact (3 / 100), or a turn back starts with
-2 lines.
+The core can do that through `CorePlayer::SetContentsScaleFactor` (`DisplayList::UpdateMovieLayout` divides by it), but
+AIR for iOS never calls it. `platform/page` calls it before the first frame and after a resize.
+`Stage.contentsScaleFactor` is then devicePixelRatio, as in Flash. A movie may first see its own size, and then the
+element's in `Event.RESIZE`.
 
-**Text.** Device text draws through CGContextShowGlyphsWithAdvances: `glyphs.ts` renders TrueType outlines from the
-Liberation fonts (`src/assets/fonts`, SIL OFL; Arial/Times/Courier metrics) into wasm memory. CGFontCopyTableTags must
-return raw tag numbers (AIR checks for 'glyf'/'CFF '). roundf/round/ldexp in c-library/math.c compiled to calls to
-themselves (infinite recursion hidden by the 60 KB stack): written out.
+Coordinates passed to `reflashed_mouse(type, x, y, buttons)` (`platform/page/mouse.c`) are pixels of the drawing buffer.
+After a resize, `DisplayList::Invalidate` makes `noScale` stages redraw.
 
-## Text colour; Key.isDown
+## Mouse
 
-- **Text colour.** CoreGraphics glyphs() drew red and blue swapped into BGRA contexts (`(info & 0x7000) == 0x2000`): the
-  settings movie's blue text was orange. Fixed in apple/CoreGraphics/CoreGraphics.m.
-- **SMBZ spacebar (Key.isDown).** AIR iOS stubs `CTPlayer::IsKeyDown` to return false (no hardware keyboard), so AS2
-  `Key.isDown` was never true. `platform/page/key_state.c` overrides it (`weak-symbols.txt`) with `host_key_down`, a set
-  of held key codes that src/player/ keeps from keydown/keyup (cleared on blur). SMBZ now continues on space.
+`mouse.c` drives the entry points of `coreplayer::View` for the left, right and middle button.
 
-## Input text fields
+- **Near misses.** AIR takes a press near an object for one on it, as fingers need (`ProximalHitInfo` in
+  `DisplayList::HitButton`, 40 times the display scale). Flash Player doesn't, so `ir-patches.txt` sets the radius to 0.
+- **Clicks without movement.** A click where the mouse already is sends no `mouseMove`.
+- **Buttons.** On iOS, `DisplayList::ButtonFocusSet` skips the events of four button types. `ir-patches.txt` puts them
+  back.
+- **Right-click.** The movie keeps running under the menu but gets no input. If a movie listens for `rightClick`, it
+  gets the click and no menu shows (Run 3).
 
-Clicking an input TextField (stick-rpg's name field) stopped the player: AIR's TextEditController (CTTextEditController,
-the iOS soft-keyboard editor) puts a UITextField or UITextView over the field, and our UIKit had neither (stubgen's
-placeholder answered alloc only). `apple/UIKit/UITextField.m` now has both (UITextView a subclass of UITextField) as
-UIViews that keep text, selection, delegate, font and colour and accept the editor's settings. Nothing more is needed:
-the browser's keys reach the Flash text field through reflashed_key (CTPlayer::PostKeyboardEvent), as on the desktop
-player.
+### A press while a frame is due
 
-## Text fields, the Edit menu, right-click, cursors
+A press runs the clip's `onMouseDown`, then a step of the player (`DoPlay(true, false)`), and then presses the button
+under the mouse. If a frame is due during that step, its button update rolls over a button that `onMouseDown` has only
+just shown, and the same press clicks it. Flash Player does this too (in 4 of 4 runs of such a movie at 120 fps, and
+never at 12), but its frame timer is punctual, so a frame is rarely overdue. Ours waits for the browser's next animation
+frame. As a result, conversations in PSA Mission answered themselves twice (Ruffle has the same bug, issues 23342 and
+18635).
 
-Reference: Flash Player 32 projectors, the Linux one on Xvfb and the Windows one under Wine (see HOWTO).
+So `mouse.c` runs a frame that is due before a left press, with the same call as the timer (`DoPlay(true, true)`). In
+`tests/player/mouse.spec.ts`, which presses at 16 places between frames, about one press in five clicked the new button
+without this, and none of 80 with it.
 
-**Text fields** (stick-rpg). AIR for iOS leaves the caret, the selection and the keys to UITextField.
-native/retarget/text_selection.py puts calls to platform/script/text_drawing.c into RichEdit::Draw where FP35 draws
-them; the same file gives HandleKeyPress the Windows player's keys and implements PlatformEClipboard over the page's
-clipboard. Held keys repeat.
+A frame that is long overdue does click the new button in Flash. We froze Adobe's debug projector (Linux,
+`shownbutton.swf`) with SIGSTOP, pressed the button, and let it go on. After 100, 300 and 1000 ms the press clicked the
+new button in 8 of 8 runs each, and after 0 ms in 1 of 8. Here we differ: after 1000 ms ours never clicks it, and after
+100 or 300 ms only sometimes. We left it so, because in a browser such delays are mostly caused by the page and by us,
+not by the movie.
 
-**The caret.** AIR for iOS never blinks it (CTPlayer::BlinkCursor is empty, and nothing calls ResetBlinkingCursor), and
-RichEdit::OnFocus does not redraw the field that loses the focus, so two fields could show a caret.
-platform/script/text_caret.c does what Flash Player 35 does: 600 ms a state (more than 34 ticks of 1/60 s; the 32
-projector measures the same), lit again by a key or a press in the field, and OnFocus ends with SObject::Modify. The
-timer runs only while a field has the focus, whatever the movie's frame rate.
+### Leaving the player
 
-**The Edit menu.** AIR's View::RightMouseDown still has the desktop rules: a right press on a selectable field without
-the focus gives it the focus and the caret, and no menu shows; on the focused field Flash shows Cut, Copy, Paste,
-Delete, Select All, Settings, Global Settings, About. Password: no Cut or Copy. Read-only: only Copy and Select All.
-Non-selectable: the normal menu. A ContextMenu's own items show there on Linux but not on Windows; we follow Windows.
-Paste stays enabled when the page may read the clipboard, as a page can't know beforehand that it is empty. The normal
-menu gained 100% and Global Settings (opens the same panel). Missing: Print.
+When the mouse left the player, nothing told the movie. There was no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and
+buttons stayed lit. The page now sends `View::CancelCapture(true)` once (`reflashed_mouse` type 8), even in the middle
+of a drag, as Flash Player 32 does. An ActionScript 2 button then gets `onReleaseOutside` right away. Lifting a finger
+doesn't count as leaving.
 
-**Right-click.** The movie keeps running under the menu but gets no input (3d_rainbow). A movie with a rightClick
-listener takes the click and no menu shows (Run 3).
+A test compares every event of a drag with Adobe's trace. For ActionScript 2 they are identical. In ActionScript 3 one
+`mouseMove` names the stage where Flash names the root, when the dragged object arrives under the pointer in that same
+move.
 
-**Cursors** (SonicSpindrift: uncaught error at start). Mouse.registerCursor and friends are stubs in AIR iOS;
-platform/page/movie_cursors.c keeps the registry and the page shows url() cursors. Mouse.hide() had never hidden the
-pointer.
+A dragged object waits at the edge while the pointer is outside. If the button is released outside, `startDrag` carries
+on when the pointer returns, unless the movie stops it somewhere other than in the button's own `mouseUp`. Sploder's 3D
+creator behaves like this, and looks the same in Adobe's player.
 
-## Keyboard, focus, mouse, buttons
+### The wheel
 
-**Keyboard and focus.** A touch device has no key state and is always active. Key.isDown, isToggled,
-activate/deactivate, keyLocation and the layout's key codes come from the page (key_state.c, keyboard_events.py).
-View::HandleKeyPress sends copy, cut, paste and selectAll to a focused object that is not a text field, never without a
-focus.
+AIR has no `View::MouseWheel`, so `mouse_wheel.c` does what Flash Player would:
 
-- Text without a key (mode bit 16, Windows' WM_CHAR): input methods, characters outside the BMP one UTF-16 unit at a
-  time.
-- A dead key (bit 17) has a keyDown and no text. The page is not told its character: the US layout's is used.
-- A browser only offers input methods and phone keyboards on an editable element. An invisible textarea has the page's
-  focus while a Flash text field has the movie's (UITextField becomeFirstResponder, src/player/ `textInput`). Only on
-  Android are words shown while being composed. Tested with Chromium's composition events, not on a phone or a Mac.
+- In ActionScript 3, `MouseEvent.MOUSE_WHEEL` goes to the object under the mouse, or else to the root.
+- In ActionScript 2, listeners of `Mouse` get `onMouseWheel`, with the clip under the mouse as second argument
+  (`SObject::GetOwnerThread` of `DisplayList::HitTest`).
+- Text fields scroll in both languages. ActionScript 2 fields have no DisplayObject, so the wheel goes to their
+  RichEdit.
+- `TextField.mouseWheelEnabled` is a stub in AIR that always says false. `mouse_wheel.c` keeps it, and it is on unless
+  turned off.
 
-**Mouse.** AIR for phones takes a press near an object for one on it (ProximalHitInfo in DisplayList::HitButton, 40
-times the display scale). Flash Player has no such thing: the radius is 0 now (`ir-patches.txt`). A click where the
-mouse already is sends no mouseMove.
+One notch is 3 lines, and 100 pixels in Chrome. `input/pointer.ts` carries over what is left of a line, so the factor
+has to be exactly 3 / 100, or turning back starts with 2 lines.
 
-**A press and a due frame.** A press runs the clip's onMouseDown, then a step of the player (`DoPlay(true, false)`),
-then presses the button under the mouse. If a frame is due in that step, its button update rolls over a button that
-onMouseDown has just shown, and the same press clicks it. Flash Player does this too (4 of 4 runs of such a movie at 120
-fps, none seen at 12): its frame timer fires on time, so a frame is rarely overdue. Ours waits for the browser's next
-frame, so `mouse.c` runs a due frame (`DoPlay(true, true)`, the timer's own call) before a left press. PSA Mission
-conversations answered themselves twice without it (ruffle issues 23342 and 18635). **A frame long overdue does click
-the new button in Flash**: with Adobe's debugger projector (Linux, `shownbutton.swf`) frozen with SIGSTOP, the button
-pressed, and SIGCONT after the delay, the same press clicked it in 8 of 8 runs at each of 100, 300 and 1000 ms, and in 1
-of 8 at 0 ms. So that is no bug of ours, and the call is only for our frames waiting up to one browser frame (about 16
-ms) after they fall due. We differ: after 1000 ms we do not click, and after 100 or 300 ms only sometimes. Left so,
-because in a browser such delays are mostly the page's and ours, not the movie's. `tests/player/mouse.spec.ts` holds the
-page's clock (`page.clock`) and presses at 16 places between frames: without the call in `mouse.c` about one press in
-five clicked, with it none of 80.
+### Cursors
 
-**Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; `ir-patches.txt` puts
-them back.
+AIR never asks for a cursor, so `View::CalculateCursor` runs after each mouse event and the page sets the CSS cursor
+(hand or I-beam). `Mouse.registerCursor` and its relatives are stubs in AIR for iOS. `platform/page/movie_cursors.c`
+keeps the registry, and the page shows the pictures as `url()` cursors. `Mouse.hide()` hides the pointer.
 
-## Focus at the start
+## Keyboard and focus
 
-**Focus.** The window of the first frames is focused as in the projector. Off-stage display objects have a display
-(geometry, text measurement and hit tests work before addChild).
+A touch device has no key state and is always active. Here `Key.isDown`, `isToggled`, activate and deactivate,
+`keyLocation` and the layout's key codes come from the page (`key_state.c`, `keyboard_events.py`). AIR for iOS makes
+`CTPlayer::IsKeyDown` return false, so `Key.isDown` was never true. The page now keeps the set of held keys, and clears
+it when it loses the focus.
 
-## The mouse wheel in ActionScript 2
+- `View::HandleKeyPress` sends copy, cut, paste and selectAll to a focused object that isn't a text field, but never
+  when nothing has the focus.
+- Text can come without a key (mode bit 16, like WM_CHAR on Windows). This is for input methods, and for characters
+  outside the BMP, which arrive one UTF-16 unit at a time.
+- A dead key (bit 17) has a `keyDown` and no text. Browsers don't tell the page its character, so the one of the US
+  layout is used.
+- Browsers only offer input methods and phone keyboards on something editable. While a Flash text field has the movie's
+  focus, an invisible textarea has the page's (`becomeFirstResponder` of UITextField, `textInput` in `src/player/`).
+  Only on Android are words shown while you compose them. This was tested with Chromium's composition events, not on a
+  phone or a Mac.
+- During the first frames the window has the focus, as in the projector.
 
-**The mouse wheel in AS2**: text fields did not scroll at all, since they have no DisplayObject and the wheel stopped
-there; now it goes to the field's RichEdit in both languages. `Mouse` listeners get the clip under the mouse as second
-argument (`SObject::GetOwnerThread` of `DisplayList::HitTest`).
+## Text fields
 
-## A drag that leaves the player
+AIR for iOS leaves the caret, the selection and the keys to a native UITextField that it lays over the Flash field. Our
+UIKit had none, and clicking an input field stopped the player. `apple/UIKit/UITextField.m` now has UITextField and
+UITextView. They only store text, selection, delegate, font and colour. The browser's keys go to the Flash field itself,
+through `reflashed_key` (`CTPlayer::PostKeyboardEvent`), as in the desktop player.
 
-- **The mouse leaves.** Nothing told the movie: no `Event.MOUSE_LEAVE`, `mouseOut` or `onRollOut`, and hover states
-  stayed. It is `View::CancelCapture(true)` (reflashed_mouse type 8), sent once on leaving, also in the middle of a
-  drag, as Adobe's Flash Player 32 does (then an AS2 button gets `onReleaseOutside` at once). Not for a lifted finger. A
-  test compares every event of a drag with that player's trace: AS2 is identical; in AS3 one `mouseMove` names the stage
-  where Flash names the root, when the dragged object arrives under the pointer in that same move.
-- A dragged object waits at the edge while the pointer is outside, and after a release outside `startDrag` goes on when
-  the pointer comes back, if the movie stops it only in a button's own mouseUp. sploder.net's 3D creator does that; the
-  same drag in Adobe's player gives the same pictures.
+`native/retarget/text_selection.py` inserts calls to `platform/script/text_drawing.c` into `RichEdit::Draw`, at the
+places where Flash Player 35 draws the caret and the selection. The same file gives `HandleKeyPress` the keys of the
+Windows player, and implements `PlatformEClipboard` on top of the page's clipboard. Held keys repeat.
+
+**The caret.** AIR for iOS never blinks it, because `CTPlayer::BlinkCursor` is empty and nothing calls
+`ResetBlinkingCursor`. A field that loses the focus isn't redrawn either, so two fields could show a caret.
+`platform/script/text_caret.c` does what Flash Player 35 does. Each state lasts 600 ms (more than 34 ticks of 1/60 s;
+the version 32 projector measures the same), a key or a press in the field lights it again, and `OnFocus` ends with
+`SObject::Modify`. The timer only runs while a field has the focus, whatever the movie's frame rate.
+
+**The Edit menu.** AIR's `View::RightMouseDown` still has the desktop's rules. A right press on a selectable field
+without the focus gives it the focus and the caret, and shows no menu. On a focused field Flash shows Cut, Copy, Paste,
+Delete, Select All, Settings, Global Settings and About. A password field has no Cut or Copy, a read-only one only Copy
+and Select All, and one that isn't selectable gets the normal menu.
+
+On Linux the items of a ContextMenu show there too. On Windows they don't, and we follow Windows. Paste stays enabled as
+long as the page may read the clipboard, since it can't know beforehand whether that is empty. Print is missing from
+this menu.
+
+## Drawing device text
+
+Device text goes through `CGContextShowGlyphsWithAdvances`. `glyphs.ts` draws TrueType outlines from the Liberation
+fonts (`src/assets/fonts`, SIL OFL) into WebAssembly memory. They have the same metrics as Arial, Times and Courier.
+
+Three traps, if you work on this:
+
+- `CGFontCopyTableTags` has to return raw tag numbers, because AIR looks for 'glyf' and 'CFF '.
+- CoreGraphics's contexts can be BGRA (`(info & 0x7000) == 0x2000`). Forgetting that once made blue text orange.
+- `roundf`, `round` and `ldexp` in `c-library/math.c` are written out by hand. Written naturally, the compiler turns
+  them into calls to themselves, which recurse for ever.
+
+Display objects that aren't on the stage still have a display, so geometry, text measurement and hit tests work before
+`addChild`.

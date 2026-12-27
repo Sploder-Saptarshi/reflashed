@@ -1,11 +1,12 @@
 # The browser extension
 
-Plays Flash on web pages in Chrome, Edge and other Chromium browsers (95 or later) and in Firefox (115 or later), in
-place of Flash Player and of Ruffle, whether Ruffle comes with the site or as another extension.
+The extension plays Flash on the pages you visit. It works in Chrome, Edge and other Chromium browsers from version 95,
+and in Firefox from version 115. On pages that come with Ruffle, or if you have the Ruffle extension, Reflashed plays
+the movies instead.
 
-```bash
-npm run build:extension            # build/extension/{chrome,firefox,chrome95,firefox115} and a zip of each; needs the released player
-```
+## Installing
+
+Take the package for your browser from the [downloads page](https://reflashed.pages.dev/downloads), or build it (below).
 
 | Browser                   | Package      |
 | ------------------------- | ------------ |
@@ -14,43 +15,68 @@ npm run build:extension            # build/extension/{chrome,firefox,chrome95,fi
 | Firefox 121 or later      | `firefox`    |
 | Firefox 115 to 120        | `firefox115` |
 
-Each holds one build of the player (7 MB). `chrome95` and `firefox115` need the one without tail calls
-(`bash native/build/no-tail-calls.sh $W`).
+**In Chrome or Edge**, unzip it, open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the
+folder.
 
-- **Chrome:** `chrome://extensions`, Developer mode, Load unpacked, `build/extension/chrome` or `chrome95`. `chrome95`
-  has a version 2 manifest, which the Chrome Web Store no longer takes.
-- **Firefox:** `about:debugging`, This Firefox, Load Temporary Add-on, `build/extension/firefox/manifest.json`. A
-  permanent install needs Mozilla's signature.
+**In Firefox**, open `about:debugging`, choose This Firefox, then Load Temporary Add-on, and pick the zip. Firefox
+forgets it when it closes, because only extensions signed by Mozilla can be installed for good.
 
-The toolbar button switches the player off everywhere or on one site and opens a movie from the computer. The settings
-page has sound, quality, stored data, camera, links and the socket proxy (`npm run socket-proxy` or websockify) for
-multiplayer games and RTMP. The extension's pages are light or dark as the system is, until the switch in the settings'
-header says otherwise.
+## Using it
+
+The toolbar button turns the player off, for one site or for all of them, and opens a movie from your computer. The
+settings page has sound, quality, stored data, the camera, links, and the proxy that multiplayer games and RTMP need
+(`npm run socket-proxy`, or websockify).
+
+A few sites are left alone from the start. The list is Ruffle's.
+
+Some Newgrounds games can only be played there with the Newgrounds Player for Windows. With the extension they play on
+their own page: press Play Game. The userscript does this too.
+
+## Building
+
+```bash
+npm run build:extension
+```
+
+This makes a folder and a zip for each of the four packages in `build/extension`. It needs the native player
+([docs/HOWTO.md](../docs/HOWTO.md)), and for `chrome95` and `firefox115` also the build without tail calls
+(`bash native/build/no-tail-calls.sh $W`). Each package holds one build of the player, about 7 MB.
+
+`chrome95` has a version 2 manifest, because those browsers can't run WebAssembly in a version 3 extension. The Chrome
+Web Store no longer accepts such extensions.
 
 ## How it works
 
-The scripts' entry points are in `src/` here; what the userscript and the site use too is in the repository's
-`src/takeover/` and `src/options-page/`.
+The entry points are in `src/` here. Code shared with the userscript and the site is in the repository's `src/takeover/`
+and `src/options-page/`.
 
-| Script (its source is in `src/`) | Runs in                              | Does                                                                                                       |
-| -------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `page.js`, `player/reflashed.js` | the page's world, before its scripts | the same player as on a site; `window.RufflePlayer` answers with Ruffle's API and keeps other copies quiet |
-| `bridge.js`                      | the content script world             | gives `page.js` the player's files, compiles WebAssembly where the page's policy forbids it                |
-| `oldchrome.js`                   | everywhere in `chrome95`             | the newer extension functions that the rest uses, from the older ones                                      |
-| `background.js`                  | background                           | registers the scripts, sends `.swf` addresses to `player.html`, loads across sites                         |
-| `policy.js`                      | background, `player.html`            | what a movie may load across sites                                                                         |
-| `player.html`                    | the extension's page                 | a movie by its address or from a file                                                                      |
+| Script                           | Runs in                                                  | What it does                                                                                                            |
+| -------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `page.js`, `player/reflashed.js` | the page, before the page's own scripts                  | The same player as on a website. Also answers to `window.RufflePlayer`, which keeps the page's own copy of Ruffle quiet |
+| `bridge.js`                      | the content script world                                 | Gives `page.js` the player's files, and compiles WebAssembly where the page isn't allowed to                            |
+| `background.js`                  | the background                                           | Registers the scripts, opens `.swf` addresses in `player.html`, loads files from other sites                            |
+| `player.html`                    | a page of the extension                                  | Plays a movie from an address or a file                                                                                 |
+| `legacy.js`                      | content script, Firefox before 128 and Chrome before 112 | Gets the scripts into the page where the browser can't do it for us                                                     |
+| `oldchrome.js`                   | everywhere in `chrome95`                                 | Makes up for extension functions that Chrome didn't have yet                                                            |
 
-**Cross-site loads.** Flash needed no CORS headers, so the extension loads what the page cannot, by Flash's rules: media
-from anywhere, other data only from a site the movie came from or whose `crossdomain.xml` allows it, never with the
-visitor's cookies, and nothing on the local network. A movie opened in `player.html` gets the rights of its own site,
-not the extension's.
+### Loading from other sites
 
-**Strict pages.** Where a Content-Security-Policy forbids WebAssembly, Chrome lets the content script compile for the
-page. Firefox does not let modules pass, so there the movie plays in a frame of `player.html`, without
-ExternalInterface. Chrome 95 to 111 does the same.
+The Flash plug-in didn't need CORS headers, and old movies count on that. The extension therefore loads files that the
+page itself couldn't, following Flash's rules (`src/takeover/policy.ts`):
 
-**Newgrounds.** Its games that need the Newgrounds Player for Windows play on their own pages: press Play Game
-([notes](../docs/notes/browsers-and-extension.md)). The userscript does the same.
+- Pictures, sound, video and other movies may come from anywhere.
+- Other data may only come from the movie's own site, or from one whose `crossdomain.xml` allows it.
+- Your cookies are never sent along.
+- Nothing on your local network can be reached.
 
-Excluded sites are Ruffle's own list. Tests: `tests/extension`.
+A movie opened in `player.html` has the rights of the site it came from, not those of the extension.
+
+### Pages that forbid WebAssembly
+
+A page's Content-Security-Policy can forbid compiling WebAssembly. In Chrome the content script does it for the page.
+Firefox won't pass the compiled module on, so there the movie plays in a frame of `player.html` instead. It works, but
+it can't talk to the page through ExternalInterface. Chrome 95 to 111 use a frame as well.
+
+## Tests
+
+They are in `tests/extension` and run in Chromium and Firefox: `npm test -- extension`.

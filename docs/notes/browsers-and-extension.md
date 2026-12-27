@@ -1,202 +1,241 @@
-# Browsers, extension and userscript
+# Browsers, the extension and the userscript
 
-What each browser needs, and playing Flash on pages that are not ours.
+What each browser needs, how the extension and the userscript work on other people's pages, and what we learned from
+particular sites. The last part is about our own website.
 
-## Firefox 115 and Safari 14: no wasm tail calls
+## Which browsers run the player
 
-- **Firefox 115 ESR** ("wasm validation error: unrecognized opcode: 13 0", i.e. return_call_indirect): llc had
-  `+tail-call`, so LLVM turned tail calls into return_call (5,542 in the release build; 9,030 before wasm-opt). Firefox
-  has wasm tail calls from 121, Safari from 18.2. Everything else the release uses is in Firefox 115 (checked with
-  `wasm-opt --detect-features` and a scan for newer opcodes): SIMD128, bulk memory, legacy wasm exceptions, non-trapping
-  float-to-int, sign extension, mutable globals. The JIT's modules use none of the newer ones. Without tail calls the
-  render benchmark drops from 36.2 to 32.7-34.0 presents/s (6-10%), so there are two players: `reflashed.wasm` (tail
-  calls, the default) and `reflashed_nt.wasm` (`no-tail-calls.sh $W nt`; its objects are in `$W/no-tail-calls`).
-  reflashed.js validates a 26-byte module with one return_call and loads the nt player when the browser rejects it. The
-  objc framework objects ($W/player/apple) are only rebuilt when their sources change: delete them when switching flags.
-- **Safari before 16.4** is not supported: it lacks SIMD, and older ones wasm exceptions (15.2), bulk memory and
-  non-trapping conversions (15).
+We tested the released site with 41 API checks, Stage3D, a tone, Sorenson and H.264 video, About and the menu.
+
+| Browser  | Passes                               | Fails                                                |
+| -------- | ------------------------------------ | ---------------------------------------------------- |
+| Chromium | 95, 97, 102, 109, 111, 112, 159      | 90 (no wasm exceptions, no SIMD), 94 (no exceptions) |
+| Firefox  | 100, 113, 115, 120, 121, 140         | 99 (no exceptions); 88 and 89 didn't start here      |
+| WebKit   | 17.4, 18.0, 18.2, 26 and a later one | 15.4, 16.0 (no SIMD)                                 |
+
+WebKit means Playwright's Linux builds, not Safari itself. The 16.4 build ran the wasm but had no WebGL2 here, so
+support for Safari 16.4 is inferred from its engine's features and hasn't been seen.
+
+A browser that is too old gets a message in plain words ("Reflashed needs a newer browser: ...") instead of the
+compiler's error.
+
+**Firefox 100** has no `new CSSStyleSheet()`, so the menu and the dialogs didn't load. They now fall back to a `<style>`
+in each shadow tree.
+
+**Firefox warns that wasm's `try` is deprecated.** The warning is harmless. The replacement, `try_table`, would need
+Chrome 137, Firefox 131 and Safari 18.4. When the time comes, Binaryen 134 can convert the player
+(`wasm-opt --translate-to-exnref --emit-exnref` takes 8 s and the result validates), and the `try` that the JIT writes
+(`native/jit/method_code.cpp`) has to change too.
+
+### The player without tail calls
+
+Firefox has wasm tail calls from version 121, Safari from 18.2. Older ones reject the normal player with "unrecognized
+opcode: 13 0" (`return_call_indirect`). Everything else the player uses is in Firefox 115: SIMD128, bulk memory, the
+older wasm exceptions, non-trapping float-to-int, sign extension and mutable globals. We checked this with
+`wasm-opt --detect-features` and a scan for newer opcodes. The JIT's modules use nothing newer either.
+
+Leaving tail calls out costs 6 to 10% in a drawing benchmark (32.7 to 34.0 frames a second instead of 36.2). So there
+are two players: `reflashed.wasm` with tail calls, and `reflashed_nt.wasm` without. `reflashed.js` validates a 26-byte
+module that contains one `return_call`, and loads the second player if the browser rejects it.
+
+### WebKit crashes in its own compiler
+
+With the tail-call player, WebKit builds 2083 (18.0), 2123 (18.2) and 2215 lost the page now and then (3 of 5, 2 of 7
+and 2 of 2 runs), always at the same place in JavaScriptCore. Without tail calls it was none of 4, 2 of 10 (plus one
+failed start) and none of 3. With `JSC_useOMGJIT=0`, 18.2 didn't crash in 6 runs, which points at its optimising
+compiler. Build 2248 ran both players without a crash, twice each. Safari therefore always gets `reflashed_nt.wasm`, and
+18.2 may still crash.
+
+### The size of the download
+
+The player shrank from 14.33 to 13.76 MB (with brotli from 3.05 to 3.01) by leaving out code that never ran: H.264 of 12
+and 14 bits, FFmpeg's transforms for doubles and integers (AAC asks for floats), and the names and producers sections of
+the wasm. Nothing is compiled for size. Six AAC and MP3 clips came out the same sample for sample, twelve clips and
+movies pixel for pixel, and the speed is the same within the noise.
+
+Two ideas were dropped. Binaryen 134 saves another 0.1% for four times the build time. Removing unused tables from the
+fonts would mean renaming them, as the Liberation licence requires.
 
 ## The extension
 
-`extension/` is an MV3 extension for Chromium and Firefox around the same `src/element/` (its `host` glue replaces
-fetching and compiling).
+`extension/` is a Manifest V3 extension for Chromium and Firefox around the same element (`src/element/`) that websites
+use. Only fetching and compiling are replaced, through `host`.
 
-- A page's Content-Security-Policy that lacks `wasm-unsafe-eval` forbids `new WebAssembly.Module` in the page's world.
-  In Chromium the isolated world may compile, and a synchronous CustomEvent's detail carries the module over, so the JIT
-  works at full speed. Firefox refuses to clone a module across principals (cloneInto throws, postMessage gives
-  `messageerror`): a frame of `player.html` there. The element puts the frame in itself (the extension only makes it),
-  so that the turn that ends a load ends a frame's too: destroy() or another movie takes the frame away, whose movie
-  would else go on with its sound behind the next.
-- `player.html` is an extension page: a plain fetch there has the extension's host permissions and the visitor's
-  cookies. Movies in it load through `src/takeover/policy.ts` with the rights of their own address, and
-  allowScriptAccess is never.
-- Any page can frame `player.html` with any text after the `#`, so of the options in it only those that the takeover's
-  own frame sends count (`src/takeover/frame-request.ts`): `camera: 'allow'` there would skip the player's question.
-- `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies
-  alone.
-- Tests with Ruffle 0.8.0 on the page, in Chromium and Firefox 162 (WebDriver BiDi over Node's WebSocket, no
-  geckodriver).
+**Compiling where the page forbids it.** A page whose Content-Security-Policy lacks `wasm-unsafe-eval` forbids
+`new WebAssembly.Module` in its own world. In Chromium the extension's isolated world may still compile, and the
+`detail` of a synchronous CustomEvent carries the module over, so the JIT runs at full speed. Firefox refuses to clone a
+module across principals (`cloneInto` throws, `postMessage` gives `messageerror`), so there the movie plays in a frame
+with the extension's `player.html`.
 
-## The extension in Firefox 115 to 127
+The element puts that frame into the page itself; the extension only makes it. That way, whatever ends a load also
+removes the frame. Otherwise the old movie would go on playing its sound behind the next one.
 
-**The extension in Firefox 115 to 127**: the build without wasm tail calls goes into the Firefox package, and
-`legacy.ts` stands in for content scripts in the page's world (new in 128): `window.eval` in the page at document_start,
-or a `<script>` of the extension's where the page's policy forbids eval (Firefox lets it through). The player's scripts
-come the same way from the bridge. `sender.origin` came in 126, so the bridge says when its page has none. Firefox
-before 127 leaves "access your data for all websites" of a new extension to the visitor: the options page asks at the
-installation.
+**`player.html` has more rights than the page.** A plain fetch there has the extension's host permissions and the
+visitor's cookies. So movies in it load through `src/takeover/policy.ts` with the rights of their own address, and
+`allowScriptAccess` is always "never". Any page can also frame `player.html` with whatever it likes after the `#`.
+Options therefore only count if they come from the takeover's own frame (`src/takeover/frame-request.ts`). Otherwise a
+page could write `camera: 'allow'` and skip the player's question.
 
-## A manifest Firefox 115 refuses
+**A page with its own Ruffle.** `RufflePlayer` is a fixed accessor whose `invoked` is true, so a copy of Ruffle that
+loads later leaves the page's movies alone. We tested this with Ruffle 0.8.0 on the page, in Chromium and Firefox.
 
-- **Firefox 115**: 115.15 refuses an extension whose manifest has `data_collection_permissions` (115.47 only warns);
-  `AMO=1 scripts/extension.ts` adds it for addons.mozilla.org. Turn updates off for a test copy
-  (`distribution/policies.json`, `DisableAppUpdate`): ours had become 153. Its automation sends no pointer events, so
-  the menu's test there uses xdotool.
+### Two packages for each browser
 
-## Which browsers run it
+**Chrome 95 to 111.** Chrome 95 and 97 refuse a manifest with `'wasm-unsafe-eval'`, and a version 3 extension can't run
+wasm without it. The `chrome95` package has a version 2 manifest instead, and `extension/src/oldchrome.ts` stands in for
+`chrome.scripting`, `storage.session` and the promises. It fetches the page's scripts with a synchronous request before
+the page's first script runs, so sites that look for Flash find it. Versions 95, 97, 102 and 111 pass all 18 checks.
 
-- **Tested** with the released site (41 API checks, Stage3D, a tone, Sorenson and H.264 video, About, the menu):
-  Chromium 90 and 94 fail (no wasm exceptions; 90 no SIMD either), 95, 97, 102, 109, 111, 112 and 159 pass. Firefox 99
-  fails (no exceptions), 100, 113, 115, 120, 121 and 140 pass; 88 and 89 did not start here. WebKit (Playwright's Linux
-  builds, not Safari itself): 15.4 and 16.0 fail (no SIMD); 17.4, 18.0, 18.2, 26 and a later one run. The 16.4 build ran
-  the wasm but had no WebGL2 here, so Safari 16.4 is from its engine's features, not seen.
-- **WebKit crashes in its own compiler.** Builds 2083 (18.0), 2123 (18.2) and 2215 lost the page now and then with the
-  tail-call player (3 of 5, 2 of 7, 2 of 2 runs), always at the same place in JavaScriptCore. The build without tail
-  calls: none of 4, 2 of 10 (and one failed start), none of 3. With `JSC_useOMGJIT=0` 18.2 had no crash in 6 runs, so it
-  is its optimising compiler. 2248 ran both builds without one (2 runs each). Safari therefore always gets
-  `reflashed_nt.wasm`; 18.2 may still crash.
-- **Firefox 100** has no `new CSSStyleSheet()`: the menu and the dialogs did not load. They fall back to a `<style>` in
-  each shadow tree.
-- **Too old a browser** is told so in words ("Reflashed needs a newer browser: ..."), not with the compiler's error.
-- Firefox warns that wasm's `try` is deprecated. It is harmless; `try_table` would need Chrome 137, Firefox 131, Safari
-  18.4. Binaryen 134 converts the player (`wasm-opt --translate-to-exnref --emit-exnref`, 8 s, the result validates);
-  the JIT's own `try` (jit/method_code.cpp) would have to change too.
+**Firefox.** Each package holds one build of the player, which makes 6.9 MB instead of 11.2 MB for both.
 
-## Chrome 95 to 111; smaller downloads
+### Firefox 115 to 127
 
-- **Two Chrome packages.** Chrome 95 and 97 refuse a manifest with `'wasm-unsafe-eval'`, and a version 3 extension can't
-  run wasm without it, so `chrome95` has a version 2 manifest and `extension/src/oldchrome.ts` stands in for
-  `chrome.scripting`, `storage.session` and the promises. 95, 97, 102 and 111 pass all 18 checks. The page's own scripts
-  are asked for by a synchronous request before the page's first script, so sites that look for Flash find it.
-- **Two Firefox packages.** One held both builds of the player (11.2 MB); now each holds one (6.9 MB).
-- **Smaller player, same speed**: 14.33 -> 13.76 MB, with brotli 3.05 -> 3.01 MB. Only code that never ran went: H.264
-  of 12 and 14 bits, FFmpeg's transforms for doubles and integers (AAC asks for floats), and names and producers in the
-  wasm. Nothing is compiled for size (`-Os`).
-- **What Flash does with those streams** (an 8-bit clip with its SPS relabelled, in Adobe's Flash Player 32): 9 and 10
-  bits in High 10 play; profile 244 shows nothing at any depth, 8 bits 4:2:0 included. Ours showed 244; now it does not.
-  (12 bits in High 10, which the standard does not have, is solid green there and black here.)
-- Checked old against new: six AAC and MP3 clips sample for sample, twelve clips and movies pixel for pixel. Busy time a
-  picture: 720p H.264 12.1 -> 11.7 ms, Stick RPG 4.7 -> 4.3 ms, compiling 65 -> 60 ms: the same within the noise.
-- **The site** has `.br` copies of scripts and fonts (reflashed.js 45 -> 14 KB, a font 411 -> 169 KB), and `serve.py`
-  answers a returning visitor with 304 instead of the player again.
-- Not done: Binaryen 134 (0.1% more for four times the build time), fonts without their unused tables (the Liberation
-  licence asks for another name then).
+Content scripts can only run in the page's world from Firefox 128 on. For older versions `legacy.ts` calls `window.eval`
+in the page at document_start, or adds a `<script>` of the extension's where the page's policy forbids eval; Firefox
+lets that through. The player's scripts come the same way from the bridge.
 
-## Everything Ruffle's API offers
+Other things that are missing there:
 
-- **The extension on sites written for Ruffle.** ooooooooo.ooo keeps its movies in archives and answers `window.fetch`
-  itself: the extension used its own fetch and got a 404. Movies are now asked for through the page's fetch when it has
-  replaced it, with a `Request` as Ruffle does. The whole API of Ruffle 0.8 is there (`load` settles once the movie is
-  on its way, `metadata` with every field, `traceObserver`, `onFSCommand`, `sources.extension`, ...) and where a page
-  uses Ruffle the elements carry its names (`ruffle-player`, `ruffle-embed`, `ruffle-object`), with the attributes
-  copied.
-- Also as in Ruffle: a new `src`/`data`/`movie` loads another movie, an element taken out of the page stops, `.spl`,
-  YouTube's `/v/` embeds and Flash inside `<video>`/`<audio>` are left to the browser.
+- `sender.origin` arrived in 126, so the bridge says when its page has none.
+- Before 127, a new extension doesn't get "access your data for all websites" by itself. The options page asks for it
+  after the installation.
+- 115.15 refuses an extension whose manifest has `data_collection_permissions` (115.47 only warns).
+  `AMO=1 scripts/extension.ts` adds that key, for addons.mozilla.org only.
+
+If you keep a Firefox 115 for testing, turn its updates off (`DisableAppUpdate` in `distribution/policies.json`), or it
+will be the latest version before long. Its automation sends no pointer events, so the menu's test uses xdotool.
+
+## Ruffle's API
+
+Many sites are written for Ruffle, so the extension offers the whole API of Ruffle 0.8 (`load` settles once the movie is
+on its way, `metadata` has every field, and there are `traceObserver`, `onFSCommand`, `sources.extension` and so on).
+Where a page uses Ruffle, our elements carry its names (`ruffle-player`, `ruffle-embed`, `ruffle-object`), and the
+attributes are copied.
+
+As in Ruffle, setting a new `src`, `data` or `movie` loads another movie, and an element taken out of the page stops.
+`.spl` files, YouTube's `/v/` embeds, and Flash inside `<video>` and `<audio>` are left to the browser.
+
+ooooooooo.ooo keeps its movies in archives and answers `window.fetch` itself. So if a page has replaced `fetch`, movies
+are asked for through that, with a `Request`, as Ruffle does.
+
+What Ruffle's options do here is in [page-and-security.md](page-and-security.md#ruffles-options).
 
 ## Pages that replace the browser's own functions
 
-The player runs among the page's scripts, so what they put in place of the browser's functions is what it gets.
+The player runs among the page's scripts, so it gets whatever they have put in place of the browser's functions.
 
-- **kongregate.com** has Prototype.js 1.7.3 around its games. Its `Array.from` ignores the second argument, so a list
-  made with `Array.from({ length }, make)` held `undefined` and the player's script failed ("Iterator value undefined is
-  not an entry object"). `listOf()` (`src/common/list-of.ts`) makes such lists, and the linter refuses the other way.
-  Prototype's `map`, `find`, `some`, `every`, `reverse` and `Object.values` do what is asked of them here.
-- **flashlegacy.com** has a `Proxy` in `localStorage`'s place, to notice saves. It hands `Reflect.get` itself as the
-  receiver, so `length` throws "Illegal invocation"; methods and `Object.keys` work. The store is still used through it.
-  Whatever else goes wrong while files are restored is logged, and the movie starts without them.
+- **kongregate.com** has Prototype.js 1.7.3 around its games. Its `Array.from` ignores the second argument, so
+  `Array.from({ length }, make)` gives a list of `undefined`, and the player's script failed. `listOf()`
+  (`src/common/list-of.ts`) makes such lists now, and the linter refuses the other form. Prototype's `map`, `find`,
+  `some`, `every`, `reverse` and `Object.values` do what we need.
+- **flashlegacy.com** has a `Proxy` in place of `localStorage` to notice saves. It passes `Reflect.get` itself as the
+  receiver, so reading `length` throws "Illegal invocation", while methods and `Object.keys` work. We only use those. If
+  anything else goes wrong while files are restored, it is logged and the movie starts without them.
 
 ## The userscript
 
-- **The userscript** (`userscript/`) is the extension's page code with another answering side. Its page part is called
-  with the page's window as `window`, `self` and `globalThis`, since managers give scripts one of their own;
-  Greasemonkey's scripts are in another world, so there it goes in as text. Files come from the site and not as
-  `@resource`, which Violentmonkey would copy into every page. In Firefox, Violentmonkey 2.50 and Greasemonkey 4.14 pass
-  all the tests but the strict policy's page, where nothing showed (skipped there; not looked into). No manager was
-  tried in Chromium.
-- **Tampermonkey 5.5.1** asks before the first request to another site. "Always allow all domains" opens a `confirm()`
-  of its own, which WebDriver dismisses, and Tampermonkey then takes the request as refused: the test presses "Always
-  allow". On the page with its own Ruffle it starts the script too late so often that 4 of 15 runs lost all six tries
-  (below), so that test fails there now and then.
-- **A manager may start the script too late.** Violentmonkey did once in Firefox, on a busy machine, and Userscripts
-  does as a rule: the page's own Ruffle has already put its elements in, and `RufflePlayer.invoked` comes too late. The
-  player then turns `ruffle-object` and `ruffle-embed` back into what they replaced (`page-content.ts`), and the movie
-  starts again in ours; Ruffle goes on replacing elements that are added later, which are taken back the same way. A
-  player that the page's script made with `createPlayer` stays Ruffle's: the page holds it. The extension's scripts run
-  before any of the page's.
-- An error in the extension's frame for such pages left the player without a word; it shows now.
-- **No `@inject-into`.** `auto` in the header broke every test with Tampermonkey 5.5.1 in Firefox ("Permission denied to
-  access object" on pages), which `page` or no line does not; `page` breaks Userscripts. Run the manager tests with the
-  real managers (`TAMPERMONKEY`, `VIOLENTMONKEY`, `GREASEMONKEY`: their `.xpi` from addons.mozilla.org) after any change
-  of the header: the stand-ins do not see it.
-- **Userscripts (Safari)**, by its source: `@inject-into page` strips every GM function, and `auto` with grants means a
-  content world (`userscript/world.ts` then enters the page with a `<script>`). It has no `unsafeWindow`, `GM_getValue`
-  or `anonymous`, and calls `finalUrl` `responseURL`. Its requests are `XMLHttpRequest` without credentials, which by
-  the Fetch standard sends no cookies to other sites; not checked in Safari. It asks its background page before running
-  scripts, so it is late. The stand-in is a DevTools isolated world: a Chrome V3 content script's inline `<script>` is
-  under the extension's policy, not the page's, and Chromium loads no V2 extension any more.
-- `npm test -- userscript extension` has one failure that the whole suite has not: the first stand-in test gets 404 for
-  `js/player.js`. It does so without the Safari changes too; not looked into.
+`userscript/` is the extension's page code with a different answering side. Managers give scripts a window of their own,
+so the page part is called with the page's window as `window`, `self` and `globalThis`. Greasemonkey runs scripts in
+another world, so there the code goes in as text. The player's files come from our site and not as `@resource`, because
+Violentmonkey would copy those into every page.
 
-## Newgrounds' games for the Newgrounds Player
+**Managers we tested.** In Firefox, Violentmonkey 2.50 and Greasemonkey 4.14 pass everything except the page with a
+strict policy, where nothing showed (we haven't looked into it, and the test is skipped). No manager was tried in
+Chromium.
 
-Games that Newgrounds does not run with Ruffle are not in their page at all. On Windows the page links to
-`newgroundsplayer:<id>` (seen on game 571250) or `newgroundsplayer:<id>_<key>_1` (the key usually empty: 430011);
-elsewhere it says the game cannot run on this device. The Newgrounds Player (1.0.6, disassembled) is a window around
-Flash's ActiveX control: it takes the address `https://www.newgrounds.com/portal/swf-player-meta/<id>` from its string
-table, with `_<key>` when there is one. The answer is JSON with `swf`, `width`, `height`, `title` and `flashVars` (also
-as [NGPlayerNET](https://github.com/InvoxiPlayGames/NGPlayerNET) reads it). The page's script asks the same from the
-game's own page (`src/element/page/newgrounds.ts`), so no user agent has to change, and puts an `<embed>` where the
-notice was, with `base` at the movie's folder, as the Player has no page. Only the extension and the userscript do this:
-it is not a player's business on anyone's own site. The answer for game 430011, from a visitor's browser, has `width`
-and `height` as strings, `swf` on `uploads.ungrounded.net` with a query, and no `flashVars`. The game itself has not
-been run from here (Newgrounds' bot protection refuses our requests): the test uses a stand-in page and answer.
+**Tampermonkey 5.5.1** asks before the first request to another site. "Always allow all domains" opens a `confirm()` of
+its own, which WebDriver dismisses, and Tampermonkey then takes the request as refused, so the test presses "Always
+allow". On the page with its own Ruffle it starts the script too late so often that 4 of 15 runs lost all six tries.
+That test therefore fails now and then.
+
+**A manager may start the script late.** Violentmonkey did once, on a busy machine, and Userscripts usually does. By
+then the page's own Ruffle has put its elements in, and `RufflePlayer.invoked` comes too late. So the player turns
+`ruffle-object` and `ruffle-embed` back into what they replaced (`page-content.ts`), and the movie starts again in ours.
+Elements that Ruffle replaces later are taken back in the same way. A player that the page made with `createPlayer`
+stays Ruffle's, because the page holds on to it. The extension doesn't have this problem, as its scripts run before any
+of the page's.
+
+**Don't add `@inject-into` to the header.** `auto` broke every test with Tampermonkey 5.5.1 in Firefox ("Permission
+denied to access object"), and `page` breaks Userscripts. After any change of the header, run the tests with the real
+managers (`TAMPERMONKEY`, `VIOLENTMONKEY`, `GREASEMONKEY`, each the path of its `.xpi` from addons.mozilla.org). The
+stand-ins don't catch this.
+
+### Userscripts for Safari
+
+This is from reading its source; we have not tried it in Safari.
+
+- `@inject-into page` takes away every GM function, and `auto` with grants means a content world. `userscript/world.ts`
+  then enters the page with a `<script>`.
+- It has no `unsafeWindow`, `GM_getValue` or `anonymous`, and calls `finalUrl` `responseURL`.
+- Its requests are `XMLHttpRequest` without credentials, which by the Fetch standard sends no cookies to other sites.
+- It asks its background page before running scripts, so it is late.
+
+Its stand-in in the tests is a DevTools isolated world. An inline `<script>` added by a Chrome V3 content script would
+be under the extension's policy instead of the page's, and Chromium no longer loads V2 extensions.
+
+## Newgrounds games that need the Newgrounds Player
+
+Games that Newgrounds doesn't run with Ruffle aren't in their page at all. On Windows the page links to
+`newgroundsplayer:<id>` (seen on 571250) or `newgroundsplayer:<id>_<key>_1`, where the key is usually empty (430011).
+Elsewhere it says that the game can't run on this device.
+
+The Newgrounds Player (1.0.6, disassembled) is a window around Flash's ActiveX control. It asks
+`https://www.newgrounds.com/portal/swf-player-meta/<id>`, with `_<key>` if there is one, and gets JSON with `swf`,
+`width`, `height`, `title` and `flashVars`. [NGPlayerNET](https://github.com/InvoxiPlayGames/NGPlayerNET) reads it the
+same way.
+
+Our script asks for the same from the game's own page (`src/element/page/newgrounds.ts`), so no user agent has to
+change. It puts an `<embed>` where the notice was, with `base` set to the movie's folder, since the Newgrounds Player
+has no page. Only the extension and the userscript do this. A player on somebody's own site has no business doing it.
+
+The answer for 430011, taken from a visitor's browser, has `width` and `height` as strings, `swf` on
+`uploads.ungrounded.net` with a query, and no `flashVars`. We haven't run the game from here, because Newgrounds' bot
+protection refuses our requests. The test uses a stand-in page and answer.
 
 ## A size that changes while the player loads
 
-The stage gets its size when the player is made, `player.resize` comes only when it has started, and the element knows
-the player only then. A style sheet that arrives in between (seen on the demo page with the extension installed, which
-puts its player in before the sheet) left the stage at the old size: the movie 640 pixels wide in a box of 683, black
-beside it. The element therefore resizes once after the start if its size changed since before it (`player-element.ts`).
+The stage gets its size when the player is made, but the element only hears of the player, and can resize it, once it
+has started. If a style sheet arrives in between, the stage stayed at the old size. We saw this on the demo page with
+the extension, which puts its player in before the sheet: the movie was 640 pixels wide in a box of 683, with black
+beside it. So the element resizes once after the start if its size has changed (`player-element.ts`).
+
+## Blue flashes on phones
+
+Chrome on a phone flashes a blue box over whatever a tap lands on, if it looks clickable. The canvas has the movie's
+pointer cursor, so the whole movie flashed. The element and the player's windows set
+`-webkit-tap-highlight-color: transparent` on their hosts, and everything inside inherits it.
 
 ## The website
 
-- **Pages** are `site/layout.html` around each file of `site/pages` (`scripts/site-pages.ts`); no generator, so that
-  `npm run build:site` stays the only step. `site/viewer.html` plays a visitor's own file, `site/embed.html` has each
-  kind of Flash markup.
-- **The Downloads page offers the extensions' zips**, which `build:site` copies from `build/extension`: build those
-  first, or build the site again after them, as CI does.
-- **Complete at the first paint** (`site/first-paint.ts`, `scripts/first-paint.ts`). From page to page the dark theme's
-  visitors saw the light one, the switch sliding over, and in Firefox the logo gone for a moment, though all of it was
-  cached. A script at the end of the page is too late for the theme, so a small one in the head sets it, and ticks the
-  switch from a `MutationObserver`: a script right after the switch was still seen for one frame in Chrome, which paints
-  before it runs one. Cloudflare Pages sends `max-age=0, must-revalidate` with every file, so that a cached picture
-  waits for the server's 304; `site/_headers` gives pictures an hour. A changed picture that must be seen at once needs
-  a new name.
-- **The background jumped from page to page** where a scroll bar takes room (Windows): Home and Demo fit a tall window,
-  Downloads and Branding do not, so a `cover` background and the column had 17px more or less. A bar on every page
-  (`overflow-y: scroll`) keeps it still, but the maintainer does not want one. Firefox on Linux lays its bar over the
-  page; `widget.gtk.overlay-scrollbars.enabled` = false shows it there.
-- **The demo's movie** (`site/assets/algorithmcrew.swf`) is in the repository by the maintainer's decision, who says
-  they have the right to publish it: an exception to the rule against third-party SWFs, not a precedent. It calls
-  `core.mochibot.com` when played. The window takes its shape, and any other movie's, from `loadedmetadata`.
+**Pages** are made of `site/layout.html` around each file of `site/pages` (`scripts/site-pages.ts`). There is no site
+generator, so `npm run build:site` is the only step. `site/viewer.html` plays a visitor's own file, and
+`site/embed.html` has each kind of Flash markup.
 
-The site's scripts are minified and have no source maps: a map holds the sources, and the site would serve it. The
-extensions and the userscript stay readable, which their stores ask for.
+**Downloads** are the extensions' zips, which `build:site` copies from `build/extension`. Build the extensions first.
+`downloads/reflashed-selfhost.zip` (`scripts/site.ts`) is for people who want the player on a website of their own. It
+leaves out the site's pages and movies, and of the brotli copies it only has the players', to stay under Cloudflare
+Pages' limit of 25 MiB a file.
 
-For a website of one's own the build puts `downloads/reflashed-selfhost.zip` beside the extensions (`scripts/site.ts`):
-the player without the site's pages and movies, and of the brotli copies the players' only, to stay under the 25 MiB a
-file that Cloudflare Pages takes.
+**Source maps** aren't published, because a map contains the sources. The site's scripts are minified. The extensions
+and the userscript stay readable, as their stores ask.
 
-**Tap highlight.** Chrome on a phone flashes a blue box over what a tap lands on if it looks clickable, and the movie's
-canvas takes the movie's pointer cursor, so the whole movie flashed. The element and the player's windows set
-`-webkit-tap-highlight-color: transparent` on their hosts (inherited).
+**Compression and caching.** Scripts and fonts have `.br` copies (`reflashed.js` 14 KB instead of 45, a font 169 instead
+of 411), and `serve.py` answers returning visitors with 304. Cloudflare Pages sends `max-age=0, must-revalidate` with
+every file, which makes even a cached picture wait for the server. `site/_headers` gives pictures an hour. If a changed
+picture has to be seen at once, give it a new name.
+
+**The dark theme on the first paint** (`site/first-paint.ts`, `scripts/first-paint.ts`). When going from page to page,
+visitors with the dark theme saw the light one for a moment, the switch slid over, and in Firefox the logo vanished
+briefly. A script at the end of the page is too late to set the theme, so a small one in the head does it. It ticks the
+switch from a `MutationObserver`. A script right after the switch was still visible for a frame in Chrome, which paints
+before running it.
+
+**A background that shifts between pages.** Where scroll bars take up room, as on Windows, pages that need one are 17
+pixels narrower than pages that don't, and the `cover` background moves with them. Showing a scroll bar on every page
+would fix it, but the maintainer doesn't want one. To see the effect in Firefox on Linux, set
+`widget.gtk.overlay-scrollbars.enabled` to false.
+
+**The demo's movie** (`site/assets/algorithmcrew.swf`) is an exception to the rule against committing third-party SWFs.
+The maintainer decided on it and says they have the right to publish it. It isn't a precedent. The movie calls
+`core.mochibot.com` when it plays. The demo's window takes its shape, and that of any other movie, from
+`loadedmetadata`.
