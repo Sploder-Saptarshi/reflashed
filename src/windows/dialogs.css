@@ -36,14 +36,26 @@
 
 /* ---- Global Settings */
 
+/* the tabs' panels are in one place, so that the tallest gives them all its height */
+.global-settings .panels {
+  display: grid;
+}
 .global-settings article[role='tabpanel'] {
-  box-sizing: border-box;
-  height: 165px;
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.global-settings article[hidden] {
+  visibility: hidden;
 }
 .global-settings .choice {
   display: flex;
   align-items: center;
   margin: 0 0 9px;
+}
+.global-settings .choice:last-child {
+  margin-bottom: 0;
 }
 .global-settings .choice label,
 .global-settings .fs-all,
@@ -56,7 +68,7 @@
   width: 190px;
 }
 .global-settings .fs-sites {
-  height: 86px;
+  flex: 1 1 0;
   overflow: auto;
   background: #fff;
   border: 1px solid #8e8f8f;

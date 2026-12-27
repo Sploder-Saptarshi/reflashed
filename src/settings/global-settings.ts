@@ -1,6 +1,6 @@
 // Global Settings. Adobe's was a page of its site, gone now, that set Flash Player up for every site. The browser extension
 // has a settings page for that (option `globalSettings` opens it). A site that brings the player itself gets this window
-// instead, for all movies of the site: a page can keep nothing for other sites. Its third tab is Adobe's Website Storage
+// instead, for all movies of the site: a page can keep nothing for other sites. Its last tab is Adobe's Website Storage
 // and Website Privacy panels.
 
 import { proxyProblem } from '../common/proxy-address';
@@ -13,7 +13,17 @@ const WIDTH = 430;
 
 interface Choice {
   /** The player's option (docs/API.md). */
-  option: 'autoplay' | 'showLoading' | 'volume' | 'quality' | 'hwVideo' | 'storage' | 'camera' | 'openUrl';
+  option:
+    | 'autoplay'
+    | 'showLoading'
+    | 'volume'
+    | 'quality'
+    | 'hwVideo'
+    | 'storage'
+    | 'camera'
+    | 'openUrl'
+    | 'windowColor'
+    | 'siteWindowColor';
   label: string;
   /** A value of undefined: the page decides. */
   values: [value: unknown, label: string][];
@@ -57,6 +67,40 @@ const PLAYING: Choice[] = [
   },
 ];
 
+const LOOKS: Choice[] = [
+  {
+    option: 'windowColor',
+    label: 'Window color',
+    values: [
+      SITES_CHOICE,
+      ['#74b8fc', 'Sky (Windows 7)'],
+      ['#0046ad', 'Twilight'],
+      ['#32cdcd', 'Sea'],
+      ['#14a600', 'Leaf'],
+      ['#97d937', 'Lime'],
+      ['#fadc0e', 'Sun'],
+      ['#ff9c00', 'Pumpkin'],
+      ['#ce0f0f', 'Ruby'],
+      ['#ff0099', 'Fuchsia'],
+      ['#fcc7f8', 'Blush'],
+      ['#6e3ba1', 'Violet'],
+      ['#8d5a94', 'Lavender'],
+      ['#98844c', 'Taupe'],
+      ['#4f1b1b', 'Chocolate'],
+      ['#555555', 'Slate'],
+      ['#fcfcfc', 'Frost'],
+    ],
+  },
+  {
+    option: 'siteWindowColor',
+    label: 'When the site has its own',
+    values: [
+      [undefined, 'keep the site’s'],
+      [false, 'use mine'],
+    ],
+  },
+];
+
 const PRIVACY: Choice[] = [
   {
     option: 'storage',
@@ -81,18 +125,22 @@ const choiceRow = ({ option, label }: Choice) => `<div class="field-row choice">
 
 const CONTENT = `<menu role="tablist" aria-label="Global Settings">
 <button role="tab" aria-controls="fs-g1">Playing</button>
-<button role="tab" aria-controls="fs-g2">Privacy</button>
-<button role="tab" aria-controls="fs-g3">Stored Data</button>
+<button role="tab" aria-controls="fs-g2">Looks</button>
+<button role="tab" aria-controls="fs-g3">Privacy</button>
+<button role="tab" aria-controls="fs-g4">Stored Data</button>
 </menu>
+<div class="panels">
 <article role="tabpanel" id="fs-g1">${PLAYING.map(choiceRow).join('')}</article>
-<article role="tabpanel" id="fs-g2" hidden>${PRIVACY.map(choiceRow).join('')}<div class="field-row choice">
+<article role="tabpanel" id="fs-g2" hidden>${LOOKS.map(choiceRow).join('')}</article>
+<article role="tabpanel" id="fs-g3" hidden>${PRIVACY.map(choiceRow).join('')}<div class="field-row choice">
 <label for="fs-g-socketProxy">Socket proxy</label>
 <input type="text" id="fs-g-socketProxy" data-opt="socketProxy" placeholder="as the site asks" spellcheck="false">
 </div></article>
-<article role="tabpanel" id="fs-g3" hidden>
+<article role="tabpanel" id="fs-g4" hidden>
 <div class="fs-sites"></div>
 <div class="total"><span class="fs-all"></span><button type="button" class="fs-delall">Delete all</button></div>
 </article>
+</div>
 <section class="footer"><span class="fs-note"></span><button type="button" class="fs-ok">Close</button></section>`;
 
 const SITE = `<b></b><span></span><select title="Camera and microphone" aria-label="Camera and microphone">
@@ -134,7 +182,7 @@ function openWindow(player: Owner): void {
     : 'The browser does not let this page keep settings.';
 
   const { opts: saved = {} } = readRecord();
-  for (const { option, values } of [...PLAYING, ...PRIVACY]) {
+  for (const { option, values } of [...PLAYING, ...LOOKS, ...PRIVACY]) {
     fillSelect(
       find(`[data-opt=${option}]`),
       values.map(([, label]) => label),

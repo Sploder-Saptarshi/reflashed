@@ -120,10 +120,10 @@ Adobe's Global Settings was a page of its web site, which is gone. **Global Sett
 - **with the userscript**: the same page on the player's site, `settings.html`, also for every site;
 - **on a site that brings the player itself**: a window over the movie, for all movies of that site (a page cannot keep
   settings for other sites). It has how movies start, the loading screen, volume, quality and hardware video; storage,
-  camera and microphone, links and the socket proxy; and the sites whose movies stored data, with their size, camera
-  answer and a Delete button.
+  camera and microphone, links and the socket proxy; the window colour; and the sites whose movies stored data, with
+  their size, camera answer and a Delete button.
 
 What the visitor chooses there comes before the page's own configuration, from the next load of the page. The one
 exception is the window colour: a site that sets `windowColor` keeps it, unless the visitor chooses to use their own
-there too (the extension's and the userscript's settings). What they choose is kept in `localStorage` under
-`reflashed.settings:<origin>`. To use a settings page of your own, set `globalSettings: () => { ... }`.
+there too. What they choose is kept in `localStorage` under `reflashed.settings:<origin>`. To use a settings page of
+your own, set `globalSettings: () => { ... }`.

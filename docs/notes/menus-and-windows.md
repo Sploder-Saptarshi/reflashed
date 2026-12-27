@@ -116,8 +116,11 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
 
 ## Global Settings; when windows open
 
-- The window has every player option that the settings page has: add one to both. It is what a site that brings the
-  player gets, and stays per site: it runs among the page's scripts.
+- The window has every player option that the settings page has: add one to both (a test compares them; the window
+  colour had been forgotten). The page's section "Where" is not for it: that says on which sites the player works at
+  all. It is what a site that brings the player gets, and stays per site: it runs among the page's scripts.
+- All its tabs lie in one grid cell, so the fullest one gives the window its height. A height in pixels had been right
+  for four rows and cut the margin off the fifth.
 - The userscript's settings page is the extension's (`options.html`, `options-page.ts`), built into the site as
   `settings.html`. The manager keeps the settings (`GM_setValue`), and the userscript changes them for that address
   only, not in a frame: any other page could ask as well as the player in it.
@@ -239,8 +242,8 @@ sixteen names and RGB values in the settings are Windows 7's Window Color preset
 its own intensity (alpha 0x52 to 0xA8); we use 0.4 for all, since Aero does not composite it as a plain overlay.
 
 A site's `windowColor` comes before the visitor's by default (`siteWindowColor`), the reverse of every other option: a
-site sets it to match its own looks. "Settings..." is Flash Player's own SWF panel with no Windows frame, so in the
-extension and userscript the colour shows on About.
+site sets it to match its own looks. "Settings..." is Flash Player's own SWF panel with no Windows frame, so the colour
+shows on About and Global Settings.
 
 Inactive windows keep the colour, paler. DWMBlurGlass (`BackdropFactory.cpp`) recreates Aero's inactive glass with 40%
 of the colour balance (0.032), the same afterglow (0.43) and a blur balance of 0.4 x 0.49 + 0.6 (0.80); komarugram

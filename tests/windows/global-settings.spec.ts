@@ -1,5 +1,6 @@
 // Global Settings on a site that brings the player itself, with no extension.
 
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { ANIMATION, Dialogs } from '../lib/dialogs';
@@ -93,6 +94,77 @@ test("what is chosen goes before the page's options, and stays", async ({ page, 
   await page.keyboard.press('Escape');
   await open(page, server);
   expect(await options(page)).toMatchObject({ volume: 0.9 });
+});
+
+test("has the settings of the extension's page", async ({ page, server }) => {
+  const settings = () =>
+    [
+      ...document.querySelectorAll('[data-opt]'),
+      ...(document.getElementById('flash-settings-host')?.shadowRoot?.querySelectorAll('[data-opt]') ?? []),
+    ]
+      .map((field) => ({
+        name: (field as HTMLElement).dataset.opt!,
+        // the first leaves it to the site, or is the default: each has its own words for that
+        choices: [...field.querySelectorAll('option')].slice(1).map((option) => option.textContent),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  await page.setContent(readFileSync('extension/src/options.html', 'utf8'));
+  const extension = await page.evaluate(settings);
+  expect(extension.length).toBeGreaterThan(8);
+
+  await openGlobalSettings(page, await open(page, server));
+  const own = await page.evaluate(settings);
+  expect(own.map(({ name }) => name)).toEqual(extension.map(({ name }) => name));
+  for (const [i, { name, choices }] of extension.entries()) {
+    if (name === 'siteWindowColor') {
+      expect(own[i].choices).toHaveLength(choices.length); // it speaks of one site, not of all
+    } else {
+      expect(own[i].choices, name).toEqual(expect.arrayContaining(choices));
+    }
+  }
+});
+
+test('every tab has room for what is in it', async ({ page, server }) => {
+  await openGlobalSettings(page, await open(page, server));
+  const heights = new Set<number>();
+  for (const name of ['Playing', 'Looks', 'Privacy', 'Stored Data']) {
+    await page.getByRole('tab', { name }).click();
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toHaveCount(1);
+    const { bottom, last, height } = await panel.evaluate((element) => ({
+      bottom: element.getBoundingClientRect().bottom,
+      last: element.lastElementChild!.getBoundingClientRect().bottom,
+      height: element.getBoundingClientRect().height,
+    }));
+    expect(bottom - last, name).toBeGreaterThan(8);
+    heights.add(height);
+  }
+  expect(heights.size, 'the window keeps its height').toBe(1);
+});
+
+test("the window color, also in place of the site's", async ({ page, server }) => {
+  const color = () =>
+    page.evaluate(() => (document.getElementById('movie') as ReflashedPlayer).option('windowColor'));
+  const setSiteColor = () =>
+    page.evaluate(() => {
+      window.Reflashed!.config.windowColor = '#2fb45c';
+    });
+
+  await openGlobalSettings(page, await open(page, server));
+  await page.getByRole('tab', { name: 'Looks' }).click();
+  await choose(page, 'windowColor', 'Ruby');
+  await open(page, server);
+  expect(await color()).toBe('#ce0f0f');
+  await setSiteColor();
+  expect(await color()).toBe('#2fb45c');
+
+  await openGlobalSettings(page, new Dialogs(page));
+  await page.getByRole('tab', { name: 'Looks' }).click();
+  await choose(page, 'siteWindowColor', 'use mine');
+  await open(page, server);
+  await setSiteColor();
+  expect(await color()).toBe('#ce0f0f');
 });
 
 test('stored data', async ({ page, server }) => {
