@@ -105,7 +105,8 @@
 // ClipboardObject::get_supportsFilePromise()
 #define ClipboardObject_get_supportsFilePromise _ZN7avmplus15ClipboardObject23get_supportsFilePromiseEv
 
-// ColorMatrixFilter::PerformFilterThread(Canvas*, SRECT const&, Canvas*, SRECT const&, SRECT const&, double*, Canvas*, SRECT const*)
+// ColorMatrixFilter::PerformFilterThread(Canvas*, SRECT const&, Canvas*, SRECT const&, SRECT const&, double*, Canvas*,
+// SRECT const*)
 #define ColorMatrixFilter_PerformFilterThread _ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_PS3_
 
 // Context3D::OpenGLES2Context3D::OpenGLES2Context3D(OpenGLES2DisplayContext*, int)
@@ -165,7 +166,8 @@
 #define CorePlayer_CallFrame _ZN10CorePlayer9CallFrameEN4MMgc5GCAPI5GCRefI12ScriptThreadEEi
 // CorePlayer::DoActions(bool)
 #define CorePlayer_DoActions _ZN10CorePlayer9DoActionsEb
-// CorePlayer::DoCallFunction(ScriptObject ref, ScriptThread ref, const char*, int, bool, ScriptObject ref, unsigned int, CorePlayer::DoCallFunctionOption)
+// CorePlayer::DoCallFunction(ScriptObject ref, ScriptThread ref, const char*, int, bool, ScriptObject ref, unsigned
+// int, CorePlayer::DoCallFunctionOption)
 #define CorePlayer_DoCallFunction _ZN10CorePlayer14DoCallFunctionEN4MMgc5GCAPI5GCRefI12ScriptObjectEENS2_I12ScriptThreadEEPKcibS4_jNS_20DoCallFunctionOptionE
 // CorePlayer::DoURLRequests(bool)
 #define CorePlayer_DoURLRequests _ZN10CorePlayer13DoURLRequestsEb
@@ -250,7 +252,8 @@
 // CorePlayer::ToObject(ScriptAtom const&)
 #define CorePlayer_ToObject _ZN10CorePlayer8ToObjectERK10ScriptAtom
 
-// CRaster::Blt32Perspective(PerspectiveStepperLocal*, unsigned const char*, int, unsigned int, RGBI*, bool, bool, unsigned const char*)
+// CRaster::Blt32Perspective(PerspectiveStepperLocal*, unsigned const char*, int, unsigned int, RGBI*, bool, bool,
+// unsigned const char*)
 #define CRaster_AddActive _ZN7CRaster9AddActiveEi
 
 #define CRaster_Blt32Perspective _ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPKhijP4RGBIbbS3_
@@ -326,7 +329,8 @@
 #define CTPlayer_AskToKillScriptImpl _ZN8CTPlayer19AskToKillScriptImplEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE
 // CTPlayer::CallOut(const char*)
 #define CTPlayer_CallOut _ZN8CTPlayer7CallOutEPKc
-// CTPlayer::CreateContext3DRenderStage(View*, Context3D::RenderStage::RenderMode, Context3D::RenderStage::Profile, bool&, int)
+// CTPlayer::CreateContext3DRenderStage(View*, Context3D::RenderStage::RenderMode, Context3D::RenderStage::Profile,
+// bool&, int)
 #define CTPlayer_CreateContext3DRenderStage _ZN8CTPlayer26CreateContext3DRenderStageEPN10coreplayer4ViewEN9Context3D11RenderStage10RenderModeENS4_7ProfileERbi
 // CTPlayer::DisplayFileChooserImpl()
 #define CTPlayer_DisplayFileChooserImpl _ZN8CTPlayer22DisplayFileChooserImplEv
@@ -336,7 +340,8 @@
 #define CTPlayer_DoNavigateToURLImpl _ZN8CTPlayer19DoNavigateToURLImplEP10URLRequest
 // CTPlayer::EvalJS(const char*)
 #define CTPlayer_EvalJS _ZN8CTPlayer6EvalJSEPKc
-// CTPlayer::GetCapabilities(int, const char*&, unsigned int&, unsigned int&, const char*&, unsigned int&, FlashString&, const char*&, unsigned int&, const char*&, bool&, bool&, bool&, unsigned int&)
+// CTPlayer::GetCapabilities(int, const char*&, unsigned int&, unsigned int&, const char*&, unsigned int&, FlashString&,
+// const char*&, unsigned int&, const char*&, bool&, bool&, bool&, unsigned int&)
 #define CTPlayer_GetCapabilities _ZN8CTPlayer15GetCapabilitiesEiRPKcRjS3_S2_S3_R11FlashStringS2_S3_S2_RbS6_S6_S3_
 // CTPlayer::GetFlashVarsString() const
 #define CTPlayer_GetFlashVarsString _ZNK8CTPlayer18GetFlashVarsStringEv
@@ -360,7 +365,8 @@
 #define CTPlayer_ParseFileSaveDialogResultImpl _ZN8CTPlayer29ParseFileSaveDialogResultImplEv
 // CTPlayer::PlatformFSCommand(const char*, const char*, bool)
 #define CTPlayer_PlatformFSCommand _ZN8CTPlayer17PlatformFSCommandEPKcS1_b
-// CTPlayer::PrepareForFileChooserImpl(FileChooserType, bool, SecurityContext ref, FlashString*, FlashString*, FlashString*)
+// CTPlayer::PrepareForFileChooserImpl(FileChooserType, bool, SecurityContext ref, FlashString*, FlashString*,
+// FlashString*)
 #define CTPlayer_PrepareForFileChooserImpl _ZN8CTPlayer25PrepareForFileChooserImplE15FileChooserTypebN4MMgc5GCAPI5GCRefI15SecurityContextEEP11FlashStringS7_S7_
 // CTPlayer::PrepareForFileSaveDialogImpl(SecurityContext ref, const char*, FlashString*, FlashString*)
 #define CTPlayer_PrepareForFileSaveDialogImpl _ZN8CTPlayer28PrepareForFileSaveDialogImplEN4MMgc5GCAPI5GCRefI15SecurityContextEEPKcP11FlashStringS8_
@@ -440,7 +446,8 @@
 
 // EventDispatcherObject::DispatchMenuEvent(String*, bool, bool, InteractiveObject ref, DisplayObject ref)
 #define EventDispatcherObject_DispatchMenuEvent _ZN7avmplus21EventDispatcherObject17DispatchMenuEventEPNS_6StringEbbN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEENS5_INS_13DisplayObjectEEE
-// EventDispatcherObject::DispatchMouseEvent(String*, bool, bool, double, double, InteractiveObject ref, int, int, bool*, bool)
+// EventDispatcherObject::DispatchMouseEvent(String*, bool, bool, double, double, InteractiveObject ref, int, int,
+// bool*, bool)
 #define EventDispatcherObject_DispatchMouseEvent _ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb
 // EventDispatcherObject::DispatchStatusEvent(String*, bool, bool, String*, String*)
 #define EventDispatcherObject_DispatchStatusEvent _ZN7avmplus21EventDispatcherObject19DispatchStatusEventEPNS_6StringEbbS2_S2_
@@ -863,7 +870,8 @@
 // SecurityContext::SetSettingsExact(bool)
 #define SecurityContext_SetSettingsExact _ZN15SecurityContext16SetSettingsExactEb
 
-// SecurityContextTable::GetContextForURLCore(UrlResolution&, int, bool, bool, SecurityLocalOption, ScriptPlayer ref, bool, DisplayList ref, bool)
+// SecurityContextTable::GetContextForURLCore(UrlResolution&, int, bool, bool, SecurityLocalOption, ScriptPlayer ref,
+// bool, DisplayList ref, bool)
 #define SecurityContextTable_GetContextForURLCore _ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb
 
 // SettingsAccess::EnsurePlayerSettings()
@@ -1146,11 +1154,14 @@
 #define CalcStartOffset _Z15CalcStartOffsetP6CanvasRK5SRECTPi
 // ClipSourceAndDestRects(int, int, Canvas*, SRECT*, SRECT*)
 #define ClipSourceAndDestRects _Z22ClipSourceAndDestRectsiiP6CanvasP5SRECTS2_
-// ConvertYUV12ToBGRA(ColorConverter_t*, int, int, int, int, unsigned const char*, unsigned const char*, unsigned const char*, SMImage_t*, long)
+// ConvertYUV12ToBGRA(ColorConverter_t*, int, int, int, int, unsigned const char*, unsigned const char*, unsigned const
+// char*, SMImage_t*, long)
 #define ConvertYUV12ToBGRA _Z18ConvertYUV12ToBGRAP16ColorConverter_tiiiiPKhS2_S2_P9SMImage_tl
-// ConvertYUV12ToRGBASpan(ColorConverter_t*, int, int, int, int, unsigned const char*, unsigned const char*, unsigned const char*, unsigned int*, int, long, long)
+// ConvertYUV12ToRGBASpan(ColorConverter_t*, int, int, int, int, unsigned const char*, unsigned const char*, unsigned
+// const char*, unsigned int*, int, long, long)
 #define ConvertYUV12ToRGBASpan _Z22ConvertYUV12ToRGBASpanP16ColorConverter_tiiiiPKhS2_S2_Pjill
-// FlashVideo::CreateAndFillVideoFrame(FlashVideo::VideoFrame&, DecompressorInstance*, FlashVideo::VideoClassFactory*, int, int, bool)
+// FlashVideo::CreateAndFillVideoFrame(FlashVideo::VideoFrame&, DecompressorInstance*, FlashVideo::VideoClassFactory*,
+// int, int, bool)
 #define CreateAndFillVideoFrame _ZN10FlashVideo23CreateAndFillVideoFrameERNS_10VideoFrameEP20DecompressorInstancePNS_17VideoClassFactoryEiib
 // CreateCoreSoundDecompressor(int)
 #define CreateCoreSoundDecompressor _Z27CreateCoreSoundDecompressori

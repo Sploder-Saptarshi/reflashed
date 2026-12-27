@@ -1,4 +1,5 @@
-# check_vtables.py <ir-ll-dir> <compile-avmplus.sh> <class>...: compare AIR's vtable slots (IR @_ZTV) with the host headers' slots
+# check_vtables.py <ir-ll-dir> <compile-avmplus.sh> <class>...: compare AIR's vtable slots (IR @_ZTV) with the host
+# headers' slots
 import os
 import re
 import subprocess

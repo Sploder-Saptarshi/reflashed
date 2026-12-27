@@ -52,24 +52,13 @@ for f in files:
                 n = t[1:].strip('"')
                 if not n.startswith('llvm.'):
                     defs[cur].add(n)
-may = set(n for n in defs if ROOT.match(n)) | ind
 callers = {}
 for f, cs in defs.items():
     for c in cs:
         callers.setdefault(c, set()).add(f)
-work = list(may)
-while work:
-    n = work.pop()
-    for c in callers.get(n, ()):
-        if c not in may:
-            may.add(c)
-            work.append(c)
-safe = sorted(n for n in defs if n not in may)
-ext = set(c for cs in defs.values() for c in cs if c not in defs and not ROOT.match(c))
-if safeext is not None:  # only externals known not to call back into the engine (our libc/runtime layer)
-    unsafe = ext - safeext
-    ext &= safeext
-    may |= set(f for f, cs in defs.items() if cs & unsafe)
+
+
+def spread(may):  # to every function that calls one that may
     work = list(may)
     while work:
         n = work.pop()
@@ -77,7 +66,17 @@ if safeext is not None:  # only externals known not to call back into the engine
             if c not in may:
                 may.add(c)
                 work.append(c)
-    safe = sorted(n for n in defs if n not in may)
+
+
+may = set(n for n in defs if ROOT.match(n)) | ind
+spread(may)
+ext = set(c for cs in defs.values() for c in cs if c not in defs and not ROOT.match(c))
+if safeext is not None:  # only externals known not to call back into the engine (our libc/runtime layer)
+    unsafe = ext - safeext
+    ext &= safeext
+    may |= set(f for f, cs in defs.items() if cs & unsafe)
+    spread(may)
+safe = sorted(n for n in defs if n not in may)
 ext = sorted(ext)
 open(sys.argv[1], 'w').write('\n'.join(safe + ext) + '\n')
 print(

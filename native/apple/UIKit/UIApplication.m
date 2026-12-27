@@ -2,7 +2,6 @@
 #include "UIKit.h"
 
 void host_fullscreen(int on);
-void host_set_status(const char *what, int v);  // status bar / idle timer hints (no-ops in a page)
 int host_open_url(const char *url);
 
 id fw_app;
@@ -88,7 +87,6 @@ id fw_app;
 
 - (void)setIdleTimerDisabled:(BOOL)d {
   _idle = d;
-  host_set_status("idle", d);
 }
 
 - (NSInteger)applicationIconBadgeNumber {

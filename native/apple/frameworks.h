@@ -306,6 +306,18 @@ typedef struct {
   unsigned long extra[5];
 } NSFastEnumerationState;
 
+// countByEnumeratingWithState: of a class that keeps its items in one array: all of them at once
+static inline NSUInteger fw_enumerate_all(NSFastEnumerationState *st, id *items, NSUInteger n,
+                                          unsigned long *mutations) {
+  if (st->state) {
+    return 0;
+  }
+  st->state = 1;
+  st->itemsPtr = items;
+  st->mutationsPtr = mutations;
+  return n;
+}
+
 // Signatures for messages sent to `id` across the framework (an undeclared method would be assumed to return
 // id, which is the wrong ABI for structs, doubles and 64-bit integers).
 @interface NSObject (FWSignatures)

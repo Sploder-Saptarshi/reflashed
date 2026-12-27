@@ -82,7 +82,8 @@ esac
 
 # 3. Apple optimised for armv7 and size. Again for wasm32 and speed: loops become SIMD128, inlining follows wasm's costs
 sed -i -E '/^attributes #/ { s/ (optsize|minsize)\b//g; s/= \{ +\}/= { "air-none" }/ }' "$ir"
-#    MMgc looks for pointers on the stack, which it cannot do in wasm's locals: GcSpill keeps them in memory across calls
+#    MMgc looks for pointers on the stack, which it cannot do in wasm's locals: GcSpill keeps them in memory across
+#    calls
 pipeline='default<O2>'
 if [ -z "$NO_GC_SPILL" ]; then
   export GCSPILL_SKIP=$here/no-spill.txt

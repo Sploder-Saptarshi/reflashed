@@ -21,7 +21,8 @@ call	strlen	i32 (ptr)	i64 (ptr)	-	libc
 call	strcmp	-	i32 (ptr, ptr)	-	libc
 call	_Z12debug_outputPKcz	-	nop	-	FP35's debug log
 call	_ZN10CorePlayer12ConsoleErrorE17EOutputErrorLeveliz	-	nop	-	the Debugger's console error output, which the release player does not show
-# Classes returned by value (x8) that nothing in the function's own code names: the AS2 stack and registers hold ScriptAtoms
+# Classes returned by value (x8) that nothing in the function's own code names: the AS2 stack and registers hold
+# ScriptAtoms
 result	_ZNK17ActionScriptStackixEj	-	ScriptAtom	-	an element of the AS2 stack
 result	_ZNK10CorePlayer11GetRegisterEP13ActionContexti	-	ScriptAtom	-	an AS2 register's value
 # Scout telemetry: CorePlayer's telemetry object is a telemetry::Telemetry in both builds, with the same virtual methods

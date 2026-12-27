@@ -37,8 +37,8 @@ def text(value):
     return value
 
 
-# The settings of the player and of the site, which the page keeps (src/settings/record.ts). In Flash Player they are two
-# SharedObjects that SettingsAccess and the movie share. By variable: the prefix of its FlashVars, and its settings
+# The settings of the player and of the site, which the page keeps (src/settings/record.ts). In Flash Player they are
+# two SharedObjects that SettingsAccess and the movie share. By variable: the prefix of its FlashVars, and its settings
 SETTINGS = {
     'fwPlayer': (
         'ps_',

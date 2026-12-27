@@ -1,16 +1,16 @@
 # keyboard_events.py <CTPlayer.bc> <out.ll>: keyboard input for the AIR player in the browser.
 # AIR for iOS has no hardware-keyboard path; CTPlayer::PostKeyboardEvent(FlashKey*) (left from the desktop player)
 # enters the player and sends one key as down, press and up together. This takes a copy of it,
-# reflashed_key_event(player, key, mode), where mode bit 1 keeps the down and press and bit 2 the up, so a key can be held,
-# and adds reflashed_key(code, special, mode), which builds the FlashKey for the running player (AIRRuntime +52).
-# FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see src/player/host/page/input.ts),
-# special=0 -> code is the character.
+# reflashed_key_event(player, key, mode), where mode bit 1 keeps the down and press and bit 2 the up, so a key can be
+# held, and adds reflashed_key(code, special, mode), which builds the FlashKey for the running player (AIRRuntime +52).
+# FlashKey(code, special, ...): special=1 -> code is a key id (13 Enter, 1/14/2/15 arrows, ...; see
+# src/player/host/page/input.ts), special=0 -> code is the character.
 # Mode bits 8, 16 and 32: Shift, Control and Alt are held. Bits 6-7: where the key is (KeyboardEvent.keyLocation:
 # 0 standard, 1 left, 2 right, 3 numeric keypad); bits 8-15: its key code when the page knows it (the layout's own,
 # as on Windows), 0 to have FlashKey::KeyCode work it out from the character. Bit 16: text without a key (no keyDown),
 # bit 17: a key without text (a dead key).
-# Mode bit 4 runs reflashed_entered_cb(view, arg, 0) (native/platform/page/player_view.c) in place of the key, with the player entered
-# (GC, AvmCore, CorePlayer): the way in for calls from the page, such as ExternalInterface callbacks.
+# Mode bit 4 runs reflashed_entered_cb(view, arg, 0) (native/platform/page/player_view.c) in place of the key, with the
+# player entered (GC, AvmCore, CorePlayer): the way in for calls from the page, such as ExternalInterface callbacks.
 import re
 import subprocess
 import sys

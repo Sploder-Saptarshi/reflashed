@@ -159,24 +159,33 @@ typedef FWLoopPart part_t;
 
 static part_t *parts;
 
+static part_t *new_part(const CFRunLoopPartContext *context) {
+  part_t *p = [FWLoopPart new];
+  p->info = context ? context->info : 0;
+  return p;
+}
+
+static void add_part(void *rl, part_t *p) {
+  [p retain];
+  p->rl = rl;
+  p->next = parts;
+  parts = p;
+}
+
 void *CFRunLoopObserverCreate(void *al, unsigned acts, BOOL repeats, CFIndex order,
                               void (*f)(part_t *, unsigned, void *), CFRunLoopPartContext *c) {
   (void)al;
   (void)repeats;
   (void)order;
-  part_t *p = [FWLoopPart new];
+  part_t *p = new_part(c);
   p->observe = f;
   p->acts = acts;
-  p->info = c ? c->info : 0;
   return p;
 }
 
 void CFRunLoopAddObserver(void *rl, part_t *p, id mode) {
   (void)mode;
-  [p retain];
-  p->rl = rl;
-  p->next = parts;
-  parts = p;
+  add_part(rl, p);
 }
 
 void *CFRunLoopTimerCreate(void *al, double at, double every, unsigned flags, CFIndex order,
@@ -184,11 +193,10 @@ void *CFRunLoopTimerCreate(void *al, double at, double every, unsigned flags, CF
   (void)al;
   (void)flags;
   (void)order;
-  part_t *p = [FWLoopPart new];
+  part_t *p = new_part(c);
   p->timer = f;
   p->at = at;
   p->every = every * 1000;
-  p->info = c ? c->info : 0;
   return p;
 }
 
@@ -210,10 +218,7 @@ double CFAbsoluteTimeGetCurrent(void);
 
 void CFRunLoopAddTimer(void *rl, part_t *p, id mode) {
   (void)mode;
-  [p retain];
-  p->rl = rl;
-  p->next = parts;
-  parts = p;
+  add_part(rl, p);
   double ms = (p->at - CFAbsoluteTimeGetCurrent()) * 1000;
   p->at = host_now() + (ms > 0 ? ms : 0);
   fw_timer_add(p->at, part_fire, p);

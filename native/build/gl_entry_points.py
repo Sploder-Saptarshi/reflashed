@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# gl_entry_points.py <gles2_sigs.json> <gl_extra.json> <out.c>: OpenGL ES entry points for the AIR player. Each packs its
-# arguments as 32-bit slots (slot 0 = context, unused; floats as their f32 bits), the layout src/gl/gles.ts reads for
-# PPB_OpenGLES2 calls, and passes them to one host import with the function's name.
+# gl_entry_points.py <gles2_sigs.json> <gl_extra.json> <out.c>: OpenGL ES entry points for the AIR player. Each packs
+# its arguments as 32-bit slots (slot 0 = context, unused; floats as their f32 bits), the layout src/gl/gles.ts reads
+# for PPB_OpenGLES2 calls, and passes them to one host import with the function's name.
 import json
 import sys
 

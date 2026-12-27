@@ -1,7 +1,8 @@
 #!/bin/bash
 # Retargets those of AIR's modules (<work folder>/bitcode/armv7) that have no current object: a minute or two for all
 # of them, on four cores.
-#   bash native/retarget/all-modules.sh [work folder, default $W] [folder for the objects, default <work folder>/objects]
+#   bash native/retarget/all-modules.sh [work folder, default $W] [folder for the objects,
+#                                        default <work folder>/objects]
 # WITHOUT_TAIL_CALLS=<folder> makes the objects for older browsers at the same time (retarget.sh).
 
 W=${1:-$W}

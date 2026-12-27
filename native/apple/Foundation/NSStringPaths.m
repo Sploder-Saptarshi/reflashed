@@ -1,6 +1,20 @@
 // NSString: strings that are paths
 #include "NSString.h"
 
+static id withoutTrailingSlashes(id s) {
+  NSUInteger n = [s length];
+  while (n > 1 && [s characterAtIndex:n - 1] == '/') {
+    n--;
+  }
+  return [s substringToIndex:n];
+}
+
+// Where the extension of a file's name starts; a leading dot starts none
+static NSUInteger extensionDot(id name) {
+  NSRange r = [name rangeOfString:@"." options:NSBackwardsSearch];
+  return r.location == 0 ? NSNotFound : r.location;
+}
+
 @implementation NSString (Paths)
 
 - (id)pathComponents {
@@ -17,21 +31,13 @@
 }
 
 - (id)lastPathComponent {
-  NSUInteger n = [self length];
-  while (n > 1 && [self characterAtIndex:n - 1] == '/') {
-    n--;
-  }
-  id s = [self substringToIndex:n];
+  id s = withoutTrailingSlashes(self);
   NSRange r = [s rangeOfString:@"/" options:NSBackwardsSearch];
-  return (r.location == NSNotFound || n == 1) ? s : [s substringFromIndex:r.location + 1];
+  return (r.location == NSNotFound || [s length] == 1) ? s : [s substringFromIndex:r.location + 1];
 }
 
 - (id)stringByDeletingLastPathComponent {
-  NSUInteger n = [self length];
-  while (n > 1 && [self characterAtIndex:n - 1] == '/') {
-    n--;
-  }
-  id s = [self substringToIndex:n];
+  id s = withoutTrailingSlashes(self);
   NSRange r = [s rangeOfString:@"/" options:NSBackwardsSearch];
   if (r.location == NSNotFound) {
     return @"";
@@ -55,17 +61,14 @@
 
 - (id)pathExtension {
   id l = [self lastPathComponent];
-  NSRange r = [l rangeOfString:@"." options:NSBackwardsSearch];
-  return (r.location == NSNotFound || r.location == 0) ? @"" : [l substringFromIndex:r.location + 1];
+  NSUInteger dot = extensionDot(l);
+  return dot == NSNotFound ? @"" : [l substringFromIndex:dot + 1];
 }
 
 - (id)stringByDeletingPathExtension {
   id l = [self lastPathComponent];
-  NSRange r = [l rangeOfString:@"." options:NSBackwardsSearch];
-  if (r.location == NSNotFound || r.location == 0) {
-    return self;
-  }
-  return [self substringToIndex:[self length] - ([l length] - r.location)];
+  NSUInteger dot = extensionDot(l);
+  return dot == NSNotFound ? self : [self substringToIndex:[self length] - ([l length] - dot)];
 }
 
 - (id)stringByAppendingPathExtension:(id)e {

@@ -20,8 +20,8 @@ from names import (
 
 Row = collections.namedtuple('Row', 'armv7 value witness note')
 
-# A use of the field at `offset` of `type` in a function of Flash Player's. `width`: of the value read or written, None if
-# unknown. `is_address`: the code only makes the field's address, and passes it as a `passed_as` (or None)
+# A use of the field at `offset` of `type` in a function of Flash Player's. `width`: of the value read or written, None
+# if unknown. `is_address`: the code only makes the field's address, and passes it as a `passed_as` (or None)
 Use = collections.namedtuple('Use', 'function type offset width is_float is_address passed_as')
 
 LOADS = [

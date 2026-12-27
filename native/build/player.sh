@@ -1,6 +1,6 @@
 #!/bin/bash
-# Links the player: AIR's retargeted modules (<work folder>/objects) with what stands in for iOS and what replaces or adds to
-# AIR's own code.
+# Links the player: AIR's retargeted modules (<work folder>/objects) with what stands in for iOS and what replaces or
+# adds to AIR's own code.
 #   bash native/build/player.sh [work folder, default $W]     -> <work folder>/player/reflashed.wasm
 # LINK_MAP=1 also writes player/reflashed.map.
 

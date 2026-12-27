@@ -10,6 +10,12 @@ int fw_vfs_stat(const char *path, int *isdir, long *size);
 }
 @end
 
+// What comes before the first `mark`; all of it if there is none
+static id upTo(id s, id mark) {
+  NSRange r = [s rangeOfString:mark];
+  return r.location == NSNotFound ? s : [s substringToIndex:r.location];
+}
+
 @implementation NSURL
 
 + (id)URLWithString:(id)s {
@@ -22,10 +28,8 @@ int fw_vfs_stat(const char *path, int *isdir, long *size);
   }
   id b = [base absoluteString];
   if ([s hasPrefix:@"/"]) {
-    NSRange r = [b rangeOfString:@"/"
-                         options:0
-                           range:(NSRange){[b rangeOfString:@"://"].location + 3,
-                                           [b length] - [b rangeOfString:@"://"].location - 3}];
+    NSUInteger host = [b rangeOfString:@"://"].location + 3;
+    NSRange r = [b rangeOfString:@"/" options:0 range:(NSRange){host, [b length] - host}];
     return [self URLWithString:[(r.location == NSNotFound ? b : [b substringToIndex:r.location])
                                    stringByAppendingString:s]];
   }
@@ -33,10 +37,7 @@ int fw_vfs_stat(const char *path, int *isdir, long *size);
 }
 
 + (id)fileURLWithPath:(id)p {
-  NSURL *u = [[[self alloc] init] autorelease];
-  u->_s = [[@"file://" stringByAppendingString:p] retain];
-  u->_file = YES;
-  return u;
+  return [[[self alloc] initFileURLWithPath:p] autorelease];
 }
 
 + (id)fileURLWithPath:(id)p isDirectory:(BOOL)d {
@@ -100,28 +101,28 @@ int fw_vfs_stat(const char *path, int *isdir, long *size);
   return r.location == NSNotFound ? _s : [_s substringFromIndex:r.location + 3];
 }
 
+// user@host:port
+- (id)authority {
+  return upTo([self afterScheme], @"/");
+}
+
 - (id)host {
   if (_file) {
     return nil;
   }
-  id a = [self afterScheme];
-  NSRange r = [a rangeOfString:@"/"];
-  id h = r.location == NSNotFound ? a : [a substringToIndex:r.location];
+  id h = [self authority];
   NSRange at = [h rangeOfString:@"@"];
   if (at.location != NSNotFound) {
     h = [h substringFromIndex:at.location + 1];
   }
-  NSRange c = [h rangeOfString:@":"];
-  return c.location == NSNotFound ? h : [h substringToIndex:c.location];
+  return upTo(h, @":");
 }
 
 - (id)port {
   if (_file) {
     return nil;
   }
-  id a = [self afterScheme];
-  NSRange r = [a rangeOfString:@"/"];
-  id h = r.location == NSNotFound ? a : [a substringToIndex:r.location];
+  id h = [self authority];
   NSRange c = [h rangeOfString:@":" options:4];
   return c.location == NSNotFound ? nil
                                   : [NSNumber numberWithInt:[[h substringFromIndex:c.location + 1] intValue]];
@@ -133,15 +134,7 @@ int fw_vfs_stat(const char *path, int *isdir, long *size);
     NSRange r = [a rangeOfString:@"/"];
     a = r.location == NSNotFound ? @"" : [a substringFromIndex:r.location];
   }
-  NSRange q = [a rangeOfString:@"?"];
-  if (q.location != NSNotFound) {
-    a = [a substringToIndex:q.location];
-  }
-  NSRange f = [a rangeOfString:@"#"];
-  if (f.location != NSNotFound) {
-    a = [a substringToIndex:f.location];
-  }
-  return [a stringByRemovingPercentEncoding];
+  return [upTo(upTo(a, @"?"), @"#") stringByRemovingPercentEncoding];
 }
 
 - (id)query {
@@ -149,9 +142,7 @@ int fw_vfs_stat(const char *path, int *isdir, long *size);
   if (q.location == NSNotFound) {
     return nil;
   }
-  id r = [_s substringFromIndex:q.location + 1];
-  NSRange f = [r rangeOfString:@"#"];
-  return f.location == NSNotFound ? r : [r substringToIndex:f.location];
+  return upTo([_s substringFromIndex:q.location + 1], @"#");
 }
 
 - (id)fragment {

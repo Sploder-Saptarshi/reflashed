@@ -6,6 +6,20 @@
 // unlike ARM.
 const char *objc_method_types(Class c, SEL sel);
 
+// Past the group that opens at p
+static const char *skipGroup(const char *p, char open, char close) {
+  int d = 0;
+  do {
+    if (*p == open) {
+      d++;
+    } else if (*p == close) {
+      d--;
+    }
+    p++;
+  } while (*p && d);
+  return p;
+}
+
 // number of arguments after self and _cmd; *ret = return type code
 static int encArgs(const char *t, char *ret) {
   int n = -1;
@@ -23,28 +37,11 @@ static int encArgs(const char *t, char *ret) {
       r = c;
     }
     if (c == '{' || c == '(' || c == '[') {
-      char o = c, e = o == '{' ? '}' : o == '(' ? ')' : ']';
-      int d = 0;
-      do {
-        if (*p == o) {
-          d++;
-        } else if (*p == e) {
-          d--;
-        }
-        p++;
-      } while (*p && d);
+      p = skipGroup(p, c, c == '{' ? '}' : c == '(' ? ')' : ']');
     } else if (c == '^') {
       p++;
       if (*p == '{') {
-        int d = 0;
-        do {
-          if (*p == '{') {
-            d++;
-          } else if (*p == '}') {
-            d--;
-          }
-          p++;
-        } while (*p && d);
+        p = skipGroup(p, '{', '}');
       } else if (*p) {
         p++;
       }
@@ -77,35 +74,17 @@ id fw_perform(id self, SEL s, id a, id b) {
   if (n > 2) {
     n = 2;
   }
+// f as a method with n arguments that returns a T
+#define SEND(T)                                  \
+  (n == 0   ? ((T(*)(id, SEL))f)(self, s)        \
+   : n == 1 ? ((T(*)(id, SEL, id))f)(self, s, a) \
+            : ((T(*)(id, SEL, id, id))f)(self, s, a, b))
   switch (r) {
-  case 'v':
-    if (n == 0) {
-      ((void (*)(id, SEL))f)(self, s);
-    } else if (n == 1) {
-      ((void (*)(id, SEL, id))f)(self, s, a);
-    } else {
-      ((void (*)(id, SEL, id, id))f)(self, s, a, b);
-    }
-    return nil;
+  case 'v': SEND(void); return nil;
   case 'q':
-  case 'Q': {
-    long long x = n == 0   ? ((long long (*)(id, SEL))f)(self, s)
-                  : n == 1 ? ((long long (*)(id, SEL, id))f)(self, s, a)
-                           : ((long long (*)(id, SEL, id, id))f)(self, s, a, b);
-    return (id)(intptr_t)x;
-  }
-  case 'f': {
-    float x = n == 0   ? ((float (*)(id, SEL))f)(self, s)
-              : n == 1 ? ((float (*)(id, SEL, id))f)(self, s, a)
-                       : ((float (*)(id, SEL, id, id))f)(self, s, a, b);
-    return (id)(intptr_t)x;
-  }
-  case 'd': {
-    double x = n == 0   ? ((double (*)(id, SEL))f)(self, s)
-               : n == 1 ? ((double (*)(id, SEL, id))f)(self, s, a)
-                        : ((double (*)(id, SEL, id, id))f)(self, s, a, b);
-    return (id)(intptr_t)x;
-  }
+  case 'Q': return (id)(intptr_t)SEND(long long);
+  case 'f': return (id)(intptr_t)SEND(float);
+  case 'd': return (id)(intptr_t)SEND(double);
   case '{': {  // struct results come back through a hidden first pointer
     char buf[64];
     if (n == 0) {
@@ -117,11 +96,19 @@ id fw_perform(id self, SEL s, id a, id b) {
     }
     return nil;
   }
-  default:  // objects, classes, pointers and integers up to 32 bits all travel as i32
-    return n == 0   ? ((id(*)(id, SEL))f)(self, s)
-           : n == 1 ? ((id(*)(id, SEL, id))f)(self, s, a)
-                    : ((id(*)(id, SEL, id, id))f)(self, s, a, b);
+  // objects, classes, pointers and integers up to 32 bits all travel as i32
+  default: return SEND(id);
   }
+#undef SEND
+}
+
+static BOOL inherits(Class k, Class c) {
+  for (; k; k = class_getSuperclass(k)) {
+    if (k == c) {
+      return YES;
+    }
+  }
+  return NO;
 }
 
 @implementation NSObject
@@ -162,12 +149,7 @@ id fw_perform(id self, SEL s, id a, id b) {
 }
 
 + (BOOL)isSubclassOfClass:(Class)c {
-  for (Class k = (Class)self; k; k = class_getSuperclass(k)) {
-    if (k == c) {
-      return YES;
-    }
-  }
-  return NO;
+  return inherits((Class)self, c);
 }
 
 + (id)description {
@@ -190,12 +172,7 @@ id fw_perform(id self, SEL s, id a, id b) {
 }
 
 + (BOOL)isKindOfClass:(Class)c {
-  for (Class k = object_getClass(self); k; k = class_getSuperclass(k)) {
-    if (k == c) {
-      return YES;
-    }
-  }
-  return NO;
+  return inherits(object_getClass(self), c);
 }
 
 + (BOOL)conformsToProtocol:(id)p {
@@ -244,12 +221,7 @@ id fw_perform(id self, SEL s, id a, id b) {
 }
 
 - (BOOL)isKindOfClass:(Class)c {
-  for (Class k = object_getClass(self); k; k = class_getSuperclass(k)) {
-    if (k == c) {
-      return YES;
-    }
-  }
-  return NO;
+  return inherits(object_getClass(self), c);
 }
 
 - (BOOL)isMemberOfClass:(Class)c {

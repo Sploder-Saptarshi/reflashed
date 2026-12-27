@@ -81,12 +81,14 @@ void MethodCompiler::findVariables() {
   }
 
   Numbers words(total, 0), isLoaded(total, 0);
+  Numbers wordOf(nins, -1);  // position of a load or store -> the word it is of
   for (uint32_t k = 0; k < nins; k++) {
     Access access;
     if (!isAccess(ins[k], access) || !access.base->isop(LIR_allocp) || firstWord[pos(access.base)] < 0) {
       continue;
     }
     int32_t word = firstWord[pos(access.base)] + access.offset / 4;
+    wordOf[k] = word;
     words[word] |= access.as;
     if (access.as != AS_I32) {
       words[word + 1] |= access.as == AS_F64 ? AS_F64_END : AS_OTHER;
@@ -109,13 +111,9 @@ void MethodCompiler::findVariables() {
   }
   const int32_t firstVariable = (int32_t)(firstF64 + nF64);
   for (uint32_t k = 0; k < nins; k++) {
-    Access access;
-    if (!isAccess(ins[k], access) || !access.base->isop(LIR_allocp) || firstWord[pos(access.base)] < 0) {
-      continue;
-    }
-    int32_t n = number[firstWord[pos(access.base)] + access.offset / 4];
+    int32_t word = wordOf[k], n = word < 0 ? -1 : number[word];
     if (n >= 0) {
-      variable[k] = firstVariable + n + (access.as == AS_F64 ? (int32_t)nVarI32 : 0);
+      variable[k] = firstVariable + n + (words[word] == AS_F64 ? (int32_t)nVarI32 : 0);
     }
   }
 }

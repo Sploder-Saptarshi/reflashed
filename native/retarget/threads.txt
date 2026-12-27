@@ -1,5 +1,5 @@
-# <module> <sed expression applied to the module's IR>, as in ir-patches.txt: only for reflashed_mt.wasm (build/threads.sh)
-# BackgroundThread is native/platform/threads/helpers.c's; the manager stays AIR's
+# <module> <sed expression applied to the module's IR>, as in ir-patches.txt: only for reflashed_mt.wasm
+# (build/threads.sh) BackgroundThread is native/platform/threads/helpers.c's; the manager stays AIR's
 bgthread s/^define (.*)@_ZN16BackgroundThread(C1Ev|C2Ev|D1Ev|D2Ev|11DispatchJobE12ThreadTaskIdPv|17WaitForCompletionEv)\((.*)$/define \1@air_orig_BackgroundThread\2(\3/
 bgthread $a declare ptr @_ZN16BackgroundThreadC2Ev(ptr)
 bgthread $a declare ptr @_ZN16BackgroundThreadD2Ev(ptr)
@@ -7,8 +7,8 @@ bgthread $a declare ptr @_ZN16BackgroundThreadD2Ev(ptr)
 # the video decoders and ShaderJobs behave differently with more
 bgthread s/@_ZN9CTGlobals12NumberOfCPUsEv\(/@reflashed_processors(/
 raster s/@_ZN9CTGlobals12NumberOfCPUsEv\(/@reflashed_processors(/
-# Whose work stays on the page's thread: Pixel Bender's programs are wasm modules of their own, which helpers do not have
-# (a picture with a shader in it: reflashed_may_paint_in_bands), and ATF and DXT textures are for Stage3D
+# Whose work stays on the page's thread: Pixel Bender's programs are wasm modules of their own, which helpers do not
+# have (a picture with a shader in it: reflashed_may_paint_in_bands), and ATF and DXT textures are for Stage3D
 raster s/call zeroext i1 @_ZN10CorePlayer30AllowThreadingForRasterizationEv\(ptr %[0-9]+\)/call zeroext i1 @reflashed_may_paint_in_bands(ptr %0)/
 raster $a declare zeroext i1 @reflashed_may_paint_in_bands(ptr)
 bmpfilters /^define .*@_ZN12ShaderFilter13PerformFilterE/,/^}/ s/@_ZN23BackgroundThreadManager19GetAvailableThreadsEiPP16BackgroundThreadb\(/@reflashed_no_threads(/

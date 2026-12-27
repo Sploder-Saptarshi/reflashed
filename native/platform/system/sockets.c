@@ -40,6 +40,15 @@ static int slot(int fd) {
   return fd >= 0 && fd < MAX && socks[fd].used ? fd : -1;
 }
 
+// The slot of a connected socket
+static int connected(int fd) {
+  int s = slot(fd);
+  if (s < 0 || !socks[s].id) {
+    return fail(s < 0 ? ENOTSOCK : ENOTCONN);
+  }
+  return s;
+}
+
 int reflashed_sock_open(const char *host, int port, int tls) {
   return host ? host_sock_open(host, port, tls) : 0;
 }
@@ -89,13 +98,9 @@ int connect_(int fd, const Address *address, unsigned size) __asm__("_connect");
 int connect_(int fd, const Address *address, unsigned size) {
   int s = slot(fd), id = reflashed_sock_left();
   (void)size;
-  if (s < 0) {
+  if (s < 0 || !id || host_sock_state(id) == SOCK_REFUSED) {
     reflashed_sock_drop(id);
-    return fail(ENOTSOCK);
-  }
-  if (!id || host_sock_state(id) == SOCK_REFUSED) {
-    reflashed_sock_drop(id);
-    return fail(ECONNREFUSED);
+    return fail(s < 0 ? ENOTSOCK : ECONNREFUSED);
   }
   socks[s].id = id;
   socks[s].peer = *address;
@@ -105,10 +110,10 @@ int connect_(int fd, const Address *address, unsigned size) {
 long send_(int fd, const void *data, unsigned long size, int flags) __asm__("_send");
 
 long send_(int fd, const void *data, unsigned long size, int flags) {
-  int s = slot(fd);
+  int s = connected(fd);
   (void)flags;
-  if (s < 0 || !socks[s].id) {
-    return fail(s < 0 ? ENOTSOCK : ENOTCONN);
+  if (s < 0) {
+    return -1;
   }
   int sent = host_sock_send(socks[s].id, data, (int)size);
   if (sent < 0) {
@@ -120,10 +125,10 @@ long send_(int fd, const void *data, unsigned long size, int flags) {
 long recv_(int fd, void *data, unsigned long size, int flags) __asm__("_recv");
 
 long recv_(int fd, void *data, unsigned long size, int flags) {
-  int s = slot(fd);
+  int s = connected(fd);
   (void)flags;
-  if (s < 0 || !socks[s].id) {
-    return fail(s < 0 ? ENOTSOCK : ENOTCONN);
+  if (s < 0) {
+    return -1;
   }
   int available = host_sock_avail(socks[s].id);
   if (available < 0) {
@@ -162,12 +167,9 @@ int select_(int count, unsigned *read, unsigned *write, unsigned *failed, void *
 }
 
 static int get_name(int fd, void *address, unsigned *size, _Bool peer) {
-  int s = slot(fd);
+  int s = connected(fd);
   if (s < 0) {
-    return fail(ENOTSOCK);
-  }
-  if (!socks[s].id) {
-    return fail(ENOTCONN);
+    return -1;
   }
   Address mine = {.len = 16, .family = AF_INET, .port = {(49152 + s) >> 8, s}, .ip = {127, 0, 0, 1}};
   memcpy(address, peer ? &socks[s].peer : &mine, *size < sizeof mine ? *size : sizeof mine);

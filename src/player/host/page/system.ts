@@ -126,7 +126,6 @@ export function createSystem({ memory, options, log, logVerbose }: HostContext) 
       setTimeout(() => options.showSettings(panel), 0);
     },
 
-    host_set_status: () => {},
     host_alert: (title: number, message: number, button: number) => {
       log(`[alert] ${memory.string(title)}: ${memory.string(message)} [${memory.string(button)}]`);
       return 0;

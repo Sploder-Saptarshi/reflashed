@@ -22,6 +22,14 @@ static Class dictClass(void) {
   return c;
 }
 
+// The arguments of a nil-terminated list: an object, its key, and so on
+static void setListed(id dictionary, id first, va_list ap) {
+  for (id o = first; o; o = va_arg(ap, id)) {
+    id k = va_arg(ap, id);
+    [dictionary setObject:o forKey:k];
+  }
+}
+
 @implementation NSDictionary
 
 + (id)alloc {
@@ -55,21 +63,14 @@ static Class dictClass(void) {
 }
 
 + (id)dictionaryWithObjects:(const id *)objs forKeys:(const id *)keys count:(NSUInteger)n {
-  id d = [self dictionary];
-  for (NSUInteger i = 0; i < n; i++) {
-    [d setObject:objs[i] forKey:keys[i]];
-  }
-  return d;
+  return [[[self alloc] initWithObjects:objs forKeys:keys count:n] autorelease];
 }
 
 + (id)dictionaryWithObjectsAndKeys:(id)first, ... {
   id d = [self dictionary];
   va_list ap;
   va_start(ap, first);
-  for (id o = first; o; o = va_arg(ap, id)) {
-    id k = va_arg(ap, id);
-    [d setObject:o forKey:k];
-  }
+  setListed(d, first, ap);
   va_end(ap);
   return d;
 }
@@ -78,18 +79,13 @@ static Class dictClass(void) {
   self = [self init];
   va_list ap;
   va_start(ap, first);
-  for (id o = first; o; o = va_arg(ap, id)) {
-    id k = va_arg(ap, id);
-    [self setObject:o forKey:k];
-  }
+  setListed(self, first, ap);
   va_end(ap);
   return self;
 }
 
 + (id)dictionaryWithDictionary:(id)src {
-  id d = [self dictionary];
-  [d addEntriesFromDictionary:src];
-  return d;
+  return [[[self alloc] initWithDictionary:src] autorelease];
 }
 
 + (id)dictionaryWithContentsOfFile:(id)path {
@@ -198,6 +194,15 @@ static Class dictClass(void) {
 
 @implementation FWDict
 
+// Puts entry i in the first free slot for its key
+static void putSlot(FWDict *d, NSUInteger i) {
+  NSUInteger h = [d->_k[i] hash] & d -> _smask;
+  while (d->_slot[h] >= 0) {
+    h = (h + 1) & d->_smask;
+  }
+  d->_slot[h] = (int)i;
+}
+
 static void rehash(FWDict *d) {
   free(d->_slot);
   d->_smask = 15;
@@ -207,11 +212,7 @@ static void rehash(FWDict *d) {
   d->_slot = malloc((d->_smask + 1) * sizeof(int));
   memset(d->_slot, 0xff, (d->_smask + 1) * sizeof(int));
   for (NSUInteger i = 0; i < d->_n; i++) {
-    NSUInteger h = [d->_k[i] hash] & d -> _smask;
-    while (d->_slot[h] >= 0) {
-      h = (h + 1) & d->_smask;
-    }
-    d->_slot[h] = (int)i;
+    putSlot(d, i);
   }
 }
 
@@ -284,11 +285,7 @@ static long findKey(FWDict *d, id k) {
   if (!_slot || _n * 2 > _smask) {
     rehash(self);
   } else {
-    NSUInteger h = [_k[_n - 1] hash] & _smask;
-    while (_slot[h] >= 0) {
-      h = (h + 1) & _smask;
-    }
-    _slot[h] = (int)(_n - 1);
+    putSlot(self, _n - 1);
   }
 }
 
@@ -338,13 +335,7 @@ static long findKey(FWDict *d, id k) {
                                     count:(NSUInteger)len {
   (void)buf;
   (void)len;
-  if (st->state) {
-    return 0;
-  }
-  st->state = 1;
-  st->itemsPtr = _k;
-  st->mutationsPtr = &_mut;
-  return _n;
+  return fw_enumerate_all(st, _k, _n, &_mut);
 }
 
 @end

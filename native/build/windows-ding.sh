@@ -1,6 +1,7 @@
 #!/bin/bash
-# Fetches Windows 7's "Default Beep" (Windows Ding.wav), which Windows plays for a click on a window that a dialog blocks:
-# the click on the movie behind About. It is Microsoft's, so it is never committed; without it there is no sound.
+# Fetches Windows 7's "Default Beep" (Windows Ding.wav), which Windows plays for a click on a window that a dialog
+# blocks: the click on the movie behind About. It is Microsoft's, so it is never committed; without it there is no
+# sound.
 #   bash native/build/windows-ding.sh [out.wav, default $W/windows/ding.wav]
 
 set -e

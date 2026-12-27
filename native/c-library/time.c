@@ -75,7 +75,7 @@ struct tm_ *gmtime_r(const long *t, struct tm_ *r) {
 
 struct tm_ *localtime_r(const long *t, struct tm_ *r) {
   return gmtime_r(t, r);
-} /* UTC for now */
+}  // UTC: the visitor's time zone comes from platform/system/time_zone.c and CFTimeZone, which ask the host
 
 typedef struct {
   uint32_t numer, denom;

@@ -1,5 +1,6 @@
-# force_layout.py <ir-ll-dir> <compile-avmplus.sh> <out.cpp>: write a TU that takes sizeof() of every avmplus/MMgc/vmbase class
-# named in the IR that the host headers know; prints the dump command result to stdout via hcc.
+# force_layout.py <ir-ll-dir> <compile-avmplus.sh> <out.cpp>: write a TU that takes sizeof() of every
+# avmplus/MMgc/vmbase class named in the IR that the host headers know; prints the dump command result to stdout via
+# hcc.
 import os
 import re
 import subprocess

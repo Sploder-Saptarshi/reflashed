@@ -1,5 +1,6 @@
 #!/bin/bash
-# The repository's files that match the given patterns, new ones too, without the deleted. For the linters and formatters.
+# The repository's files that match the given patterns, new ones too, without the deleted. For the linters and
+# formatters.
 #   bash native/build/source-files.sh <git pattern>...
 
 cd "$(dirname "$0")/../.." || exit

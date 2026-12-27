@@ -1,4 +1,5 @@
-# <module> <symbol prefix>: definitions made weak in the named module, because AIR's archive carries them twice or another object (the lifted FP35 code) replaces them
+# <module> <symbol prefix>: definitions made weak in the named module, because AIR's archive carries them twice or
+# another object (the lifted FP35 code) replaces them
 Isolate _ZN7avmplus17FixedHeapRCObject
 Isolate _ZTVN7avmplus17FixedHeapRCObjectE
 sdoactions _ZN10CorePlayer15HandleDoActionsEb

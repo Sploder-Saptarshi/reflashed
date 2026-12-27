@@ -1,5 +1,5 @@
-# functions GcSpill leaves alone: the rasteriser below CRaster::PaintBitsThread. The original player runs it on worker threads,
-# which can never collect; most of its calls go through pointers, so gc_graph.py cannot show it
+# functions GcSpill leaves alone: the rasteriser below CRaster::PaintBitsThread. The original player runs it on worker
+# threads, which can never collect; most of its calls go through pointers, so gc_graph.py cannot show it
 _Z13ApplyColorMapPK9RColorMapP4RGBIi
 _ZL10BltXDtoIBARK7BltInfoR6SPOINTiP4RGBI
 _ZL13BlendRGBPixelPK4RGBIPS_iPN7shaders5SSMIRE

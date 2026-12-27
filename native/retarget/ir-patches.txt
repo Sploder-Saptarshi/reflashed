@@ -2,7 +2,8 @@
 # cocoa_urlstream: files over 64 KB are read on a TSafeThread (FileThreadMain); there are no threads here, so every
 # file takes the synchronous path (64 KB chunks on the main thread), which AIR already uses for small files
 cocoa_urlstream s/icmp sgt i64 (%[0-9]+), 65536$/icmp sgt i64 \1, 9223372036854775807/
-# PlayerAvmCore: the JIT hooks in right after the builtin pool exists (reflashed_jit_initBuiltinPool in native/jit/jit.cpp)
+# PlayerAvmCore: the JIT hooks in right after the builtin pool exists (reflashed_jit_initBuiltinPool in
+# native/jit/jit.cpp)
 PlayerAvmCore s/(call|invoke) void @_ZN7avmplus7AvmCore15initBuiltinPoolEi\(/\1 void @reflashed_jit_initBuiltinPool(/
 PlayerAvmCore $a declare void @reflashed_jit_initBuiltinPool(ptr, i32)
 PlayerAvmCore s/call void @_ZN7avmplus13PlayerAvmCore18_uncaughtExceptionEPNS_9ExceptionEP15SecurityContextPNS_14PlayerToplevelEP12ScriptPlayer\(/call void @reflashed_jit_uncaught(/
@@ -10,10 +11,12 @@ PlayerAvmCore $a declare void @reflashed_jit_uncaught(ptr, ptr, ptr, ptr, ptr)
 AvmCore s/^define (.*)@_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPNS_6StringES4_S4_\(/define \1@reflashed_jit_throwErrorV_real(/
 AvmCore $a declare void @_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPNS_6StringES4_S4_(ptr, ptr, i32, ptr, ptr, ptr)
 # splayer: AIR requires configureBackBuffer's enableDepthAndStencil to match the descriptor's <depthAndStencil>;
-# browser Flash Player has no such rule, so CorePlayer::IsValidDepthStencil is native/platform/graphics/stage3d_list.c's (always true)
+# browser Flash Player has no such rule, so CorePlayer::IsValidDepthStencil is native/platform/graphics/stage3d_list.c's
+# (always true)
 splayer s/^define (.*)@_ZNK10CorePlayer19IsValidDepthStencilEb\(/define \1@air_orig_IsValidDepthStencil(/
 splayer $a declare zeroext i1 @_ZNK10CorePlayer19IsValidDepthStencilEb(ptr, i1 zeroext)
-# ExternalInterface (native/platform/page/external_interface.c): AIR for iOS compiles the platform side out; ours talks to the page
+# ExternalInterface (native/platform/page/external_interface.c): AIR for iOS compiles the platform side out; ours talks
+# to the page
 ExternalInterfaceObject s/^define (.*)@_ZN17ExternalInterface9availableEP10CorePlayer\(/define \1@air_orig_ei_available(/
 ExternalInterfaceObject $a declare zeroext i1 @_ZN17ExternalInterface9availableEP10CorePlayer(ptr)
 CTPlayer s/^define (.*)@_ZN8CTPlayer7CallOutEPKc\(/define \1@air_orig_CallOut(/
@@ -24,16 +27,18 @@ CTPlayer $a declare ptr @_ZN8CTPlayer6EvalJSEPKc(ptr, ptr)
 CTPlayer $a declare void @_ZN8CTPlayer11AddCallbackEPKc(ptr, ptr)
 ExternalInterfaceObject s/^define (.*)@_ZN17ExternalInterface13get__objectIDEP10CorePlayerb\(/define \1@air_orig_ei_objectID(/
 ExternalInterfaceObject $a declare ptr @_ZN17ExternalInterface13get__objectIDEP10CorePlayerb(ptr, i1 zeroext)
-# LocalConnection (native/platform/system/local_connection.c): avmglue's ABC is replaced by patch_avmglue.py's copy, where LocalConnection's stub
-# methods are native, and the native method table AIR fills is extended with their thunks
+# LocalConnection (native/platform/system/local_connection.c): avmglue's ABC is replaced by patch_avmglue.py's copy,
+# where LocalConnection's stub methods are native, and the native method table AIR fills is extended with their thunks
 PlayerAvmCore s/^@_ZN7avmplus8NativeID16avmglue_abc_dataE = (local_unnamed_addr )?constant/@air_orig_avmglue_abc = internal \1constant/
 PlayerAvmCore $a @_ZN7avmplus8NativeID16avmglue_abc_dataE = external constant [363028 x i8]
-# native/as3-api/flash_api.py (run by patch_avmglue.py) adds names and one method (ContextMenuBuiltInItems.clone) to that copy, which
-# patch_avmglue.py pads to the original's size + 4096: the length and method count AIR gives avmglue's NativeInitializer follow
+# native/as3-api/flash_api.py (run by patch_avmglue.py) adds names and one method (ContextMenuBuiltInItems.clone) to
+# that copy, which patch_avmglue.py pads to the original's size + 4096: the length and method count AIR gives avmglue's
+# NativeInitializer follow
 PlayerAvmCore s/ptr @_ZN7avmplus8NativeID16avmglue_abc_dataE, i32 358932, i32 5571, i32 522\)/ptr @_ZN7avmplus8NativeID16avmglue_abc_dataE, i32 363028, i32 5572, i32 522)/
 PlayerAvmCore s/^(@_ZN7avmplus8NativeID18avmglue_abc_lengthE = .*constant i32) 358932,/\1 363028,/
 PlayerAvmCore s/@_ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE\(/@reflashed_fillInMethods(/
-# LocalConnection between players: the lock wrappers in native/platform/system/local_connection.c sync the LC block with the host
+# LocalConnection between players: the lock wrappers in native/platform/system/local_connection.c sync the LC block with
+# the host
 OSXLocalConnection s/^define (.*)@_ZN25OsXLocalConnectionManager7LcdLockEv\(/define \1@air_orig_LcdLock(/
 OSXLocalConnection s/^define (.*)@_ZN25OsXLocalConnectionManager9LcdUnlockEv\(/define \1@air_orig_LcdUnlock(/
 OSXLocalConnection $a declare i32 @_ZN25OsXLocalConnectionManager7LcdLockEv(ptr)
@@ -44,13 +49,15 @@ CTPlayer $a declare ptr @_ZNK8CTPlayer18GetFlashVarsStringEv(ptr)
 # sdoactions: AIR's HandleDoActions was a stub that ignored its argument, so CorePlayer::DoActions passes undef; the
 # lifted FP35 HandleDoActions needs DoActions' own flag (true from ForceActions, so the AS2 setup movie runs nested)
 sdoactions s/@_ZN10CorePlayer15HandleDoActionsEb\(ptr nonnull %0, i1 zeroext undef\)/@_ZN10CorePlayer15HandleDoActionsEb(ptr nonnull %0, i1 zeroext %1)/
-# OSXMiniThreads: TSafeThread::Start becomes air_orig_TSafeThreadStart; platform/threads/background_threads.c runs a socket's connect thread
+# OSXMiniThreads: TSafeThread::Start becomes air_orig_TSafeThreadStart; platform/threads/background_threads.c runs a
+# socket's connect thread
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList\(/define \1@air_orig_TSafeThreadStart(/
 OSXMiniThreads $a declare void @_ZN11TSafeThread5StartEPFvPvES0_NS_9EPriorityEPKcjP10ThreadList(ptr, ptr, ptr, i32, ptr, i32, ptr)
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread4StopEi\(/define \1@air_orig_TSafeThreadStop(/
 OSXMiniThreads $a declare zeroext i1 @_ZN11TSafeThread4StopEi(ptr, i32)
 OSXMiniThreads s/^define (.*)@_ZN11TThreadWait4WaitEj\(/define \1@air_orig_TThreadWaitWait(/
-# CTHTTPPost: OpenCFNetwork spins until its stream has opened; here it opens when the page's fetch has answered, so it goes on at once
+# CTHTTPPost: OpenCFNetwork spins until its stream has opened; here it opens when the page's fetch has answered, so it
+# goes on at once
 CTHTTPPost /^define .*@_ZN9THttpPost13OpenCFNetworkEPKcS1_iPcibS1_/,/^}/s/@CFReadStreamGetStatus\(/@reflashed_stream_status(/
 CTHTTPPost $a declare i32 @reflashed_stream_status(ptr)
 OSXMiniThreads s/^define (.*)@_ZN11TThreadWait7DoSleepEi\(/define \1@air_orig_TThreadWaitDoSleep(/
@@ -59,9 +66,9 @@ OSXMiniThreads s/^define (.*)@_ZN11TThreadWait7DoYieldEv\(/define \1@air_orig_TT
 OSXMiniThreads $a declare void @_ZN11TThreadWait7DoYieldEv()
 OSXMiniThreads s/^define (.*)@_ZN11TSafeThread15CheckForSuspendEv\(/define \1@air_orig_CheckForSuspend(/
 OSXMiniThreads $a declare void @_ZN11TSafeThread15CheckForSuspendEv(ptr)
-# EventDispatcherGlue: DispatchMouseEvent becomes air_orig_DispatchMouseEvent; platform/page/mouse.c's wrapper notes when a
-# right-click's MouseEvent.CONTEXT_MENU goes out (the page then shows Flash Player's menu, or nothing when the movie
-# took the right button for itself)
+# EventDispatcherGlue: DispatchMouseEvent becomes air_orig_DispatchMouseEvent; platform/page/mouse.c's wrapper notes
+# when a right-click's MouseEvent.CONTEXT_MENU goes out (the page then shows Flash Player's menu, or nothing when the
+# movie took the right button for itself)
 EventDispatcherGlue s/^define (.*)@_ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb\(/define \1@air_orig_DispatchMouseEvent(/
 EventDispatcherGlue $a declare zeroext i1 @_ZN7avmplus21EventDispatcherObject18DispatchMouseEventEPNS_6StringEbbddN4MMgc5GCAPI5GCRefINS_17InteractiveObjectEEEiiPbb(ptr, ptr, i1 zeroext, i1 zeroext, double, double, [1 x i32], i32, i32, ptr, i1 zeroext)
 # Security sandbox: AIR runs app:/ content (our movies are packaged as the app's SWF) in its "application" realm.
@@ -74,25 +81,28 @@ SystemSecurityGlue s/icmp eq i32 (%[0-9]+), 5$/icmp eq i32 \1, -1/
 # SecurityContext: every security context's URL goes through native/platform/system/sandbox.c (app:/ -> the web address)
 SecurityContext s/^define (.*)@_ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb\(/define \1@air_orig_GetContextForURLCore(/
 SecurityContext $a declare i32 @_ZN20SecurityContextTable20GetContextForURLCoreER13UrlResolutionibb19SecurityLocalOptionN4MMgc5GCAPI5GCRefI12ScriptPlayerEEbNS5_I11DisplayListEEb(ptr, ptr, i32, i1 zeroext, i1 zeroext, i32, [1 x i32], i1 zeroext, [1 x i32], i1 zeroext)
-# LoaderInfoGlue: loaderInfo.url / loaderURL give the movie's web address instead of app:/<name> (native/platform/system/sandbox.c)
+# LoaderInfoGlue: loaderInfo.url / loaderURL give the movie's web address instead of app:/<name>
+# (native/platform/system/sandbox.c)
 LoaderInfoGlue s/^define (.*)@_ZN7avmplus16LoaderInfoObject7get_urlEv\(/define \1@air_orig_get_url(/
 LoaderInfoGlue s/^define (.*)@_ZN7avmplus16LoaderInfoObject13get_loaderURLEv\(/define \1@air_orig_get_loaderURL(/
 LoaderInfoGlue $a declare ptr @_ZN7avmplus16LoaderInfoObject7get_urlEv(ptr)
 LoaderInfoGlue $a declare ptr @_ZN7avmplus16LoaderInfoObject13get_loaderURLEv(ptr)
 # sharedobject: a flush() that needs more room than the site's limit is "pending" and asks the user, as in Flash
-# Player (native/platform/system/shared_object_limits.c): UpdateClient's no-room result becomes -1, and the bytes needed and free go to
-# reflashed_so_need before the test
+# Player (native/platform/system/shared_object_limits.c): UpdateClient's no-room result becomes -1, and the bytes needed
+# and free go to reflashed_so_need before the test
 sharedobject s/^define (.*)@_ZN12SharedObject12UpdateClientEbdb\(/define \1@air_orig_UpdateClient(/
 sharedobject /^define .*@air_orig_UpdateClient\(/,/^}/ s/^(  %[0-9]+ = phi i32 \[ 1, %[0-9]+ \], )\[ 0, (%[0-9]+) \](, \[ 0, %[0-9]+ \], \[ 0, %[0-9]+ \])$/\1[ -1, \2 ]\3/
 sharedobject /^define .*@air_orig_UpdateClient\(/,/^}/ s/^  (%[0-9]+) = icmp sgt i32 (%[0-9]+), (%[0-9]+)$/  call void @reflashed_so_need(i32 \2, i32 \3)\n  \1 = icmp sgt i32 \2, \3/
-#   (the 'may ask the user' argument, unused in AIR and so undef there: flush() passes a size and may, automatic saves may not)
+#   (the 'may ask the user' argument, unused in AIR and so undef there: flush() passes a size and may, automatic saves
+#   may not)
 sharedobject s/(call|invoke)( .*@_ZN12SharedObject12UpdateClientEbdb\(.*), i1 zeroext (undef|poison), double 0\.0/\1\2, i1 zeroext false, double 0.0/
 sharedobject s/(call|invoke)( .*@_ZN12SharedObject12UpdateClientEbdb\(.*), i1 zeroext (undef|poison), double %/\1\2, i1 zeroext true, double %/
 sharedobject $a declare i32 @_ZN12SharedObject12UpdateClientEbdb(ptr, i1 zeroext, double, i1 zeroext)
 sharedobject $a declare void @reflashed_so_need(i32, i32)
 # Runtime / CTContentPlayer: AIR runs the app's main SWF in the player's own domain (ScriptPlayer+1500, its DomainEnv,
 # set to the builtins code context's); Flash Player gives the main movie an application domain of its own, a child of
-# the system domain, which PlayerAvmCore::GetToplevel has already made. native/platform/script/movie_environment.c keeps that one.
+# the system domain, which PlayerAvmCore::GetToplevel has already made. native/platform/script/movie_environment.c keeps
+# that one.
 Runtime /i32 1500$/,+3 s/call void @_ZN4MMgc2GC12WriteBarrierEPKvS2_\(/call void @reflashed_root_domainenv(/
 Runtime $a declare void @reflashed_root_domainenv(ptr, ptr)
 CTContentPlayer /i32 1500$/,+3 s/call void @_ZN4MMgc2GC12WriteBarrierEPKvS2_\(/call void @reflashed_root_domainenv(/
@@ -100,7 +110,8 @@ CTContentPlayer $a declare void @reflashed_root_domainenv(ptr, ptr)
 # PlayerAvmCore: the ActionScript API web movies see. AIR's VM runs the AIR series of API versions, where a movie
 # (AIR_3_3 for a SWF 16) also sees every AIR-only name (flash.filesystem.File, NativeApplication, URLRequest.userAgent,
 # ...); Flash Player runs the FP series, where those names are VM_INTERNAL. The core is made with the FP series and
-# getDefaultAPI (renamed; native/platform/script/movie_environment.c) gives the FP version Flash Player picks for the movie's SWF version.
+# getDefaultAPI (renamed; native/platform/script/movie_environment.c) gives the FP version Flash Player picks for the
+# movie's SWF version.
 PlayerAvmCore s/call ptr @_ZN7avmplus7AvmCoreC2EPN4MMgc2GCENS_16ApiVersionSeriesE\((ptr %[0-9]+), (ptr %[0-9]+), i32 0\)/call ptr @_ZN7avmplus7AvmCoreC2EPN4MMgc2GCENS_16ApiVersionSeriesE(\1, \2, i32 1)/
 PlayerAvmCore s/^define (.*)@_ZN7avmplus13PlayerAvmCore13getDefaultAPIEv\(/define \1@air_orig_getDefaultAPI(/
 PlayerAvmCore $a declare i32 @_ZN7avmplus13PlayerAvmCore13getDefaultAPIEv(ptr)
@@ -108,7 +119,8 @@ raster s/^define (.*)@_ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPK
 raster $a declare void @_ZN7CRaster16Blt32PerspectiveEP23PerspectiveStepperLocalPKhijP4RGBIbbS3_(ptr, ptr, i32, i32, ptr, i1 zeroext, i1 zeroext, ptr)
 Runtime s/(invoke|call) void @_ZN12ScriptPlayer20InitBugCompatibilityEN7avmplus16BugCompatibility7VersionE\((ptr %[0-9]+), i32 34\)/\1 void @reflashed_init_bugcompat(\2, i32 34)/
 Runtime $a declare void @reflashed_init_bugcompat(ptr, i32)
-# the box blur pass four rows at a time in SIMD128 (native/platform/graphics/box_blur_color.c); AIR's stays callable for tests/native/blur.spec.ts
+# the box blur pass four rows at a time in SIMD128 (native/platform/graphics/box_blur_color.c); AIR's stays callable for
+# tests/native/blur.spec.ts
 bmpfilters s/^define internal fastcc void @_ZL11BoxBlurPassPhiS_ijjdi\(/define fastcc void @air_orig_BoxBlurPass(/
 bmpfilters s/^define internal fastcc (zeroext i1 @_ZL13getBlurParamsdiR13blur_params_t\()/define fastcc \1/
 bmpfilters $a declare fastcc void @_ZL11BoxBlurPassPhiS_ijjdi(ptr, i32, ptr, i32, i32, i32, double, i32)
@@ -130,11 +142,12 @@ MouseProfile s/^define (.*)@_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmp
 MouseProfile $a declare void @_ZN10coreplayer12MouseDesktop13SetCursorImplEPN7avmplus6StringE(ptr, ptr)
 MouseGlue s/^define (.*)@_ZN7avmplus10MouseClass10get_cursorEv\(/define \1@air_orig_get_cursor(/
 MouseGlue $a declare ptr @_ZN7avmplus10MouseClass10get_cursorEv(ptr)
-# the SIMD row blit of native/platform/graphics/bitmap_blit.c in place of AIR's scalar one (kept as air_orig_PixelBlit32Ato32 for tests/native/blit.spec.ts)
+# the SIMD row blit of native/platform/graphics/bitmap_blit.c in place of AIR's scalar one (kept as
+# air_orig_PixelBlit32Ato32 for tests/native/blit.spec.ts)
 mcbmpcache s/^define internal (.*)@_ZL18PixelBlit32Ato32_CRK11BlitContext\(/define \1@air_orig_PixelBlit32Ato32(/
 mcbmpcache $a declare void @_ZL18PixelBlit32Ato32_CRK11BlitContext(ptr)
-# H.264 and AAC (native/codecs/{h264,aac}.c, over FFmpeg): AIR for iOS leaves both to the phone's hardware. The factories below
-# become air_orig_*; ours add the two decoders and pass everything else on
+# H.264 and AAC (native/codecs/{h264,aac}.c, over FFmpeg): AIR for iOS leaves both to the phone's hardware. The
+# factories below become air_orig_*; ours add the two decoders and pass everything else on
 NetStream s/^define (.*)@_ZN21VideoClassFactoryImpl18CreateAsyncDecoderEN10FlashVideo11VideoCodecsENS0_11AudioCodecsE\(/define \1@air_orig_CreateAsyncDecoder(/
 NetStream $a declare ptr @_ZN21VideoClassFactoryImpl18CreateAsyncDecoderEN10FlashVideo11VideoCodecsENS0_11AudioCodecsE(ptr, i32, i32)
 AsyncAVDecoder s/^define (.*)@_ZN10FlashVideo14AsyncAVDecoder15GetCapabilitiesEPNS_17VideoClassFactoryERNS_13IVideoDecoder12CapabilitiesE\(/define \1@air_orig_AVGetCapabilities(/
@@ -153,7 +166,8 @@ CTUserDefaults /^define .*displayQuality\]"?\(/,/^}/s/ret i32 1$/ret i32 2/
 splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/{/ptr %0, i32 652$/{n;s/store i32 1,/store i32 2,/}}
 raster /^define .*@_ZN7CRasterC2EP9CTGlobals/,/^}/{/ptr %0, i32 72$/{n;s/store i32 2,/store i32 4,/}}
 sdisplay /^define .*@_ZN11DisplayList13GetAntialiasNE/,/^}/s/\[ 2, /[ 4, /g
-# video drawn in software: desktop Flash's conversion to RGB (native/platform/graphics/yuv_to_rgb.c) and Sorenson deblocking (h263_deblocking.c)
+# video drawn in software: desktop Flash's conversion to RGB (native/platform/graphics/yuv_to_rgb.c) and Sorenson
+# deblocking (h263_deblocking.c)
 ColorConverter s/^define (.*)@_Z22ConvertYUV12ToRGBASpanP16ColorConverter_tiiiiPKhS2_S2_Pjill\(/define \1@air_orig_ConvertYUV12ToRGBASpan(/
 ColorConverter s/^define (.*)@_Z18ConvertYUV12ToBGRAP16ColorConverter_tiiiiPKhS2_S2_P9SMImage_tl\(/define \1@air_orig_ConvertYUV12ToBGRA(/
 DecompressFrame /^define .*@_Z19H263DecompressFrame/,/^}/{/@_Z16GetLastFifoError/,/^}/{/ptr %0, i32 40$/{n;n;s/= load i32, ptr %[0-9]+.*/= call i32 @reflashed_h263_post(ptr %0, ptr %12)/}}}
@@ -166,18 +180,21 @@ raster $a declare void @_ZN7CRaster12BltCodecto32ERK7BltInfoR6SPOINTiPj(ptr, ptr
 # trace() to the page's log (native/platform/script/trace.c)
 sdoactions /^define .*@_ZN10CorePlayer11ActionTraceEPKcb\(/,/^}/{/ptr %[0-9]+, i32 233$/{n;s/= load i8, ptr %[0-9]+.*/= load i8, ptr @reflashed_astrace/}}
 sdoactions $a @reflashed_astrace = external global i8
-# NetStream: desktop reads 100 ms ahead of the buffer time; iOS 2 s, and it raises bufferTime to 5 and 10 s when it runs dry
+# NetStream: desktop reads 100 ms ahead of the buffer time; iOS 2 s, and it raises bufferTime to 5 and 10 s when it runs
+# dry
 NetStream /^define .*@_ZN9NetStreamC2E/,/^}/{/ptr %0, i32 100$/{n;s/store i32 2000,/store i32 100,/}}
 NetStream /^define .*@_ZN9NetStream19CalculateBufferTimeEv\(/,/^}/{/store i32 %6,/d;s/ret double %8/ret double 0.000000e+00/}
 # and it keeps 30 s behind the playhead (backBufferTime); iOS 3 s
 NetStream /^define .*@_ZN9NetStreamC2E/,/^}/s/store i32 3000,/store i32 30000,/
-# StageVideo in a window: desktop's display context has no planes, so software composites it (CPUVideoPlane), 8 planes; iOS has 1 of the GPU's
+# StageVideo in a window: desktop's display context has no planes, so software composites it (CPUVideoPlane), 8 planes;
+# iOS has 1 of the GPU's
 opengles2bitmap /^define .*@_ZNK23OpenGLES2DisplayContext21GetMaxPlaneLayerCountEv\(/,/^}/s/ret i32 1/ret i32 0/
 View /^define .*@_ZN10coreplayer4View(16CreateVideoPlaneEv|21CreateVideoPlaneCodecEib)\(/,/^}/s/icmp eq i8 (%[0-9]+), 0/icmp eq i8 \1, 2/
 View /^define .*@_ZN10coreplayer4View24NumberStageVideosAllowedEv\(/,/^}/s/\[ 1, (%[0-9]+) \], \[ 1, (%[0-9]+) \]/[ 8, \1 ], [ 8, \2 ]/
 View s/call i32 @_ZN11DisplayList20GetScreenUpdateRectsEP5SRECT\(/call i32 @fw_stagevideo_rects(/
 View $a declare i32 @fw_stagevideo_rects(ptr, ptr)
-# (iOS's View was compiled with a longer ColorConverter_t than the converter: it compared the wrong fields and kept the colours of the first frame)
+# (iOS's View was compiled with a longer ColorConverter_t than the converter: it compared the wrong fields and kept the
+# colours of the first frame)
 View /^define .*@_ZN10coreplayer13CPUVideoPlane14CPUVideoBuffer17fixColorConverterEv\(/,/^}/s/i32 3116$/i32 3100/
 View /^define .*@_ZN10coreplayer13CPUVideoPlane14CPUVideoBuffer17fixColorConverterEv\(/,/^}/s/i32 3120$/i32 3104/
 # (iOS's display list draws one software plane; native/platform/media/stage_video.c calls that for each)
@@ -201,12 +218,13 @@ sobject /^define .*@_ZL13SnapRectEdgesP5REdgei\(/,/^}/s/^  (%[0-9]+) = icmp eq p
 NetStream /^define .*@_ZN9NetStream14StartNewStreamEv\(/,/^}/{s/= icmp eq i32 (%[0-9]+), 160$/= icmp eq i32 \1, -1/}
 NetStreamQueue /^define .*@_ZN17BufferedPlayQueue13GetStreamTimeEv\(/,/^}/{s/= icmp eq i32 (%[0-9]+), 160$/= icmp eq i32 \1, -1/}
 AsyncAVDecoder /^define .*@_ZN10FlashVideo14AsyncAVDecoder18HandleStreamSwitchE/,/^}/{s/= icmp eq i32 (%[0-9]+), 160$/= icmp eq i32 \1, -1/}
-# sound output: 8 full buffers in flight (186 ms) instead of 2 (46 ms), which a page's event loop can't keep fed; the other
-# six were freed after their first use, 32 silent frames when the device opens (apple/AudioToolbox/AudioQueue.m calls back when heard)
+# sound output: 8 full buffers in flight (186 ms) instead of 2 (46 ms), which a page's event loop can't keep fed; the
+# other six were freed after their first use, 32 silent frames when the device opens (apple/AudioToolbox/AudioQueue.m
+# calls back when heard)
 CTAudioOutput /^define .*@_ZN13CocoaSoundMix21PlatformConstructImplE/,/^}/s/store i32 2, /store i32 8, /
 CTAudioOutput /^define .*@_ZN13CocoaSoundMix13BufferOutImplE/,/^}/{s/icmp ult i32 (%[0-9]+), 6$/icmp ult i32 \1, 0/}
-# a stream's sound starts at full level: the mixer's fade-in (the channel's byte 217) falls on a buffer that is still empty
-# on the desktop, where the decoder's thread has only just started; here that buffer already has sound
+# a stream's sound starts at full level: the mixer's fade-in (the channel's byte 217) falls on a buffer that is still
+# empty on the desktop, where the decoder's thread has only just started; here that buffer already has sound
 NetStreamQueue /^define .*@_ZN17BufferedPlayQueue10StartSoundEv\(/,/^}/{s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 218$/\1 217/;s/store i8 0, ptr (%[0-9]+), align 2,/store i16 0, ptr \1, align 1,/}
 # mp3decoder: Flash Player refills its MP3 decoder before every frame (native/codecs/mp3.c; AIR's libmad class is weak)
 mp3decoder s/call i32 @_ZN18PlatformMp3Decoder6DecodeEPhiPiS1_S1_\((.*)\) (#[0-9]+)$/call i32 @reflashed_mp3_decode(\1, ptr nonnull %0, i32 %4) \2/
@@ -220,19 +238,23 @@ splayer s/i8 68, i8 101, i8 115, i8 107, i8 116, i8 111, i8 112, i8 0 /i8 80, i8
 splayer /^define .*@(_ZN24NativeSystemCapabilities12DispatchProcEP10NativeInfo|_ZN10CorePlayer21SetCapabilitiesStringEv)\(/,/^}/{s/store i32 0, ptr (%[0-9]+), align 1$/store i32 256, ptr \1, align 1/;s/store i8 1, ptr (%[0-9]+), align 2,/store i8 0, ptr \1, align 2,/}
 AccelerometerGlue /^define .*@_ZN7avmplus19AccelerometerObjectC2E/,/^}/s/icmp eq i32 (%[0-9]+), 5$/icmp eq i32 \1, \1/
 ClipboardGlue s/^define (.*)@_ZN7avmplus14ClipboardClass20get_generalClipboardEv\(/define \1@air_orig_get_generalClipboard(/;$a declare ptr @_ZN7avmplus14ClipboardClass20get_generalClipboardEv(ptr)
-# Clipboard gets three slots from class_bodies.py: the VM wants a native class's slots inside the object, so it is 60 bytes instead of
-# 48 and the slots start at 48 (a slot offset of 0 would put them after Object's fields, over Clipboard's own)
+# Clipboard gets three slots from class_bodies.py: the VM wants a native class's slots inside the object, so it is 60
+# bytes instead of 48 and the slots start at 48 (a slot offset of 0 would put them after Object's fields, over
+# Clipboard's own)
 PlayerAvmCore s/(@_ZN7avmplus14ClipboardClass18createClassClosureEPNS_6VTableE, i32 10, i16 52, i16 28), i16 48, i16 0,/\1, i16 60, i16 48,/
 PlayerAvmCore /^define .*@_ZN7avmplus14ClipboardClass18createInstanceProcEPNS_12ClassClosureE\(/,/^\}/s/(@_ZN4MMgc2GC19OutOfLineAllocExtraEmmii\(ptr %[0-9]+, i32) 48,/\1 60,/
 # View: Ctrl+X/C/V/A reach it as the Windows player's edit keys, so that a focused object that isn't a
 # text field gets its cut, copy, paste and selectAll events (native/platform/script/text_keys.c)
 View s/^define (.*)@_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi\(/define \1@air_orig_ViewKey(/
 View $a declare zeroext i1 @_ZN10coreplayer4View14HandleKeyPressERK8FlashKeybPi(ptr, ptr, i1 zeroext, ptr)
-# sdisplay: AIR for phones takes a press up to 40 pixels off an object for the object's (ProximalHitInfo); Flash Player has no such thing
+# sdisplay: AIR for phones takes a press up to 40 pixels off an object for the object's (ProximalHitInfo); Flash Player
+# has no such thing
 sdisplay /^define .*@_ZN11DisplayList9HitButtonEP6SPOINTb\(/,/^\}/s/(mul nsw i32 %[0-9]+), 40$/\1, 0/
-# splayer: after the focus handlers of a button or text field ran, old AIR movies (API 1, 3, 4, 6) went on with the object that was asked for; Flash Player always takes what has the focus by then
+# splayer: after the focus handlers of a button or text field ran, old AIR movies (API 1, 3, 4, 6) went on with the
+# object that was asked for; Flash Player always takes what has the focus by then
 splayer /^define .*@_ZN11DisplayList14ButtonFocusSetE/,/^\}/s/^    i32 ([1346]), label/    i32 99\1, label/
-# ShaderDataGlue: ShaderDataObject's destructors also delete the loaded bytecode (native/platform/shaders/shader_data.cpp)
+# ShaderDataGlue: ShaderDataObject's destructors also delete the loaded bytecode
+# (native/platform/shaders/shader_data.cpp)
 ShaderDataGlue /^define .*@_ZN7avmplus16ShaderDataObjectD[012]Ev/,/^}/ s/@_ZN7avmplus12ScriptObjectD2Ev\(/@reflashed_shaderdata_dtor(/
 ShaderDataGlue $a declare ptr @reflashed_shaderdata_dtor(ptr)
 splayer /^define .*(@air_orig_LocalToGlobalBoundingBox|@_ZN10CorePlayer24LocalToGlobalBoundingBoxE)/,/^}/{/, i32 2792$/{n;s/load i32, ptr %[0-9]+.*/call i32 @reflashed_bounds_api([1 x i32] %1)/}}
@@ -321,7 +343,8 @@ CodegenLIR s/(call .*double) @(llvm\.)?atan(\.f64)?\(/\1 @reflashed_x87_atan(/
 CodegenLIR $a declare double @reflashed_x87_atan(double)
 CodegenLIR s/(call .*double) @(llvm\.)?atan2(\.f64)?\(/\1 @reflashed_x87_atan2(/
 CodegenLIR $a declare double @reflashed_x87_atan2(double, double)
-# Stage3D: requestContext3D("software") gets the same WebGL context as "auto" (platform/graphics/stage3d.c); AIR for iOS refuses it
+# Stage3D: requestContext3D("software") gets the same WebGL context as "auto" (platform/graphics/stage3d.c); AIR for iOS
+# refuses it
 CTPlayer s/^define (.*)@_ZN8CTPlayer26CreateContext3DRenderStageEPN10coreplayer4ViewEN9Context3D11RenderStage10RenderModeENS4_7ProfileERbi\(/define \1@air_orig_CreateContext3DRenderStage(/
 CTPlayer $a declare ptr @_ZN8CTPlayer26CreateContext3DRenderStageEPN10coreplayer4ViewEN9Context3D11RenderStage10RenderModeENS4_7ProfileERbi(ptr, ptr, i32, i32, ptr, i32)
 # matrices with Adobe's 32-bit rounding (platform/graphics/geometry.c)
@@ -342,22 +365,26 @@ URLStreamGlue $a declare void @_ZN7avmplus13DataURLStream11StreamCloseEv(ptr)
 # splayer: fscommand (native/platform/page/full_screen.c). CorePlayer::GetURL drops requests for "FSCommand:"
 splayer s/@_Z11StripSchemePKcS0_\(ptr ([^,()]*), ptr [^,()]*@\.str\.272\)/@reflashed_fscommand_url(ptr \1, ptr %0, ptr %1)/
 splayer $a declare ptr @reflashed_fscommand_url(ptr, ptr, ptr)
-# iOS 8's status bar hides after a rotation to landscape, which here would mean full screen (platform/page/full_screen.c)
+# iOS 8's status bar hides after a rotation to landscape, which here would mean full screen
+# (platform/page/full_screen.c)
 CTAIRStandaloneViewController /^define .*hideTheStatusBar:\]/,/^}/{/call void/d}
 # AIR on phones ignores Stage.fullScreenSourceRect for new movies; Flash Player never does
 StageProfile /^define .*StageMobileDevice27SetFullscreenSourceRectImpl/,/^}/s/icmp (samesign )?([su]lt) i32 (%[0-9]+), 17$/icmp \2 i32 \3, 2147483647/
 # JPEG colours as Flash Player for Windows rounds them (native/platform/graphics/jpeg_colors.c)
 jdcolor s/store ptr @_ZL15ycc_rgb_convert[A-Za-z0-9_]*,/store ptr @reflashed_ycc_rgb_convert,/
 jdcolor $a declare void @reflashed_ycc_rgb_convert(ptr, ptr, i32, ptr, i32)
-# sobject: GetBoundingBox has the core from the object's display and gives off-stage 3D objects no size without it; Flash Player's GetDisplay never fails
+# sobject: GetBoundingBox has the core from the object's display and gives off-stage 3D objects no size without it;
+# Flash Player's GetDisplay never fails
 sobject /^define .*@_Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb\(/,/^}/s/^  (%[0-9]+) = phi ptr (\[ %[0-9]+, %[0-9]+ \], \[ null, %[0-9]+ \], \[ null, %[0-9]+ \], \[ null, %[0-9]+ \])$/  %aircore = phi ptr \2\n  \1 = call ptr @reflashed_object_core(ptr %aircore, [1 x i32] %0)/
 sobject $a declare ptr @reflashed_object_core(ptr, [1 x i32])
 # WorkerDomainProfile: createWorker works in movies of every SWF version, as in Flash Player (AIR: 49 and up)
 WorkerDomainProfile /^define .*@_ZN10coreplayer18WorkerDomainCommon16CreateWorkerImplE/,/^}/s/icmp slt i32 (%[0-9]+), 49$/icmp slt i32 \1, 0/
 CTPlayer s/^define (.*)@_ZN12NetworkASync27PlatformNotifyPlayerRunLoopEP10CorePlayer\(/define \1@air_orig_notify_loop(/
-# CTIsolate: a worker's frames and timers run off a timer in its run loop, which iOS (where workers were never finished) had at 4 Hz: 60, as the movie's
+# CTIsolate: a worker's frames and timers run off a timer in its run loop, which iOS (where workers were never finished)
+# had at 4 Hz: 60, as the movie's
 CTIsolate s/double 2\.500000e-01, i32 0/double 0x3F91111111111111, i32 0/
-# AvmCore: a stack overflow is one also while `interrupted` stands at SafepointPoll (3), as it does in cores that share the page's thread (jit/interrupts.cpp)
+# AvmCore: a stack overflow is one also while `interrupted` stands at SafepointPoll (3), as it does in cores that share
+# the page's thread (jit/interrupts.cpp)
 AvmCore /^define .*@_ZN7avmplus7AvmCore27handleStackOverflowToplevelE/,/^}/s/^  (%[0-9]+) = icmp eq i32 (%[0-9]+), 0$/  %air.a = add i32 \2, 1\n  %air.b = and i32 %air.a, 2\n  \1 = icmp eq i32 %air.b, 0/
 # AvmCore: ABCs are looked at for createWorker (jit/worker-code.cpp)
 AvmCore s/(call .*)@_ZN7avmplus9AbcParser9decodeAbcEPNS_7AvmCoreENS_12ScriptBufferEPNS_8ToplevelEPNS_6DomainEPKNS_17NativeInitializerENS_10ApiVersionE\(/\1@reflashed_decode_abc(/
@@ -407,7 +434,8 @@ sdisplay /^define .*@_ZN11DisplayList11UpdateRectsE/,/^}/s/@_ZNK7avmplus13Stage3
 sdisplay $a declare void @reflashed_stage3d_ports(ptr sret(%struct.SRECT), ptr, [1 x i32])
 sdisplay $a declare i32 @reflashed_stage3d_any(ptr, i32)
 opengles2bitmap s/@_ZN10coreplayer4View10GetStage3DEi\(/@reflashed_stage3d_release(/
-# StageVideo for every movie: iOS has it from SWF 17 on, the desktop player for any. And the name ColorCorrectionSupport has for "no"
+# StageVideo for every movie: iOS has it from SWF 17 on, the desktop player for any. And the name ColorCorrectionSupport
+# has for "no"
 View /^define .*@_ZN10coreplayer4View24NumberStageVideosAllowedEv\(/,/^}/s/icmp sgt i32 (%[0-9]+), 25$/icmp sgt i32 \1, 0/
 StageGlue s/<\{ i8 110, i8 111, i8 116, i8 83, i8 117, i8 112, i8 112, i8 111, i8 114, i8 116, i8 101, i8 100, i8 0 \}>/<{ i8 117, i8 110, i8 115, i8 117, i8 112, i8 112, i8 111, i8 114, i8 116, i8 101, i8 100, i8 0, i8 0 }>/
 # the raster's rows, eight or two pixels at a time (platform/graphics/blend_modes.c, platform/graphics/row_copies.c)
@@ -441,29 +469,35 @@ splayer s/^define (.*)@_ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI
 splayer $a declare void @_ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEE(ptr noalias sret(%class.UrlResolution), ptr, ptr, [1 x i32])
 splayer s/^define (.*)@_ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb\(/define \1@air_orig_ResolveURL2(/
 splayer $a declare void @_ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb(ptr noalias sret(%class.UrlResolution), ptr, ptr, [1 x i32], i1 zeroext)
-# splayer: every change of the scale mode or alignment ends in this call; pages can fix both (forceScale, forceAlign: native/platform/page/page_look.c)
+# splayer: every change of the scale mode or alignment ends in this call; pages can fix both (forceScale, forceAlign:
+# native/platform/page/page_look.c)
 splayer s/^define (.*)@_ZN11DisplayList9SetCameraEi\(/define \1@air_orig_SetCamera(/
 splayer $a declare void @_ZN11DisplayList9SetCameraEi(ptr, i32)
-# ... and what AIR resolves against the SWF before that (virtual ResolveURL, slot 98) goes through ResolveURL2 (slot 100) too; NetStream keeps the SWF's address
+# ... and what AIR resolves against the SWF before that (virtual ResolveURL, slot 98) goes through ResolveURL2 (slot
+# 100) too; NetStream keeps the SWF's address
 splayer /^define .*@_ZN10CorePlayer(13DoURLRequestsE|9LoadLayerE)/,/^\}/s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
 splayer /^define .*@_ZN13FlashSecurity20CheckRequestSecurityE/,/^\}/s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
 URLStreamGlue s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
 urlstream s/(getelementptr inbounds i8, ptr %[0-9]+, i32) 392$/\1 400/
-# opengles2bitmap, raster: a page's wmode=transparent makes the window a transparent one (native/platform/page/page_look.c)
+# opengles2bitmap, raster: a page's wmode=transparent makes the window a transparent one
+# (native/platform/page/page_look.c)
 opengles2bitmap s/^(  .*)@_ZNK10coreplayer4View13GetRenderModeEv\(/\1@reflashed_view_mode(/
 opengles2bitmap $a declare i32 @reflashed_view_mode(ptr)
 raster s/^(  .*)@_ZNK10coreplayer4View13GetRenderModeEv\(/\1@reflashed_view_mode(/
 raster $a declare i32 @reflashed_view_mode(ptr)
-# microphone: the reading thread sleeps inside its provider, which a coroutine cannot; a DoSleep(0) before each read lets it wait (platform/threads/background_threads.c)
+# microphone: the reading thread sleeps inside its provider, which a coroutine cannot; a DoSleep(0) before each read
+# lets it wait (platform/threads/background_threads.c)
 microphone /^define .*@_ZN10Microphone10ThreadBodyEv\(/,/^\}/s/^(  %[0-9]+ = (tail )?call zeroext i1 %[0-9]+\(ptr .*, ptr .*, ptr .*, ptr .*\).*)$/  call void @_ZN11TThreadWait7DoSleepEi(i32 0)\n\1/
 microphone $a declare void @_ZN11TThreadWait7DoSleepEi(i32)
-# splay: ScriptObject::SetSlot looks for event handlers down the prototype chain, for ever when the chain is a circle (so does Flash Player 35);
-# native/platform/script/prototype_chain.c does it with an end
+# splay: ScriptObject::SetSlot looks for event handlers down the prototype chain, for ever when the chain is a circle
+# (so does Flash Player 35); native/platform/script/prototype_chain.c does it with an end
 splay /^define .*@_ZN12ScriptObject7SetSlotERK10ScriptAtomS2_t\(/,/^\}/{/WriteBarrierRCEPKvS2_\(ptr nonnull %[0-9]+, ptr %/,/icmp eq ptr/s/load ptr, ptr (%[0-9]+), align 4$/call ptr @reflashed_proto_events(ptr \1)/}
 splay $a declare ptr @reflashed_proto_events(ptr)
-# splayer: scripts end after 15 seconds as in Flash Player; AIR's CorePlayer starts with the limit off (jit/interrupts.cpp, platform/system/script_timeout.c)
+# splayer: scripts end after 15 seconds as in Flash Player; AIR's CorePlayer starts with the limit off
+# (jit/interrupts.cpp, platform/system/script_timeout.c)
 splayer /^define .*@_ZN10CorePlayerC2EP/,/^}/{/ptr %0, i32 936$/{n;s/store i8 1,/store i8 0,/}}
-# the scopes a script runs in (EnterScriptTimeout) start the clock, which AIR leaves out: platform/system/script_timeout.c reflashed_enter_timeout
+# the scopes a script runs in (EnterScriptTimeout) start the clock, which AIR leaves out:
+# platform/system/script_timeout.c reflashed_enter_timeout
 EventDispatcherGlue /^define .*@_ZN7avmplus18EnterScriptTimeoutC2E/,/^}/{/getelementptr inbounds i8, ptr %0, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @reflashed_enter_timeout(ptr \2, ptr \1)/}}
 ExternalInterfaceGlue /^define .*@_ZN7avmplus19ExternalCallbackAS36CallInE/,/^}/{/getelementptr inbounds i8, ptr %5, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @reflashed_enter_timeout(ptr \2, ptr \1)/}}
 PlayerAvmCore /^define .*@_ZN7avmplus13PlayerAvmCore13RunAbcBuffersEv/,/^}/{/getelementptr inbounds i8, ptr %2, i32 0$/{n;s/store ptr (%[0-9]+), ptr (%[0-9]+), .*/call void @reflashed_enter_timeout(ptr \2, ptr \1)/}}
@@ -471,10 +505,11 @@ PlayerAvmCore /^define .*@_ZN7avmplus13PlayerAvmCore20ExecuteQueuedScriptsEv/,/^
 EventDispatcherGlue $a declare void @reflashed_enter_timeout(ptr, ptr)
 ExternalInterfaceGlue $a declare void @reflashed_enter_timeout(ptr, ptr)
 PlayerAvmCore $a declare void @reflashed_enter_timeout(ptr, ptr)
-# sobject: BuildEdges looks at the fill's bitmap to decide on the snapping that is off (above); a bitmap that does not decode has
-# turned the fill into a plain colour by then, and the bitmap's field holds colour bytes (damaged PNGs)
+# sobject: BuildEdges looks at the fill's bitmap to decide on the snapping that is off (above); a bitmap that does not
+# decode has turned the fill into a plain colour by then, and the bitmap's field holds colour bytes (damaged PNGs)
 sobject /^define .*@_ZN7SObject10BuildEdgesEP10STransformPK10Scale9Infobb\(/,/^}/{/i8, ptr %[0-9]+, i32 228$/{n;s/^  (%[0-9]+) = load i8, ptr %[0-9]+,? ?(align [0-9]+)?.*$/  \1 = add i8 0, 0/}}
-# H.264 publishing (platform/media/h264_publishing.c): the settings a NetStream is given, and the messages of a published camera
+# H.264 publishing (platform/media/h264_publishing.c): the settings a NetStream is given, and the messages of a
+# published camera
 SorensonCodec s/^define (.*)@_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi\(/define \1@air_orig_CreateVideoMessage(/
 SorensonCodec $a declare ptr @_ZN23SorensonVideoCompressor18CreateVideoMessageEP11TVideoStatePi(ptr, ptr, ptr)
 SorensonCodec s/^define (.*)@_ZN23SorensonVideoCompressorD2Ev\((.*)$/&\n  call void @reflashed_compressor_gone(ptr %0)/
@@ -507,7 +542,8 @@ raster $a declare void @_ZN7CRaster13CompositeSlabEiiPP6RColori(ptr, i32, i32, p
 raster s/^define linkonce_odr (.*)@(_ZNK4RRun9CalcColorEiiP4RGBI|_ZN13RRunAllocator10AllocBlockEv)\(/define weak_odr \1@\2(/
 raster s/^define internal fastcc (.*)@_ZL13BlendRGBPixelPK4RGBIPS_iPN7shaders5SSMIRE\((.*) unnamed_addr/define \1@air_orig_BlendPixel(\2/
 raster s/call fastcc void @_ZL13BlendRGBPixelPK4RGBIPS_iPN7shaders5SSMIRE\(/call void @air_orig_BlendPixel(/
-# a child that goes leaves the container's array of children, which is not thrown away for it (native/platform/script/child_lists.c)
+# a child that goes leaves the container's array of children, which is not thrown away for it
+# (native/platform/script/child_lists.c)
 sdisplay /^define .*@_ZN11DisplayList12RemoveParentE/,/^}/s/^  (%[0-9]+) = or (disjoint )?i32 (%[0-9]+), 2048$/  \1 = call i32 @reflashed_child_gone([1 x i32] %1, i32 \3)/
 # likewise when addChild or setChildIndex moves it: the first of SetParent's two
 sdisplay /^define .*@_ZN11DisplayList9SetParentE/,/^  %[0-9]+ = or (disjoint )?i32 %[0-9]+, 2048$/s/^  (%[0-9]+) = or (disjoint )?i32 (%[0-9]+), 2048$/  \1 = call i32 @reflashed_child_gone([1 x i32] %0, i32 \3)/
@@ -525,17 +561,19 @@ ImageGlue $a declare ptr @reflashed_empty_canvas(ptr, i32, i32, i32, i32)
 callbacks s/(call|invoke) ptr @_ZN10coreplayer4View12CreateCanvasEii11PixelFormati\(/\1 ptr @reflashed_empty_canvas(/
 callbacks $a declare ptr @reflashed_empty_canvas(ptr, i32, i32, i32, i32)
 
-# mcbmpcache: this walk over the display list looks for objects with a surface (a filter, cacheAsBitmap, 3D). One without auxiliary
-# data has none, and its children are not looked at: AIR finds that out only after it multiplied its matrices. Leave at once
+# mcbmpcache: this walk over the display list looks for objects with a surface (a filter, cacheAsBitmap, 3D). One
+# without auxiliary data has none, and its children are not looked at: AIR finds that out only after it multiplied its
+# matrices. Leave at once
 mcbmpcache /^define .*@_ZN7SObject23PrecomputeSurfaceBoundsE/,/^}/{s/^  br i1 (%38), label %53, label %39/  br i1 \1, label %613, label %39/;s/^(  %5[456] = phi .*), \[ (false|null), %7 \]/\1/}
 # Nor has one with other auxiliary data (a scrollRect, a colour transform) but no surface, no viewport for 3D and no
 # children, unless its bounds are asked for (%2) or it is the kind of character (9, 98) that AIR treats differently
 mcbmpcache /^define .*@_ZN7SObject23PrecomputeSurfaceBoundsE/,/^}/{s/^  br i1 (%43), label %53, label %44/  br i1 \1, label %plain, label %44\n\nplain:\n  %plain.viewport.at = getelementptr inbounds i8, ptr %40, i32 44\n  %plain.viewport = load ptr, ptr %plain.viewport.at\n  %plain.flat = icmp eq ptr %plain.viewport, null\n  %plain.unasked = icmp eq ptr %2, null\n  %plain.character.at = getelementptr inbounds i8, ptr %0, i32 28\n  %plain.character = load ptr, ptr %plain.character.at\n  %plain.drawn = icmp ne ptr %plain.character, null\n  %plain.one = and i1 %plain.flat, %plain.unasked\n  %plain.two = and i1 %plain.one, %plain.drawn\n  br i1 %plain.two, label %childless, label %53\n\nchildless:\n  %childless.type.at = getelementptr inbounds i8, ptr %plain.character, i32 256\n  %childless.type = load i32, ptr %childless.type.at\n  %childless.child.at = getelementptr inbounds i8, ptr %0, i32 20\n  %childless.child = load ptr, ptr %childless.child.at\n  %childless.none = icmp eq ptr %childless.child, null\n  %childless.9 = icmp ne i32 %childless.type, 9\n  %childless.98 = icmp ne i32 %childless.type, 98\n  %childless.one = and i1 %childless.none, %childless.9\n  %childless.two = and i1 %childless.one, %childless.98\n  br i1 %childless.two, label %613, label %53/;s/^(  %5[456] = phi .*)\[ (false|null), %39 \]/\1[ \2, %plain ], [ \2, %childless ]/}
 
-# CTEAGLSurface: PostGLSurface puts back a renderbuffer that it asked for only if it multisamples; otherwise the variable
-# holds what was on the stack, which WebGL does not take for a renderbuffer. Start with none
+# CTEAGLSurface: PostGLSurface puts back a renderbuffer that it asked for only if it multisamples; otherwise the
+# variable holds what was on the stack, which WebGL does not take for a renderbuffer. Start with none
 CTEAGLSurface /^define .*@_ZN13CTEAGLSurface13PostGLSurfaceE/,/^}/s/^  call void @llvm\.lifetime\.start\.p0\(i64 4, ptr nonnull %5\).*$/&\n  store i32 0, ptr %3/
-# closures get their prototype object when something asks for it: platform/script/closure_prototypes.c. newfunction leaves out the "constructor" too
+# closures get their prototype object when something asks for it: platform/script/closure_prototypes.c. newfunction
+# leaves out the "constructor" too
 MethodEnv /^define .*@_ZNK7avmplus9MethodEnv11newfunctionE/,/^}/{s/@_ZN7avmplus12ClassClosure22createVanillaPrototypeEv\(/@reflashed_prototype_later(/;/call void %[0-9]+\(ptr %[0-9]+, i32 %[0-9]+, i(32 %[0-9]+|1 zeroext false)\)/d}
 MethodEnv $a declare void @reflashed_prototype_later(ptr)
 FunctionClass /^define .*@_ZN7avmplus14FunctionObject9constructEiPi\(/,/^}/s/^(  %4 = getelementptr inbounds i8, ptr %0, i32 8)$/  %made = call ptr @reflashed_prototype(ptr %0)\n\1/
@@ -544,6 +582,7 @@ Toplevel /^define .*@_ZN7avmplus8Toplevel10instanceofEii\(/,/^}/{/^  %[0-9]+ = i
 Toplevel $a declare ptr @reflashed_prototype(ptr)
 AbcData /^define .*@_ZN7avmplus8NativeID(28|36)Function_prototype_get_(sampler_)?thunkE/,/^}/s/@_ZN7avmplus12ClassClosure13get_prototypeEv\(/@reflashed_get_prototype(/
 AbcData $a declare i32 @reflashed_get_prototype(ptr)
-# GC::Sweep does not clear the objects of an empty page one by one, as the page is cleared after that: platform/mmgc/empty_pages.c
+# GC::Sweep does not clear the objects of an empty page one by one, as the page is cleared after that:
+# platform/mmgc/empty_pages.c
 GC /^define .*@_ZN4MMgc2GC5SweepEv\(/,/^}/s/@_ZN4MMgc7GCAlloc9SweepGutsEPNS0_7GCBlockE\(/@reflashed_sweep_empty_page(/
 GC $a declare void @reflashed_sweep_empty_page(ptr, ptr)

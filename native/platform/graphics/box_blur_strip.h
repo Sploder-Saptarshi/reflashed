@@ -7,6 +7,7 @@
 // << sum_shift. All of AIR's special cases (weights that are powers of two) are this formula. Sums stay under
 // 65536.
 #pragma once
+#include "../threads/helpers.h"
 #include "box_blur.h"
 
 #define ALWAYS_INLINE static inline __attribute__((always_inline))
@@ -127,5 +128,32 @@ ALWAYS_INLINE void blur_strip(v128_t *source, v128_t *spare, uint8_t *output, in
     v128_t *blurred = spare;
     spare = source;
     source = blurred;
+  }
+}
+
+// ---- A whole picture
+
+typedef struct {
+  const uint8_t *source;
+  int source_stride;
+  uint8_t *output;
+  int output_stride;
+  uint32_t width;
+  BlurParams params;
+  _Bool blurs;  // false: the row is too short, it is copied
+  int quality;
+} BlurJob;
+
+// BoxBlurPass and BoxBlurPassByte: `blur_rows` gets a BlurJob and a band of its rows
+ALWAYS_INLINE void blur_in_bands(RowsWork *blur_rows, uint32_t rows_per_band, const uint8_t *source,
+                                 int source_stride, uint8_t *output, int output_stride, uint32_t width,
+                                 uint32_t height, double blur, int quality) {
+  if (!width || !height) {
+    return;
+  }
+  BlurJob job = {source, source_stride, output, output_stride, width, .quality = quality};
+  job.blurs = getBlurParams(blur, (int)width, &job.params);
+  if (!job.blurs || quality > 0) {
+    in_bands(blur_rows, &job, height, rows_per_band, (uint64_t)width * height);
   }
 }

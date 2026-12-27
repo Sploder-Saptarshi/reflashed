@@ -1,6 +1,20 @@
 // NSURLRequest and NSURLResponse
 #include "URLLoad.h"
 
+// Of the header of this name, in any case of letters
+static id headerValue(id headers, id name) {
+  for (id k in headers) {
+    if ([k caseInsensitiveCompare:name] == 0) {
+      return [headers objectForKey:k];
+    }
+  }
+  return nil;
+}
+
+static id trimmed(id s) {
+  return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+}
+
 @implementation NSURLRequest
 
 + (id)requestWithURL:(id)u {
@@ -69,12 +83,7 @@
 }
 
 - (id)valueForHTTPHeaderField:(id)f {
-  for (id k in _headers) {
-    if ([k caseInsensitiveCompare:f] == 0) {
-      return [_headers objectForKey:k];
-    }
-  }
-  return nil;
+  return headerValue(_headers, f);
 }
 
 - (id)HTTPBody {
@@ -201,23 +210,16 @@
 }
 
 - (void)parseType {
-  id ct = nil;
-  for (id k in _headers) {
-    if ([k caseInsensitiveCompare:@"Content-Type"] == 0) {
-      ct = [_headers objectForKey:k];
-    }
-  }
+  id ct = headerValue(_headers, @"Content-Type");
   if (!ct) {
     return;
   }
   id parts = [ct componentsSeparatedByString:@";"];
-  _mime = [[[parts objectAtIndex:0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]
-      retain];
+  _mime = [trimmed([parts objectAtIndex:0]) retain];
   for (id p in parts) {
     NSRange r = [p rangeOfString:@"charset="];
     if (r.location != NSNotFound) {
-      _enc = [[[p substringFromIndex:r.location + 8]
-          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] retain];
+      _enc = [trimmed([p substringFromIndex:r.location + 8]) retain];
     }
   }
 }
@@ -236,12 +238,7 @@
 }
 
 - (id)valueForHTTPHeaderField:(id)f {
-  for (id k in _headers) {
-    if ([k caseInsensitiveCompare:f] == 0) {
-      return [_headers objectForKey:k];
-    }
-  }
-  return nil;
+  return headerValue(_headers, f);
 }
 
 + (id)localizedStringForStatusCode:(NSInteger)s {

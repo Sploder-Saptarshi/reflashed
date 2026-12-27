@@ -17,8 +17,9 @@ features=(--enable-simd --enable-bulk-memory --enable-exception-handling --enabl
 [ -z "$THREADS" ] || features+=(--enable-threads)
 [ "$AIR_TAILCALL" = 0 ] || features+=(--enable-tail-call)
 # clang and lld have optimised it already. wasm-opt's own -O3 on top made movies about 5% slower (a Sploder game;
-# its merging of equal functions and its inlining both cost), so it only packs the local variables, which also keeps the stack
-# of code that the browser has not optimised yet small: nested objects in a ByteArray go a little deeper than after -O3.
+# its merging of equal functions and its inlining both cost), so it only packs the local variables, which also keeps the
+# stack of code that the browser has not optimised yet small: nested objects in a ByteArray go a little deeper than
+# after -O3.
 wasm-opt --coalesce-locals --reorder-locals --strip-debug --strip-producers "${features[@]}" "$player" -o "$optimised.new"
 
 # Firefox 100 to 121 (at least) swap the sides of a bitselect whose mask is a constant:

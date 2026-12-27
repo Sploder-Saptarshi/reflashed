@@ -59,7 +59,8 @@ class ClipboardCode:
         'getlocal0; newobject 0; setproperty @values; '
         'getlocal0; newobject 0; setproperty @handlers; '
     )
-    # putURL and getURL, which a web movie can't reach any more, do the natives' security checks: a user's action, a paste
+    # putURL and getURL, which a web movie can't reach any more, do the natives' security checks: a user's action, a
+    # paste
     CHECK_WRITE = "getlocal0; pushstring ''; callproperty @putURL 1; pop; "
     CHECK_READ = 'getlocal0; callproperty @getURL 0; pop; '
 

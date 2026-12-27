@@ -1,6 +1,6 @@
 #!/bin/bash
-# The linters of what is not TypeScript: ShellCheck, Ruff (ruff.toml) and clang-tidy (.clang-tidy). `npm run lint` runs it.
-# Of the native code, clang-tidy reads the C: the C++ and Objective-C need Adobe's or LLVM's headers.
+# The linters of what is not TypeScript: ShellCheck, Ruff (ruff.toml) and clang-tidy (.clang-tidy). `npm run lint` runs
+# it. Of the native code, clang-tidy reads the C: the C++ and Objective-C need Adobe's or LLVM's headers.
 #   bash native/build/lint.sh
 
 set -eo pipefail

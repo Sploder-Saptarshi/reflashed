@@ -25,6 +25,13 @@ static Class arrayClass(void) {
   return c;
 }
 
+// The arguments of a nil-terminated list
+static void addListed(id array, id first, va_list ap) {
+  for (id o = first; o; o = va_arg(ap, id)) {
+    [array addObject:o];
+  }
+}
+
 @implementation NSArray
 
 + (id)alloc {
@@ -52,9 +59,7 @@ static Class arrayClass(void) {
   id a = [self array];
   va_list ap;
   va_start(ap, first);
-  for (id o = first; o; o = va_arg(ap, id)) {
-    [a addObject:o];
-  }
+  addListed(a, first, ap);
   va_end(ap);
   return a;
 }
@@ -63,19 +68,13 @@ static Class arrayClass(void) {
   self = [self init];
   va_list ap;
   va_start(ap, first);
-  for (id o = first; o; o = va_arg(ap, id)) {
-    [self addObject:o];
-  }
+  addListed(self, first, ap);
   va_end(ap);
   return self;
 }
 
 + (id)arrayWithObjects:(const id *)objs count:(NSUInteger)n {
-  id a = [self array];
-  for (NSUInteger i = 0; i < n; i++) {
-    [a addObject:objs[i]];
-  }
-  return a;
+  return [[[self alloc] initWithObjects:objs count:n] autorelease];
 }
 
 + (id)arrayWithArray:(id)src {
@@ -428,13 +427,7 @@ static NSInteger selcmp(id a, id b, void *s) {
                                     count:(NSUInteger)len {
   (void)buf;
   (void)len;
-  if (st->state) {
-    return 0;
-  }
-  st->state = 1;
-  st->itemsPtr = _o;
-  st->mutationsPtr = &_mut;
-  return _n;
+  return fw_enumerate_all(st, _o, _n, &_mut);
 }
 
 @end

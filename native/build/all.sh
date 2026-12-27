@@ -8,7 +8,8 @@
 #   --work <folder>      where everything downloaded or built goes (default ~/reflashed-build; about 6 GB)
 #   --no-old-browsers    don't build the second player, for browsers without wasm tail calls (Chrome 95-111,
 #                        Firefox 100-120, Safari)
-#   --no-threads         don't build the player that paints with several threads, for pages that are cross-origin isolated
+#   --no-threads         don't build the player that paints with several threads, for pages that are cross-origin
+#                        isolated
 #   --no-site            stop at the player: don't build the page's code and the site
 #   --no-apt             don't install packages
 #
@@ -231,7 +232,8 @@ fp35_binary() {
     -output "$fp35/fp35dbg_arm64"
 }
 
-# AIR's structures, uses of fields, types, tables of virtual functions and symbols, which Flash Player 35's are matched to
+# AIR's structures, uses of fields, types, tables of virtual functions and symbols, which Flash Player 35's are matched
+# to
 air_facts() {
   local symbols list
   symbols=$(mktemp -d)
