@@ -1,8 +1,11 @@
 // <reflashed-player>: states, events, pause and volume.
 
-import { IS_ISOLATED } from '../../scripts/paths';
+import { fromRoot, IS_ISOLATED } from '../../scripts/paths';
 import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import type { FlashPlayer } from '../../src/player/options';
 import { colorAt, openPage } from '../lib/element';
+import type { TestServer } from '../lib/server';
 import { expect, test } from '../lib/test';
 
 const EVENTS = ['loadedmetadata', 'ready', 'playing', 'pause', 'volumechange', 'reflashed-callback'];
@@ -10,6 +13,8 @@ const EVENTS = ['loadedmetadata', 'ready', 'playing', 'pause', 'volumechange', '
 declare global {
   interface Window {
     events: string[];
+    /** The first player that the engine was asked for. */
+    first?: Promise<FlashPlayer>;
   }
 }
 
@@ -186,4 +191,125 @@ test("the page's style sheets beat the width and height attributes", async ({ pa
     page.locator(selector).evaluate((one) => [one.clientWidth, one.clientHeight]);
   await expect.poll(() => size('reflashed-player.fill')).toEqual([600, 450]);
   await expect.poll(() => size('reflashed-player#plain')).toEqual([320, 240]);
+});
+
+/** A movie that takes until `release()` to arrive. */
+function heldMovie(server: TestServer, address: string) {
+  let release = () => {};
+  server.on(address, (request, response) => {
+    release = () => response.end(readFileSync(fromRoot('tests/movies/hover.swf')));
+  });
+  return () => release();
+}
+
+// the click that started the first movie must not start it once another has taken its place
+test('a new movie while the player waits for a click ends the first load', async ({ page, server }) => {
+  heldMovie(server, '/held.swf');
+  await openPage(page, server, { config: { autoplay: 'off' } });
+  await page.evaluate(() => {
+    window.movie = window.Reflashed!.createPlayer();
+    document.body.append(window.movie);
+    void window.movie.load('/movies/hover.swf').then(() => (window.events = ['first load done']));
+  });
+  await page.waitForFunction(() => window.movie.state === 'ready');
+  await page.evaluate(() => (window.movie.movie = '/held.swf'));
+  await expect.poll(() => page.evaluate(() => window.events)).toEqual(['first load done']);
+  await page.waitForFunction(() => window.movie.state === 'loading');
+
+  await page.evaluate(() => window.movie.ov.click());
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.movie.state)).toBe('loading');
+});
+
+test('play() starts a movie that waits for a click, and ends the wait', async ({ page, server }) => {
+  await openPage(page, server, { config: { autoplay: 'off' } });
+  await page.evaluate(() => {
+    window.movie = window.Reflashed!.createPlayer();
+    document.body.append(window.movie);
+    void window.movie.load('/movies/hover.swf').then(() => (window.events = ['load done']));
+  });
+  await page.waitForFunction(() => window.movie.state === 'ready');
+  await page.evaluate(() => window.movie.play());
+  await expect.poll(() => page.evaluate(() => window.events)).toEqual(['load done']);
+});
+
+for (const [name, interrupt, state] of [
+  ['destroy()', 'destroy', 'idle'],
+  ['taking it out of the page', 'remove', 'idle'],
+  ['another movie', 'movie', 'running'],
+] as const) {
+  test(`${name} while the player starts stops that start`, async ({ page, server }) => {
+    await openPage(page, server);
+    // interrupts when the engine has begun, and keeps what it gives
+    await page.evaluate((interrupt) => {
+      let engine: Window['ReflashedEngine'];
+      Object.defineProperty(window, 'ReflashedEngine', {
+        configurable: true,
+        get: () => engine,
+        set: (loaded: NonNullable<typeof engine>) => {
+          engine = {
+            ...loaded,
+            start: async (canvas, options) => {
+              const started = loaded.start(canvas, options);
+              if (!window.first) {
+                window.first = started;
+                setTimeout(() => {
+                  if (interrupt === 'movie') {
+                    window.movie.movie = '/movies/pageapi.swf';
+                  } else {
+                    window.movie[interrupt]();
+                  }
+                });
+                // late, so that the interruption comes first
+                await new Promise((resolve) => setTimeout(resolve, 100));
+              }
+
+              return started;
+            },
+          };
+        },
+      });
+
+      window.movie = window.Reflashed!.createPlayer();
+      document.body.append(window.movie);
+      void window.movie.load('/movies/hover.swf');
+    }, interrupt);
+
+    await expect.poll(() => page.evaluate(async () => (await window.first)?.stopped)).toBe(true);
+    await page.waitForFunction((state) => window.movie.state === state, state);
+    expect(await page.evaluate(async () => window.movie.instance?.player === (await window.first))).toBe(
+      false,
+    );
+  });
+}
+
+// a single-page app makes and drops players: the list keeps none of those that are gone
+test('Reflashed.players lists the players that are in the page', async ({ page, server }) => {
+  await openPage(page, server);
+  await page.evaluate(() => {
+    for (const id of ['a', 'b']) {
+      const player = window.Reflashed!.createPlayer();
+      player.id = id;
+      document.body.append(player);
+    }
+  });
+
+  /** Does this to player a, and gives the list once a player taken out counts as gone. */
+  const listed = (change: 'move' | 'remove' | 'put back') =>
+    page.evaluate(async (change) => {
+      const all = window as unknown as { kept?: Element };
+      const a = (all.kept ??= document.getElementById('a')!);
+      if (change === 'remove') {
+        a.remove();
+      } else {
+        document.body.append(a);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return window.Reflashed!.players.map((player) => player.id).join();
+    }, change);
+
+  expect(await listed('move')).toBe('a,b');
+  expect(await listed('remove')).toBe('b');
+  expect(await listed('put back')).toBe('b,a');
 });

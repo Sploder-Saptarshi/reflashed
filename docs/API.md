@@ -98,7 +98,11 @@ panel stay so.
 | `callExternal(name, ...args)`                                | what the movie registered with `ExternalInterface.addCallback`; `player.name(...args)` works as well                                                                                                                                                                               |
 | events                                                       | `loadedmetadata`, `ready`, `playing`, `pause`, `volumechange`, `reflashed-state`, `reflashed-progress` (`detail`: `fraction` 0 to 1, `message`, `loaded` and `total` bytes of the present download, 0 when not known), `reflashed-callback`, `reflashed-trace`, `reflashed-resize` |
 
-`Reflashed.players` lists the page's players, `Reflashed.newest()` is the latest one.
+`Reflashed.players` lists the players that are in the page, `Reflashed.newest()` is the one last put there. A player
+taken out of the page leaves the list and comes back when it is put in again.
+
+`destroy()`, another movie and taking the player out while it runs or starts end what is under way: a `load` or `play`
+promise then resolves without the movie running.
 
 ## The plug-in's own methods
 

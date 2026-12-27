@@ -114,6 +114,13 @@ once the answer has begun; until then the fetch goes on and the answer is left u
 server has the request yet, and movies send a score and close. So no AbortController. The same release as stop()'s runs
 when a player fails to start: nothing else would ever close its host or drop its WebGL context.
 
+**The element's turns.** A load or a start can be overtaken at any of its steps: destroy(), a new `src`, another load()
+or the element leaving the page. One counter (`_turn` in player-element.ts) goes up for each of these, and every step
+after an `await` gives up if it has moved on, so that no movie comes to life behind the page's back. An engine that was
+already starting is stopped as soon as it arrives. A wait for a click is ended too, or its listener would start the old
+load from the screen of the new one. The overtaken promise resolves without a movie rather than rejecting: the page
+asked for what overtook it.
+
 ## File dialogs
 
 **File dialogs** (platform/page/file_dialogs.c, file_system.c). iOS has none. FileReference's browse, load, save,

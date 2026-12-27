@@ -202,8 +202,14 @@ export const visitorOptions = (): Partial<ReflashedConfig> =>
 /** An option's name as an attribute of <reflashed-player>: socketProxy is socket-proxy. */
 export const attributeName = (option: string) => option.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 
-/** An attribute's value as an option: true (also by itself), false, a number, JSON or the text. */
-export function attributeValue(text: string): unknown {
+/** Attributes already warned about: option() is asked again and again. */
+const malformed = new Set<string>();
+
+/**
+ * An attribute's value as an option: true (also by itself), false, a number, JSON or the text. undefined for JSON that
+ * does not parse, so that a typo leaves the page's option in force instead of stopping the player.
+ */
+export function attributeValue(name: string, text: string): unknown {
   if (text === '' || text === 'true') {
     return true;
   }
@@ -216,5 +222,18 @@ export function attributeValue(text: string): unknown {
     return +text;
   }
 
-  return /^\s*[[{]/.test(text) ? JSON.parse(text) : text;
+  if (!/^\s*[[{]/.test(text)) {
+    return text;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    if (!malformed.has(name + '=' + text)) {
+      malformed.add(name + '=' + text);
+      console.warn(`[reflashed] ignoring the attribute ${name}: ${(e as Error).message}`);
+    }
+
+    return undefined;
+  }
 }

@@ -63,7 +63,7 @@ const FILL_MS = 500;
 export class ReflashedPlayer extends FlashPluginElement {
   state: PlayerState = 'idle';
   /** The running player. */
-  instance: { backend: 'air'; player: FlashPlayer; canvas: HTMLCanvasElement } | null = null;
+  instance: { player: FlashPlayer; canvas: HTMLCanvasElement } | null = null;
   /** The stage's size in the SWF's header. */
   swfSize: SwfHeader | null = null;
   swfBase?: string;
@@ -95,9 +95,10 @@ export class ReflashedPlayer extends FlashPluginElement {
   /** Taken out of the page while it ran. */
   private _gone = false;
   private _load: Loading | null = null;
-  private _loading?: Promise<unknown>;
   private _starting?: Promise<this>;
-  private _reloads = 0;
+  /** Goes up with each load and destroy(): what was under way for an earlier one ends at its next step. */
+  private _turn = 0;
+  private _endWait?: () => void;
   private readonly _size: ElementSize;
   private readonly _screen: Overlay;
   private readonly _bars: Letterbox;
@@ -130,9 +131,12 @@ export class ReflashedPlayer extends FlashPluginElement {
   // ---- in the page
 
   connectedCallback() {
+    if (!Reflashed.players.includes(this)) {
+      Reflashed.players.push(this);
+    }
+
     if (!this._connected) {
       this._connected = true;
-      Reflashed.players.push(this);
 
       this._size.open();
       if (extension || this.option('showLoading') === false) {
@@ -150,13 +154,25 @@ export class ReflashedPlayer extends FlashPluginElement {
     this._size.fit();
   }
 
-  /** Taken out of the page the movie stops, as in Flash, unless it was only moved; put back later, it starts again. */
+  /**
+   * Taken out of the page the movie stops, as in Flash, unless it was only moved; put back later, it starts again. The
+   * page's list lets it go, so that it can be freed.
+   */
   disconnectedCallback() {
     removeEventListener('resize', this._onWindowResize);
     setTimeout(() => {
-      if (!this.isConnected && this.instance) {
-        this._gone = true;
+      if (this.isConnected) {
+        return;
+      }
+
+      const at = Reflashed.players.indexOf(this);
+      if (at >= 0) {
+        Reflashed.players.splice(at, 1);
+      }
+
+      if (this.instance || this.state === 'starting') {
         this.destroy();
+        this._gone = true;
       }
     });
   }
@@ -324,7 +340,10 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     const attribute = attributeName(name);
     if (this.hasAttribute(attribute) && !(HTML_PARAMS as readonly string[]).includes(attribute)) {
-      return attributeValue(this.getAttribute(attribute)!);
+      const value = attributeValue(attribute, this.getAttribute(attribute)!);
+      if (value !== undefined) {
+        return value;
+      }
     }
 
     return config()[name];
@@ -420,54 +439,20 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   /** Plays a movie: an address, relative to the page, or its bytes. May wait for a click (option `autoplay`). */
   load(source: string | MovieBytes, options?: LoadOptions): Promise<this> {
-    return this._open(source, options);
-  }
-
-  /** load(), also where Ruffle's API has put its own load() in the place of ours. */
-  _open(source: string | MovieBytes, options?: LoadOptions): Promise<this> {
-    const loaded = this._loadMovie(source, options);
-    // for _reload(): the load has come to its end or waits for a click
-    const waiting = new Promise<void>((resolve) => {
-      const check = () => {
-        if (this.state === 'ready') {
-          finish();
-        }
-      };
-
-      const finish = () => {
-        this.removeEventListener('reflashed-state', check);
-        resolve();
-      };
-
-      this.addEventListener('reflashed-state', check);
-      loaded.then(finish, finish);
-    });
-
-    this._loading = Promise.race([loaded, waiting]);
-    this._loading.catch(() => {});
-    return loaded;
+    return this._loadMovie(source, options);
   }
 
   /** Plays another movie in place of this one, with the parameters the page gave the first. */
   async _reload(source: string | MovieBytes, options?: LoadOptions) {
-    const turn = ++this._reloads;
-    await this._loading?.catch(() => {});
-    if (turn !== this._reloads) {
-      return;
-    }
-
-    if (this.instance) {
-      this.destroy();
-    }
-
+    this.destroy();
     this.params = { ...this._given };
     if (!this.params.base) {
       this.swfBase = undefined;
     }
 
-    this._set('idle');
     const absolute = typeof source === 'string' ? new URL(source, document.baseURI).href : source;
-    return this._open(absolute, options).catch(logError);
+    // not load(): Ruffle's API has put its own in its place
+    return this._loadMovie(absolute, options).catch(logError);
   }
 
   private async _loadMovie(source: string | MovieBytes, options: LoadOptions = {}): Promise<this> {
@@ -475,16 +460,22 @@ export class ReflashedPlayer extends FlashPluginElement {
       throw new Error('player already running (destroy() first)');
     }
 
+    const turn = this._supersede();
     this._given ??= { ...this.params };
     if (options.config) {
       this.config = { ...this.config, ...options.config };
     }
 
     await collectParams(this, options.params);
+    if (turn !== this._turn) {
+      return this;
+    }
+
     this.swfBase = options.swfBase || this.swfBase;
     this._size.fit();
     try {
-      if (!isBytes(source) && (await extension?.frame(this, new URL(source, location.href).href))) {
+      const framed = !isBytes(source) && (await extension?.frame(this, new URL(source, location.href).href));
+      if (framed || turn !== this._turn) {
         return this;
       }
 
@@ -507,23 +498,44 @@ export class ReflashedPlayer extends FlashPluginElement {
       }
 
       const bytes = await this._file.download(this._load.movie, () => this._progress());
+      if (turn !== this._turn) {
+        return this;
+      }
+
       this._progress();
 
-      this._setSwfSize(await parseHeader(bytes));
+      const size = await parseHeader(bytes);
+      if (turn !== this._turn) {
+        return this;
+      }
+
+      this._setSwfSize(size);
       this.swfBase ||= this.params.base
         ? new URL(this.params.base, this.swfUrl || location.href).href.replace(/\/?$/, '/')
         : this.swfUrl || location.href;
 
       await script;
-      if (!this._mayStart()) {
+      if (turn === this._turn && !this._mayStart()) {
         await this._waitForClick(bytes.length);
       }
 
-      return await this.play();
+      return turn === this._turn ? await this.play() : this;
     } catch (e) {
+      // a load that another has replaced fails unseen
+      if (turn !== this._turn) {
+        return this;
+      }
+
       this._error(e);
       throw e;
     }
+  }
+
+  /** Ends the load or start under way; gives the number of what comes now. */
+  private _supersede() {
+    this._gone = false;
+    this._endWait?.();
+    return ++this._turn;
   }
 
   private _mayStart() {
@@ -549,7 +561,14 @@ export class ReflashedPlayer extends FlashPluginElement {
     const swf = this.swfSize;
     const facts = ['Click to play', formatSize(size), swf && `${swf.w} × ${swf.h}`];
     this._screen.show('play', MOVIE_LABEL, facts.filter(Boolean).join(' · '));
-    await new Promise((resolve) => this.ov.addEventListener('click', resolve, { once: true }));
+    await new Promise<void>((resolve) => {
+      this._endWait = () => {
+        this.ov.removeEventListener('click', this._endWait!);
+        this._endWait = undefined;
+        resolve();
+      };
+      this.ov.addEventListener('click', this._endWait);
+    });
   }
 
   // ---- running
@@ -567,6 +586,9 @@ export class ReflashedPlayer extends FlashPluginElement {
       throw new Error('nothing loaded');
     }
 
+    // the load that waits for a click goes on, and finds the movie starting
+    this._endWait?.();
+    const turn = this._turn;
     this._set('starting');
     if (!this._load) {
       this._load = newLoading();
@@ -577,8 +599,16 @@ export class ReflashedPlayer extends FlashPluginElement {
 
     this._starting = startInTurn(async () => {
       try {
+        if (turn !== this._turn) {
+          return this;
+        }
+
         this._progress('player');
-        await this._start();
+        await this._start(turn);
+        if (turn !== this._turn) {
+          return this;
+        }
+
         this._load = null;
         this._hideScreen();
         this._set('running', this._file!.name);
@@ -588,17 +618,25 @@ export class ReflashedPlayer extends FlashPluginElement {
 
         return this;
       } catch (e) {
+        if (turn !== this._turn) {
+          return this;
+        }
+
         this._error(e);
         throw e;
       }
     });
-    this._loading = this._starting;
     return this._starting;
   }
 
-  private async _start() {
+  /** Makes the player; leaves none behind where another turn has begun meanwhile. */
+  private async _start(turn: number) {
     const file = this._file!;
     const bytes = await file.read();
+    if (turn !== this._turn) {
+      return;
+    }
+
     const canvas = this._freshCanvas();
     if (isTransparent(this.params)) {
       this.style.background = 'transparent';
@@ -608,6 +646,9 @@ export class ReflashedPlayer extends FlashPluginElement {
     const [wasm, sigs] = await Promise.all([loadWasm(), loadGlSignatures(), loadPlayerScript()]);
     this._progress('start');
     await this._filled();
+    if (turn !== this._turn) {
+      return;
+    }
 
     const player = await window.ReflashedEngine!.start(canvas, {
       swf: bytes,
@@ -625,11 +666,20 @@ export class ReflashedPlayer extends FlashPluginElement {
       eiTarget: this,
       objectId: this.id || this.getAttribute('name') || '',
       log: (text) => this._log(text),
-      onError: (e) => this._error(e),
+      onError: (e) => {
+        if (turn === this._turn) {
+          this._error(e);
+        }
+      },
     });
 
+    if (turn !== this._turn) {
+      player.stop();
+      return;
+    }
+
     file.release();
-    this.instance = { backend: 'air', player, canvas };
+    this.instance = { player, canvas };
     this._size.fit();
     // a size that changed while the player loaded found no one to tell: its stage may still have the old one
     if (this._size.view !== view) {
@@ -652,6 +702,8 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   destroy() {
+    this._supersede();
+    this._load = null;
     const running = this.instance;
     this.instance = null;
     this._bars.clear();
