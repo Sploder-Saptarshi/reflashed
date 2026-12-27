@@ -96,9 +96,14 @@ then presses the button under the mouse. If a frame is due in that step, its but
 onMouseDown has just shown, and the same press clicks it. Flash Player does this too (4 of 4 runs of such a movie at 120
 fps, none seen at 12): its frame timer fires on time, so a frame is rarely overdue. Ours waits for the browser's next
 frame, so `mouse.c` runs a due frame (`DoPlay(true, true)`, the timer's own call) before a left press. PSA Mission
-conversations answered themselves twice without it (ruffle issues 23342 and 18635). **Not the whole of it:** in
-`tests/player/mouse.spec.ts` the press still clicks the new button about half the time with the page busy for 100 or 300
-ms, and never in 12 runs at 0 or 1000 ms. So the test fails now and then. Not looked into.
+conversations answered themselves twice without it (ruffle issues 23342 and 18635). **A frame long overdue does click
+the new button in Flash**: with Adobe's debugger projector (Linux, `shownbutton.swf`) frozen with SIGSTOP, the button
+pressed, and SIGCONT after the delay, the same press clicked it in 8 of 8 runs at each of 100, 300 and 1000 ms, and in 1
+of 8 at 0 ms. So that is no bug of ours, and the call is only for our frames waiting up to one browser frame (about 16
+ms) after they fall due. We differ: after 1000 ms we do not click, and after 100 or 300 ms only sometimes. Left so,
+because in a browser such delays are mostly the page's and ours, not the movie's. `tests/player/mouse.spec.ts` holds the
+page's clock (`page.clock`) and presses at 16 places between frames: without the call in `mouse.c` about one press in
+five clicked, with it none of 80.
 
 **Buttons and Tab.** DisplayList::ButtonFocusSet skips the events of four button types on iOS; `ir-patches.txt` puts
 them back.

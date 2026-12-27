@@ -198,9 +198,10 @@ optimising compiler.
 ## Test movies
 
 `tests/movies/` has them by how they are judged: `corpus/` movies paint green when all is well, `adobe/` have what
-Adobe's player traced beside them, `avm1/` test one bytecode each, and those in the folder itself belong to the tests
-that name them. Their sources are in `src/` beside them: Haxe for ActionScript 3; for ActionScript 1 and 2, TypeScript
-that writes the SWF (`tests/lib/swf`) and scripts that it compiles. Haxe 4 is needed (`apt-get install haxe`).
+Adobe's player traced beside them, `avm1/` checks that a condition that does not hold is not taken, and those in the
+folder itself belong to the tests that name them. Their sources are in `src/` beside them: Haxe for ActionScript 3; for
+ActionScript 1 and 2, TypeScript that writes the SWF (`tests/lib/swf`) and scripts that it compiles. Haxe 4 is needed
+(`apt-get install haxe`).
 
 ```bash
 npm run movies                      # builds all the committed ones again

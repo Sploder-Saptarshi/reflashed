@@ -4,7 +4,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { EmbeddedMovie } from '../lib/embed';
+import { hasProgram } from '../lib/programs';
 import { expect, test } from '../lib/test';
+
+test.skip(!hasProgram('ffmpeg'), 'needs ffmpeg');
 
 const LEFT = 440;
 const RIGHT = 1000;

@@ -1,6 +1,7 @@
 // Movies in a page with an <embed>, as sites have them: Reflashed takes its place. What the movie traces is kept.
 
 import type { Page } from '@playwright/test';
+import { waitForTurns } from './stage';
 import { expect } from './test';
 import type { TestServer } from './server';
 
@@ -83,11 +84,11 @@ export class EmbeddedMovie {
     await this.forget();
     await action();
     if (lines.length) {
-      await expect.poll(() => this.traced(), { timeout: 3000, message: does }).toEqual(lines);
+      await expect.poll(() => this.traced(), { message: does }).toEqual(lines);
     }
 
     // nothing more
-    await this.page.waitForTimeout(200);
+    await waitForTurns(this.page);
     expect(await this.traced(), does).toEqual(lines);
   }
 

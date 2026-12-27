@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fromRoot } from '../../scripts/paths';
+import { waitForTurns } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
 const STEPS = [
@@ -57,7 +58,7 @@ for (const [movie, language] of [
     server.page('/drag', page320x240(`/movies/${movie}.swf`));
     await page.goto(server.url('/drag'));
     await page.waitForFunction(() => window.traced.includes('ready'), null, { timeout: 45_000 });
-    await page.waitForTimeout(500);
+    await waitForTurns(page);
     await page.evaluate(() => {
       window.traced.length = 0;
     });
@@ -71,7 +72,8 @@ for (const [movie, language] of [
         await page.mouse.move(step[0], step[1]);
       }
 
-      await page.waitForTimeout(250);
+      // what a step makes the movie do, at once or in its next frame, comes before the step's name
+      await waitForTurns(page);
       const name = typeof step === 'string' ? step : step.join(' ');
       await page.evaluate((line) => window.traced.push(line), `# ${name}`);
     }

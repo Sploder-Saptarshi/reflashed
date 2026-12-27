@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test';
 import type { TestServer } from '../lib/server';
+import { waitForTurns } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
 const SCREEN = '1280x720';
@@ -31,12 +32,14 @@ async function open(page: Page, server: TestServer, attributes: string, flashvar
   await page.waitForFunction(() => window.said.length > 2, null, { timeout: 45_000 });
 }
 
-/** What the movie said since the last time, and who has the screen. */
-async function said(page: Page): Promise<string> {
-  await page.waitForTimeout(1500);
-  return page.evaluate(() =>
-    [...window.said.splice(0), document.fullscreenElement ? 'SCREEN' : 'PAGE'].join('; '),
-  );
+/** What the movie said since the last time, and who has the screen: this, and nothing after it. */
+async function expectSaid(page: Page, expected: string): Promise<void> {
+  const said = () =>
+    page.evaluate(() => [...window.said, document.fullscreenElement ? 'SCREEN' : 'PAGE'].join('; '));
+  await expect.poll(said).toBe(expected);
+  await waitForTurns(page);
+  expect(await said()).toBe(expected);
+  await page.evaluate(() => (window.said.length = 0));
 }
 
 const start = (allowed: boolean) =>
@@ -44,9 +47,9 @@ const start = (allowed: boolean) =>
 
 test('not without allowFullScreen', async ({ page, server }) => {
   await open(page, server, '', '');
-  expect(await said(page)).toBe(start(false));
+  await expectSaid(page, start(false));
   await page.mouse.click(100, 100);
-  expect(await said(page)).toBe('error #2152; PAGE');
+  await expectSaid(page, 'error #2152; PAGE');
 });
 
 const LEFT = 'resize 300x200; PAGE';
@@ -74,19 +77,19 @@ for (const { name, attributes, flashvars, entered, left = '' } of [
 ]) {
   test(name, async ({ page, server }) => {
     await open(page, server, attributes, flashvars);
-    expect(await said(page)).toBe(start(true));
+    await expectSaid(page, start(true));
 
     await page.mouse.click(100, 100);
-    expect(await said(page)).toBe(entered);
+    await expectSaid(page, entered);
     await page.keyboard.press('a');
-    expect(await said(page)).toBe('key 65; SCREEN');
+    await expectSaid(page, 'key 65; SCREEN');
     await page.mouse.click(100, 100);
-    expect(await said(page)).toBe(`${left}event false false normal; asked normal; ${LEFT}`);
+    await expectSaid(page, `${left}event false false normal; asked normal; ${LEFT}`);
 
     await page.mouse.click(100, 100);
-    expect(await said(page)).toBe(entered);
+    await expectSaid(page, entered);
     // as Escape does
     await page.evaluate(() => document.exitFullscreen());
-    expect(await said(page)).toBe(`${left}event false false normal; ${LEFT}`);
+    await expectSaid(page, `${left}event false false normal; ${LEFT}`);
   });
 }

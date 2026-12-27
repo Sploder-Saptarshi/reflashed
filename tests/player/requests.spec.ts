@@ -1,5 +1,5 @@
-// URLRequest over nettest.swf: methods, bodies, headers, status, progress, cookies, and a link that posts. The movie has
-// the server's port in it, and reports each result.
+// URLRequest over nettest.swf: methods, bodies, headers, status, progress, cookies, and a link that posts. The movie
+// reports each result to its server.
 
 import type { ServerResponse } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,12 +7,7 @@ import { readBody } from '../lib/server';
 import { openMovie } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
-const PORT = 18099;
 const MB = 1024 * 1024;
-
-test.use({ port: PORT });
-// one after the other: the port is the movie's
-test.describe.configure({ mode: 'default' });
 
 test('nettest.swf', async ({ page, server }) => {
   server.on('/echo', async (request, response) => {
@@ -84,8 +79,12 @@ for (const how of ['the movie closes it', 'the player stops']) {
       }
     }, how === 'the player stops');
 
-    // not before its answer has begun: it may be a score on its way
-    await sleep(500);
+    // not before its answer has begun: it may be a score on its way. What the browser was asked after that has been
+    // done once two requests of ours have gone to the server and back
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(async () => (await fetch('report?m=still')).text());
+    }
+
     expect(isOpen).toBe(true);
 
     answer!.writeHead(200).write('a part of it');

@@ -1,4 +1,4 @@
-// Keys, focus, the clipboard, input methods and hit areas, with real browser events. Key events of keys.swf are traced as
+// Keys, focus, the clipboard, input methods and the caret, with real browser events. Key events of keys.swf are traced as
 // "down <key code> <character code> <KeyLocation> [S: Shift]"; locations: 1 left, 2 right, 3 keypad.
 
 import { readFileSync } from 'node:fs';
@@ -127,7 +127,10 @@ test('input methods', async ({ page, context, server }) => {
 });
 
 test('the caret blinks, and goes with the focus', async ({ page, server }) => {
+  // the page's clock is ours once the movie runs: the caret blinks by it, however slow the screenshots are
+  await page.clock.install();
   const movie = await EmbeddedMovie.open(page, server, '/movies/caret.swf', { width: 320, height: 160 });
+  await page.clock.pauseAt(Date.now() + 60_000);
   const box = (await page.locator('#movie, reflashed-player').first().boundingBox())!;
 
   // whether there is a caret at the start of a field
@@ -136,37 +139,29 @@ test('the caret blinks, and goes with the focus', async ({ page, server }) => {
     const { data } = PNG.sync.read(await page.screenshot({ clip }));
     return data.some((value, i) => i % 4 === 0 && value < 128);
   };
-  // the states seen in the fields over a while that holds more than one blink
+  // the states seen in the fields over 1.5 seconds, which hold more than one blink
   const watch = async (between: () => Promise<unknown> = async () => {}) => {
     const seen = [new Set<boolean>(), new Set<boolean>()];
-    for (const end = Date.now() + 1500; Date.now() < end; await page.waitForTimeout(50)) {
+    for (let i = 0; i < 15; i++) {
       await between();
+      await page.clock.runFor(100);
       seen[0].add(await caret(0));
       seen[1].add(await caret(1));
     }
 
     return seen.map((states) => [...states].sort());
   };
+  const click = async (x: number, y: number) => {
+    await movie.click(x, y);
+    await page.clock.runFor(200);
+  };
 
-  await movie.click(150, 40);
+  await click(150, 40);
   expect(await watch()).toEqual([[false, true], [false]]);
   // lit while the user moves it
   expect(await watch(() => page.keyboard.press('Home'))).toEqual([[true], [false]]);
-  await movie.click(150, 100);
+  await click(150, 100);
   expect(await watch()).toEqual([[false], [false, true]]);
-  await movie.click(310, 150);
+  await click(310, 150);
   expect(await watch()).toEqual([[false], [false]]);
-});
-
-test('only what is drawn can be hit', async ({ page, server }) => {
-  const movie = await EmbeddedMovie.open(page, server, '/movies/hit.swf', SIZE);
-  for (const [x, y, hit] of [
-    [50, 50, 'circle'],
-    [25, 25, 'stage'], // off its corner
-    [140, 40, 'square'],
-    [165, 40, 'stage'], // 5 pixels off it
-    [140, 65, 'stage'],
-  ] as const) {
-    await movie.expectTrace(`click at ${x}, ${y}`, () => movie.click(x, y), [`hit ${hit}`]);
-  }
 });

@@ -21,6 +21,8 @@ function tick() {
     check(parseInt('42') == 42, 5);
     check(String.fromCharCode(65) == 'A', 6);
     check(_root.count == 1, 7);
+    check('a' + 'b' == 'ab', 8);
+    check(2 + 3 == 5 && !(2 + 3 == 6), 9);
     pass();
   }
 }

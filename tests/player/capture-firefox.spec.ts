@@ -137,6 +137,7 @@ test('microphone and camera of the Settings panel', async ({ server }) => {
       const before = await asked();
       await show('camera');
       await click(Button.ShowPreview);
+      // nothing to wait for: the time in which a preview that opened the camera again would have
       await driver.sleep(2000);
       expect(await asked()).toBe(before);
       await expectNote().toBe('');

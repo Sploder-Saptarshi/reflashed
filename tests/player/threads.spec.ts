@@ -21,7 +21,8 @@ async function pictures(page: Page, server: TestServer, wasm: string, seed: numb
   return page.evaluate(() => window.player!.log.filter((line) => /\b(bitmap|scene) \d+ /.test(line)));
 }
 
-for (const seed of [1, 2, 3, 4]) {
+// two seeds take every filter and operation of the movie; one has an opaque second picture, one a transparent one
+for (const seed of [1, 2]) {
   test(`the same pixels, seed ${seed}`, async ({ page, server }) => {
     const one = await pictures(page, server, 'assets/reflashed.wasm', seed);
     expect(one).toHaveLength(84);

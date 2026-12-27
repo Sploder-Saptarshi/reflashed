@@ -101,11 +101,11 @@ export function installSoundSpy(): void {
   };
 }
 
-/** The page of the sound tests: tone.swf, a sound without end. With #tell it logs a report every 1.5 seconds. */
+/** The page of the sound tests: tone.swf, a sound without end. With #tell it logs a report every half second. */
 export const SOUND_PAGE = `<!DOCTYPE html>
 <script>
   (${installSoundSpy})();
-  if (location.hash === '#tell') setInterval(() => console.log('sound ' + JSON.stringify(soundSpy.report())), 1500);
+  if (location.hash === '#tell') setInterval(() => console.log('sound ' + JSON.stringify(soundSpy.report())), 500);
 </script>
 <script src="/reflashed.js"></script>
 <body>

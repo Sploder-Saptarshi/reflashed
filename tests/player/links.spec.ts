@@ -7,6 +7,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { fromRoot } from '../../scripts/paths';
 import { chromiumWith } from '../lib/browser';
 import { readBody, sendFile, type TestServer } from '../lib/server';
+import { waitForTurns } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
 test.use({ launchOptions: chromiumWith('--disable-popup-blocking') });
@@ -158,7 +159,9 @@ for (const [name, otherSite, expected] of [
     const flashvars = `go=${encodeURIComponent('_self|javascript:void(window.fromMovie=42)')}`;
     await openPage(page, server, { otherSite, flashvars });
     await expect.poll(() => server.reports.length, { timeout: 45_000 }).toBeGreaterThan(0);
-    await page.waitForTimeout(400);
-    expect(await page.evaluate(() => (window as { fromMovie?: number }).fromMovie ?? null)).toBe(expected);
+    // the movie reports before it asks for the address, and the browser runs a javascript: address as a task of its own
+    await waitForTurns(page);
+    const fromMovie = () => page.evaluate(() => (window as { fromMovie?: number }).fromMovie ?? null);
+    await expect.poll(fromMovie).toBe(expected);
   });
 }

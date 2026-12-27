@@ -47,6 +47,18 @@ export async function waitForFrames(page: Page, frames = 10, timeout = 60_000): 
   });
 }
 
+/**
+ * Until the page's players have had `turns` more turns, one an animation frame: input given before has then reached the
+ * movie, and a movie of 12 frames a second or more has played a frame.
+ */
+export function waitForTurns(page: Page, turns = 10): Promise<void> {
+  return page.evaluate(async (turns) => {
+    for (let i = 0; i < turns; i++) {
+      await new Promise(requestAnimationFrame);
+    }
+  }, turns);
+}
+
 /** The player, and the colour of its canvas at a point from the top left. */
 export function stageState(page: Page, x = 160, y = 120): Promise<StageState> {
   return page.evaluate(

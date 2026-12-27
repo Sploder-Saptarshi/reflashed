@@ -1,25 +1,15 @@
-// tests/movies/avm1/t_*.swf: single instructions of ActionScript 1. Each movie goes to its red frame, and to its green one when
-// the condition holds (which it does not in t_false).
+// tests/movies/avm1/t_false.swf: ActionScript 1's `if` with a condition that does not hold. The movie goes to its red
+// frame, and would go on to its green one if the condition held. (The as2 movies of the corpus show what does hold: they
+// would pass just as well if every condition failed.)
 
 import { actions, backgroundColour, box, change, movie, place, showFrame } from '../../lib/swf/writer';
 
-const conditions = {
-  t_true: 'true',
-  t_false: '!true',
-  t_eq: '5 == 5',
-  t_add: '2 + 3 == 5',
-  t_var: 'x == 5',
-  t_lt: '2 < 3',
-  t_str: "'a' + 'b' == 'ab'",
-};
-
-const movieOf = (condition: string) =>
-  movie({ version: 6 }, [
+export const avm1Movies = {
+  t_false: movie({ version: 6 }, [
     backgroundColour(0x336699),
     actions(`
-      x = 5;
       gotoAndStop(2);
-      if (${condition}) {
+      if (!true) {
         gotoAndStop(3);
       }
       stop();
@@ -31,8 +21,5 @@ const movieOf = (condition: string) =>
     box(2, 320, 240, 0x00cc00),
     change(1, { id: 2 }),
     showFrame,
-  ]);
-
-export const avm1Movies = Object.fromEntries(
-  Object.entries(conditions).map(([name, condition]) => [name, movieOf(condition)]),
-);
+  ]),
+};

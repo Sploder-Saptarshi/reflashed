@@ -1,6 +1,6 @@
 // movie: swf=11 size=320:240 fps=30
 // movie: name=navget swf=11 size=320:240 fps=30 defs=navget
-// URLRequest networking test (needs the node test server: tests/player/requests.spec.ts, port 18099). Reports
+// URLRequest networking test (needs the server of tests/player/requests.spec.ts). Reports
 // with trace(): "NETTEST <name> PASS|FAIL ..." and finally "NETTEST DONE <pass>/<total>".
 import flash.net.*;
 import flash.events.*;
@@ -14,7 +14,8 @@ class Main extends flash.display.Sprite {
     l.load(new URLRequest(B + "report?m=" + StringTools.urlEncode(m)));
   }
 
-  static var B = "http://localhost:18099/";
+  // the server the movie came from
+  static var B = "/";
 
   var pass = 0;
   var total = 0;

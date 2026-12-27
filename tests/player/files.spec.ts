@@ -54,24 +54,24 @@ test('open, save, download and upload', async ({ page, server }, testInfo) => {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('open')]);
     expect(await chooser.element().getAttribute('accept')).toBe('.txt,.md,.png');
     await chooser.setFiles(note);
-    await movie.waitForTrace('data');
-    expect(await movie.traced()).toEqual([
-      'true',
-      'twice: 2041',
-      'select',
-      'note.txt 200000 .txt 1600000000000',
-      'open',
-      'open',
-      'complete',
-      'data 200000: hello 9',
-    ]);
+    await expect
+      .poll(() => movie.traced())
+      .toEqual([
+        'true',
+        'twice: 2041',
+        'select',
+        'note.txt 200000 .txt 1600000000000',
+        'open',
+        'open',
+        'complete',
+        'data 200000: hello 9',
+      ]);
   });
 
   await test.step('save', async () => {
     await movie.forget();
     const [download] = await Promise.all([page.waitForEvent('download'), press('save')]);
-    await movie.waitForTrace('complete');
-    expect(await movie.traced()).toEqual(['select', 'game.sav', 'open', 'complete', 'game.sav']);
+    await expect.poll(() => movie.traced()).toEqual(['select', 'game.sav', 'open', 'complete', 'game.sav']);
 
     expect(download.suggestedFilename()).toBe('game.sav');
     const saved = readFileSync(await download.path());
@@ -82,23 +82,20 @@ test('open, save, download and upload', async ({ page, server }, testInfo) => {
     await movie.forget();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('cancel')]);
     await chooser.element().dispatchEvent('cancel');
-    await movie.waitForTrace('cancel');
-    expect(await movie.traced()).toEqual(['cancel']);
+    await expect.poll(() => movie.traced()).toEqual(['cancel']);
   });
 
   await test.step('several files', async () => {
     await movie.forget();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('openMany')]);
     await chooser.setFiles([note, picture]);
-    await movie.waitForTrace('note');
-    expect(await movie.traced()).toEqual(['select', 'note.txt 200000, b.png 3']);
+    await expect.poll(() => movie.traced()).toEqual(['select', 'note.txt 200000, b.png 3']);
   });
 
   await test.step('download', async () => {
     await movie.forget();
     const [download] = await Promise.all([page.waitForEvent('download'), press('download')]);
-    await movie.waitForTrace('complete');
-    expect(await movie.traced()).toEqual(['select', 'open', 'complete']);
+    await expect.poll(() => movie.traced()).toEqual(['select', 'open', 'complete']);
     expect(download.suggestedFilename()).toBe('got.txt');
     expect(readFileSync(await download.path(), 'latin1')).toBe('from the server');
   });
@@ -106,8 +103,7 @@ test('open, save, download and upload', async ({ page, server }, testInfo) => {
   await test.step('upload', async () => {
     await movie.forget();
     await press('upload');
-    await movie.waitForTrace('uploadCompleteData');
-    expect(await movie.traced()).toEqual(['open', 'complete', 'uploadCompleteData thanks']);
+    await expect.poll(() => movie.traced()).toEqual(['open', 'complete', 'uploadCompleteData thanks']);
 
     expect(uploaded!.type).toMatch(/^multipart\/form-data; boundary=/);
     expect(uploaded!.body).toMatch(/name="Filename"\r\n\r\nnote\.txt/);

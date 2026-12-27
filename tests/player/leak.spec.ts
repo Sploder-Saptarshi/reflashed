@@ -1,9 +1,16 @@
-// After destroy() nothing may keep a player: its memory is 128 MB or more. Starting and stopping leave nothing running.
+// After destroy() nothing may keep a player: its memory is 128 MB or more. Starting and stopping leave nothing running,
+// and what a movie lets go of is given back.
 
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { AUTOPLAY, chromiumWith } from '../lib/browser';
-import { openMovie, waitForFrames } from '../lib/stage';
+import { openMovie, stageState, waitForFrames } from '../lib/stage';
 import { expect, test } from '../lib/test';
+
+declare global {
+  interface Window {
+    compiledSince: number;
+  }
+}
 
 test.use({ launchOptions: chromiumWith(AUTOPLAY, '--js-flags=--expose-gc') });
 
@@ -27,11 +34,11 @@ for (const movie of ['as3', 'click', 'cursor', 'capture']) {
 
       for (let i = 0; i < 3; i++) {
         await element.load(url);
-        while (element.state !== 'running') {
+        // long enough for what the movie starts with its first frames
+        while (element.state !== 'running' || element.instance!.player.frames < 30) {
           await sleep(50);
         }
 
-        await sleep(1200);
         hosts.push(new WeakRef(element.instance!.player.host));
         element.destroy();
       }
@@ -76,34 +83,53 @@ test('pause() and resume() within a frame leave one frame loop', async ({ page, 
       player.resume!();
     }
 
+    // one turn of the loop for each of the browser's frames; two loops would make twice as many
     await nextFrame();
     const before = player.frames!;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 40; i++) {
       await nextFrame();
     }
 
     return player.frames! - before;
   });
-  expect(frames).toBeGreaterThan(10);
-  expect(frames).toBeLessThanOrEqual(22);
+  expect(frames).toBeGreaterThan(20);
+  expect(frames).toBeLessThan(60);
 });
 
 test('stop() ends the timer that merges the modules of the JIT', async ({ page, server }) => {
+  // the page's clock is ours, so that the timer, a second long, cannot go off before stop()
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
   await openMovie(page, server, '/movies/as3.swf');
-  await waitForFrames(page, 2);
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(16);
+      return page.evaluate(() => window.player?.frames ?? 0);
+    })
+    .toBeGreaterThan(2);
 
-  const compiled = await page.evaluate(async () => {
-    let count = 0;
-    const compile = WebAssembly.compile;
+  await page.evaluate(() => {
+    const { compile } = WebAssembly;
     window.player!.stop!();
+    window.compiledSince = 0;
     WebAssembly.compile = (bytes) => {
-      count++;
+      window.compiledSince++;
       return compile(bytes);
     };
-
-    // longer than the JIT waits to be idle, twice
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    return count;
   });
-  expect(compiled).toBe(0);
+  await page.clock.runFor(10_000);
+  expect(await page.evaluate(() => window.compiledSince)).toBe(0);
+});
+
+test('a movie that lets go of megabytes in every frame goes on in the memory it has', async ({
+  page,
+  server,
+}) => {
+  // memchurn.swf makes and drops some 10 MB a frame, and turns green after 120 frames
+  await openMovie(page, server, '/movies/memchurn.swf');
+  await expect
+    .poll(async () => (await stageState(page)).pixel, { timeout: 60_000 })
+    .toEqual([34, 170, 34, 255]);
+  const bytes = await page.evaluate(() => window.player!.exports!.memory.buffer.byteLength);
+  expect(bytes / 2 ** 20, 'MB').toBeLessThanOrEqual(256);
 });

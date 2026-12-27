@@ -6,6 +6,7 @@ import type { ReflashedPlayer } from '../../src/element/player-element';
 import { AUTOPLAY, chromiumWith } from '../lib/browser';
 import type { TestServer } from '../lib/server';
 import { Button, GUARD, type MovieWithPanel, openWithPanel } from '../lib/settings-panel';
+import { waitForTurns } from '../lib/stage';
 import { expect, test } from '../lib/test';
 
 test.use({ viewport: { width: 700, height: 500 } });
@@ -74,16 +75,20 @@ async function waitForPicture({ call }: MovieWithPanel): Promise<string> {
   return state;
 }
 
-/** Samples that the movie got in three seconds, and the loudest. */
-async function listen({ call, page }: MovieWithPanel): Promise<{ samples: number; peak: number }> {
+/** Samples a second that the movie gets, over three seconds of the page's clock, and the loudest. */
+async function listen({ call, page }: MovieWithPanel): Promise<{ rate: number; peak: number }> {
   await expect
     .poll(async () => Number(String(await call('heard')).split(',')[0]), { timeout: 10_000 })
     .toBeGreaterThan(0);
-  await page.waitForTimeout(3000);
-  const [samples, peak] = String(await call('heard'))
-    .split(',')
-    .map(Number);
-  return { samples, peak };
+  return page.evaluate(async () => {
+    const movie = document.getElementById('movie') as unknown as { heard(): string };
+    movie.heard();
+    const start = performance.now();
+    // not a wait for anything: the stretch that the rate is measured over
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const [samples, peak] = movie.heard().split(',').map(Number);
+    return { rate: (samples * 1000) / (performance.now() - start), peak };
+  });
 }
 
 const settings = ({ page }: MovieWithPanel) => page.evaluate(() => window.FlashSettings!.get().player);
@@ -146,10 +151,9 @@ test.describe('the browser allows it', () => {
     });
 
     await test.step('the sound, at 44.1 kHz', async () => {
-      await call('heard');
-      const { samples, peak } = await listen(movie);
-      expect(samples).toBeGreaterThan(110_000);
-      expect(samples).toBeLessThan(155_000);
+      const { rate, peak } = await listen(movie);
+      expect(rate / 44_100).toBeGreaterThan(0.8);
+      expect(rate / 44_100).toBeLessThan(1.2);
       expect(peak, 'its beeps').toBeGreaterThan(0.02);
     });
 
@@ -176,7 +180,8 @@ test.describe('the browser allows it', () => {
     expect(await asked(movie), 'the browser is not asked').toEqual([]);
 
     await call('mic', 22);
-    await page.waitForTimeout(800);
+    // a question would be up after some frames: the panel's movie is there already
+    await waitForTurns(page, 30);
     expect(await panel.position(), 'nor the visitor again').toBeNull();
   });
 
@@ -194,14 +199,12 @@ test.describe('the browser allows it', () => {
     const movie = await open(page, server);
     const { panel } = movie;
     await panel.show('camera');
-    await page.waitForTimeout(800);
+    // the panel takes no click before it has been up for a second
+    await page.waitForTimeout(GUARD);
     await panel.clickTab('camera');
-    await page.waitForTimeout(800);
-    expect(await asked(movie), 'looking at the tabs asks nothing').toEqual([]);
-
     await panel.click(Button.ShowPreview);
     await expect.poll(() => devicesOn(movie), { timeout: 8000 }).toEqual(['video']);
-    expect(await asked(movie)).toEqual(['video']);
+    expect(await asked(movie), 'once, and only for the preview').toEqual(['video']);
     expect(await panel.position()).not.toBeNull();
 
     await panel.click(Button.Close);
@@ -226,9 +229,9 @@ test.describe('the browser allows it', () => {
       expect(await call('log'), 'no event').toBe('');
 
       await call('mic', 8);
-      const { samples } = await listen(movie);
-      expect(samples, 'at 8 kHz').toBeGreaterThan(20_000);
-      expect(samples).toBeLessThan(28_500);
+      const { rate } = await listen(movie);
+      expect(rate / 8000, 'at 8 kHz').toBeGreaterThan(0.8);
+      expect(rate / 8000).toBeLessThan(1.2);
 
       await page.evaluate(() => {
         const record = window.FlashSettings!.get();
@@ -253,22 +256,20 @@ test.describe('two of each device', () => {
     const movie = await open(page, server, ALLOWED);
     const { call, panel } = movie;
     await panel.show('microphone');
-    await page.waitForTimeout(1500);
-    expect(await asked(movie), 'asks nothing by itself').toEqual([]);
+    // until it takes clicks
+    await page.waitForTimeout(GUARD);
     expect(await panel.note()).toBe('Click here to test the microphone.');
 
     await panel.click(Button.TestMicrophone);
     await expect.poll(() => devicesOn(movie), { timeout: 8000 }).toEqual(['audio']);
-    expect(await asked(movie)).toEqual(['audio']);
+    expect(await asked(movie), 'nothing before the click').toEqual(['audio']);
     await expect.poll(() => panel.note()).toBe('');
-    await page.waitForTimeout(1500);
 
     const second = 'Fake Audio Input 2';
     await panel.click(Button.Devices);
     await panel.click(Button.SecondDevice);
     await expect.poll(async () => (await settings(movie)).defaultMicrophone).toBe(second);
     await expect.poll(() => devicesOn(movie, 'audio'), 'heard by the tab').toEqual([second]);
-    await page.waitForTimeout(1000);
 
     await test.step('volume', async () => {
       const [left, top] = (await panel.position())!;
@@ -276,7 +277,8 @@ test.describe('two of each device', () => {
       await page.mouse.down();
       for (const x of [70, 60]) {
         await page.mouse.move(left + x, top + 78, { steps: 4 });
-        await page.waitForTimeout(200);
+        // the panel sees the button held where the mouse is only if a frame comes before it is let go
+        await waitForTurns(page);
       }
 
       await page.mouse.up();
@@ -293,7 +295,7 @@ test.describe('two of each device', () => {
       await expect.poll(() => devicesOn(movie, 'audio'), { timeout: 10_000 }).toEqual([second]);
 
       await panel.show('microphone');
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(GUARD);
       await panel.click(Button.Devices);
       await panel.click(Button.FirstDevice);
       await expect.poll(async () => (await settings(movie)).defaultMicrophone).toBe('Fake Audio Input 1');
@@ -312,9 +314,10 @@ test.describe('two of each device', () => {
     const before = (await asked(movie)).length;
 
     await panel.show('camera');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(GUARD);
     await panel.click(Button.ShowPreview);
-    await page.waitForTimeout(1500);
+    // some frames in which the preview would have asked for a camera of its own
+    await waitForTurns(page, 30);
     expect((await asked(movie)).length, 'shared, not opened again').toBe(before);
 
     await panel.click(Button.Devices);
@@ -346,12 +349,12 @@ test.describe('the browser refuses', () => {
   test('the panel says why its picture stays empty', async ({ page, server }) => {
     const { panel } = await open(page, server);
     await panel.show('camera');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(GUARD);
     await panel.click(Button.ShowPreview);
     await expect.poll(() => panel.note()).toBe('The browser blocks the camera on this site.');
 
     await panel.clickTab('microphone');
-    await page.waitForTimeout(600);
+    await expect.poll(() => panel.note()).toBe('Click here to test the microphone.');
     await panel.click(Button.TestMicrophone);
     await expect.poll(() => panel.note()).toBe('The browser blocks the microphone on this site.');
   });

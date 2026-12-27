@@ -1,6 +1,6 @@
 // movie: swf=25 size=400:300 fps=30
-// Publishes the camera and microphone to rtmp://localhost:19350/live/test<codec>; FlashVars codec: nelly,
-// speex, h264, main (H.264 main profile).
+// Publishes the camera and microphone to <server>/test<codec>; FlashVars server: rtmp://<host>:<port>/live, codec:
+// nelly, speex, h264, main (H.264 main profile).
 import flash.media.*;
 import flash.net.*;
 import flash.events.*;
@@ -48,6 +48,6 @@ class Main {
           + ns.info.toString().substr(0, 400)));
       t.start();
     });
-    nc.connect("rtmp://localhost:19350/live");
+    nc.connect(flash.Lib.current.loaderInfo.parameters.server);
   }
 }

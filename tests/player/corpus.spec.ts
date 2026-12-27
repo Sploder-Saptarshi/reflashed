@@ -37,7 +37,9 @@ for (const [compiler, options] of [
           .toMatch(/^(?!no verdict yet)/);
 
         const { error, pixel } = await stageState(page);
-        expect(error ?? verdict(pixel!)).toBe('passed');
+        // the player's log has what the movie said about the check
+        const log = await page.evaluate(() => window.player!.log.slice(-20).join('\n'));
+        expect(error ?? verdict(pixel!), log).toBe('passed');
       });
     }
   });

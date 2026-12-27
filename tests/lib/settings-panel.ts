@@ -2,6 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { expect } from './test';
+import { waitForTurns } from './stage';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import type { TestServer } from './server';
 
@@ -41,7 +42,7 @@ export const TABS = {
   camera: { x: 127, panel: 3 },
 } as const;
 
-/** Its buttons only work once the panel has seen itself for a second: a guard against click-jacking. */
+/** Its buttons only work once the panel has seen itself for a second, a guard against click-jacking: waited out. */
 export const GUARD = 1300;
 
 export interface MovieWithPanel {
@@ -126,7 +127,8 @@ export class SettingsPanel {
   async click([x, y]: Point): Promise<void> {
     const [left, top] = (await this.position())!;
     await this.page.mouse.click(left + x, top + y, { delay: 60 });
-    await this.page.waitForTimeout(350);
+    // the panel's movie acts on a click in its own frames
+    await waitForTurns(this.page, 20);
   }
 
   async clickTab(tab: keyof typeof TABS): Promise<void> {
