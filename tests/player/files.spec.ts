@@ -1,6 +1,10 @@
 // File dialogs, with the browser's own file picker. files.swf has a row of six buttons, 50 pixels wide each.
+// And the files a movie keeps between visits.
 
 import { readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import type { HostContext } from '../../src/player/host/context';
+import type { Files } from '../../src/player/host/files/app-bundle';
+import { createStorage } from '../../src/player/host/files/storage';
 import { EmbeddedMovie } from '../lib/embed';
 import { readBody } from '../lib/server';
 import { expect, test } from '../lib/test';
@@ -114,4 +118,30 @@ test('open, save, download and upload', async ({ page, server }, testInfo) => {
     expect(uploaded!.body).toMatch(/name="Filedata"; filename="note\.txt"/);
     expect(uploaded!.body.includes(contents.toString('latin1'))).toBe(true);
   });
+});
+
+test('a damaged entry of the store loses only itself', () => {
+  const kept = new Map([
+    ['reflashed:so:/Documents/#SharedObjects/a.sol', 'YQ=='],
+    ['reflashed:so:/Documents/#SharedObjects/bad.sol', 'not base64!'],
+    ['reflashed:so:/Documents/#SharedObjects/b.sol', 'Yg=='],
+  ]);
+  const added: string[] = [];
+  const logged: string[] = [];
+  const store = {
+    get length() {
+      return kept.size;
+    },
+    key: (i: number) => [...kept.keys()][i] ?? null,
+    getItem: (key: string) => kept.get(key) ?? null,
+    removeItem: (key: string) => void kept.delete(key),
+  };
+  const context = { options: { store, storeKey: 'movie' }, log: (text: string) => logged.push(text) };
+  const files = { setOnChange: () => {}, add: (path: string) => added.push(path.split('/').pop()!) };
+
+  createStorage(context as unknown as HostContext, files as unknown as Files).restore();
+
+  expect(added).toEqual(['a.sol', 'b.sol']);
+  expect(logged).toEqual([expect.stringContaining('bad.sol')]);
+  expect(kept.size).toBe(3);
 });

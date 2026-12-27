@@ -87,7 +87,11 @@ export function createStorage(context: HostContext, files: Files) {
         const path = prefix && key.slice(prefix.length);
 
         if (path && keyOf(path) === key) {
-          files.add(HOME + path, fromBase64(store.getItem(key)!));
+          try {
+            files.add(HOME + path, fromBase64(store.getItem(key)!));
+          } catch (e) {
+            log(`[store] ${key}: ${errorMessage(e)}`); // the movie runs without this one, which stays in the store
+          }
         }
       }
     } catch (e) {

@@ -143,7 +143,7 @@ export function createThreads(context: HostContext) {
       // what the workers asked of the main thread
       if (!context.closed && !isMainRunning && memory.exports.fw_next_timer() <= context.now) {
         runMainTimers().catch((e) => {
-          failure = e;
+          failure ??= e;
         });
       }
     } finally {

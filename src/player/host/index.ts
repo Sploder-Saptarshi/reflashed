@@ -57,6 +57,7 @@ export function createHost(options: HostOptions) {
   const externalInterface = createExternalInterface(context);
   const helpers = createHelpers(context);
   const jit = createJit(context);
+  const http = createHttp(context);
   const audio = createAudio(context, stats);
   const videoDecoder = createVideoDecoder(context);
   const videoEncoder = createVideoEncoder(context);
@@ -79,7 +80,7 @@ export function createHost(options: HostOptions) {
       createTimeZone(context),
       createImages(context),
       createText(context),
-      createHttp(context),
+      http,
       createLocalConnection(context),
       { imports: graphics },
       threads,
@@ -253,6 +254,8 @@ export function createHost(options: HostOptions) {
       sockets,
       videoDecoder,
       videoEncoder,
+      jit,
+      http,
     ]) {
       part.close();
     }

@@ -109,6 +109,11 @@ so a page that loads many movies stays under the browser's live-context limit); 
 open Settings panel. Checked: five picks in a row (dojo, rainbow, hover, st3dtri60 twice) and three picks 400 ms apart:
 one player each time, the last one running.
 
+**A request that is closed** (URLLoader.close, a stream's seek, the player's stop) has its download cancelled, but only
+once the answer has begun; until then the fetch goes on and the answer is left unread. The page cannot tell whether the
+server has the request yet, and movies send a score and close. So no AbortController. The same release as stop()'s runs
+when a player fails to start: nothing else would ever close its host or drop its WebGL context.
+
 ## File dialogs
 
 **File dialogs** (platform/page/file_dialogs.c, file_system.c). iOS has none. FileReference's browse, load, save,

@@ -214,6 +214,20 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
   });
   player.host = host;
 
+  /**
+   * Lets go of what a player holds, on stop() and when it fails to start. The WebGL context goes at once: a page that
+   * loads movie after movie stays under the browser's limit. The rest is freed when nothing refers to the player any
+   * more.
+   */
+  const release = () => {
+    player.running = false;
+    player.stopped = true;
+    FlashSettings.closeFor(player);
+    cleanup.run();
+    host.close();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+
   // ---- input
 
   /** The Settings panel is up, and this is not its own movie: it is beside the canvas, in an element's shadow root too. */
@@ -276,27 +290,34 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
 
   // ---- the start
 
-  const swf = options.swf instanceof Uint8Array ? options.swf : new Uint8Array(options.swf!);
-  // while the player compiles
-  const prepared = Promise.all([host.captureReady(), host.prepareFor(swf)]);
-  const { wasm } = options;
-  const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
-  const instance = await host.instantiate(module);
-  player.exports = instance.exports as FlashPlayer['exports'];
-  if (options.glLog) {
-    host.stats().log = [];
-  }
+  try {
+    const swf = options.swf instanceof Uint8Array ? options.swf : new Uint8Array(options.swf!);
+    // while the player compiles
+    const prepared = Promise.all([host.captureReady(), host.prepareFor(swf)]);
+    // it is awaited below, unless something fails first
+    prepared.catch(() => {});
+    const { wasm } = options;
+    const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
+    const instance = await host.instantiate(module);
+    player.exports = instance.exports as FlashPlayer['exports'];
+    if (options.glLog) {
+      host.stats().log = [];
+    }
 
-  host.load(swfName, swf);
-  if (swfAgain) {
-    options.swf = null;
-  }
+    host.load(swfName, swf);
+    if (swfAgain) {
+      options.swf = null;
+    }
 
-  await prepared;
-  log('main -> ' + host.boot());
-  player.ready = true;
-  if (options.volume !== undefined) {
-    host.setVolume(options.volume);
+    await prepared;
+    log('main -> ' + host.boot());
+    player.ready = true;
+    if (options.volume !== undefined) {
+      host.setVolume(options.volume);
+    }
+  } catch (e) {
+    release();
+    throw e;
   }
 
   // ---- its frames
@@ -374,19 +395,11 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
     }
   };
 
-  // For good. The WebGL context goes at once: a page that loads movie after movie stays under the browser's limit. The
-  // rest is freed when nothing refers to the player any more.
+  // for good
   player.stop = () => {
-    if (player.stopped) {
-      return;
+    if (!player.stopped) {
+      release();
     }
-
-    player.running = false;
-    player.stopped = true;
-    FlashSettings.closeFor(player);
-    cleanup.run();
-    host.close();
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
   };
 
   frameLoop.start();

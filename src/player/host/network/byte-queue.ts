@@ -6,13 +6,12 @@ export class ByteQueue {
   private chunks: Uint8Array[] = [];
 
   /** Bytes waiting. */
-  get length(): number {
-    return this.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-  }
+  length = 0;
 
   push(chunk: Uint8Array): void {
     if (chunk.length) {
       this.chunks.push(chunk);
+      this.length += chunk.length;
     }
   }
 
@@ -32,6 +31,7 @@ export class ByteQueue {
       }
     }
 
+    this.length -= moved;
     return moved;
   }
 }

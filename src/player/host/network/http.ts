@@ -20,6 +20,9 @@ interface Exchange {
   /** Content-Length; -1: not said. */
   length: number;
   error: number;
+  isClosed: boolean;
+  /** Of the answer's body, once it comes. */
+  reader?: ReadableStreamDefaultReader<Uint8Array>;
 }
 
 /** Headers for fetch() from "Name: value" lines. X-FW- ones are the player's notes to us. */
@@ -67,6 +70,15 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
     }
   };
 
+  /**
+   * Stops the download of an answer. A request without one yet is left to go on until it has one: the server may not
+   * have it yet, and a movie sends a score and closes. Its answer is then not read.
+   */
+  const close = (exchange: Exchange) => {
+    exchange.isClosed = true;
+    exchange.reader?.cancel().catch(() => {}); // it has failed already
+  };
+
   const run = async (exchange: Exchange, init: RequestInit & { headers: Record<string, string> }) => {
     const url = options.rewriteUrl ? options.rewriteUrl(exchange.url) : exchange.url;
     const isCrossSite = new URL(url, location.href).origin !== location.origin;
@@ -80,6 +92,11 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
     }
 
     const response = await request(url, init, isCrossSite);
+    if (exchange.isClosed) {
+      await response.body?.cancel();
+      return;
+    }
+
     exchange.status = response.status;
     if (!options.rewriteUrl) {
       exchange.url = response.url || exchange.url;
@@ -90,6 +107,7 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
     exchange.state = State.HasHeaders;
 
     const reader = response.body?.getReader();
+    exchange.reader = reader;
     for (let part = await reader?.read(); part && !part.done; part = await reader!.read()) {
       exchange.body.push(part.value);
     }
@@ -118,6 +136,7 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
         body: new ByteQueue(),
         length: -1,
         error: 0,
+        isClosed: false,
       };
 
       exchanges.set(id, exchange);
@@ -164,9 +183,20 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
     },
 
     host_http_close: (id: number) => {
+      const exchange = exchanges.get(id);
+      if (exchange) {
+        close(exchange);
+      }
+
       exchanges.delete(id);
     },
   };
 
-  return { imports };
+  return {
+    imports,
+    close: () => {
+      exchanges.forEach(close);
+      exchanges.clear();
+    },
+  };
 }

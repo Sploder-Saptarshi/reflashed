@@ -57,9 +57,18 @@ export function createFrameLoop(
     }
   };
 
-  const nextFrame = () => requestAnimationFrame(showFrame);
+  let isAsked = false;
+
+  /** One at a time: resume() right after pause() finds a frame still asked for, and must not start a second loop. */
+  const nextFrame = () => {
+    if (!isAsked) {
+      isAsked = true;
+      requestAnimationFrame(showFrame);
+    }
+  };
 
   const showFrame = () => {
+    isAsked = false;
     if (!isRunning()) {
       return;
     }

@@ -24,8 +24,8 @@ const IDLE_MS = 1000;
 const TABLE_STEP = 1024;
 
 export function createJit({ memory, options, log }: HostContext) {
-  /** n: methods compiled; modules: how many there are of them now. */
-  let added = 0; // methods so far
+  /** Methods so far. */
+  let added = 0;
   let batch: { index: number; bytes: Uint8Array<ArrayBuffer> }[] = [];
   let batchBytes = 0;
 
@@ -65,6 +65,7 @@ export function createJit({ memory, options, log }: HostContext) {
       if (shapes.size >= SHAPES) {
         shapes.clear();
       }
+
       module = compileModule(bytes);
       shapes.set(key, module);
     }
@@ -181,5 +182,5 @@ export function createJit({ memory, options, log }: HostContext) {
     },
   };
 
-  return { imports };
+  return { imports, close: () => clearTimeout(timer) };
 }
