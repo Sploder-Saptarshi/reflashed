@@ -113,7 +113,8 @@ An `<object>` or `<embed>` keeps its `id` and `name`, and has the methods of the
 `TGetProperty`, `TGetPropertyAsNumber`, `TGotoFrame`, `TGotoLabel`, `TPlay`, `TSetProperty`, `TStopPlay`
 
 `GetVariable` and `SetVariable` reach ActionScript 1 and 2 variables, as in Flash; use ExternalInterface for
-ActionScript 3. `fscommand` calls `<id>_DoFSCommand(command, args)`.
+ActionScript 3. A call before the movie is there is lost, as with the plug-in: wait until `PercentLoaded()` is 100.
+`fscommand` calls `<id>_DoFSCommand(command, args)`.
 
 ## Global Settings
 

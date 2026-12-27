@@ -167,7 +167,10 @@ are set before the movie's first frame. A page's bgcolor has a higher priority t
   hand to compare.
 
 **The plug-in's JavaScript methods** (GetVariable, SetVariable, TGotoLabel, ...) go through `reflashed_page_call`.
-Volume was never connected: it is a master gain now. docs/API.md describes the configuration.
+Volume was never connected: it is a master gain now. docs/API.md describes the configuration. The engine runs for some
+frames before it has a main movie, and a call then does nothing. PercentLoaded said 100 already in that time, so a page
+that waited for it, as pages did for the plug-in, could still lose its call (a LoadMovie test that failed now and then
+was this).
 
 ## Cross-site loads; hidden helper movies
 

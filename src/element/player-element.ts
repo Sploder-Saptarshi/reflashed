@@ -404,10 +404,6 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   // ---- calls into the movie
 
-  protected get _hasMovie() {
-    return !!this.instance;
-  }
-
   protected _call(op: number, args?: PageCall) {
     const player = this.instance?.player;
     if (!player || player.stopped) {

@@ -107,9 +107,21 @@ test('Zoom', async ({ page }) => {
 
 test('LoadMovie, and methods on its level', async ({ page }) => {
   await addPlayer(page, MOVIE);
-  await call(page, 'LoadMovie', 1, MOVIE);
+  // a page that calls as soon as the movie says that it is loaded: a call before that would be lost
+  await page.evaluate(async (swf) => {
+    while (window.movie.PercentLoaded() < 100) {
+      await new Promise((done) => setTimeout(done));
+    }
+
+    window.movie.LoadMovie(1, swf);
+  }, MOVIE);
   await expectVariable(page, '_level1.score').toBe('5');
   expect(await call(page, 'TCurrentFrame', '_level1')).toBe(0);
+});
+
+test('PercentLoaded says 100 for an ActionScript 3 movie too', async ({ page }) => {
+  await addPlayer(page, '/movies/hover.swf');
+  await expect.poll(() => call(page, 'PercentLoaded')).toBe(100);
 });
 
 test('base', async ({ page }) => {

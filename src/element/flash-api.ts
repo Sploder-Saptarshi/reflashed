@@ -31,8 +31,6 @@ const Op = {
 export abstract class FlashPluginElement extends HTMLElement {
   /** Calls the running movie; undefined (or null for a text) without one. */
   protected abstract _call(op: number, args?: PageCall): unknown;
-  /** Whether a movie is there. */
-  protected abstract get _hasMovie(): boolean;
   /** The size where the page gives none. */
   protected abstract get _defaultSize(): { width: number; height: number };
   /** The movie's address. */
@@ -123,8 +121,9 @@ export abstract class FlashPluginElement extends HTMLElement {
     this._call(Op.Pan, { n: mode, v: [x, y] });
   }
 
+  /** 100 once the movie takes calls: pages wait for that, since what they call before is lost, as with the plug-in. */
   PercentLoaded() {
-    return this._hasMovie ? 100 : 0;
+    return (this._call(Op.TotalFrames) as number) > 0 ? 100 : 0;
   }
 
   Play() {
