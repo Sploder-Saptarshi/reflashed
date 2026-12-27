@@ -174,9 +174,9 @@ beside it. The element therefore resizes once after the start if its size change
   visitors saw the light one, the switch sliding over, and in Firefox the logo gone for a moment, though all of it was
   cached. A script at the end of the page is too late for the theme, so a small one in the head sets it, and ticks the
   switch from a `MutationObserver`: a script right after the switch was still seen for one frame in Chrome, which paints
-  before it runs one. The header's pictures are in the page itself. Cloudflare Pages sends `max-age=0, must-revalidate`
-  with every file, so that a cached picture waits for the server's 304; `site/_headers` gives pictures an hour. A
-  changed picture that must be seen at once needs a new name.
+  before it runs one. Cloudflare Pages sends `max-age=0, must-revalidate` with every file, so that a cached picture
+  waits for the server's 304; `site/_headers` gives pictures an hour. A changed picture that must be seen at once needs
+  a new name.
 - **The background jumped from page to page** where a scroll bar takes room (Windows): Home and Demo fit a tall window,
   Downloads and Branding do not, so a `cover` background and the column had 17px more or less. Every page has the bar
   now. Firefox on Linux lays its bar over the page; `widget.gtk.overlay-scrollbars.enabled` = false shows it there.

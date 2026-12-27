@@ -68,19 +68,13 @@ test('the player is there for a server that knows nothing of .br', async () => {
 });
 
 for (const name of ['downloads.html', 'settings.html']) {
-  test(`${name} is dark, with its logo, before its script has come`, async ({ page }) => {
+  test(`${name} is dark before its script has come`, async ({ page }) => {
     await page.goto(`${address}/${name}`);
     await page.evaluate(() => localStorage.setItem('theme', 'dark'));
     await page.route(/\/(site|settings)\.js$/, () => {}); // never comes
-    await page.route(/\/(icons|ui)\//, () => {});
     await page.goto(`${address}/${name}`, { waitUntil: 'commit' });
     await expect(page.locator('#dark')).toBeChecked();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    const hasPictures = () =>
-      page
-        .locator('header img')
-        .evaluateAll((all) => all.every((img) => (img as HTMLImageElement).naturalWidth));
-    await expect.poll(hasPictures).toBe(true);
   });
 }
 
