@@ -9,6 +9,7 @@
 #   --no-old-browsers    don't build the second player, for browsers without wasm tail calls (Chrome 95-111,
 #                        Firefox 100-120, Safari)
 #   --no-threads         don't build the player that paints with several threads, for pages that are cross-origin isolated
+#   --no-site            stop at the player: don't build the page's code and the site
 #   --no-apt             don't install packages
 #
 # Run it again to go on after a failure, or after a git pull: it redoes the steps whose sources changed. Finished steps
@@ -20,6 +21,7 @@ build=$HOME/reflashed-build
 old_browsers=1
 threads=1
 install_packages=1
+build_site=1
 
 usage() {
   sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
@@ -31,6 +33,7 @@ while [ $# -gt 0 ]; do
     --work) build=$2 && shift ;;
     --no-old-browsers) old_browsers= ;;
     --no-threads) threads= ;;
+    --no-site) build_site= ;;
     --no-apt) install_packages= ;;
     *) usage ;;
   esac
@@ -354,8 +357,11 @@ run player "linking and optimising the player"
 [ -z "$threads" ] || run player_with_threads "building the player with threads"
 bash "$NATIVE/build/windows-ding.sh" "$W/windows/ding.wav" > "$build/logs/ding.txt" 2>&1 ||
   say "note: Windows 7's ding could not be fetched, so About makes no sound"
-run site "bundling the page's code and packing the site"
-grep note: "$build/logs/site.txt" || true
-
-say "done: $repository/build/reflashed-site.zip (unzip it and serve the folder over HTTP; demo.html is the test page)"
+if [ -z "$build_site" ]; then
+  say "done: the player"
+else
+  run site "bundling the page's code and packing the site"
+  grep note: "$build/logs/site.txt" || true
+  say "done: $repository/build/reflashed-site.zip (unzip it and serve the folder over HTTP; demo.html is the test page)"
+fi
 echo "For the other commands: export W=$W"

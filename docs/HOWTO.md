@@ -71,7 +71,8 @@ bash native/build/threads.sh $W
 
 On GitHub, a commit with `[build]` in its message builds all of this from the sources (`.github/workflows/build.yml`),
 tests it and puts the site, the extensions and the userscript on the run's page, under Artifacts. "Run workflow" on the
-Actions page does too.
+Actions page does too. One job builds the player, or does nothing when an earlier run built it from the same sources;
+then packaging and the tests, in two shards, run at once. `npm test -- --shard=1/2` runs a shard here.
 
 With "deploy" ticked there (off by default), it also publishes the site, `build/site`, to reflashed.pages.dev after the
 tests pass. The userscript takes its player from that address. This needs:
@@ -327,7 +328,8 @@ npm run icons                # the extension's PNG icons, from extension/icons/r
 ```
 
 The first two need the released player, and the one for older browsers if they are to have it. The site has `.br` copies
-of its large files: `serve.py` sends them, as does nginx with `brotli_static on`.
+of its large files: `serve.py` sends them, as does nginx with `brotli_static on`. Those of the players take minutes, so
+they are kept beside the players in the work folder, and made again only when a player changes.
 
 To let the player use several processors on a site of your own, send these with its pages (`site/_headers` does it on
 Cloudflare Pages). What such a page takes from other sites then needs CORS or `Cross-Origin-Resource-Policy` headers

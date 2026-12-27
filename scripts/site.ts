@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { cp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { brotli, listFiles, zipFolder } from './archive';
+import { brotli, brotliKept, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
 import { fromRoot, OUT, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, SITE } from './paths';
 import { buildSettingsPage } from './settings-page';
@@ -60,7 +60,7 @@ export async function buildSite(): Promise<void> {
     // plain too: a host such as Cloudflare Pages does not serve the .br copy in its place
     ...players.map(([file, name]) => cp(file, path.join(SITE, 'assets', name))),
     ...players.map(async ([file, name]) =>
-      writeFile(path.join(SITE, 'assets', name + '.br'), await brotli(await readFile(file), 24)),
+      writeFile(path.join(SITE, 'assets', name + '.br'), await brotliKept(file, 24)),
     ),
     ...(await listFiles(SITE)).filter((file) => COMPRESSED_TYPES.test(file)).map(addBrotliCopy),
   ]);

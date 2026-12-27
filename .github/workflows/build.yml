@@ -1,6 +1,8 @@
 # Builds the player and everything that is made of it, when a commit's message has [build] in it, or by hand (Run workflow).
 # The run's page then has the site, the extensions and the userscript as artifacts. Run by hand with "deploy" ticked, it
 # also puts the site on reflashed.pages.dev, once the tests have passed.
+#
+# native builds the player, unless an earlier run built it from the same sources; package and test then run at once.
 name: Build
 
 on:
@@ -23,10 +25,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  # The three players, settings.swf and ding.wav go to the other jobs in a cache of their own, laid out as in all.sh's
+  # work folder. Not in an artifact: settings.swf and ding.wav are Adobe's and Microsoft's.
+  native:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    outputs:
+      player: ${{ steps.collect.outputs.key || steps.player.outputs.cache-primary-key }}
     env:
       BUILD: /home/runner/reflashed-build
       W: /home/runner/reflashed-build/work
@@ -34,13 +40,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+
+      # The key names everything here that the player is made from: all of native/, the one file outside it that
+      # player.sh reads, and this workflow, which says how all.sh is run. On a hit nothing else happens in this job.
+      - id: player
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/reflashed-player
+          key: player-${{ hashFiles('native/**', 'src/gl/gles2_sigs.json', '.github/workflows/build.yml') }}
+          lookup-only: true
+
+      - if: steps.player.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
 
       # all.sh's work folder, without the downloads it has unpacked. The nearest earlier one will do: all.sh redoes what changed.
       - id: cache
+        if: steps.player.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -52,11 +69,13 @@ jobs:
       # What all.sh downloads, Adobe's SDK (444 MB) and Flash Player, has caches of its own: it never changes, and is not
       # fetched again after a build that failed. The keys begin like the checksums in all.sh.
       - id: air
+        if: steps.player.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/reflashed-build/AIRSDK_Compiler.zip
           key: air-sdk-0a1fc18e
       - id: fp35
+        if: steps.player.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
           path: /home/runner/reflashed-build/FlashPlayerDebugger.zip
@@ -64,6 +83,7 @@ jobs:
 
       # all.sh goes by the files' times, and a checkout makes all of them new
       - name: Date the sources by what changed since the cached build
+        if: steps.player.outputs.cache-hit != 'true'
         run: |
           rm -f "$BUILD/finished/packages"
           built=$(cat "$BUILD/commit" 2> /dev/null || true)
@@ -72,14 +92,15 @@ jobs:
             git diff -z --name-only --diff-filter=d "$built" HEAD | xargs -0 -r touch
           fi
 
-      - name: Build the player and the site
+      - name: Build the player
+        if: steps.player.outputs.cache-hit != 'true'
         run: |
-          bash native/build/all.sh --work "$BUILD"
+          bash native/build/all.sh --work "$BUILD" --no-site
           git rev-parse HEAD > "$BUILD/commit"
       # only whole files: a part that stayed in the cache could not be replaced under the same name
       - name: Which downloads are all here?
         id: whole
-        if: always()
+        if: always() && steps.player.outputs.cache-hit != 'true'
         run: |
           for download in air=0a1fc18e:AIRSDK_Compiler.zip fp35=c4612d9c:FlashPlayerDebugger.zip; do
             file=$BUILD/${download#*:} start=${download%%:*}
@@ -99,22 +120,70 @@ jobs:
           path: /home/runner/reflashed-build/FlashPlayerDebugger.zip
           key: flash-player-c4612d9c
 
-      # the site again after them: its Downloads page offers the extensions' zips
-      - name: Build the extensions and the userscript
-        run: npm run build:extension && npm run build:userscript && npm run build:site
-
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: logs
           path: ${{ env.BUILD }}/logs
-      - if: steps.cache.outputs.cache-hit != 'true'
+      - if: steps.player.outputs.cache-hit != 'true' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             /home/runner/reflashed-build/*
             !/home/runner/reflashed-build/*.zip
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # ding.wav may have failed to download. Such a player is saved under a key of this run only, so that the next
+      # run tries again.
+      - name: Collect what the other jobs need
+        id: collect
+        if: steps.player.outputs.cache-hit != 'true'
+        env:
+          KEY: ${{ steps.player.outputs.cache-primary-key }}
+        run: |
+          mkdir -p /home/runner/reflashed-player
+          cd "$W"
+          cp --parents {,no-tail-calls/,threads/}player/reflashed.opt.wasm avm1/settings.swf /home/runner/reflashed-player
+          if [ -f windows/ding.wav ]; then
+            cp --parents windows/ding.wav /home/runner/reflashed-player
+          else
+            KEY+=-$GITHUB_RUN_ID
+          fi
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+      - if: steps.player.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /home/runner/reflashed-player
+          key: ${{ steps.collect.outputs.key }}
+
+  package:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      W: /home/runner/reflashed-player
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/reflashed-player
+          key: ${{ needs.native.outputs.player }}
+          fail-on-cache-miss: true
+      # The players as brotli, which takes minutes. The site's build keeps them beside the players, under a hash of
+      # their bytes and settings, and takes only those that match.
+      - uses: actions/cache@v6
+        with:
+          path: /home/runner/reflashed-player/**/*.br
+          key: brotli-${{ needs.native.outputs.player }}-${{ hashFiles('scripts/archive.ts') }}
+      - run: npm ci
+
+      # the site after the extensions: its Downloads page offers their zips
+      - name: Build the extensions, the userscript and the site
+        run: npm run build:extension && npm run build:userscript && npm run build:site
 
       # each file as it is, under its own name
       - uses: actions/upload-artifact@v7
@@ -130,14 +199,61 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { path: build/reflashed.user.js, archive: false, if-no-files-found: error }
 
-      - name: Test
-        run: |
-          npx playwright install --with-deps chromium
-          npm test -- corpus drawing external-interface
+  # In two shards: more would save little beside what every job takes to set up.
+  test:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      W: /home/runner/reflashed-player
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/reflashed-player
+          key: ${{ needs.native.outputs.player }}
+          fail-on-cache-miss: true
+      - run: npm ci
 
-      # off unless ticked: a push never publishes
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+      # the system's packages every time; the browser only when the cache did not have it
+      - run: npx playwright install --with-deps chromium
+
+      # a worker for each processor: Playwright's share of two is one
+      - name: Test
+        run: WORKERS=$(nproc) npm test -- corpus drawing external-interface --shard=${{ matrix.shard }}/2
+
+  # off unless ticked: a push never publishes
+  deploy:
+    needs: [package, test]
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # for the commit that wrangler names the deployment after
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # the site that package built, not one of its own
+      - uses: actions/download-artifact@v8
+        with:
+          name: reflashed-site.zip
+          path: ${{ runner.temp }}/site
       - name: Deploy the site
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -146,4 +262,9 @@ jobs:
             echo "::error::Set the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID"
             exit 1
           fi
-          npx --yes wrangler@4 pages deploy build/site --project-name=reflashed --branch=main
+          # the artifact comes as the zip or unpacked already, as download-artifact finds it
+          cd "$RUNNER_TEMP/site"
+          [ ! -f reflashed-site.zip ] || unzip -q reflashed-site.zip
+          cd "$GITHUB_WORKSPACE"
+          npx --yes wrangler@4.177.0 pages deploy "$RUNNER_TEMP/site/reflashed-site" \
+            --project-name=reflashed --branch=main

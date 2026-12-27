@@ -9,8 +9,27 @@ on:
 permissions:
   contents: read
 
+# Two jobs, to be done sooner: the native code's tools take longest to install.
 jobs:
-  checks:
+  types:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # at once; both report before the step fails
+      - run: |
+          npm run typecheck & types=$!
+          npm run lint:ts && lint=0 || lint=$?
+          wait "$types"
+          exit "$lint"
+      - if: always()
+        run: npm run test:unit
+
+  native:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -20,8 +39,10 @@ jobs:
           cache: npm
       - run: sudo apt-get update && sudo apt-get install -y clang-format-18 clang-tidy-18
       - run: pip install --user --break-system-packages ruff==0.16.9 shellcheck-py==0.12.0.1
+      # Prettier, which format:check runs with the others
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run test:unit
+      - run: |
+          npm run lint:native & lint=$!
+          npm run format:check && format=0 || format=$?
+          wait "$lint"
+          exit "$format"

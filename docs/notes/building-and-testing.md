@@ -7,10 +7,22 @@
 - **An avmplus checkout with an older patch builds a JIT that calls functions under names that are gone**, and nothing
   complains: functions that nothing defines become imports. `all.sh` patches again when the patch changes; whoever sets
   `AVMPLUS` has to do it.
-- **The Build workflow** (`[build]` in a commit's message) keeps `all.sh`'s work folder in a cache. `all.sh` goes by the
-  files' times and a checkout makes every file new, so the workflow dates all sources back and then touches those that
-  differ from the commit the cache was built from. The two downloads have caches of their own, saved even when the build
-  fails.
+- **The Build workflow** (`[build]` in a commit's message) has four jobs: `native`, then `package` and `test` at once,
+  then `deploy`, which publishes the zip that `package` made.
+- **Two caches for the player.** The small one (three players, `settings.swf`, `ding.wav`) is what the other jobs take;
+  its key names all of `native/`, `src/gl/gles2_sigs.json` (which `player.sh` reads) and the workflow. On a hit `all.sh`
+  and its packages are skipped. A new input of the player from outside `native/` has to go into that key, or a stale
+  player is published. Without `ding.wav` (archive.org did not answer) the key is the run's own, so that the next run
+  tries again.
+- **The big cache** is `all.sh`'s work folder, for a run that has to build. `all.sh` goes by the files' times and a
+  checkout makes every file new, so the workflow dates all sources back and then touches those that differ from the
+  commit the cache was built from. The two downloads have caches of their own, saved even when the build fails.
+- **`player.sh` still links every time.** `all.sh` cannot tell whether it has to: the link takes in objects made from
+  headers, JSON and tool versions that no list names. The workflow does not run it when its cache hits.
+- **Brotli quality 11 of the three players takes minutes** on a runner. `.br` files are kept beside the players, named
+  by a hash of the player's bytes and the settings (`brotliKept`), and `package` has a cache of them.
+- **The tests run a worker a processor** there: Playwright's default, 75%, is one worker on two processors, which takes
+  nearly twice as long as two.
 - **The AIR SDK's server breaks HTTP/2 streams** half way at times (curl error 92), which `curl --retry` does not retry.
   `download` in `all.sh` asks over HTTP/1.1 and goes on where it stopped, six times.
 - **FFmpeg is configured with its own folder as the prefix.** With the default one, `make install-headers` writes `.pc`
