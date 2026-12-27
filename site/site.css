@@ -272,12 +272,20 @@ figcaption {
 /* the movie in a window: whatever size the movie or its markup says, it keeps to a box of this shape, in which the
    player scales the stage */
 /* The window takes the movie's shape (--ratio, set by site.ts): as wide as the column, unless that would make a tall
-   movie higher than the screen. */
+   movie higher than the screen. Zooming in makes vh smaller, and the window has to grow with the page all the same: so
+   there is a least height, with which a movie of 4:3 fills the column. */
 .demo {
   --ratio: 4 / 3;
-  width: min(100%, calc(85vh * var(--ratio) + 16px));
+  --height: max(85vh, 512px);
+  width: min(100%, calc(var(--height) * var(--ratio) + 16px));
   margin: 6px auto 20px;
   text-align: left;
+}
+/* a phone on its side */
+@media (max-height: 512px) and (pointer: coarse) {
+  .demo {
+    --height: 85vh;
+  }
 }
 .demo .screen {
   position: relative;

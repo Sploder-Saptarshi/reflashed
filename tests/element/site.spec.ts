@@ -165,6 +165,17 @@ test("the demo's window keeps to the page, and plays the visitor's file", async 
   expect(tall.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
+test("zooming the page in zooms the demo's window with it", async ({ page }) => {
+  await keepOffTheNetwork(page);
+  await page.setViewportSize({ width: 1366, height: 683 });
+  await page.goto(`${address}/demo.html`);
+  const demo = page.locator('.demo');
+  const { width } = (await demo.boundingBox())!;
+  // to the page, 150 % is a viewport of two thirds
+  await page.setViewportSize({ width: 911, height: 455 });
+  expect((await demo.boundingBox())!.width).toBe(width);
+});
+
 test('a file dropped on the demo plays, and its traces are in the console', async ({ page }) => {
   await keepOffTheNetwork(page);
   const lines: string[] = [];
