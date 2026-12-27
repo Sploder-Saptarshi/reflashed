@@ -10,7 +10,8 @@ import dialogsCss from './dialogs.css';
 import windowsCss from './windows.css';
 
 const HOST_CSS = `
-:host { all: initial !important; direction: ltr !important; unicode-bidi: isolate !important; display: contents !important; }
+:host { all: initial !important; direction: ltr !important; unicode-bidi: isolate !important; display: contents !important;
+  -webkit-tap-highlight-color: transparent !important; }
 :host::before, :host::after { display: none !important; content: none !important; }
 :host(:popover-open) { display: block !important; position: fixed !important; left: 0 !important; top: 0 !important;
   width: 0 !important; height: 0 !important; overflow: visible !important; }`;

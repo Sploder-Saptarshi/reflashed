@@ -68,6 +68,13 @@ for (const tailCalls of [true, false]) {
         expect.arrayContaining(['loadedmetadata', 'ready', 'reflashed-callback']),
       );
 
+      // inherited by everything in the player: a phone's tap on a button of the movie flashes nothing
+      const highlight = () =>
+        getComputedStyle(window.movie.shadowRoot!.querySelector('canvas')!).getPropertyValue(
+          '-webkit-tap-highlight-color',
+        );
+      expect(await page.evaluate(highlight)).toBe('rgba(0, 0, 0, 0)');
+
       await test.step("the movie's functions", async () => {
         await expect
           .poll(() => page.evaluate(() => window.movie.callbacks))

@@ -191,3 +191,7 @@ extensions and the userscript stay readable, which their stores ask for.
 For a website of one's own the build puts `downloads/reflashed-selfhost.zip` beside the extensions (`scripts/site.ts`):
 the player without the site's pages and movies, and of the brotli copies the players' only, to stay under the 25 MiB a
 file that Cloudflare Pages takes.
+
+**Tap highlight.** Chrome on a phone flashes a blue box over what a tap lands on if it looks clickable, and the movie's
+canvas takes the movie's pointer cursor, so the whole movie flashed. The element and the player's windows set
+`-webkit-tap-highlight-color: transparent` on their hosts (inherited).

@@ -10,6 +10,8 @@
   vertical-align: top;
   line-height: 0;
   max-width: 100%;
+  /* no blue flash on the movie when a phone taps one of its buttons */
+  -webkit-tap-highlight-color: transparent;
 }
 :host([hidden]) {
   display: none;
