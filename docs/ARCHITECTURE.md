@@ -76,13 +76,15 @@ import only what is before it:
 Folders side by side do not import each other. `scripts/` and `tests/` may import anything; `src/testpage/` imports what
 the player may, and the player.
 
-- `element/`: `<reflashed-player>`. `player-element.ts` is the element; around it are finding the page's `<object>` and
-  `<embed>` (`page/`), the options (`options/`), getting the movie's file (`movie/`), the start and loading screens
-  (`screen/`), its size (`size/`), and the methods and properties of Flash's plug-in (`flash-api.ts`).
-- `player/`: one movie on a canvas. `player.ts` puts it together: the frame loop, keyboard and pointer (`input/`),
-  glyphs (`text/`), full screen, menu and file dialogs (`page/`), camera and microphone (`capture/`).
+- `element/`: `<reflashed-player>`. `player-element.ts` is the element, `lifecycle.ts` the states of loading and
+  starting its movie; around them are finding the page's `<object>` and `<embed>` (`page/`), the options (`options/`),
+  getting the movie's file (`movie/`), the start and loading screens (`screen/`), its size (`size/`), and the methods
+  and properties of Flash's plug-in (`flash-api.ts`).
+- `player/`: one movie on a canvas. `player.ts` puts it together: the host (`movie-host.ts`), the frame loop, keyboard
+  and pointer (`input/`), glyphs (`text/`), full screen, menu and file dialogs (`page/`), camera and microphone
+  (`capture/`).
 - `player/host/`: the functions that the player imports. `index.ts` collects them from `engine/` (memory, threads, the
-  JIT), `drawing/`, `media/`, `network/`, `files/`, `language/` and `page/`.
+  JIT), `drawing/`, `media/`, `network/`, `files/`, `language/` and `page/`; `run-loop.ts` runs the app's turns.
 - `gl/`: OpenGL ES 2 with iOS's extensions, on WebGL 2.
 - `windows/`, `settings/`: windows and menus as Windows 7 drew them; the Settings panel is Flash Player's own movie. It
   plays in a second player, so the player does not import it: `engine.ts` hands it to `start()`

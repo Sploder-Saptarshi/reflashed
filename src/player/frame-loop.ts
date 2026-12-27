@@ -113,3 +113,5 @@ export function createFrameLoop(
 
   return { start: nextFrame };
 }
+
+export type FrameLoop = ReturnType<typeof createFrameLoop>;

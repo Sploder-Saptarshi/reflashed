@@ -261,3 +261,5 @@ export function createKeyboard({ host, canvas, target, isBlocked }: KeyboardOpti
 
   return { inputMethod, press };
 }
+
+export type Keyboard = ReturnType<typeof createKeyboard>;
