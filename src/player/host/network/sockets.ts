@@ -53,7 +53,8 @@ function chooseProxy(
     return proxy;
   }
 
-  return proxy?.find((route) => route && matches(route.host, host) && matches(route.port, port));
+  const route = proxy?.find((route) => route && matches(route.host, host) && matches(route.port, port));
+  return route?.proxyUrl ? route : null;
 }
 
 function connect(proxyUrl: string, host: string, port: number, isTls: boolean): WebSocket {
