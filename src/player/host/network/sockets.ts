@@ -1,9 +1,9 @@
 // Socket, XMLSocket and RTMP: TCP over WebSockets, through a proxy the page names (platform/system/sockets.h,
 // scripts/socket-proxy.ts).
 
+import { encodeText } from '../../../common/wasm-memory';
 import type { SocketProxy } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';
-import { encodeText } from '../engine/memory';
 import { ByteQueue } from './byte-queue';
 
 const State = { Connecting: 0, Open: 1, Failed: 2, Closed: 3 } as const;

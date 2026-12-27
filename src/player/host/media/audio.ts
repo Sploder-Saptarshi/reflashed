@@ -4,8 +4,8 @@
 // A context the browser will not start (autoplay blocked, a phone call on iOS) does not hold the movie up: the sound
 // goes on unheard, on the page's clock, and is heard from where it is then as soon as the browser allows it.
 
+import type { WasmMemory } from '../../../common/wasm-memory';
 import type { HostContext, HostImports } from '../context';
-import type { WasmMemory } from '../engine/memory';
 
 const SAMPLE_RATE = 44100;
 

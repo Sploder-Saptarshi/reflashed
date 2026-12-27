@@ -4,7 +4,7 @@
 // Functions that pass memory, or that differ between the two, are in the other files of this folder; the rest have the
 // same parameters in WebGL and are called by their signatures.
 
-import type { WasmMemory } from '../player/host/engine/memory';
+import type { WasmMemory } from '../common/wasm-memory';
 import { CallArguments, type GLCall, type GLCalls, type GLContext, GLObjects, type GLStats } from './calls';
 import { createDrawingCalls } from './drawing';
 import { createFramebuffers } from './framebuffers';

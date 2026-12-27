@@ -1,6 +1,6 @@
 // Bytes that came in and wait to be read: an HTTP answer's body, a socket's.
 
-import type { WasmMemory } from '../engine/memory';
+import type { WasmMemory } from '../../../common/wasm-memory';
 
 export class ByteQueue {
   private chunks: Uint8Array[] = [];

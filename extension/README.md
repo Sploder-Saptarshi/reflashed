@@ -29,6 +29,9 @@ header says otherwise.
 
 ## How it works
 
+The scripts' entry points are in `src/` here; what the userscript and the site use too is in the repository's
+`src/takeover/` and `src/options-page/`.
+
 | Script (its source is in `src/`) | Runs in                              | Does                                                                                                       |
 | -------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `page.js`, `player/reflashed.js` | the page's world, before its scripts | the same player as on a site; `window.RufflePlayer` answers with Ruffle's API and keeps other copies quiet |

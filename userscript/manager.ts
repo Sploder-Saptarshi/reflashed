@@ -1,6 +1,6 @@
 // The userscript manager's requests, which no page's rules limit.
 
-import { makeResponse } from '../extension/src/messages';
+import { makeResponse } from '../src/takeover/messages';
 
 const request = (details: GMRequest) =>
   typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest(details) : GM.xmlHttpRequest(details);

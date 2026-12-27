@@ -2,7 +2,7 @@
 // CHROME95. `npm run build:extension` first.
 
 import { expect, test } from '@playwright/test';
-import type { Settings } from '../../extension/src/settings';
+import type { Settings } from '../../src/options-page/settings';
 import { BROWSERS, type ExtensionBrowser, movieState, type MovieElement, type Tab } from './browser';
 import { LATE_SIZES, type Sites, startSites } from './pages';
 

@@ -1,4 +1,4 @@
-// Questions to bridge.ts, which has the extension's rights: channel.ts.
+// Questions to the side that has the extension's rights (extension/src/bridge.ts): channel.ts.
 
 import {
   type Answer,

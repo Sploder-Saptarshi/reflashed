@@ -1,9 +1,9 @@
 // The toolbar button's window: the switches for everything and for this site, and what the page has.
 
-import { animateSwitches, byId } from './dom';
+import { animateSwitches, byId } from '../../src/options-page/dom';
+import { followTheme } from '../../src/options-page/theme';
 import { CAN_USE_PAGE_WORLD } from './page-world';
 import { askForSites, getSettings, isAllowedOnSites, saveSettings, setSite } from './settings';
-import { followTheme } from './theme';
 
 /** A web page's host; '' for anything else. */
 function hostOf(address: string | undefined): string {

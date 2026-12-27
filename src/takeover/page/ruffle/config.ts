@@ -1,6 +1,6 @@
 // Ruffle's options, for pages written for Ruffle, as ours.
 
-import type { ReflashedConfig, UrlRewrite } from '../../../../src/element/options/config';
+import type { ReflashedConfig, UrlRewrite } from '../../../element/options/config';
 import { Reflashed } from '../global';
 
 /** Options as Ruffle names them (https://ruffle.rs/js-docs): pages give anything. */

@@ -1,7 +1,7 @@
 // The page's own world, before any of its scripts: gives the player (reflashed.js, which runs next) its glue to the
 // extension or the userscript, and stands in for Ruffle.
 
-import type { ExtensionHost } from '../../../src/element/options/config';
+import type { ExtensionHost } from '../../element/options/config';
 import { ask, askNow } from './bridge-client';
 import { pageFetch } from './fetch';
 import { defineReflashed, Reflashed } from './global';

@@ -67,6 +67,15 @@ and answers what it asks until it lifts everything. Calls that leave AVM1 go to 
 
 ## The page's side (`src/`)
 
+The imports between these folders go one way, types included, and the linter keeps it so (`eslint.config.js`). Each may
+import only what is before it:
+
+    src/common -> src/gl, src/windows -> src/player -> src/settings -> src/element
+        -> src/takeover, src/options-page -> extension, userscript, site
+
+Folders side by side do not import each other. `scripts/` and `tests/` may import anything; `src/testpage/` imports what
+the player may, and the player.
+
 - `element/`: `<reflashed-player>`. `player-element.ts` is the element; around it are finding the page's `<object>` and
   `<embed>` (`page/`), the options (`options/`), getting the movie's file (`movie/`), the start and loading screens
   (`screen/`), its size (`size/`), and the methods and properties of Flash's plug-in (`flash-api.ts`).
@@ -75,10 +84,15 @@ and answers what it asks until it lifts everything. Calls that leave AVM1 go to 
 - `player/host/`: the functions that the player imports. `index.ts` collects them from `engine/` (memory, threads, the
   JIT), `drawing/`, `media/`, `network/`, `files/`, `language/` and `page/`.
 - `gl/`: OpenGL ES 2 with iOS's extensions, on WebGL 2.
-- `windows/`, `settings/`: windows and menus as Windows 7 drew them; the Settings panel is Flash Player's own movie.
+- `windows/`, `settings/`: windows and menus as Windows 7 drew them; the Settings panel is Flash Player's own movie. It
+  plays in a second player, so the player does not import it: `engine.ts` hands it to `start()`
+  (`player/settings-panel.ts` says what the player calls).
+- `takeover/`: what takes a page's Flash content over and answers it, for the extension and the userscript.
+  `options-page/`: the settings page, for the extension's options and the site.
+- `common/`: what any of them may need, such as the wasm memory's view and the SWF header.
 
-`scripts/bundle.ts` makes two scripts of it: `reflashed.js`, which a page includes, and `js/player.js`, loaded with the
-first movie.
+`scripts/bundle.ts` makes two scripts of it: `reflashed.js` (`element/index.ts`), which a page includes, and
+`js/player.js` (`engine.ts`), loaded with the first movie.
 
 ## Three builds
 
@@ -97,5 +111,7 @@ The element chooses (`src/element/runtime.ts`):
 It puts the same scripts into every page, before the page's own. [extension/README.md](../extension/README.md) says what
 runs where and what a movie may load.
 
-`page/` runs in the page and asks (`channel.ts`); `answering.ts` is the side that has rights and answers. The
-extension's content script is one such side, the [userscript](../userscript/README.md) the other.
+In `src/takeover/`, `page/` runs in the page and asks (`channel.ts`); `answering.ts` is the side that has rights and
+answers. The extension's content script is one such side, the [userscript](../userscript/README.md) the other. What
+calls `chrome.*` stays in `extension/src/`: it hands `src/takeover/policy.ts` the way to the web and
+`src/options-page/settings.ts` the place where the settings are kept.

@@ -1,6 +1,6 @@
-// The extension's script in the page's own world: page/start.ts.
+// The extension's script in the page's own world: src/takeover/page/start.ts.
 
-import { ask } from './page/bridge-client';
-import { startPage } from './page/start';
+import { ask } from '../../src/takeover/page/bridge-client';
+import { startPage } from '../../src/takeover/page/start';
 
 startPage({ settings: () => ask('options') });

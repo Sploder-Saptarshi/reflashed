@@ -29,6 +29,9 @@ session only.
   reports a set `AlertResponse` as `getURL("http://reflashed-settings.invalid/ <answer>?...")`.
   `src/settings/panel-movie.ts` plays it in a second player over the movie; keys go only to it while it is up. The build
   copies it into the assets (scripts/bundle.ts).
+- The panel is a player, and every player asks the panel for the visitor's choices: a circle. The player owns the
+  interface (`src/player/settings-panel.ts`) and `start()` takes it; `src/engine.ts`, the script's entry, hands it
+  `FlashSettings`, and the panel hands it on to its own player.
 
 ## The Settings panel inside the movie
 
@@ -121,9 +124,9 @@ Measured from a recording of the Windows 7 projector (Flash Player 13) and from 
   all. It is what a site that brings the player gets, and stays per site: it runs among the page's scripts.
 - All its tabs lie in one grid cell, so the fullest one gives the window its height. A height in pixels had been right
   for four rows and cut the margin off the fifth.
-- The userscript's settings page is the extension's (`options.html`, `options-page.ts`), built into the site as
-  `settings.html`. The manager keeps the settings (`GM_setValue`), and the userscript changes them for that address
-  only, not in a frame: any other page could ask as well as the player in it.
+- The userscript's settings page is the extension's (`extension/src/options.html`, `src/options-page/`), built into the
+  site as `settings.html`. The manager keeps the settings (`GM_setValue`), and the userscript changes them for that
+  address only, not in a frame: any other page could ask as well as the player in it.
 - **Global Settings** used to open macromedia.com's `player_settings_<lang>` (a 404 now). With the extension it opens
   the extension's options page: `options.globalSettings` goes through the page script and the bridge to the background
   script's `openOptionsPage`. The bridge does it only within 5 seconds of a trusted click or key, once each, since

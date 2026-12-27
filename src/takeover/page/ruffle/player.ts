@@ -1,6 +1,6 @@
 // The methods and properties of Ruffle's player on ours: element.ruffle(), and its older form, the same on the element.
 
-import type { ReflashedPlayer } from '../../../../src/element/player-element';
+import type { ReflashedPlayer } from '../../../element/player-element';
 import { pageFetch } from '../fetch';
 import { DEFAULTS, lower, page, type RuffleConfig, toOurOptions } from './config';
 import { loadFonts } from './fonts';

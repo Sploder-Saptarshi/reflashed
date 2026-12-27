@@ -2,11 +2,11 @@
 // then Settings and About. src/windows/context-menu.ts draws it; most commands run in the player
 // (platform/page/player_commands.c, reflashed_player_cmd).
 
-import { FlashSettings } from '../../settings/index';
 import * as contextMenu from '../../windows/context-menu';
 import type { FlashHost, Menu } from '../host/index';
 import type { CommandName } from '../host/page/commands';
 import type { FlashPlayer } from '../options';
+import type { SettingsPanel } from '../settings-panel';
 
 /** Bits of Menu.builtins. */
 const Builtin = {
@@ -64,6 +64,7 @@ class ItemList {
 }
 
 interface MovieMenuOptions {
+  settings: SettingsPanel;
   player: FlashPlayer;
   host: FlashHost;
   /** Gives the canvas the keyboard focus back. */
@@ -71,7 +72,7 @@ interface MovieMenuOptions {
   print: () => void;
 }
 
-export function createMovieMenu({ player, host, focus, print }: MovieMenuOptions) {
+export function createMovieMenu({ player, settings, host, focus, print }: MovieMenuOptions) {
   const { commands } = host;
   const { quality: startQuality = '' } = player.startOpts;
   const canReadClipboard = !!navigator.clipboard?.readText;
@@ -208,7 +209,7 @@ export function createMovieMenu({ player, host, focus, print }: MovieMenuOptions
     }
 
     list.add(
-      { id: 'settings', label: 'Settings...', enabled: FlashSettings.canDisplay(player) },
+      { id: 'settings', label: 'Settings...', enabled: settings.canDisplay(player) },
       { id: 'global', label: 'Global Settings...' },
       { id: 'about', label: 'About Reflashed...' },
     );
@@ -260,21 +261,21 @@ export function createMovieMenu({ player, host, focus, print }: MovieMenuOptions
         break;
 
       case 'settings':
-        void FlashSettings.show(player, LAST_PANEL);
+        void settings.show(player, LAST_PANEL);
         break;
 
       case 'global':
         if (player.startOpts.globalSettings) {
           // a page may open a tab only right after the click
-          void FlashSettings.show(player, GLOBAL_SETTINGS);
+          void settings.show(player, GLOBAL_SETTINGS);
         } else {
-          openWindow(() => FlashSettings.show(player, GLOBAL_SETTINGS));
+          openWindow(() => settings.show(player, GLOBAL_SETTINGS));
         }
 
         break;
 
       case 'about':
-        openWindow(() => FlashSettings.about(player));
+        openWindow(() => settings.about(player));
         break;
 
       default:

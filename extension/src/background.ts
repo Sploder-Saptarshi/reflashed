@@ -2,9 +2,16 @@
 // adds the player when a page has a movie, sends .swf addresses to the player page, and fetches for movies what the
 // page itself may not read.
 
-import { errorText, FETCH_PORT, type FetchPart, type FetchRequest, type Message } from './messages';
+import {
+  errorText,
+  FETCH_PORT,
+  type FetchPart,
+  type FetchRequest,
+  type Message,
+} from '../../src/takeover/messages';
+import { serveFetch } from '../../src/takeover/policy';
+import { ACCESS } from './access';
 import { CAN_USE_PAGE_WORLD } from './page-world';
-import { serveFetch } from './policy';
 import { getSettings, isAllowedOnSites } from './settings';
 import { LEAVE_ALONE } from './sites';
 import { openSwfAddresses } from './swf-addresses';
@@ -137,7 +144,7 @@ chrome.runtime.onConnect.addListener((port) => {
   };
 
   port.onMessage.addListener((request: FetchRequest) => {
-    serveFetch(request, request.opaque ? { ...sender, origin: 'null' } : sender, send).catch((e) =>
+    serveFetch(request, request.opaque ? { ...sender, origin: 'null' } : sender, send, ACCESS).catch((e) =>
       send({ error: errorText(e) }),
     );
   });

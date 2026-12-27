@@ -1,12 +1,18 @@
 // The content script in the extension's own world: answers page.ts, which has none of the extension's rights
-// (channel.ts). Compiling happens here because a page's Content-Security-Policy may forbid WebAssembly.
+// (src/takeover/channel.ts). Compiling happens here because a page's Content-Security-Policy may forbid WebAssembly.
 
 import { toBase64 } from '../../src/common/base64';
 import { fetchBytesSync } from '../../src/common/fetch-sync';
-import { answerQuestions } from './answering';
-import type { PageFetchAnswer } from './channel';
-import { watchClicks } from './clicks';
-import { collectParts, FETCH_PORT, type FetchPart, type FetchRequest, type Message } from './messages';
+import { answerQuestions } from '../../src/takeover/answering';
+import type { PageFetchAnswer } from '../../src/takeover/channel';
+import { watchClicks } from '../../src/takeover/clicks';
+import {
+  collectParts,
+  FETCH_PORT,
+  type FetchPart,
+  type FetchRequest,
+  type Message,
+} from '../../src/takeover/messages';
 
 const assetUrl = (name: string) => chrome.runtime.getURL('player/assets/' + name);
 

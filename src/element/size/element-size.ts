@@ -1,7 +1,7 @@
 // The element's size: the page's where it gives one, else the SWF's.
 
 import { addStyles } from '../../common/styles';
-import type { SwfHeader } from '../movie/swf-header';
+import type { SwfHeader } from '../../common/swf-header';
 
 interface Size {
   width: number;

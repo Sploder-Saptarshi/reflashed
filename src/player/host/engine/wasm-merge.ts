@@ -2,7 +2,7 @@
 // The JIT (jit/wasm-backend.cpp) numbers all its modules' types alike and gives them the same imports, so the
 // functions' bodies go in as they are.
 
-import { encodeText } from './memory';
+import { encodeText } from '../../../common/wasm-memory';
 
 const HEADER = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
 const Section = { Type: 1, Import: 2, Function: 3, Export: 7, Code: 10 } as const;

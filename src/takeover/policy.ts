@@ -8,7 +8,7 @@
 //   them;
 // - nothing from this computer or the local network, unless the page itself is there.
 
-import { fromBase64, toBase64 } from '../../src/common/base64';
+import { fromBase64, toBase64 } from '../common/base64';
 import type { PageFetchAnswer } from './channel';
 import { collectParts, type FetchPart, type FetchRequest } from './messages';
 
@@ -20,15 +20,6 @@ export interface Access {
   movieSites(document: string): Promise<string[]>;
   setMovieSites(document: string, sites: string[]): Promise<void>;
 }
-
-const EXTENSION: Access = {
-  fetch: (url, init) => fetch(url, init),
-  movieSites: async (document) => {
-    const stored = await chrome.storage.session.get({ [document]: [] });
-    return stored[document] as string[];
-  },
-  setMovieSites: (document, sites) => chrome.storage.session.set({ [document]: sites }),
-};
 
 /** Who asks: a chrome.runtime.MessageSender, or the extension's own player page for a movie. */
 export interface Requester {
@@ -181,7 +172,7 @@ export async function serveFetch(
   request: FetchRequest,
   from: Requester,
   send: (part: FetchPart) => void,
-  access = EXTENSION,
+  access: Access,
 ): Promise<void> {
   const document = documentKey(from);
   const url = new URL(request.url);
@@ -287,7 +278,7 @@ export async function serveFetch(
 export async function fetchByRules(
   request: FetchRequest,
   from: Requester,
-  access?: Access,
+  access: Access,
 ): Promise<PageFetchAnswer> {
   const parts = collectParts();
   await serveFetch(request, from, parts.add, access);

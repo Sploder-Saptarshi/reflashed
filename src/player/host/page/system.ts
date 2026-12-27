@@ -1,7 +1,7 @@
 // The visitor's computer and the page: Capabilities, the clipboard, links, fscommand, the HTML parameters.
 
+import { encodeText } from '../../../common/wasm-memory';
 import type { HostContext, HostImports } from '../context';
-import { encodeText } from '../engine/memory';
 
 const WINDOWS_NAMES: Record<string, string> = { '6.1': '7', '6.2': '8', '6.3': '8.1' };
 

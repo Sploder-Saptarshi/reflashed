@@ -1,9 +1,9 @@
 // The files of the app the player believes it runs in (platform/system/file_system.c): the bundle AIR's packager would
 // build around the movie, files loaded relative to it, and the ones the visitor picks in FileReference's dialogs.
 
+import { encodeText } from '../../../common/wasm-memory';
 import type { FileQuery } from '../../options';
 import { errorMessage, type HostContext, type HostImports } from '../context';
-import { encodeText } from '../engine/memory';
 import type { PickedFile, SaveTarget } from '../host-options';
 
 const BUNDLE = '/var/mobile/Containers/Bundle/Application/AIR/AIRApp.app';

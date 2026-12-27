@@ -1,7 +1,12 @@
 // The player's wasm memory, as its C code passes things in it: pointers to NUL-terminated UTF-8, arrays, bytes with a
 // length.
 
-import type { PlayerExports } from '../../options';
+/** What the memory's owner needs of the wasm's exports. */
+export interface MemoryExports {
+  memory: WebAssembly.Memory;
+  malloc(size: number): number;
+  free(at: number): void;
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -15,9 +20,9 @@ const createViews = (buffer: ArrayBuffer) => ({
   float32s: new Float32Array(buffer),
 });
 
-export class WasmMemory {
-  /** The player's exports; there from HostContext.attach() on. */
-  exports!: PlayerExports;
+export class WasmMemory<Exports extends MemoryExports = MemoryExports> {
+  /** The wasm's exports; there once it is instantiated. */
+  exports!: Exports;
   private views = createViews(new ArrayBuffer(0));
 
   get buffer(): ArrayBuffer {

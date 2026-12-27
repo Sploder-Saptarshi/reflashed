@@ -1,7 +1,7 @@
 // The names of Ruffle's elements, which pages style and look for: always for a player that a script made, and for the
 // page's movies where the page knows Ruffle.
 
-import type { ReflashedPlayer } from '../../../../src/element/player-element';
+import type { ReflashedPlayer } from '../../../element/player-element';
 import { errorText } from '../../messages';
 import { Reflashed } from '../global';
 import { applyPageConfig, page } from './config';

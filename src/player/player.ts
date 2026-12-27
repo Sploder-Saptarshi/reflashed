@@ -4,7 +4,6 @@ import { Cleanup } from '../common/cleanup';
 import { fetchBytesSync } from '../common/fetch-sync';
 import { pageFsCommand } from '../common/fs-command';
 import { isTransparent } from '../common/wmode';
-import { FlashSettings } from '../settings';
 import { WINDOW_HOST_ID } from '../windows/ids';
 import { createFrameLoop } from './frame-loop';
 import { createHost, type HostOptions } from './host';
@@ -17,6 +16,7 @@ import { download, showFileDialog } from './page/file-dialog';
 import { createFullScreen } from './page/full-screen';
 import { createMovieMenu } from './page/movie-menu';
 import { printPicture } from './page/print';
+import type { SettingsPanel } from './settings-panel';
 import { createStage } from './stage';
 import { createFontTables } from './text/fonts';
 
@@ -115,33 +115,41 @@ function createTextMeasure(): HostOptions['textWidth'] {
 }
 
 /** What the Settings panel decides, where the page does not. */
-function visitorsChoices(player: FlashPlayer, options: PlayerOptions, swfUrl: string) {
+function visitorsChoices(
+  player: FlashPlayer,
+  options: PlayerOptions,
+  swfUrl: string,
+  settings: SettingsPanel,
+) {
   return {
-    hwVideo: options.hwVideo ?? (FlashSettings.playerSetting('safefullscreen') ? false : undefined),
-    setting: (name) => FlashSettings.playerSetting(name),
-    storageLimit: options.storageLimit ?? FlashSettings.limitBytes,
-    storageRequest:
-      options.storageRequest ?? ((request) => void FlashSettings.requestStorage(player, request)),
-    privacy: options.privacy ?? (() => FlashSettings.privacy(swfUrl)),
+    hwVideo: options.hwVideo ?? (settings.playerSetting('safefullscreen') ? false : undefined),
+    setting: (name) => settings.playerSetting(name),
+    storageLimit: options.storageLimit ?? settings.limitBytes,
+    storageRequest: options.storageRequest ?? ((request) => void settings.requestStorage(player, request)),
+    privacy: options.privacy ?? (() => settings.privacy(swfUrl)),
     askPrivacy:
       options.privacyRequest ??
       ((answer) => {
         if (player.stopped) {
           answer(false);
         } else {
-          void FlashSettings.requestPrivacy(player, answer);
+          void settings.requestPrivacy(player, answer);
         }
       }),
     showSettings: (panel) => {
       if (!player.stopped) {
-        void FlashSettings.show(player, panel);
+        void settings.show(player, panel);
       }
     },
   } satisfies Partial<HostOptions>;
 }
 
 /** Starts a movie; the player it gives is running. */
-export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): Promise<FlashPlayer> {
+export async function start(
+  canvas: HTMLCanvasElement,
+  options: PlayerOptions,
+  settings: SettingsPanel,
+): Promise<FlashPlayer> {
   const log = options.log ?? ((text: string) => console.log(text));
   const cleanup = new Cleanup();
   const player = Object.assign(options.player ?? {}, {
@@ -181,7 +189,7 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
   const { swfAgain } = options;
   const host = createHost({
     ...options,
-    ...visitorsChoices(player, options, swfUrl),
+    ...visitorsChoices(player, options, swfUrl, settings),
     canvas,
     gl,
     log,
@@ -224,7 +232,7 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
   const release = () => {
     player.running = false;
     player.stopped = true;
-    FlashSettings.closeFor(player);
+    settings.closeFor(player);
     cleanup.run();
     host.close();
     gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -254,6 +262,7 @@ export async function start(canvas: HTMLCanvasElement, options: PlayerOptions): 
   let framesToPrint = 0;
   const menu = createMovieMenu({
     player,
+    settings,
     host,
     focus: keyboard.inputMethod.focus,
     print: () => {

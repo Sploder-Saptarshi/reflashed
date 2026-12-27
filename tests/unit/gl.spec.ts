@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 import { Gles } from '../../src/gl/gles';
-import { WasmMemory } from '../../src/player/host/engine/memory';
+import { WasmMemory } from '../../src/common/wasm-memory';
 import type { PlayerExports } from '../../src/player/options';
 
 const CURRENT_PROGRAM = 0x8b8d;

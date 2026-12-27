@@ -1,8 +1,8 @@
 // What every page of the site does: the header's light and dark switch (the extension's), and the demo's window.
 
 import type { ReflashedPlayer } from '../src/element/player-element';
-import { animateSwitches, byId } from '../extension/src/dom';
-import { themeSwitch } from '../extension/src/theme';
+import { animateSwitches, byId } from '../src/options-page/dom';
+import { themeSwitch } from '../src/options-page/theme';
 import { aeroGlass } from '../src/windows/glass';
 
 themeSwitch(byId('dark'));

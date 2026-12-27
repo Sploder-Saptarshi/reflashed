@@ -2,8 +2,8 @@
 // bytes.
 
 import { finalAddress } from '../../../common/final-address';
+import { encodeText } from '../../../common/wasm-memory';
 import { errorMessage, type HostContext, type HostImports } from '../context';
-import { encodeText } from '../engine/memory';
 import { ByteQueue } from './byte-queue';
 
 const State = { Waiting: 0, HasHeaders: 1, Done: 2, Failed: 3 } as const;

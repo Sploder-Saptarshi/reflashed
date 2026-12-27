@@ -222,6 +222,8 @@ export type PlayerExports = {
   __indirect_function_table: WebAssembly.Table;
   __stack_pointer: WebAssembly.Global;
   __c_longjmp: WebAssembly.Tag;
+  malloc: PlayerFunction;
+  free: PlayerFunction;
   // switches, for looking for faults
   reflashed_jit_enabled: WebAssembly.Global;
   reflashed_jit_trace: WebAssembly.Global;

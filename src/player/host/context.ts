@@ -1,7 +1,8 @@
 // What the parts of the host share.
 
+import { WasmMemory } from '../../common/wasm-memory';
 import type { Gles } from '../../gl/gles';
-import { WasmMemory } from './engine/memory';
+import type { PlayerExports } from '../options';
 import type { HostOptions } from './host-options';
 
 /**
@@ -11,7 +12,7 @@ import type { HostOptions } from './host-options';
 export type HostImports = Record<string, (...args: never[]) => number | void>;
 
 export class HostContext {
-  readonly memory = new WasmMemory();
+  readonly memory = new WasmMemory<PlayerExports>();
   readonly log: (text: string) => void;
   /** performance.now() at the start; the player's clock counts from it. */
   readonly startedAt = performance.now();

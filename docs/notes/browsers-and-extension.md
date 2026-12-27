@@ -28,7 +28,8 @@ fetching and compiling).
   so that the turn that ends a load ends a frame's too: destroy() or another movie takes the frame away, whose movie
   would else go on with its sound behind the next.
 - `player.html` is an extension page: a plain fetch there has the extension's host permissions and the visitor's
-  cookies. Movies in it load through `policy.ts` with the rights of their own address, and allowScriptAccess is never.
+  cookies. Movies in it load through `src/takeover/policy.ts` with the rights of their own address, and
+  allowScriptAccess is never.
 - `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies
   alone.
 - Tests with Ruffle 0.8.0 on the page, in Chromium and Firefox 162 (WebDriver BiDi over Node's WebSocket, no

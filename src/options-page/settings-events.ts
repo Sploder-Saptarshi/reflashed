@@ -1,6 +1,6 @@
 // How the settings page on the site (site/settings.ts) and the userscript on it talk: DOM events with JSON in them.
 
-import type { Settings } from '../extension/src/settings';
+import type { Settings } from './settings';
 
 export const ASK = 'reflashed-settings';
 export const TELL = 'reflashed-settings-are';

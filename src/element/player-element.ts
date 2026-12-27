@@ -4,14 +4,14 @@
 // start with "_", so that they do not meet a movie's.
 
 import { addStyles } from '../common/styles';
+import { parse as parseHeader, type SwfHeader } from '../common/swf-header';
 import { isTransparent } from '../common/wmode';
-import { WINDOW_HOST_ID } from '../windows/ids';
 import type { PageCall } from '../player/host/page/commands';
 import type { FlashPlayer } from '../player/options';
+import { WINDOW_HOST_ID } from '../windows/ids';
 import { canAutoplay, isUnclickable, TINY_PX } from './autoplay';
 import { FlashPluginElement } from './flash-api';
 import { isBytes, type MovieBytes, MovieFile } from './movie/movie-file';
-import { parse as parseHeader, type SwfHeader } from './movie/swf-header';
 import { collectParams } from './options/collect-params';
 import {
   attributeName,
@@ -81,7 +81,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 
   /** Names of the ExternalInterface callbacks (player/host adds them). */
   __eiCbs?: Set<string>;
-  /** More fscommand listeners, and what receives trace(): Ruffle's API (extension/src/page/ruffle). */
+  /** More fscommand listeners, and what receives trace(): Ruffle's API (takeover/page/ruffle). */
   _fs?: ((command: string, args: string) => void)[];
   _tracer?: ((text: string) => void) | null;
   /** The movie is transparent though its parameters do not say so. */
@@ -551,7 +551,7 @@ export class ReflashedPlayer extends FlashPluginElement {
     }
   }
 
-  /** The movie plays in a frame of the extension's (extension/src/page/wasm.ts). Waits until that has loaded. */
+  /** The movie plays in a frame of the extension's (takeover/page/wasm.ts). Waits until that has loaded. */
   private async _showFrame(frame: HTMLIFrameElement) {
     this._hideScreen();
     if (this.option('showLoading') === false) {

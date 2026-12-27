@@ -1,11 +1,19 @@
 // WebAssembly on pages whose Content-Security-Policy forbids it: Chrome lets the bridge compile for them. Firefox keeps
-// the bridge's modules from the page, so there the movie plays in a frame of the extension's own page (player.ts),
-// without ExternalInterface.
+// the bridge's modules from the page, so there the movie plays in a frame of the extension's own page
+// (extension/src/player.ts), without ExternalInterface.
 
-import type { ReflashedConfig } from '../../../src/element/options/config';
-import type { ReflashedPlayer } from '../../../src/element/player-element';
-import type { FrameRequest } from '../player';
+import type { ReflashedConfig } from '../../element/options/config';
+import type { ReflashedPlayer } from '../../element/player-element';
 import { ask, askNow, connected } from './bridge-client';
+
+/** What the address says when a page's frame shows the extension's player page. */
+export interface FrameRequest {
+  url: string;
+  /** The movie's HTML parameters. */
+  params: Record<string, unknown>;
+  /** Options of the page's player. */
+  set: Record<string, unknown>;
+}
 
 const NativeModule = WebAssembly.Module;
 

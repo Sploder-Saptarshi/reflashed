@@ -1,6 +1,6 @@
 // What the extension's parts say to each other.
 
-import { fromBase64 } from '../../src/common/base64';
+import { fromBase64 } from '../common/base64';
 import type { PageFetchAnswer } from './channel';
 
 /** From the content script to the background script. */

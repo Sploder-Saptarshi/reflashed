@@ -1,9 +1,9 @@
-// What a page may read through the extension (extension/src/policy.ts), in Node, with a made-up web. A mistake here
+// What a page may read through the extension (src/takeover/policy.ts), in Node, with a made-up web. A mistake here
 // gives pages what the browser keeps from them.
 
 import { expect, test } from '@playwright/test';
-import type { FetchRequest } from '../../extension/src/messages';
-import { type Access, isPrivate, serveFetch } from '../../extension/src/policy';
+import type { FetchRequest } from '../../src/takeover/messages';
+import { type Access, isPrivate, serveFetch } from '../../src/takeover/policy';
 
 const allow = (domain: string, more = '') => `<allow-access-from domain="${domain}" ${more}/>`;
 const policy = (...rules: string[]) => `<cross-domain-policy>${rules.join('')}</cross-domain-policy>`;

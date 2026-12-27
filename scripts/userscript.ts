@@ -49,7 +49,7 @@ function header(site: string, version: string, icon: string): string {
     ['grant', 'GM.getValue'],
     ['grant', 'GM.setValue'],
     ['grant', 'GM.openInTab'],
-    // movies load from anywhere, by Flash's rules (extension/src/policy.ts)
+    // movies load from anywhere, by Flash's rules (src/takeover/policy.ts)
     ['connect', new URL(site).hostname],
     ['connect', '*'],
   ];

@@ -1,6 +1,6 @@
 // What the groups of OpenGL ES functions in this folder share.
 
-import type { WasmMemory } from '../player/host/engine/memory';
+import type { WasmMemory } from '../common/wasm-memory';
 
 /** The arguments of a call: 32 bits each, from number 1 on, as OpenGL's manual has them. */
 export class CallArguments {

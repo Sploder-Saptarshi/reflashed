@@ -1,14 +1,14 @@
-// The userscript: the browser extension's player for a page (extension/src/page/), with a userscript manager in the
+// The userscript: the browser extension's player for a page (src/takeover/page/), with a userscript manager in the
 // extension's place. The player's files come from SITE.
 //
 // The manager runs it in the page's own world, but for Greasemonkey, whose scripts have one of their own: from there
 // the page's part goes into the page as text.
 
-import { answerQuestions } from '../extension/src/answering';
-import { watchClicks } from '../extension/src/clicks';
-import { type Access, fetchByRules } from '../extension/src/policy';
 import { toBase64 } from '../src/common/base64';
 import { fetchBytesSync } from '../src/common/fetch-sync';
+import { answerQuestions } from '../src/takeover/answering';
+import { watchClicks } from '../src/takeover/clicks';
+import { type Access, fetchByRules } from '../src/takeover/policy';
 import { managerFetch } from './manager';
 import { addMenu, onSettingsPage, openSettings, readSettings, serveSettings, settingsNow } from './settings';
 import { apart, pageWindow, runInPageWorld } from './world';

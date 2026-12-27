@@ -1,10 +1,10 @@
 // settings.html: the userscript's settings, with the page of the extension's options. The userscript on this page keeps
 // them (userscript/settings.ts).
 
-import { byId } from '../extension/src/dom';
-import { showOptionsPage } from '../extension/src/options-page';
-import { useStore } from '../extension/src/settings';
-import { type Ask, ASK, type Tell, TELL } from '../userscript/settings-events';
+import { byId } from '../src/options-page/dom';
+import { showOptionsPage } from '../src/options-page/options-page';
+import { useStore } from '../src/options-page/settings';
+import { type Ask, ASK, type Tell, TELL } from '../src/options-page/settings-events';
 
 /** Greasemonkey puts its scripts in late, and answers later. */
 const ANSWERS_WITHIN_MS = 3000;

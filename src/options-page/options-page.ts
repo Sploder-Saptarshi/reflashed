@@ -1,6 +1,6 @@
 // The settings page: the extension's options, and the userscript's page on the site (site/settings.ts).
 
-import { proxyProblem } from '../../src/common/proxy-address';
+import { proxyProblem } from '../common/proxy-address';
 import { animateSwitches, byId } from './dom';
 import { getSettings, saveSettings, setOption, setSite } from './settings';
 import { themeSwitch } from './theme';

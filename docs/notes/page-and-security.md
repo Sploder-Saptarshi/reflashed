@@ -191,7 +191,7 @@ at once now; its sound still waits for a gesture. The creator's own bug, the sam
 - **"Open a file"**: SonicSpindrift.swf asks where it runs and stops when it is neither its site nor a local file. It
   had the page's address; now `file:///<name>` and the sandbox `localTrusted`, as in Adobe's projector
   (platform/system/sandbox.c). The extension still refuses such a movie files of the computer and the local network
-  (`policy.ts`).
+  (`src/takeover/policy.ts`).
 - **A tiny movie on Newgrounds** (Super Mario 63): its page asks Ruffle for `forceScale`, which we dropped, so the
   movie's own `noScale` held. Flash has no such parameter: Adobe's plug-in would show it just as small.
 - **The other half of it: the page's size.** Newgrounds adds the player, calls `load()` and sets width and height after

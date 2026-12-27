@@ -1,10 +1,10 @@
-// What the player learns from a movie's first bytes before it starts it (src/element/movie/swf-header.ts): the stage,
+// What the player learns from a movie's first bytes before it starts it (src/common/swf-header.ts): the stage,
 // the version and the first tags. The files are written here, by the SWF specification; zlib is Node's, and the LZMA
 // stream is Python's.
 
 import { deflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { parse } from '../../src/element/movie/swf-header';
+import { parse } from '../../src/common/swf-header';
 import { createRandom } from '../lib/random';
 import { body, rect, swf, tag } from './lib/swf-head';
 

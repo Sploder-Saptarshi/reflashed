@@ -49,6 +49,15 @@ Tidying code that the tests only partly reach is checked against the old code, n
 - Plain C (converters, blits, the allocator): compile both to wasm32 on their own and compare on random input. For the
   allocator, the addresses that a random series of `malloc`, `realloc` and `free` returns.
 
+## Imports between the folders
+
+The order is in [ARCHITECTURE](../ARCHITECTURE.md), and `no-restricted-imports` in `eslint.config.js` keeps it. Its
+patterns are regular expressions on the text of an import: one that goes up (`../`) and then names a folder that may not
+be imported, so that a folder's own `./settings` or `./player` is not taken for the folder of that name. A new folder of
+`src/` has to be listed there, or nothing checks it. Two places need care: `src/engine.ts` shares its name with
+`player/host/engine/`, and it is linted by its own rule, being above the player and the Settings panel and below the
+element, which loads it as a script.
+
 ## Names
 
 `reflashed_*` are functions of ours. `air_orig_*` are AIR's own functions that ours replace, and `air-names.h` has AIR's

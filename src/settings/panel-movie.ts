@@ -9,8 +9,9 @@
 
 import { Cleanup } from '../common/cleanup';
 import { CAMERA, MICROPHONE } from '../player/capture/devices';
-import type { FlashPlayer } from '../player/options';
+import type { FlashPlayer, PlayerOptions } from '../player/options';
 import { start } from '../player/player';
+import type { SettingsPanel } from '../player/settings-panel';
 import { WINDOW_ID } from '../windows/ids';
 import { layer } from '../windows/layer';
 import { createDeviceNote } from './device-note';
@@ -232,6 +233,7 @@ function createPanel(player: FlashPlayer, note: HTMLElement, cleanup: Cleanup) {
  * in Flash Player.
  */
 export async function openPanel(
+  settings: SettingsPanel,
   player: FlashPlayer,
   onHelp: () => void,
   question?: Question,
@@ -354,7 +356,7 @@ export async function openPanel(
   };
 
   try {
-    const started = await start(panel.canvas, {
+    const options: PlayerOptions = {
       ...player.startOpts,
       player: undefined,
       swf: new Uint8Array(swf),
@@ -381,7 +383,9 @@ export async function openPanel(
       allowNetworking: 'all',
       log: () => {},
       onError: close,
-    });
+    };
+    // the panel's own player asks this panel for the visitor's choices too
+    const started = await start(panel.canvas, options, settings);
 
     if (isShown(window)) {
       panelPlayer = started;

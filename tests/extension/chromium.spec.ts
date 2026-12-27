@@ -1,7 +1,7 @@
 // The extension in Chromium: what need not be tested in every browser (browsers.spec.ts).
 
 import { expect, type Page, test } from '@playwright/test';
-import type { Settings } from '../../extension/src/settings';
+import type { Settings } from '../../src/options-page/settings';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { colorOnScreen } from '../lib/pixels';
 import { Chromium, type MovieElement, movieState } from './browser';

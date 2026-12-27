@@ -113,7 +113,7 @@ async function buildPackage(pack: Package, wasm: string, manifest: Manifest): Pr
     entries: {
       ...Object.fromEntries(entries.map((name) => [name, fromRoot(`extension/src/${name}.ts`)])),
       'player/reflashed': fromRoot('src/element/index.ts'),
-      'player/js/player': fromRoot('src/player/index.ts'),
+      'player/js/player': fromRoot('src/engine.ts'),
     },
     wasm: pack.tailCalls ? { withTailCalls: wasm } : { withoutTailCalls: wasm },
   });

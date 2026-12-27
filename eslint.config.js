@@ -2,6 +2,68 @@ import eslint from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Imports between the source folders go one way (docs/ARCHITECTURE.md): each may import only the folders listed for it.
+const FOLDERS = [
+  'common',
+  'gl',
+  'windows',
+  'player',
+  'settings',
+  'element',
+  'takeover',
+  'options-page',
+  'testpage',
+  'extension',
+  'userscript',
+  'site',
+  'scripts',
+  'tests',
+];
+const PLAYER = ['common', 'gl', 'windows', 'player'];
+const ELEMENT = [...PLAYER, 'settings', 'element'];
+const SHARED = [...ELEMENT, 'takeover', 'options-page'];
+const MAY_IMPORT = {
+  'src/common': [],
+  'src/gl': ['common'],
+  'src/windows': ['common'],
+  'src/player': ['common', 'gl', 'windows'],
+  'src/settings': PLAYER,
+  'src/element': [...PLAYER, 'settings'],
+  'src/takeover': ELEMENT,
+  'src/options-page': ELEMENT,
+  'src/testpage': PLAYER,
+  'src/engine.ts': [...PLAYER, 'settings'],
+  extension: SHARED,
+  userscript: SHARED,
+  site: SHARED,
+};
+
+const layers = Object.entries(MAY_IMPORT).map(([place, may]) => {
+  const isFile = place.endsWith('.ts');
+  const own = place.split('/').pop();
+  const barred = FOLDERS.filter((folder) => folder !== own && !may.includes(folder)).join('|');
+  // an import of another folder goes up first, but from a file in src/ itself
+  const up = isFile ? '\\./' : '(\\.\\./)+(src/)?';
+  // src/engine.ts is a file, not the folder of that name in player/host
+  const engine = isFile ? '' : '|engine$';
+  return {
+    files: [isFile ? place : place + '/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: `^${up}((${barred})(/|$)${engine})`,
+              message: `${place} imports only ${may.join(', ') || 'itself'}: docs/ARCHITECTURE.md.`,
+            },
+          ],
+        },
+      ],
+    },
+  };
+});
+
 export default tseslint.config(
   { ignores: ['build/', 'node_modules/'] },
   eslint.configs.recommended,
@@ -47,6 +109,7 @@ export default tseslint.config(
       ],
     },
   },
+  ...layers,
   { files: ['tests/**', 'scripts/**', '*.js'], languageOptions: { globals: globals.node } },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
 );

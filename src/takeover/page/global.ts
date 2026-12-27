@@ -1,6 +1,6 @@
 // window.Reflashed, before the page's scripts: a page's own configuration joins ours instead of replacing it.
 
-import type { ExtensionHost, ReflashedConfig, ReflashedGlobal } from '../../../src/element/options/config';
+import type { ExtensionHost, ReflashedConfig, ReflashedGlobal } from '../../element/options/config';
 
 const global = { config: { favorFlash: false } } as {
   config: Partial<ReflashedConfig>;

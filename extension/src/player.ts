@@ -1,28 +1,21 @@
 // The extension's own player page: a movie by its address (player.html#https://...swf, where .swf addresses are sent),
-// or a file from the computer. In a page's frame (page/wasm.ts, Firefox) the address is JSON with the page's
-// parameters.
+// or a file from the computer. In a page's frame (src/takeover/page/wasm.ts, Firefox) the address is JSON with
+// the page's parameters.
 //
-// A movie here must not get the extension's rights: it loads by policy.ts with the rights of the site it came from, and
-// it has no scripts to call.
+// A movie here must not get the extension's rights: it loads by src/takeover/policy.ts with the rights of the site it
+// came from, and it has no scripts to call.
 
 import { toBase64 } from '../../src/common/base64';
 import type { ReflashedConfig, ReflashedGlobal } from '../../src/element/options/config';
 import type { ReflashedPlayer } from '../../src/element/player-element';
+import { byId } from '../../src/options-page/dom';
+import { followTheme } from '../../src/options-page/theme';
 import type { Fetch } from '../../src/player/options';
-import { byId } from './dom';
-import { errorText, makeResponse } from './messages';
-import { fetchByRules, type Requester } from './policy';
+import { errorText, makeResponse } from '../../src/takeover/messages';
+import type { FrameRequest } from '../../src/takeover/page/wasm';
+import { fetchByRules, type Requester } from '../../src/takeover/policy';
+import { ACCESS } from './access';
 import { getSettings } from './settings';
-import { followTheme } from './theme';
-
-/** What the address says when a page's frame shows this. */
-export interface FrameRequest {
-  url: string;
-  /** The movie's HTML parameters. */
-  params: Record<string, unknown>;
-  /** Options of the page's player. */
-  set: Record<string, unknown>;
-}
 
 type Movie = Parameters<ReflashedPlayer['load']>[0];
 
@@ -76,6 +69,7 @@ function movieFetch(address?: string): Fetch {
         body: sent ? toBase64(sent) : undefined,
       },
       from,
+      ACCESS,
     );
     return makeResponse(head, body, init.method);
   };

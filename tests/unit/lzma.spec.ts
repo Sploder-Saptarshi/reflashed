@@ -1,10 +1,10 @@
-// The start of an LZMA stream (src/element/movie/lzma.ts) against another implementation: the streams below are
+// The start of an LZMA stream (src/common/lzma.ts) against another implementation: the streams below are
 // Python's `lzma.compress(data, FORMAT_ALONE)` without the 8 bytes of its size, of `original()` with the properties
 // lc 3, lp 0, pb 2 (those of a SWF) and lc 0, lp 2, pb 0, and of `turns()`. The data has literals, runs, and copies
 // from near and far.
 
 import { expect, test } from '@playwright/test';
-import { decodeLzma } from '../../src/element/movie/lzma';
+import { decodeLzma } from '../../src/common/lzma';
 import { createRandom } from '../lib/random';
 
 const LENGTH = 3000;

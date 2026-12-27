@@ -31,7 +31,7 @@ interface Window {
   };
   FlashSettings?: typeof import('./settings').FlashSettings;
   FlashContextMenu?: Pick<typeof import('./windows/context-menu'), 'show' | 'close' | 'isOpen'>;
-  SwfSize?: { parse: typeof import('./element/movie/swf-header').parse };
+  SwfSize?: { parse: typeof import('./common/swf-header').parse };
 
   // Safari
   webkitAudioContext?: typeof AudioContext;

@@ -1,8 +1,8 @@
 // ExternalInterface (platform/page/external_interface.c): the movie calls the page's functions, and adds its own to the
 // player's element.
 
+import { encodeText } from '../../../common/wasm-memory';
 import { errorMessage, type HostContext, type HostImports } from '../context';
-import { encodeText } from '../engine/memory';
 import { escapeXml, fromFlashXml, parseFlashXml, toFlashXml } from './flash-xml';
 
 const NOTHING = '<undefined/>';

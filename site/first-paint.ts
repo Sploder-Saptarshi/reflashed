@@ -1,7 +1,7 @@
 // The theme, before anything is painted: scripts/first-paint.ts puts this into the head of each page. The page's own
 // script comes at its end, by when a visitor of the dark theme would have seen the light one.
 
-import { isDark } from '../extension/src/theme';
+import { isDark } from '../src/options-page/theme';
 
 document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
 

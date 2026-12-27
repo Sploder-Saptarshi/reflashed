@@ -11,7 +11,7 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    // class fields are assigned, not defined: Ruffle's API (extension/src/page/ruffle) has setters for some
+    // class fields are assigned, not defined: Ruffle's API (src/takeover/page/ruffle) has setters for some
     "useDefineForClassFields": false
   },
   "include": ["src", "site", "extension/src", "userscript"]

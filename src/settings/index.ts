@@ -18,7 +18,7 @@ let current: Question | null = null;
 
 async function open(player: Owner, panel?: number): Promise<void> {
   const opened = player?.startOpts
-    ? await openPanel(player, () => openGlobalSettings(player))
+    ? await openPanel(FlashSettings, player, () => openGlobalSettings(player))
     : 'unavailable';
   if (opened === 'unavailable') {
     openSettings(player, panel === LOCAL_STORAGE ? 'storage' : undefined);
@@ -43,7 +43,7 @@ function show(player: Owner, panel: number): Promise<void> | undefined {
 
 async function ask(player: FlashPlayer, question: Question, openPlainDialog: () => void): Promise<void> {
   current = question;
-  const opened = await openPanel(player, () => {}, question);
+  const opened = await openPanel(FlashSettings, player, () => {}, question);
   if (opened === 'unavailable') {
     openPlainDialog();
   }

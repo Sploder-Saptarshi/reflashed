@@ -38,10 +38,10 @@ REFLASHED_SITE=https://flash.example/ npm run build:userscript    # with the pla
 
 ## How it works
 
-It is the extension's page code (`extension/src/page/`) with a userscript manager where the extension would be.
-`index.ts` answers that code's questions (`extension/src/channel.ts`): the player's files come from the site, and what
+It is the extension's page code (`src/takeover/page/`) with a userscript manager where the extension would be.
+`index.ts` answers that code's questions (`src/takeover/channel.ts`): the player's files come from the site, and what
 movies load from other sites goes through `GM_xmlhttpRequest` (`manager.ts`) by the extension's rules
-(`extension/src/policy.ts`).
+(`src/takeover/policy.ts`).
 
 Tests: `tests/userscript`, in Chromium with a stand-in for a manager, and in Firefox with the real ones:
 

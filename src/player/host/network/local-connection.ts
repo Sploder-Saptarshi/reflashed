@@ -4,8 +4,8 @@
 // share a master copy, and tabs of the same site tell each other its changes over a BroadcastChannel. A player's block
 // is made from the master when it takes the block's lock; what it changed goes back when it lets go.
 
+import { decodeText } from '../../../common/wasm-memory';
 import type { HostContext, HostImports } from '../context';
-import { decodeText } from '../engine/memory';
 
 /** Bytes that changed, and where. */
 type Change = [offset: number, bytes: Uint8Array<ArrayBuffer>];

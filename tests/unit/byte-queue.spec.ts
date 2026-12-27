@@ -2,7 +2,7 @@
 // (src/player/host/network/byte-queue.ts).
 
 import { expect, test } from '@playwright/test';
-import { WasmMemory } from '../../src/player/host/engine/memory';
+import { WasmMemory } from '../../src/common/wasm-memory';
 import { ByteQueue } from '../../src/player/host/network/byte-queue';
 import type { PlayerExports } from '../../src/player/options';
 

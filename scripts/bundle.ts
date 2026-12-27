@@ -23,7 +23,7 @@ const ESBUILD_OPTIONS = {
 
 export const PLAYER_ENTRIES = {
   reflashed: fromRoot('src/element/index.ts'),
-  'js/player': fromRoot('src/player/index.ts'),
+  'js/player': fromRoot('src/engine.ts'),
 };
 
 export interface BundleOptions {
