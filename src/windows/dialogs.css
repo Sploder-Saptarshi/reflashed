@@ -45,6 +45,7 @@
   flex-direction: column;
   grid-area: 1 / 1;
   min-width: 0;
+  margin: 0;
 }
 .global-settings article[hidden] {
   visibility: hidden;
@@ -111,7 +112,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 8px; /* as the window's own on the other sides */
 }
 
 /* ---- About: everything at the place that the projector's dialog has it */
