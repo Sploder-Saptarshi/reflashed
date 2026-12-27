@@ -27,7 +27,7 @@ export function hasRealFlash(): boolean {
 /** A list of plug-ins or types with one more entry at its end. */
 const withEntry = <T extends PluginArray | MimeTypeArray>(list: T, entry: object, name: string) =>
   new Proxy(list, {
-    get(target, key) {
+    get(target, key): unknown {
       switch (key) {
         case name:
         case String(target.length):
@@ -69,7 +69,9 @@ export function spoofPlugin(): void {
     type.enabledPlugin = plugin;
 
     const add = (list: 'plugins' | 'mimeTypes', entry: object, name: string) => {
-      const native = Object.getOwnPropertyDescriptor(Navigator.prototype, list)!.get!;
+      const native = Object.getOwnPropertyDescriptor(Navigator.prototype, list)!.get as (
+        this: Navigator,
+      ) => PluginArray | MimeTypeArray;
       Object.defineProperty(navigator, list, {
         configurable: true,
         get: () => withEntry(native.call(navigator), entry, name),

@@ -13,7 +13,8 @@ export const canSwitch = typeof GM_getValue === 'function';
 
 function parse(text: unknown): Settings {
   try {
-    return { ...defaultSettings(), ...JSON.parse(String(text)) };
+    // only saveSettings() writes it, in the manager's own storage
+    return { ...defaultSettings(), ...(JSON.parse(String(text)) as Partial<Settings>) };
   } catch {
     return defaultSettings();
   }

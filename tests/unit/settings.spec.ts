@@ -96,3 +96,15 @@ test("what each site keeps, and deleting one site's leaves the others'", async (
   expect(site.knownSites()).toEqual(['a.com.evil.net', 'localhost']);
   expect(localStorage.getItem('the page-s own')).toBe('x');
 });
+
+test('whatever else is under the settings’ key in the page’s storage counts as nothing chosen', async () => {
+  const { record } = await load();
+  const key = 'reflashed.settings:https://www.site.com';
+  for (const stored of ['null', '5', '[1]', '{"player":7,"domains":[],"opts":"all"}', 'not JSON']) {
+    localStorage.setItem(key, stored);
+    expect(record.playerSettings(), stored).toEqual({ gain: 50 });
+    record.changeDomainSettings('a.com', { klimit: 10 });
+    expect(record.domainSettings('a.com').klimit, stored).toBe(10);
+    expect(record.readRecord().opts, stored).toBeUndefined();
+  }
+});

@@ -72,33 +72,33 @@ export function createHost(options: HostOptions) {
     host_gl_present: () => context.gl.present(),
   };
 
-  const env: HostImports = Object.assign(
-    {},
-    ...[
-      createRuntime(context, stats),
-      createCodePages(context),
-      createLocale(context),
-      createTimeZone(context),
-      createImages(context),
-      createText(context),
-      http,
-      createLocalConnection(context),
-      { imports: graphics },
-      threads,
-      input,
-      files,
-      storage,
-      system,
-      cursor,
-      externalInterface,
-      jit,
-      audio,
-      videoDecoder,
-      videoEncoder,
-      sockets,
-      capture,
-    ].map((part) => part.imports),
-  );
+  const env: HostImports = {};
+  for (const part of [
+    createRuntime(context, stats),
+    createCodePages(context),
+    createLocale(context),
+    createTimeZone(context),
+    createImages(context),
+    createText(context),
+    http,
+    createLocalConnection(context),
+    { imports: graphics },
+    threads,
+    input,
+    files,
+    storage,
+    system,
+    cursor,
+    externalInterface,
+    jit,
+    audio,
+    videoDecoder,
+    videoEncoder,
+    sockets,
+    capture,
+  ]) {
+    Object.assign(env, part.imports);
+  }
 
   /** Connects the player, once it is compiled. */
   const attach = (instance: WebAssembly.Instance) => {

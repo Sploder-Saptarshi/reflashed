@@ -2,6 +2,9 @@
 
 import type { CallArguments, GLCall, GLCalls, GLContext } from './calls';
 
+/** What WebGL says of a shader or a program; null for a name it does not know. */
+type ParameterValue = number | boolean | null;
+
 export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls {
   /** WebGL's uniform locations by the numbers OpenGL knows them by. */
   const locations: (WebGLUniformLocation | null)[] = [null];
@@ -20,7 +23,7 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
     }
   };
 
-  const answerNumber = (at: number, value: number | boolean | null) => {
+  const answerNumber = (at: number, value: ParameterValue) => {
     memory.int32(at)[0] = Number(value);
   };
 
@@ -189,7 +192,8 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
       });
       gl.shaderSource(getShader(args), source);
     },
-    GetShaderiv: (args) => answerNumber(args.uint(3), gl.getShaderParameter(getShader(args), args.uint(2))),
+    GetShaderiv: (args) =>
+      answerNumber(args.uint(3), gl.getShaderParameter(getShader(args), args.uint(2)) as ParameterValue),
     GetShaderInfoLog: (args) =>
       answerText(gl.getShaderInfoLog(getShader(args)), args.uint(4), args.int(2), args.uint(3)),
     GetAttachedShaders: () => 0,
@@ -205,7 +209,7 @@ export function createProgramCalls({ gl, memory, objects }: GLContext): GLCalls 
       gl.linkProgram(program);
     },
     GetProgramiv: (args) =>
-      answerNumber(args.uint(3), gl.getProgramParameter(getProgram(args), args.uint(2))),
+      answerNumber(args.uint(3), gl.getProgramParameter(getProgram(args), args.uint(2)) as ParameterValue),
     GetProgramInfoLog: (args) =>
       answerText(gl.getProgramInfoLog(getProgram(args)), args.uint(4), args.int(2), args.uint(3)),
 

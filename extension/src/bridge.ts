@@ -24,7 +24,7 @@ function checkConnected(): void {
 
 async function tellBackground<T extends object>(message: Message): Promise<T> {
   checkConnected();
-  const answer = await chrome.runtime.sendMessage(message);
+  const answer = await chrome.runtime.sendMessage<Message, T & { error?: string }>(message);
   if (answer?.error) {
     throw new Error(answer.error);
   }

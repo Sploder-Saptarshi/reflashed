@@ -68,7 +68,7 @@ function createFsCommand(player: FlashPlayer, { onFSCommand, objectId }: PlayerO
     setTimeout(() => {
       const listener = onFSCommand ?? pageFsCommand(objectId);
       if (typeof listener === 'function') {
-        listener(command, args);
+        (listener as NonNullable<PlayerOptions['onFSCommand']>)(command, args);
       }
     });
   };

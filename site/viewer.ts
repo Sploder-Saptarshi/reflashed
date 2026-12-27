@@ -8,6 +8,12 @@ interface Movie {
   url: string;
 }
 
+/** The detail of a reflashed-state event. */
+interface MovieState {
+  state: string;
+  message?: string;
+}
+
 const LOG_LIMIT = 20_000;
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -22,7 +28,7 @@ function log(text: string): void {
   element.textContent = all.length > LOG_LIMIT ? all.slice(-LOG_LIMIT / 2) : all;
 }
 
-function showState(name: string, { state, message }: { state: string; message?: string }): void {
+function showState(name: string, { state, message }: MovieState): void {
   switch (state) {
     case 'running':
       showStatus(`Running ${name}`);
@@ -51,7 +57,7 @@ async function play(movie: Movie): Promise<void> {
   player.onLog = log;
   player.addEventListener('reflashed-state', (event) => {
     if (current === player) {
-      showState(movie.name, (event as CustomEvent).detail);
+      showState(movie.name, (event as CustomEvent<MovieState>).detail);
     }
   });
   byId('host').append(player);

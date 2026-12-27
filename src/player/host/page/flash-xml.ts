@@ -55,7 +55,9 @@ export function toFlashXml(value: unknown, seen = new Set<object>()): string {
 
   const tag = Array.isArray(value) ? 'array' : 'object';
   // an array's holes count, its other properties do not
-  const entries = Array.isArray(value) ? [...value].map((item, i) => [i, item]) : Object.entries(value);
+  const entries: [string | number, unknown][] = Array.isArray(value)
+    ? [...(value as unknown[])].map((item, i) => [i, item])
+    : Object.entries(value);
   const properties = entries.map(
     ([key, item]) => `<property id="${escapeXml(String(key))}">${toFlashXml(item, seen)}</property>`,
   );

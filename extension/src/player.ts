@@ -11,8 +11,8 @@ import type { ReflashedPlayer } from '../../src/element/player-element';
 import { byId } from '../../src/options-page/dom';
 import { followTheme } from '../../src/options-page/theme';
 import type { Fetch } from '../../src/player/options';
+import { type FrameRequest, readFrameRequest } from '../../src/takeover/frame-request';
 import { errorText, makeResponse } from '../../src/takeover/messages';
-import type { FrameRequest } from '../../src/takeover/page/wasm';
 import { fetchByRules, type Requester } from '../../src/takeover/policy';
 import { ACCESS } from './access';
 import { getSettings } from './settings';
@@ -134,12 +134,12 @@ async function openAddress(): Promise<void> {
   let address = hash;
   let frame: Partial<FrameRequest> = {};
   if (/^(%7B|\{)/i.test(hash)) {
-    try {
-      frame = JSON.parse(decodeURIComponent(hash));
-    } catch {
+    const request = readFrameRequest(hash);
+    if (!request) {
       return;
     }
 
+    frame = request;
     address = String(frame.url);
     document.body.classList.add('frame');
     byId('drop').hidden = true;

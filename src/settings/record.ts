@@ -45,15 +45,25 @@ export interface SettingsRecord {
 const PLAYER_DEFAULTS: PlayerSettings = { gain: 50 };
 const DOMAIN_DEFAULTS = { klimit: 100 } satisfies DomainSettings;
 
+/** `value` if it is an object with names: the page's storage can hold anything under our key. */
+const asObject = <T>(value: unknown): T | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as T) : undefined;
+
 export function readRecord(): SettingsRecord {
-  let record: Partial<SettingsRecord> = {};
+  let stored: unknown;
   try {
-    record = JSON.parse(localStorage.getItem(KEY) || '{}');
+    stored = JSON.parse(localStorage.getItem(KEY) || '{}');
   } catch {
     // no storage here
   }
 
-  return { ...record, player: record.player ?? {}, domains: record.domains ?? {} };
+  const record = asObject<Partial<Record<keyof SettingsRecord, unknown>>>(stored) ?? {};
+  return {
+    ...record,
+    player: asObject<PlayerSettings>(record.player) ?? {},
+    domains: asObject<SettingsRecord['domains']>(record.domains) ?? {},
+    opts: asObject<SettingsRecord['opts']>(record.opts),
+  };
 }
 
 export function saveRecord(record: SettingsRecord): void {

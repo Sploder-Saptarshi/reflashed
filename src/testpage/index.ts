@@ -14,6 +14,7 @@
 //
 // window.player is the player; its `log` has the last lines.
 
+import type { GLSignatures } from '../gl/signatures';
 import type { FlashPlayer } from '../player/options';
 
 type TestPlayer = Partial<FlashPlayer> & { log: string[] };
@@ -56,8 +57,8 @@ async function run(): Promise<void> {
   const swfUrl = new URL(query.get('swf') ?? '', location.href).href;
   const [wasm, sigs, moreSigs, swf] = await Promise.all([
     download(query.get('wasm') || 'assets/reflashed.wasm').then((r) => r.arrayBuffer()),
-    download('assets/gles2_sigs.json').then((r) => r.json()),
-    download('assets/gl_extra.json').then((r) => r.json()),
+    download('assets/gles2_sigs.json').then((r) => r.json() as Promise<GLSignatures>),
+    download('assets/gl_extra.json').then((r) => r.json() as Promise<GLSignatures>),
     download(swfUrl).then((r) => r.arrayBuffer()),
   ]);
 

@@ -20,7 +20,10 @@ export async function getUserMedia(constraints: MediaStreamConstraints): Promise
       throw e;
     }
 
-    const anyDevice = wishes.map(([kind, { deviceId: _, ...wish }]) => [kind, wish]);
+    const anyDevice = wishes.map(([kind, { deviceId: _, ...wish }]): [string, MediaTrackConstraints] => [
+      kind,
+      wish,
+    ]);
     return navigator.mediaDevices.getUserMedia(Object.fromEntries(anyDevice));
   }
 }

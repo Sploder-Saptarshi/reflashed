@@ -24,11 +24,15 @@ export function createFramebuffers(context: GLContext, canvas: HTMLCanvasElement
   const sizes = new WeakMap<WebGLRenderbuffer, Size>();
   const colorAttachments = new WeakMap<WebGLFramebuffer, WebGLRenderbuffer>();
 
-  const boundFramebuffer = (target: number): WebGLFramebuffer | null =>
-    gl.getParameter(target === READ_FRAMEBUFFER ? gl.READ_FRAMEBUFFER_BINDING : gl.FRAMEBUFFER_BINDING);
+  const boundFramebuffer = (target: number) =>
+    gl.getParameter(
+      target === READ_FRAMEBUFFER ? gl.READ_FRAMEBUFFER_BINDING : gl.FRAMEBUFFER_BINDING,
+    ) as WebGLFramebuffer | null;
+
+  const boundRenderbuffer = () => gl.getParameter(gl.RENDERBUFFER_BINDING) as WebGLRenderbuffer | null;
 
   const noteSize = (size: Size) => {
-    const renderbuffer = gl.getParameter(gl.RENDERBUFFER_BINDING);
+    const renderbuffer = boundRenderbuffer();
     if (renderbuffer) {
       sizes.set(renderbuffer, size);
     }
@@ -135,7 +139,7 @@ export function createFramebuffers(context: GLContext, canvas: HTMLCanvasElement
 
   // target, samples, format, width, height
   calls.RenderbufferStorageMultisample = calls.RenderbufferStorageMultisampleAPPLE = (args) => {
-    const samples = Math.min(args.uint(2), gl.getParameter(gl.MAX_SAMPLES) || 0);
+    const samples = Math.min(args.uint(2), (gl.getParameter(gl.MAX_SAMPLES) as number) || 0);
     noteSize([args.uint(4), args.uint(5)]);
     gl.renderbufferStorageMultisample(args.uint(1), samples, args.uint(3), args.int(4), args.int(5));
   };
@@ -150,7 +154,7 @@ export function createFramebuffers(context: GLContext, canvas: HTMLCanvasElement
      * only lets its memory go: the screen keeps the last picture, as on iOS.
      */
     setDrawable: (width: number, height: number) => {
-      drawable = gl.getParameter(gl.RENDERBUFFER_BINDING);
+      drawable = boundRenderbuffer();
       drawableSize = [width, height];
       if (width > 0 && height > 0 && (canvas.width !== width || canvas.height !== height)) {
         canvas.width = width;

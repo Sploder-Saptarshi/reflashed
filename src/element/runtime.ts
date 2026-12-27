@@ -3,6 +3,7 @@
 // js/player.js and assets/ (reflashed.wasm, gles2_sigs.json, gl_extra.json, fonts/ ...) are beside this script or under
 // config.publicPath. On a page with the browser extension they come from it.
 
+import type { GLSignatures } from '../gl/signatures';
 import { config, extension, Reflashed } from './options/config';
 
 const scriptUrl = findScriptUrl();
@@ -193,10 +194,11 @@ export const loadWasm = () =>
 /** The parameter types of the OpenGL ES calls (src/gl). */
 export const loadGlSignatures = () =>
   once('signatures', async () => {
+    // the build's own files
     const load = async (name: string) =>
-      extension
+      (extension
         ? JSON.parse(new TextDecoder().decode(await extension.asset(name)))
-        : (await fetch(assetUrl(name))).json();
+        : await (await fetch(assetUrl(name))).json()) as GLSignatures;
 
     const [es2, extra] = await Promise.all([load('gles2_sigs.json'), load('gl_extra.json')]);
     return { ...es2, ...extra };

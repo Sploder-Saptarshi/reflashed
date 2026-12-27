@@ -59,7 +59,7 @@ function header(site: string, version: string, icon: string): string {
 
 export async function buildUserscript(file = USERSCRIPT, address = REFLASHED_SITE): Promise<void> {
   const site = address.replace(/\/?$/, '/');
-  const { version } = JSON.parse(await readFile(fromRoot('package.json'), 'utf8'));
+  const { version } = JSON.parse(await readFile(fromRoot('package.json'), 'utf8')) as { version: string };
   const icon = (await readFile(fromRoot('extension/icons/48.png'))).toString('base64');
   const [page, element, script] = await Promise.all([
     bundleText(fromRoot('userscript/page.ts')),

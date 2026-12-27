@@ -30,6 +30,8 @@ fetching and compiling).
 - `player.html` is an extension page: a plain fetch there has the extension's host permissions and the visitor's
   cookies. Movies in it load through `src/takeover/policy.ts` with the rights of their own address, and
   allowScriptAccess is never.
+- Any page can frame `player.html` with any text after the `#`, so of the options in it only those that the takeover's
+  own frame sends count (`src/takeover/frame-request.ts`): `camera: 'allow'` there would skip the player's question.
 - `RufflePlayer` is a fixed accessor whose `invoked` is true: a copy of Ruffle that loads later leaves the page's movies
   alone.
 - Tests with Ruffle 0.8.0 on the page, in Chromium and Firefox 162 (WebDriver BiDi over Node's WebSocket, no

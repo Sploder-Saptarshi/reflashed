@@ -67,7 +67,8 @@ export function createQueryCalls({ gl, memory, getError }: GLContext, looksForEr
       case 0x1f03: // GL_EXTENSIONS
         return listExtensions(gl);
       default:
-        return gl.getParameter(name) || '';
+        // a text, but the player may ask for a name that has a number
+        return String(gl.getParameter(name) || '');
     }
   };
 

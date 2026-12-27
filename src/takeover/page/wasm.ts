@@ -2,18 +2,9 @@
 // the bridge's modules from the page, so there the movie plays in a frame of the extension's own page
 // (extension/src/player.ts), without ExternalInterface.
 
-import type { ReflashedConfig } from '../../element/options/config';
 import type { ReflashedPlayer } from '../../element/player-element';
+import { FRAME_OPTIONS, type FrameRequest } from '../frame-request';
 import { ask, askNow, connected } from './bridge-client';
-
-/** What the address says when a page's frame shows the extension's player page. */
-export interface FrameRequest {
-  url: string;
-  /** The movie's HTML parameters. */
-  params: Record<string, unknown>;
-  /** Options of the page's player. */
-  set: Record<string, unknown>;
-}
 
 const NativeModule = WebAssembly.Module;
 
@@ -62,28 +53,6 @@ export async function compileAsset(name: string): Promise<WebAssembly.Module> {
 
 export const compile = (bytes: BufferSource): WebAssembly.Module =>
   tryHere(() => new NativeModule(bytes)) ?? askNow('compile', { bytes });
-
-/** Options that the frame's player gets too. */
-const FRAME_OPTIONS = [
-  'autoplay',
-  'volume',
-  'quality',
-  'baseUrl',
-  'storage',
-  'socketProxy',
-  'openUrl',
-  'contextMenu',
-  'forceScale',
-  'forceAlign',
-  'letterbox',
-  'frameRate',
-  'playerVersion',
-  'scriptSeconds',
-  'wheel',
-  'gamepad',
-  'windowColor',
-  'showLoading',
-] as const satisfies (keyof ReflashedConfig)[];
 
 async function needsFrame(): Promise<boolean> {
   if (forbidden === null && tryHere(() => new NativeModule(EMPTY))) {

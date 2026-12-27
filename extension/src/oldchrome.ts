@@ -5,16 +5,17 @@
 
 import { getSettings, type Settings } from './settings';
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- this makes up for what the browser's own API lacks */
-
-type Callback = (...args: any[]) => void;
+type Callback = (...args: unknown[]) => void;
 
 /** Makes functions that take a callback return a promise. */
-function promisify(api: any, ...names: string[]): void {
+function promisify(api: object | undefined, ...names: string[]): void {
+  // old browsers lack some of the APIs, and some functions of others
+  const members = api as Record<string, unknown> | undefined;
   for (const name of names) {
-    if (api?.[name]) {
-      const original: Callback = api[name].bind(api);
-      api[name] = (...args: unknown[]) =>
+    const member = members?.[name];
+    if (typeof member === 'function') {
+      const original = member.bind(api) as Callback;
+      members![name] = (...args: unknown[]) =>
         new Promise((resolve, reject) => {
           original(...args, (result: unknown) => {
             const error = chrome.runtime.lastError;
@@ -59,10 +60,8 @@ const scripting = {
       script.remove();
       return JSON.parse(script.dataset.r || 'null');
     })()`;
-    const results: unknown[] = (await chrome.tabs.executeScript(target.tabId, {
-      allFrames: true,
-      code,
-    })) as any;
+    // promisify() below made it return a promise, of one result for each frame
+    const results = (await chrome.tabs.executeScript(target.tabId, { allFrames: true, code })) as unknown[];
     return results.map((result) => ({ result }));
   },
 };
@@ -72,7 +71,11 @@ const scripting = {
  * off. storage.sync answers later than the first pages ask, so the answer is kept in localStorage too.
  */
 function refusePagesSwitchedOff(): void {
-  let state: Pick<Settings, 'enabled' | 'off'> = JSON.parse(localStorage.off || '{"enabled":true,"off":{}}');
+  // only update() below writes it
+  let state = JSON.parse(localStorage.getItem('off') || '{"enabled":true,"off":{}}') as Pick<
+    Settings,
+    'enabled' | 'off'
+  >;
 
   const update = async () => {
     const { enabled, off } = await getSettings();
@@ -101,7 +104,7 @@ promisify(chrome.declarativeNetRequest, 'updateDynamicRules');
 const isContentScript = !chrome.tabs;
 if (!isContentScript) {
   Object.defineProperty(chrome.storage, 'session', { configurable: true, value: sessionStorageArea() });
-  (chrome as any).scripting = scripting;
+  Object.assign(chrome, { scripting });
 
   if (chrome.webRequest && location.pathname === '/_generated_background_page.html') {
     refusePagesSwitchedOff();

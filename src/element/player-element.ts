@@ -353,7 +353,7 @@ export class ReflashedPlayer extends FlashPluginElement {
   }
 
   /** Calls what the movie registered with ExternalInterface.addCallback; element.name(...args) works as well. */
-  callExternal(name: string, ...args: unknown[]) {
+  callExternal(name: string, ...args: unknown[]): unknown {
     if (!this.instance) {
       throw new Error('player not running');
     }

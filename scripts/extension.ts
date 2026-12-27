@@ -14,14 +14,23 @@ import { zipFolder } from './archive';
 import { bundle, copyAssets } from './bundle';
 import { EXTENSION_PACKAGES, EXTENSIONS, fromRoot, PLAYER_WASM, PLAYER_WASM_NT } from './paths';
 
-type Manifest = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** What the packages' manifests change in extension/manifest.json. */
+interface Manifest {
+  name: string;
+  action: object;
+  host_permissions: string[];
+  content_security_policy: { extension_pages: string };
+  web_accessible_resources: { resources: string[]; matches: string[] }[];
+  minimum_chrome_version?: string;
+  [key: string]: unknown;
+}
 
 interface Package {
   name: (typeof EXTENSION_PACKAGES)[number];
   tailCalls: boolean;
   /** Scripts of extension/src it does not need. */
   without: string[];
-  manifest(manifest: Manifest): Manifest;
+  manifest(manifest: Manifest): object;
 }
 
 /** Files the content scripts add to a page, where the browser cannot put them in itself. */
@@ -29,10 +38,10 @@ const PAGE_SCRIPTS = ['page.js', 'player/reflashed.js', 'player/js/*'];
 
 const firefoxManifest =
   (minVersion: string) =>
-  ({ minimum_chrome_version: _, ...manifest }: Manifest): Manifest => ({
+  ({ minimum_chrome_version: _, ...manifest }: Manifest) => ({
     ...manifest,
     background: { scripts: ['background.js'] },
-    web_accessible_resources: manifest.web_accessible_resources.map((entry: Manifest) => ({
+    web_accessible_resources: manifest.web_accessible_resources.map((entry) => ({
       ...entry,
       resources: [...entry.resources, ...PAGE_SCRIPTS],
     })),
@@ -47,7 +56,7 @@ const firefoxManifest =
   });
 
 /** Manifest version 2: extension/src/oldchrome.ts says why. */
-const chrome95Manifest = ({ action, host_permissions, ...manifest }: Manifest): Manifest => ({
+const chrome95Manifest = ({ action, host_permissions, ...manifest }: Manifest) => ({
   ...manifest,
   manifest_version: 2,
   minimum_chrome_version: '95',
@@ -91,8 +100,8 @@ const PACKAGES: Package[] = [
 const ENTRIES = ['background', 'bridge', 'legacy', 'oldchrome', 'options', 'page', 'player', 'popup'];
 
 export async function buildExtensions(): Promise<void> {
-  const base: Manifest = JSON.parse(await readFile(fromRoot('extension/manifest.json'), 'utf8'));
-  const { version } = JSON.parse(await readFile(fromRoot('package.json'), 'utf8'));
+  const base = JSON.parse(await readFile(fromRoot('extension/manifest.json'), 'utf8')) as Manifest;
+  const { version } = JSON.parse(await readFile(fromRoot('package.json'), 'utf8')) as { version: string };
   for (const pack of PACKAGES) {
     const wasm = pack.tailCalls ? PLAYER_WASM : PLAYER_WASM_NT;
     if (existsSync(wasm)) {

@@ -225,11 +225,11 @@ export type PlayerExports = {
   malloc: PlayerFunction;
   free: PlayerFunction;
   // switches, for looking for faults
-  reflashed_jit_enabled: WebAssembly.Global;
-  reflashed_jit_trace: WebAssembly.Global;
-  objc_trace: WebAssembly.Global;
-  fw_vfs_trace: WebAssembly.Global;
-  reflashed_astrace: WebAssembly.Global;
+  reflashed_jit_enabled: WebAssembly.Global<'i32'>;
+  reflashed_jit_trace: WebAssembly.Global<'i32'>;
+  objc_trace: WebAssembly.Global<'i32'>;
+  fw_vfs_trace: WebAssembly.Global<'i32'>;
+  reflashed_astrace: WebAssembly.Global<'i32'>;
 } & Record<string, PlayerFunction>;
 
 export type PlayerFunction = (...args: (number | bigint)[]) => number;

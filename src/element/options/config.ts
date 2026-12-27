@@ -2,6 +2,7 @@
 
 import type { Fetch } from '../../player/options';
 import type { ReflashedConfig } from '../../settings/config';
+import { readRecord } from '../../settings/record';
 import type { ReflashedPlayer } from '../player-element';
 
 export type { ReflashedConfig, UrlRewrite } from '../../settings/config';
@@ -115,12 +116,7 @@ export function initConfig(version: string): void {
   Reflashed.TAG = TAG;
   if (!extension?.settings) {
     // the player's Global Settings window (player/settings) keeps them for this site
-    try {
-      ownSettings =
-        JSON.parse(localStorage.getItem('reflashed.settings:' + location.origin) || '{}').opts || {};
-    } catch {
-      // no storage
-    }
+    ownSettings = readRecord().opts ?? {};
   }
 }
 
