@@ -1,8 +1,8 @@
-/* Light: the green background and the colours of the design; dark: the black background with the same shapes (theme.ts
+/* The color behind each background is its average, not to be seen to change when the picture comes. Light: the green background and the colours of the design; dark: the black background with the same shapes (theme.ts
    says which). Pictures in extension/ui. */
 :root {
   color-scheme: light;
-  --bg: #125c2b url(ui/greenbg.webp) center top / cover fixed;
+  --bg: #136d33 url(ui/greenbg.webp) center top / cover fixed;
   --box: linear-gradient(#fff, #e5e5e5);
   --edge: #ccc;
   --line: #ccc;
@@ -19,7 +19,7 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0c0c0c url(ui/blackbg.webp) center top / cover fixed;
+  --bg: #141414 url(ui/blackbg.webp) center top / cover fixed;
   --box: linear-gradient(#303331, #1d1f1e);
   --edge: #454a47;
   --line: #111;
