@@ -535,3 +535,15 @@ mcbmpcache /^define .*@_ZN7SObject23PrecomputeSurfaceBoundsE/,/^}/{s/^  br i1 (%
 # CTEAGLSurface: PostGLSurface puts back a renderbuffer that it asked for only if it multisamples; otherwise the variable
 # holds what was on the stack, which WebGL does not take for a renderbuffer. Start with none
 CTEAGLSurface /^define .*@_ZN13CTEAGLSurface13PostGLSurfaceE/,/^}/s/^  call void @llvm\.lifetime\.start\.p0\(i64 4, ptr nonnull %5\).*$/&\n  store i32 0, ptr %3/
+# closures get their prototype object when something asks for it: platform/script/closure_prototypes.c. newfunction leaves out the "constructor" too
+MethodEnv /^define .*@_ZNK7avmplus9MethodEnv11newfunctionE/,/^}/{s/@_ZN7avmplus12ClassClosure22createVanillaPrototypeEv\(/@reflashed_prototype_later(/;/call void %[0-9]+\(ptr %[0-9]+, i32 %[0-9]+, i(32 %[0-9]+|1 zeroext false)\)/d}
+MethodEnv $a declare void @reflashed_prototype_later(ptr)
+FunctionClass /^define .*@_ZN7avmplus14FunctionObject9constructEiPi\(/,/^}/s/^(  %4 = getelementptr inbounds i8, ptr %0, i32 8)$/  %made = call ptr @reflashed_prototype(ptr %0)\n\1/
+FunctionClass $a declare ptr @reflashed_prototype(ptr)
+Toplevel /^define .*@_ZN7avmplus8Toplevel10instanceofEii\(/,/^}/{/^  %[0-9]+ = inttoptr i32/{N;N;s/^(  (%[0-9]+) = inttoptr.*\n.* = getelementptr inbounds i8, ptr %[0-9]+, i32 16\n  %[0-9]+ = )load ptr, .*$/\1call ptr @reflashed_prototype(ptr \2)/}}
+Toplevel $a declare ptr @reflashed_prototype(ptr)
+AbcData /^define .*@_ZN7avmplus8NativeID(28|36)Function_prototype_get_(sampler_)?thunkE/,/^}/s/@_ZN7avmplus12ClassClosure13get_prototypeEv\(/@reflashed_get_prototype(/
+AbcData $a declare i32 @reflashed_get_prototype(ptr)
+# GC::Sweep does not clear the objects of an empty page one by one, as the page is cleared after that: platform/mmgc/empty_pages.c
+GC /^define .*@_ZN4MMgc2GC5SweepEv\(/,/^}/s/@_ZN4MMgc7GCAlloc9SweepGutsEPNS0_7GCBlockE\(/@reflashed_sweep_empty_page(/
+GC $a declare void @reflashed_sweep_empty_page(ptr, ptr)

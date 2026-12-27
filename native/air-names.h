@@ -87,6 +87,10 @@
 
 // ClassClosure::construct_native(ScriptObject* (*)(ClassClosure*), int, int*)
 #define ClassClosure_construct_native _ZN7avmplus12ClassClosure16construct_nativeEPFPNS_12ScriptObjectEPS0_EiPi
+// ClassClosure::createVanillaPrototype()
+#define ClassClosure_createVanillaPrototype _ZN7avmplus12ClassClosure22createVanillaPrototypeEv
+// ClassClosure::initPrototypeConstructor()
+#define ClassClosure_initPrototypeConstructor _ZN7avmplus12ClassClosure24initPrototypeConstructorEv
 // ClassClosure::throwError(int, String*, String*, String*)
 #define ClassClosure_throwError _ZN7avmplus12ClassClosure10throwErrorEiPNS_6StringES2_S2_
 
@@ -492,6 +496,9 @@
 #define GC_WriteBarrier _ZN4MMgc2GC12WriteBarrierEPKvS2_
 // MMgc::GC::WriteBarrierRC(const void*, const void*)
 #define GC_WriteBarrierRC _ZN4MMgc2GC14WriteBarrierRCEPKvS2_
+
+// MMgc::GCAlloc::SweepGuts(MMgc::GCAlloc::GCBlock*)
+#define GCAlloc_SweepGuts _ZN4MMgc7GCAlloc9SweepGutsEPNS0_7GCBlockE
 
 // MMgc::GCHeap::Partition::ExpandHeapInternal(unsigned long, MMgc::GCHeap::HeapExpandStatus*)
 #define GCHeap_Partition_ExpandHeapInternal _ZN4MMgc6GCHeap9Partition18ExpandHeapInternalEmPNS0_16HeapExpandStatusE
@@ -1157,6 +1164,8 @@
 #define getBlurParams _ZL13getBlurParamsdiR13blur_params_t
 // GetBoundingBox(SObject ref, SRECT*, bool, bool, bool)
 #define GetBoundingBox _Z14GetBoundingBoxN4MMgc5GCAPI5GCRefI7SObjectEEP5SRECTbbb
+// avmplus::GetSampler()
+#define GetSampler _ZN7avmplus10GetSamplerEv
 // InitGlobalsWithoutScript(CorePlayer*, ScriptPlayer ref, ScriptObject ref)
 #define InitGlobalsWithoutScript _Z24InitGlobalsWithoutScriptP10CorePlayerN4MMgc5GCAPI5GCRefI12ScriptPlayerEENS3_I12ScriptObjectEE
 // kApiVersionSeriesMembership

@@ -178,6 +178,33 @@ AIR reads variables that it never set (`CTEAGLSurface::PostGLSurface` puts back 
 when it multisamples), and they were 0 only because the pass had cleared that part of the stack before. That one is
 patched now; nobody knows which others there are.
 
+## Pauses of the collector
+
+**Run 3 stuttered** every 1.4 seconds: a frame of 36 ms (2.7 is usual) in which MMgc ends its marking and sweeps. The
+game makes many closures in every frame, and each was five objects in a cycle that only the collector can free: the
+function, its environment, its scope, its `prototype` and that one's hash table.
+
+- **A closure's `prototype` is made when something asks for it** (`platform/script/closure_prototypes.c`). Nearly none
+  is ever asked for. Readers of the field that can meet such a function are its getter, `FunctionObject::construct` and
+  `Toplevel::instanceof`; every other one reads the prototype of a class or of `Function` itself, which nothing changes.
+  Until then the field holds the string "constructor" and not null, as null is what a script gets by setting it to null.
+  `closures.swf` of the corpus has what was compared with Flash Player. Making a closure takes 0.6 of the time.
+- **Empty pages are cleared once** (`platform/mmgc/empty_pages.c`): `GC::Sweep` called `SweepGuts` for each, which
+  clears its objects one by one, and `FreeInternal` then cleared the whole page. This helps every movie.
+
+The sweep went from 31 ms to 16.5 on the same machine, and comes every 1.8 seconds. What is left is mostly the
+finalizers of dead objects (`Traits::destroyInstance`), which have to run before anything is reused. AIR's pacing is as
+it was.
+
+Comparing pictures of a player whose collector works less: `Math.random` is seeded with `VMPI_getPerformanceCounter`,
+which advances by 100 µs at every reading, so with a clock that stands still the seed counts the collector's steps. With
+a constant seed all 413 movies gave the same pictures, but for one that shows `System.totalMemory`.
+
+**60 frames a second on another screen** are uneven without any pause: at 144 Hz a picture stays for 2 or 3 refreshes in
+turn, at 75 Hz for 1 or 2. Flash Player has the same: on Windows its `enterFrame` comes every 16 or 17 ms whatever the
+screen does, which is the same 2, 3, 2, 3, 2 at 144 Hz (3 of 5 pictures stay for 2). Showing each for as long as the
+others would need another frame rate, and movies count frames. A recording at 60 fps adds repeats of its own.
+
 ## The parts that are assembly in armv7
 
 AIR's library is fat, and its arm64 half has inline assembly in one place only, where armv7 has it in 30 modules.

@@ -30,7 +30,8 @@ test.beforeEach(async ({ page, server }) => {
 
 test('variables', async ({ page }) => {
   await addPlayer(page, MOVIE);
-  expect(await call(page, 'GetVariable', 'score')).toBe('5');
+  // the first frame sets it, which may come after the player says that it is ready
+  await expectVariable(page, 'score').toBe('5');
   expect(await call(page, 'GetVariable', '/clip:_name')).toBe('clip');
   expect(await call(page, 'GetVariable', 'nothing')).toBeNull();
 
