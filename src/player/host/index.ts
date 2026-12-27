@@ -284,10 +284,6 @@ export function createHost(options: HostOptions) {
     setOnSound: audio.setOnSound,
 
     stats,
-    jitStats: jit.stats,
-    videoStats: videoDecoder.stats,
-    /** Threads that paint beside the page's. */
-    helperCount: helpers.count,
     memoryBytes: () => memory.buffer.byteLength,
   };
 }

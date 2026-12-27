@@ -178,45 +178,6 @@ extern "C" void reflashed_jit_init(AvmCore *core) {
   }
 }
 
-/* Test/diagnostic entry: JIT-compile every not-yet-verified method of the builtin pool (and install the
-   code), so the front end and the back end see the whole builtin library. Returns compiled count; failures go
-   to reflashed_jit_stats[2] (and are reported with reflashed_jit_trace). */
-extern "C" int reflashed_jit_compile_all(Toplevel *toplevel) {
-  AvmCore *core = toplevel->core();
-  BaseExecMgr *bem = static_cast<BaseExecMgr *>(core->exec);
-  PoolObject *pool = core->builtinPool;
-  AbcEnv *abcEnv = toplevel->abcEnv();
-  int n = 0;
-  for (uint32_t i = 0; i < pool->methodCount(); i++) {
-    MethodInfo *m = pool->getMethodInfo(i);
-    if (!m || m->isNative() || !m->hasMethodBody() || m->isStaticInit() || m->_isVerified || m->_isJitImpl ||
-        m->hasFailedJit()) {
-      continue;
-    }
-    Traits *dt = m->declaringTraits();
-    if (!dt || !dt->isResolved()) {
-      continue;
-    }
-    TRY(core, kCatchAction_Ignore) {
-      if (tryJit(bem, m, toplevel, abcEnv)) {
-        n++;
-      } else if (reflashed_jit_trace & 3) {
-        printf("jit: builtin method %u not compiled\n", i);
-      }
-    }
-    CATCH(Exception * e) {
-      (void)e;
-      reflashed_jit_stats[2]++;
-      if (reflashed_jit_trace & 3) {
-        printf("jit: builtin method %u threw while compiling\n", i);
-      }
-    }
-    END_CATCH
-    END_TRY
-  }
-  return n;
-}
-
 /* The AIR player's PlayerAvmCore calls this in place of AvmCore::initBuiltinPool
    (native/retarget/ir-patches.txt), so the JIT is in place before the first method is verified. */
 extern "C" void reflashed_jit_initBuiltinPool(AvmCore *core, int builtinVersion) {

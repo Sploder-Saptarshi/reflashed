@@ -25,7 +25,7 @@ const TABLE_STEP = 1024;
 
 export function createJit({ memory, options, log }: HostContext) {
   /** n: methods compiled; modules: how many there are of them now. */
-  const stats = { n: 0, rejected: 0, merged: 0, modules: 0 };
+  let added = 0; // methods so far
   let batch: { index: number; bytes: Uint8Array<ArrayBuffer> }[] = [];
   let batchBytes = 0;
 
@@ -101,8 +101,6 @@ export function createJit({ memory, options, log }: HostContext) {
     const replace = (module: WebAssembly.Module) => {
       const merged = instantiate(module);
       methods.forEach(({ index }, i) => memory.exports.__indirect_function_table.set(index, merged['f' + i]));
-      stats.merged += methods.length;
-      stats.modules -= methods.length - 1;
     };
 
     try {
@@ -119,10 +117,10 @@ export function createJit({ memory, options, log }: HostContext) {
 
   const mergeWhenIdle = () => {
     timer = 0;
-    if (stats.n === compiled) {
+    if (added === compiled) {
       mergeBatch();
     } else if (batch.length) {
-      compiled = stats.n;
+      compiled = added;
       timer = window.setTimeout(mergeWhenIdle, IDLE_MS);
     }
   };
@@ -164,26 +162,24 @@ export function createJit({ memory, options, log }: HostContext) {
         const index = nextPlace();
 
         memory.exports.__indirect_function_table.set(index, method);
-        stats.n++;
-        stats.modules++;
+        added++;
 
         batch.push({ index, bytes });
         batchBytes += length;
         if (batch.length >= BATCH_METHODS || batchBytes >= BATCH_BYTES) {
           mergeBatch();
         } else if (!timer) {
-          compiled = stats.n;
+          compiled = added;
           timer = window.setTimeout(mergeWhenIdle, IDLE_MS);
         }
 
         return index;
       } catch (e) {
-        stats.rejected++;
         log('[jit] wasm rejected: ' + errorMessage(e));
         return 0;
       }
     },
   };
 
-  return { imports, stats };
+  return { imports };
 }

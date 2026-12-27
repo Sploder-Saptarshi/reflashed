@@ -126,5 +126,5 @@ export function createHelpers({ memory, log }: HostContext) {
     workers = [];
   };
 
-  return { start, close, count: () => workers.length };
+  return { start, close };
 }

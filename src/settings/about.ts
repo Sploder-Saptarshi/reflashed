@@ -1,6 +1,5 @@
 // Flash Player's About box: the dialog of its Windows projector (333 x 72 dialog units of MS Sans Serif 8, so 1.5 x 1.625
-// pixels each), whose controls keep the classic look. Then the credits and Adobe's text; the first line's tooltip says what
-// this player is made of.
+// pixels each), whose controls keep the classic look. Then the credits and Adobe's text.
 
 import { build } from '../windows/controls';
 import icon from './icon.svg';
@@ -17,20 +16,10 @@ const CONTENT = `${icon}
 <p class="fs-tm"><span>Copyright 1996-2020 Adobe.&nbsp; All Rights Reserved. Adobe and Flash are either trademarks or</span><br>registered trademarks in the United States and/or other countries.</p>
 <button type="button" class="fs-ok classic">OK</button>`;
 
-function describePlayer(player: Owner): string {
-  const methods = player?.host?.jitStats.n;
-  return [
-    "Reflashed: Adobe AIR 32's runtime with Flash Player 35's ActionScript 1 and 2 engine, compiled to WebAssembly.",
-    `ActionScript 3 JIT: ${methods ? `on, ${methods} methods compiled` : 'off'}`,
-    'Fonts: Liberation 2.1.5 (SIL Open Font License 1.1). Menus: 7.css (MIT).',
-  ].join('\n');
-}
-
 export function openAbout(player: Owner): void {
   const content = build(CONTENT, 'about');
   const button = content.querySelector<HTMLElement>('.fs-ok')!;
 
-  content.querySelector<HTMLElement>('.fs-name')!.title = describePlayer(player);
   button.addEventListener('click', close);
   // :active is only for the mouse
   for (const type of ['keydown', 'keyup', 'blur']) {

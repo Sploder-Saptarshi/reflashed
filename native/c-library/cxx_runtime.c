@@ -16,10 +16,6 @@ void __cxa_pure_virtual(void) {
   host_abort(5);
 }
 
-void std_terminate(void) {
-  host_abort(6);
-} /* std::terminate() */
-
 const char std_nothrow = 0; /* std::nothrow */
 
 void *operator_new(size_t n) {
@@ -66,11 +62,6 @@ static void die(const char *what) {
 void std___1___vector_base_common___throw_length_error(const void *self) {
   (void)self;
   die("vector: length_error");
-}
-
-void std___1___vector_base_common___throw_out_of_range(const void *self) {
-  (void)self;
-  die("vector: out_of_range");
 }
 
 typedef struct {

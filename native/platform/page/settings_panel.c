@@ -54,11 +54,6 @@ void *CorePlayer_GetRepairedSecurityContext(void *player);
 _Bool SecurityContext_GetSettingsExact(void *context);
 void SecurityContext_SetSettingsExact(void *context, _Bool is_exact);
 
-void SettingsManager_ShowSettings(void *settings_manager, int panel) {
-  (void)settings_manager;
-  host_show_settings(panel);
-}
-
 static void show_settings(NativeInfo *call) {
   int panel = LAST_PANEL;
   if (call->argument_count > 0) {

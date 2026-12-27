@@ -515,9 +515,6 @@
 // InteractiveObject::_setContextMenuOwner()
 #define InteractiveObject__setContextMenuOwner _ZN7avmplus17InteractiveObject20_setContextMenuOwnerEv
 
-// Isolate::newIsolate(int, int, Aggregate*)
-#define Isolate_newIsolate _ZN7avmplus7Isolate10newIsolateEiiPNS_9AggregateE
-
 // KeyboardClass::get_hasVirtualKeyboard()
 #define KeyboardClass_get_hasVirtualKeyboard _ZN7avmplus13KeyboardClass22get_hasVirtualKeyboardEv
 // KeyboardClass::get_physicalKeyboardType()
@@ -585,9 +582,6 @@
 #define MultitouchClass_get_inputMode _ZN7avmplus15MultitouchClass13get_inputModeEv
 // MultitouchClass::get_supportedGestures()
 #define MultitouchClass_get_supportedGestures _ZN7avmplus15MultitouchClass21get_supportedGesturesEv
-
-// MutexClass::getMutexSupported(Toplevel ref)
-#define MutexClass_getMutexSupported _ZN7avmplus10MutexClass17getMutexSupportedEN4MMgc5GCAPI5GCRefINS_8ToplevelEEE
 
 // NativeInitializer::fillInMethods(NativeMethodInfo const*)
 #define NativeInitializer_fillInMethods _ZN7avmplus17NativeInitializer13fillInMethodsEPKNS_16NativeMethodInfoE
@@ -664,8 +658,6 @@
 #define PlatformCamera_GetName _ZN14PlatformCamera7GetNameEP10CorePlayerP10ScriptAtom
 // PlatformCamera::InitializeModes(CameraMode*)
 #define PlatformCamera_InitializeModes _ZN14PlatformCamera15InitializeModesEP10CameraMode
-// PlatformCamera::PauseCapture()
-#define PlatformCamera_PauseCapture _ZN14PlatformCamera12PauseCaptureEv
 // PlatformCamera::PullFrame(char*)
 #define PlatformCamera_PullFrame _ZN14PlatformCamera9PullFrameEPc
 // PlatformCamera::StartCapture()
@@ -775,16 +767,6 @@
 // runtime::AIRRuntime::getRuntime()
 #define runtime_AIRRuntime_getRuntime _ZN7runtime10AIRRuntime10getRuntimeEv
 
-// SampleClass::gcTrace(MMgc::GC*, unsigned long)
-#define SampleClass_gcTrace _ZN7avmplus11SampleClass7gcTraceEPN4MMgc2GCEm
-// vtable for SampleClass
-#define SampleClass_vtable _ZTVN7avmplus11SampleClassE
-
-// SampleObject::gcTrace(MMgc::GC*, unsigned long)
-#define SampleObject_gcTrace _ZN7avmplus12SampleObject7gcTraceEPN4MMgc2GCEm
-// vtable for SampleObject
-#define SampleObject_vtable _ZTVN7avmplus12SampleObjectE
-
 // vtable for SaveDialogResult
 #define SaveDialogResult_vtable _ZTV16SaveDialogResult
 
@@ -887,8 +869,6 @@
 #define SettingsManager_IsMuted _ZN15SettingsManager7IsMutedEN4MMgc5GCAPI5GCRefI12ScriptObjectEEb
 // SettingsManager::SetPlayerStringSetting(const char*, ScriptAtom*)
 #define SettingsManager_SetPlayerStringSetting _ZN15SettingsManager22SetPlayerStringSettingEPKcP10ScriptAtom
-// SettingsManager::ShowSettings(SettingsManager::EPanel)
-#define SettingsManager_ShowSettings _ZN15SettingsManager12ShowSettingsENS_6EPanelE
 
 // ShaderJobManager::ThreadFunc(void*)
 #define ShaderJobManager_ThreadFunc _ZN7avmplus16ShaderJobManager10ThreadFuncEPv
@@ -965,16 +945,12 @@
 
 // std::__1::__vector_base_common<true>::__throw_length_error() const
 #define std___1___vector_base_common___throw_length_error _ZNKSt3__120__vector_base_commonILb1EE20__throw_length_errorEv
-// std::__1::__vector_base_common<true>::__throw_out_of_range() const
-#define std___1___vector_base_common___throw_out_of_range _ZNKSt3__120__vector_base_commonILb1EE20__throw_out_of_rangeEv
 // std::length_error::~length_error()
 #define std_length_error_destroy _ZNSt12length_errorD1Ev
 // std::logic_error::logic_error(const char*)
 #define std_logic_error_constructBase _ZNSt11logic_errorC2EPKc
 // std::nothrow
 #define std_nothrow _ZSt7nothrow
-// std::terminate()
-#define std_terminate _ZSt9terminatev
 
 // String::equalsLatin1(const char*, int) const
 #define String_equalsLatin1 _ZNK7avmplus6String12equalsLatin1EPKci

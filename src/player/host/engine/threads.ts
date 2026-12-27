@@ -291,5 +291,3 @@ export function createThreads(context: HostContext) {
     },
   };
 }
-
-export type Threads = ReturnType<typeof createThreads>;

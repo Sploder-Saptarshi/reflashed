@@ -143,13 +143,6 @@ void PlatformCamera_StopCapture(void *camera, _Bool flag) {
   }
 }
 
-void PlatformCamera_PauseCapture(void *camera) {
-  if (FIELD(camera, CAMERA_CAPTURING, uint8_t) && !FIELD(camera, CAMERA_PAUSED, uint8_t)) {
-    stop(camera);
-    FIELD(camera, CAMERA_PAUSED, uint8_t) = 1;
-  }
-}
-
 // BGRA, the bottom row first
 void PlatformCamera_PullFrame(void *camera, uint32_t *pixels) {
   char *core = FIELD(camera, CAMERA_CORE, char *);

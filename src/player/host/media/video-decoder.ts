@@ -259,7 +259,6 @@ export function createVideoDecoder(context: HostContext) {
   const { memory, options, log } = context;
   const streams = new Map<number, Stream>();
   const pool = new BufferPool();
-  const stats = { streams: 0, frames: 0 };
   let lastId = 0;
 
   // asked once, before any movie needs it
@@ -309,7 +308,6 @@ export function createVideoDecoder(context: HostContext) {
       };
 
       streams.set(id, new Stream(pool, wake, log));
-      stats.streams++;
       return id;
     },
 
@@ -345,7 +343,6 @@ export function createVideoDecoder(context: HostContext) {
 
       memory.write(at, bytes!.subarray(0, size));
       pool.giveBack(bytes as Uint8Array<ArrayBuffer>);
-      stats.frames++;
     },
 
     host_vdec_end: (id: number) => streams.get(id)!.end(),
@@ -355,7 +352,6 @@ export function createVideoDecoder(context: HostContext) {
 
   return {
     imports,
-    stats,
     close: () => [...streams.keys()].forEach(closeStream),
   };
 }
