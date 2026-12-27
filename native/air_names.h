@@ -407,6 +407,8 @@
 #define DisplayList_CreateRoot _ZN11DisplayList10CreateRootEv
 // DisplayList::GetScreenUpdateRects(SRECT*)
 #define DisplayList_GetScreenUpdateRects _ZN11DisplayList20GetScreenUpdateRectsEP5SRECT
+// DisplayList::UpdateRects(SRECT const*, unsigned int)
+#define DisplayList_UpdateRects _ZN11DisplayList11UpdateRectsEPK5SRECTj
 // DisplayList::HitButton(SPOINT*, bool)
 #define DisplayList_HitButton _ZN11DisplayList9HitButtonEP6SPOINTb
 // DisplayList::HitTest(SPOINT*)

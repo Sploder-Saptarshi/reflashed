@@ -14,6 +14,7 @@
 #include "../../air_names.h"
 #include "../fields.h"
 #include "../system/sockets.h"
+#include "green_threads.h"
 
 __attribute__((import_module("env"), import_name("host_now"))) double host_now(void);
 void host_vfs_changed(const char *path, int what);
@@ -281,6 +282,19 @@ void reflashed_threads_ahead(void) {
   }
 
   reflashed_threads_run();
+}
+
+// Threads of ours or of ActionScript, besides the main one
+_Bool reflashed_has_other_threads(void) {
+  if (has_workers) {
+    return 1;
+  }
+  FOR_EACH_COROUTINE(coroutine) {
+    if (coroutine->thread || coroutine->is_running) {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 // TSafeThread and TThreadWait

@@ -276,7 +276,10 @@ the page stay on the page's thread. Locks do nothing while there is no job.
 AIR's own bands don't give the same pixels as one thread. To get them the same:
 
 - An edge's place in a row depends on all the steps since its first row. So a band first takes its edges through the
-  rows above it without painting (`walk_to` in `active_edges.c`).
+  rows above it without painting (`walk_to` in `active_edges.c`). It only steps the edges. It need not know which fills
+  they show: every sub-scanline begins with none, and no two visible ones have the same `order`, by which they are
+  sorted (a trap for that never went off in the corpus). This made the Dance Contest's painting a fifth faster with
+  three helpers.
 - The bands of a drop shadow or glow each blur a picture of their own. Our blur has bands instead (`box_blur_bands.c`).
 - Some work stays in one band (`bands.c`, `threads.txt`): a filter that turns a bitmap into itself, a picture with Pixel
   Bender in it (its programs are modules that the workers don't have), and text with several glyphs in one place, where

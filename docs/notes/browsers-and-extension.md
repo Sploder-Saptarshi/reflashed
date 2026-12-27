@@ -285,4 +285,5 @@ would fix it, but the maintainer doesn't want one. To see the effect in Firefox 
 **The demo's movie** (`site/assets/algorithmcrew.swf`) is an exception to the rule against committing third-party SWFs.
 The maintainer decided on it and says they have the right to publish it. It isn't a precedent. The movie calls
 `core.mochibot.com` when it plays. The demo's window takes its shape, and that of any other movie, from
-`loadedmetadata`.
+`loadedmetadata`. Its height is limited by the browser window's (`vh`), which gets smaller as the page is zoomed in.
+Without the least height in `site.css` the window kept its size while the page around it grew.

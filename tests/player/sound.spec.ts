@@ -2,7 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { chromiumWith } from '../lib/browser';
-import { SOUND_PAGE, type SoundReport } from '../lib/sound-spy';
+import { soundPage, type SoundReport } from '../lib/sound-spy';
 import { expect, test } from '../lib/test';
 
 const SECOND = 44_100;
@@ -35,7 +35,7 @@ async function listen(page: Page, atLeast: { buffers?: number; samples?: number 
 }
 
 test('no gaps, also in a hidden tab', async ({ page, server }) => {
-  server.page('/sound', SOUND_PAGE);
+  server.page('/sound', soundPage());
   await page.goto(server.url('/sound'));
   await expect.poll(async () => (await report(page)).buffers, { timeout: 45_000 }).toBeGreaterThan(10);
 
@@ -57,6 +57,17 @@ test('no gaps, also in a hidden tab', async ({ page, server }) => {
   await listen(page, { samples: 3 * SECOND });
 });
 
+test('no gaps while one picture takes longer to paint than there is sound ahead', async ({
+  page,
+  server,
+}) => {
+  server.page('/sound', soundPage('soundpaint.swf'));
+  await page.goto(server.url('/sound'));
+  await expect.poll(async () => (await report(page)).buffers, { timeout: 45_000 }).toBeGreaterThan(10);
+
+  expect((await listen(page, { samples: 3 * SECOND })).gap).toBeLessThan(NO_GAP);
+});
+
 test.describe('blocked by the browser: goes on unheard, then is heard', () => {
   test.use({ ownBrowser: chromiumWith('--autoplay-policy=document-user-activation-required') });
 
@@ -66,7 +77,7 @@ test.describe('blocked by the browser: goes on unheard, then is heard', () => {
     ["a click outside the movie's frame", '/frame', (page: Page) => page.click('p')],
   ] as const) {
     test(name, async ({ page, server }) => {
-      server.page('/sound', SOUND_PAGE);
+      server.page('/sound', soundPage());
       server.page('/frame', '<p>page</p><iframe src="/sound#tell" width="400" height="300"></iframe>');
 
       // the page tells by itself: a script that Playwright runs counts as a user's click

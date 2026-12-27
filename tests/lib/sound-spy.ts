@@ -101,8 +101,8 @@ export function installSoundSpy(): void {
   };
 }
 
-/** The page of the sound tests: tone.swf, a sound without end. With #tell it logs a report every half second. */
-export const SOUND_PAGE = `<!DOCTYPE html>
+/** The page of the sound tests, for a movie with a sound without end. With #tell it logs a report every half second. */
+export const soundPage = (movie = 'tone.swf') => `<!DOCTYPE html>
 <script>
   (${installSoundSpy})();
   if (location.hash === '#tell') setInterval(() => console.log('sound ' + JSON.stringify(soundSpy.report())), 500);
@@ -113,5 +113,5 @@ export const SOUND_PAGE = `<!DOCTYPE html>
   const player = Reflashed.createPlayer({ autoplay: 'on' });
   player.style.cssText = 'width: 320px; height: 240px';
   document.body.append(player);
-  player.load('/movies/tone.swf');
+  player.load('/movies/${movie}');
 </script>`;

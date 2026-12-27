@@ -88,9 +88,20 @@ class MasterBlock {
 /** One for the page, also when it has loaded this script twice. */
 const page = globalThis as typeof globalThis & { __reflashedLocalConnection?: MasterBlock };
 
+/** Its movie takes the lock every frame, mostly to find nothing: so whole words first. */
 function findChanges(before: Uint8Array, now: Uint8Array): Change[] {
   const changes: Change[] = [];
+  const words = now.length >> 2;
+  const beforeWords = new Int32Array(before.buffer, before.byteOffset, words);
+  const nowWords = new Int32Array(now.buffer, now.byteOffset, words);
+
   for (let i = 0; i < now.length; i++) {
+    if (i % 4 === 0) {
+      while (i / 4 < words && nowWords[i / 4] === beforeWords[i / 4]) {
+        i += 4;
+      }
+    }
+
     if (now[i] === before[i]) {
       continue;
     }
@@ -111,8 +122,9 @@ const describe = ([offset, bytes]: Change) =>
 
 export function createLocalConnection({ memory, options, log }: HostContext) {
   const master = (page.__reflashedLocalConnection ??= new MasterBlock());
-  /** The block as the player got it with the lock. */
-  let taken: Uint8Array | null = null;
+  /** The block as the player got it with the lock, if it has it. */
+  let taken = new Uint8Array(0);
+  let isTaken = false;
 
   const trace = (text: string) => {
     if (options.lcTrace) {
@@ -134,16 +146,21 @@ export function createLocalConnection({ memory, options, log }: HostContext) {
           block.set(master.bytes);
         }
 
-        taken = block.slice();
+        if (taken.length !== size) {
+          taken = new Uint8Array(size);
+        }
+
+        taken.set(block);
+        isTaken = true;
         return;
       }
 
-      if (taken?.length !== size) {
+      if (!isTaken || taken.length !== size) {
         return;
       }
 
       const changes = findChanges(taken, block);
-      taken = null;
+      isTaken = false;
       if (!changes.length) {
         return;
       }

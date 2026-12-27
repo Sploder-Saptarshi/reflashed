@@ -278,6 +278,7 @@ int AudioQueueGetProperty(AQ *q, uint32_t id, void *data, uint32_t *size) {
 
 // hand the buffers that have been heard back for refilling
 void reflashed_threads_ahead(void);  // platform/threads/background_threads.c
+_Bool reflashed_has_other_threads(void);
 void reflashed_capture_poll(void);  // platform/media/capture_permission.c
 
 static void record(AQ *q) {
@@ -299,24 +300,64 @@ static void record(AQ *q) {
   }
 }
 
+// The buffer to refill next, or -1. AIR's mixer opens a queue with one full buffer and seven of 32 silent
+// frames, together 28 ms: less than many a frame takes, so sounds began with a gap. The short ones have
+// nothing of any sound, whose position they would move, so they come back at once. Not with a stream, whose
+// decoder has just begun too
+static int next_free(AQ *q, _Bool may_hurry) {
+  if (!q->running || !q->sent) {
+    return -1;
+  }
+  if (q->queued[0]->end <= q->total - host_audio_ahead(q->host) + 1e-6) {
+    return 0;
+  }
+  for (int i = 0; may_hurry && i < q->sent; i++) {
+    if (q->queued[i]->size < q->queued[i]->cap) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+static void refill(AQ *q) {
+  _Bool may_hurry = !reflashed_has_other_threads();
+  int guard = FW_AQ_MAX;
+  for (int i; guard-- > 0 && (i = next_free(q, may_hurry)) >= 0;) {
+    AQBuf *b = q->queued[i];
+    memmove(q->queued + i, q->queued + i + 1, (size_t)(--q->nq - i) * sizeof *q->queued);
+    q->sent--;
+    if (q->cb) {
+      reflashed_threads_ahead();
+      q->cb(q->user, q, b);
+    }
+  }
+}
+
 void fw_audio_poll(void) {
   reflashed_capture_poll();
   for (AQ *q = queues, *next; q; q = next) {
     next = q->next;
     if (q->in) {
       record(q);
-      continue;
+    } else {
+      refill(q);
     }
-    int guard = FW_AQ_MAX;
-    while (q->running && q->sent && guard-- > 0 &&
-           q->queued[0]->end <= q->total - host_audio_ahead(q->host) + 1e-6) {
-      AQBuf *b = q->queued[0];
-      memmove(q->queued, q->queued + 1, (size_t)(--q->nq) * sizeof *q->queued);
-      q->sent--;
-      if (q->cb) {
-        reflashed_threads_ahead();
-        q->cb(q->user, q, b);
-      }
+  }
+}
+
+enum { LOW = 120 };  // ms. Between turns of the event loop there are 140 to 186 in the queue
+
+// While a picture takes long to paint (platform/rasterizer/sound_meanwhile.c): what is about to run dry is
+// refilled now, as Core Audio's thread would do beside the painting
+void fw_audio_rescue(void) {
+  // their turn is between frames, and a stream's sound comes from its decoder's
+  if (reflashed_has_other_threads()) {
+    return;
+  }
+
+  for (AQ *q = queues; q; q = q->next) {
+    if (!q->in && q->running && host_audio_ahead(q->host) * 1000 < LOW) {
+      refill(q);
     }
   }
 }

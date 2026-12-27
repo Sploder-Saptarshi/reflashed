@@ -120,8 +120,20 @@ How busy the page's thread is with clips of 30 fps shown at 550 x 309, on 4 core
 ## Sound
 
 - **The AudioQueue** (`apple/AudioToolbox/AudioQueue.m`) calls back when a buffer has been heard, not when it was handed
-  over. There are 8 buffers (186 ms) in flight. It opens with one full buffer and seven silent ones of 32 frames.
-  `NetStream.time` follows from this.
+  over. There are 8 buffers (186 ms) in flight. `NetStream.time` follows from this.
+- **Crackling.** On a device the mixer runs on Core Audio's thread, beside the main one. Here one thread does both, and
+  Club Penguin crackled, mostly while it loaded and in its Dance Contest. There were two causes:
+  - A queue opens with one full buffer and seven silent ones of 32 frames, only 28 ms together. Nearly every sound began
+    with a gap of up to 143 ms. The seven now come back at once, to be filled.
+  - A picture that takes longer to paint than there is sound ahead left a gap too. So `sound_meanwhile.c` looks at the
+    queue every 64 sub-scanlines while the stage is painted, and refills it when it has less than 120 ms. No script runs
+    then, so no script can see its sounds move on. `BitmapData.draw` paints in the middle of a script and is left out.
+
+  Neither is done while AIR has threads of its own (coroutines, not the helpers), for a stream's sound comes from its
+  decoder's. Refilling during a long task works because Chrome's `AudioContext.currentTime` goes on in it, and a source
+  started there is heard on time. If a browser stops the clock during a task, nothing is refilled there, as before. A
+  script that takes longer than 186 ms still makes a gap.
+
 - **AAC.** The first frame is silent but counts. More than two channels are mixed down by their position in the stream,
   whatever layout is declared. AAC's noise substitution and Nellymoser's noise fill still differ, but they are random in
   both players.

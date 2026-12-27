@@ -435,6 +435,9 @@ sdisplay s/^(  .*)@_ZN10coreplayer4View10GetStage3DEi\(/\1@reflashed_stage3d_any
 sdisplay /^define .*@_ZN11DisplayList11UpdateRectsE/,/^}/s/@_ZNK7avmplus13Stage3DObject22GetTransformedViewPortEN4MMgc5GCAPI5GCRefIN10coreplayer4ViewEEE\(/@reflashed_stage3d_ports(/
 sdisplay $a declare void @reflashed_stage3d_ports(ptr sret(%struct.SRECT), ptr, [1 x i32])
 sdisplay $a declare i32 @reflashed_stage3d_any(ptr, i32)
+# the stage's picture: sound goes on beside it (native/platform/rasterizer/sound_meanwhile.c)
+sdisplay s/^define (.*)@_ZN11DisplayList11UpdateRectsEPK5SRECTj\(/define \1@air_orig_UpdateRects(/
+sdisplay $a declare void @_ZN11DisplayList11UpdateRectsEPK5SRECTj(ptr, ptr, i32)
 opengles2bitmap s/@_ZN10coreplayer4View10GetStage3DEi\(/@reflashed_stage3d_release(/
 # StageVideo for every movie: iOS has it from SWF 17 on, the desktop player for any. And the name ColorCorrectionSupport
 # has for "no"

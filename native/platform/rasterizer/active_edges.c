@@ -6,6 +6,7 @@
    bytes of a run's fills to split it, which is a call in wasm. */
 #include "../threads/helpers.h"
 #include "edge_step.h"
+#include "sound_meanwhile.h"
 
 char *RRunAllocator_AllocBlock(RunAllocator *);
 void air_orig_PaintSlab(Raster *, int x);
@@ -299,6 +300,15 @@ static inline int start_runs(Raster *raster) {
   return 1;
 }
 
+/* On to the next sub-scanline */
+static inline void step_or_remove_edge(Raster *raster, Edge *edge, int next_y) {
+  if (edge->end_y > next_y) {
+    step_edge(raster, edge, next_y);
+  } else {
+    remove_edge(raster, edge);
+  }
+}
+
 /* Through a sub-scanline from left to right, and every edge on to the next one */
 static inline void take_edges(Raster *raster, int next_y) {
   hide_all_fills(raster);
@@ -313,17 +323,14 @@ static inline void take_edges(Raster *raster, int next_y) {
     }
 
     next = edge->next;
-    if (edge->end_y > next_y) {
-      step_edge(raster, edge, next_y);
-    } else {
-      remove_edge(raster, edge);
-    }
+    step_or_remove_edge(raster, edge, next_y);
   }
   hide_all_fills(raster);
 }
 
 void CRaster_PaintActive(Raster *raster) {
   int next_y = raster->y + 1;
+  sound_after_sub_scanline();
   if (raster->antialias == 1) {
     CRaster_SetYCoord(raster, raster->y);
   } else {
@@ -341,8 +348,8 @@ void CRaster_PaintActive(Raster *raster) {
 /* Bands. A thread that paints a part of the picture (threads/helpers.h) needs the edges as they are at its
    first row. AIR sets them up right there. But where a curve is, and which of two edges in the same place
    comes first, depends on all the steps since its first row: one thread and several would paint different
-   pixels where the bands meet. So this takes every edge through the rows above as PaintBitsThread does,
-   without painting. */
+   pixels where the bands meet. So this takes every edge through the rows above as PaintBitsThread does.
+   Which fills are visible there doesn't matter: every sub-scanline begins with none. */
 
 void CRaster_AddActive(Raster *, int y);
 void CRaster_SortActive(Raster *);
@@ -359,8 +366,6 @@ static void drop_edges(Raster *raster, int end) {
 }
 
 enum { EDGES_ON_PIXELS = 1, OTHER_EDGES = 2 }; /* of edges_of_type */
-
-enum { NO_PAINTING = 4 }; /* an antialias other than 1, for which end_slab paints at once */
 
 static void walk_to(Raster *raster, int first_y, int start_y) {
   int scale = raster->antialias;
@@ -390,10 +395,10 @@ static void walk_to(Raster *raster, int first_y, int start_y) {
     }
     for (int left = scale;; raster->y++, CRaster_AddActive(raster, raster->y)) {
       CRaster_SortActive(raster);
-      raster->current_run = 0; /* nothing to draw in */
-      raster->antialias = NO_PAINTING;
-      take_edges(raster, raster->y + 1);
-      raster->antialias = scale;
+      for (Edge *edge = raster->edges, *next; edge; edge = next) {
+        next = edge->next;
+        step_or_remove_edge(raster, edge, raster->y + 1);
+      }
       if (!--left) {
         break;
       }
