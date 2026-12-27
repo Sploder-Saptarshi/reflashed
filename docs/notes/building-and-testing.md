@@ -78,8 +78,27 @@ extension's scripts are registered a moment after the browser has started, so `t
 them; code that is not optimised yet needs more stack (above); a userscript manager may start the script after the
 page's own scripts.
 
-**Never run two test runs at once.** They share `build/test-results`, which each empties at its start, and `npm test`
-builds `build/web` anew under the other one's feet.
+**Runs at the same time.** Each builds into and writes to `build/runs/<process id>` (`playwright.config.ts`), so none
+empties or rebuilds what another reads. What a test takes is built by a project that the test's project depends on
+(`tests/lib/setup.ts`), so a run of unit tests builds nothing, and no spec can test a stale build: one that needs a new
+kind of build gets a dependency, not an `existsSync`. Two things are still shared: `tests/player/requests.spec.ts` and
+`publish.spec.ts` listen on fixed ports, so two runs of those collide; and `--last-failed` finds nothing, its list being
+in the folder of the run before.
+
+## Where a new test goes
+
+- `tests/unit`: what can be decided without a browser and without the player, such as parsers, rules of security,
+  stores. What needs `location`, `localStorage` or `document` gets a small stand-in (`tests/unit/lib/page.ts`). A module
+  that cannot be loaded that way is a reason to move its logic into one that can.
+- `tests/native`: our replacements of AIR's code against AIR's own, on random input.
+- The other folders: what only a browser with the player can show.
+
+An expected value comes from the format's specification or another implementation (`node:zlib`, Python's `lzma`, bytes
+written by hand), never from what our code printed. Break the code once to see the test fail.
+
+Not worth a test: constants, types, getters, that a mock was called, what another test already covers in the same way,
+and speed (`tests/tools/bench.ts` measures it). A test that cannot run for want of a file, a program or a variable is
+skipped and says which.
 
 ## When the browser itself crashes
 

@@ -8,10 +8,13 @@ import { zipSync, type Zippable } from 'fflate';
 
 const compress = promisify(brotliCompress);
 
+/** The smallest, which takes minutes for a site; the tests, which only look that the copies are served, ask for less. */
+const BROTLI_QUALITY = Number(process.env.BROTLI_QUALITY ?? 11);
+
 export async function brotli(data: Uint8Array, windowBits = 22): Promise<Uint8Array> {
   return compress(data, {
     params: {
-      [constants.BROTLI_PARAM_QUALITY]: 11,
+      [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
       [constants.BROTLI_PARAM_LGWIN]: windowBits,
       [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
     },

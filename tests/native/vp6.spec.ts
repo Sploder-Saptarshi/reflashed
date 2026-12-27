@@ -2,12 +2,12 @@
 // pixels; with alpha, picture and mask are two videos. More: VP6_MOVIES=a.swf:b.swf.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { isMissing, link, NativeModule } from './link';
+import { hasProgram, isMissing, link, NativeModule } from './link';
 
 const MODULES =
   `DFrameR DSystemDependant DecompressVP6Dispatch FrameIni TokenEntropy boolhuff build cmisc context crecon
@@ -29,11 +29,12 @@ const NO_CONVERTER = 16;
 function findMovies(): string[] {
   const { RUFFLE, VP6_MOVIES } = process.env;
   const corpus = RUFFLE ? path.join(RUFFLE, 'tests/tests/swfs') : null;
-  const found = corpus
-    ? readdirSync(corpus, { recursive: true, encoding: 'utf8' })
-        .filter((file) => /vp6.*\.swf$/.test(file))
-        .map((file) => path.join(corpus, file))
-    : [];
+  const found =
+    corpus && existsSync(corpus)
+      ? readdirSync(corpus, { recursive: true, encoding: 'utf8' })
+          .filter((file) => /vp6.*\.swf$/.test(file))
+          .map((file) => path.join(corpus, file))
+      : [];
   return [...found, ...(VP6_MOVIES?.split(':') ?? [])];
 }
 
@@ -196,7 +197,8 @@ function split(frames: Buffer[]): { picture: Buffer[]; mask: Buffer[] } {
 }
 
 test.skip(!!isMissing, String(isMissing));
-test.skip(!movies.length, 'neither RUFFLE nor VP6_MOVIES is set');
+test.skip(!movies.length, 'no VP6 movies: none in the Ruffle tree of RUFFLE, and VP6_MOVIES is not set');
+test.skip(!hasProgram('ffmpeg'), 'ffmpeg is not installed');
 
 test("the same pixels as FFmpeg's", () => {
   const module = link({ sources: ['media/codec_routines.c'], objects: MODULES });

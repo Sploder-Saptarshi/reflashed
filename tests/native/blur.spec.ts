@@ -2,60 +2,37 @@
 // bytes. A pass blurs the rows and turns the image: its columns are the result's rows.
 
 import { test } from '@playwright/test';
-import { bench, expectSame, isMissing, link, NativeModule } from './link';
+import { expectSame, isMissing, type NativeModule } from './link';
+import {
+  AIR,
+  AIR_CHANNEL,
+  BLUR_BANDS,
+  BLUR_TEMP,
+  loadBlur,
+  MARGIN,
+  OURS,
+  OURS_CHANNEL,
+  runBlur,
+  type Pass,
+} from './parts';
 import { createRandom, type Random } from '../lib/random';
 
-const AIR = 'air_orig_BoxBlurPass';
-const OURS = '_ZL11BoxBlurPassPhiS_ijjdi';
-const AIR_CHANNEL = 'air_orig_BoxBlurPassByte';
-const OURS_CHANNEL = '_ZL15BoxBlurPassBytePhiS_ijjdi';
-const BLUR_TEMP = 'reflashed_blur_temp';
-const BLUR_BANDS = 'reflashed_blur_pass';
-
 const UNTOUCHED = 0x5a;
-const MARGIN = 64;
 
 test.skip(!!isMissing, String(isMissing));
 
 let native: NativeModule;
 
 test.beforeAll(() => {
-  const module = link({
-    sources: ['graphics/box_blur_color.c', 'graphics/box_blur_alpha.c', 'graphics/box_blur_bands.c'],
-    objects: ['bmpfilters'],
-    exports: [AIR, OURS, AIR_CHANNEL, OURS_CHANNEL, BLUR_TEMP, BLUR_BANDS],
-  });
-  const allocate = (size: number) => native.allocate(size);
-  native = new NativeModule(module, {
-    floor: Math.floor,
-    _ZN4MMgc12SystemDeleteEPv: () => {},
-    _ZN4MMgc9SystemNewEmNS_15FixedMallocOptsE: allocate,
-    _ZN4MMgc11FixedMalloc14OutOfLineAllocEmNS_15FixedMallocOptsE: (_heap, size) => allocate(size),
-  });
+  native = loadBlur();
 });
-
-interface Pass {
-  width: number;
-  height: number;
-  sourceStride: number;
-  targetStride: number;
-  blur: number;
-  quality: number;
-}
-
-function run(name: string, source: number, target: number, pass: Pass): void {
-  const { width, height, sourceStride, targetStride, blur, quality } = pass;
-  // its own memory comes after the target
-  native.reset(target + targetStride * width + MARGIN);
-  native.call(name)(source, sourceStride, target, targetStride, width, height, blur, quality);
-}
 
 /** The bytes that both write to the target. */
 function compare(names: [string, string], source: number, target: number, pass: Pass, what: string): void {
   const size = pass.targetStride * pass.width + MARGIN;
   const [wanted, got] = names.map((name) => {
     native.bytes().fill(UNTOUCHED, target, target + size);
-    run(name, source, target, pass);
+    runBlur(native, name, source, target, pass);
     return native.bytes().slice(target, target + size);
   });
   expectSame(wanted, got, () => `${what} ${JSON.stringify(pass)}`);
@@ -185,41 +162,5 @@ test("both passes by bands of columns, and AIR's by way of the whole turned imag
     expectSame(wanted, result(), () =>
       JSON.stringify({ i, width, height, quality, blurX, blurY, thin, inPlace }),
     );
-  }
-});
-
-test('speed (BENCH=1)', () => {
-  test.skip(!process.env.BENCH, 'BENCH is not set');
-  const random = createRandom(1);
-  const sizes: [
-    title: string,
-    names: string[],
-    bytes: number,
-    pass: Omit<Pass, 'sourceStride' | 'targetStride'>,
-  ][] = [
-    ['an image', [AIR, OURS], 4, { width: 720, height: 1280, blur: 40.5, quality: 2 }],
-    ['a channel', [AIR_CHANNEL, OURS_CHANNEL], 1, { width: 300, height: 200, blur: 8, quality: 2 }],
-    ['a sparse image', [AIR, OURS], 4, { width: 3600, height: 2600, blur: 60, quality: 3 }],
-  ];
-
-  for (const [title, names, bytes, size] of sizes) {
-    const pass = { ...size, sourceStride: bytes * size.width, targetStride: bytes * size.height };
-    const length = pass.sourceStride * size.height;
-    native.reset();
-    const source = native.allocate(length);
-    const target = native.allocate(length);
-    native.allocate(1 << 20);
-
-    const memory = native.bytes();
-    for (let at = 0; at < length; at++) {
-      const x = Math.floor(at / bytes) % size.width;
-      const y = Math.floor(at / pass.sourceStride);
-      const isEmpty = title === 'a sparse image' && (y % 650 >= 300 || x % 1800 >= 700);
-      memory[source + at] = isEmpty ? 0 : at % 4 === 3 ? 255 : random(256);
-    }
-
-    for (const name of names) {
-      bench(`${name}, ${title} of ${size.width} x ${size.height}`, () => run(name, source, target, pass));
-    }
   }
 });

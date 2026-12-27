@@ -30,7 +30,8 @@ export W=~/reflashed-build/work CHROME=<chromium>            # W: after native/b
 bash native/build/player.sh $W && bash native/build/release.sh $W      # after a change of native/apple, platform, runtime
 W=$W bash native/retarget/retarget.sh $W/bitcode/armv7/<module>.bc $W/objects   # after a change of ir-patches.txt; then the line above
 npm run typecheck && npm run lint && npm run format
-npm test                                            # bundles src/ first; npm test -- corpus drawing external-interface: a part
+npm run test:unit                                   # tests/unit: no browser, no $W, seconds
+npm test                                            # builds what it tests; npm test -- corpus drawing external-interface: a part
 ```
 
 Prefer retargeting one module; `all-modules.sh` does those that are out of date, all 1134 in a minute or two.

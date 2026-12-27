@@ -32,15 +32,15 @@ changed. To redo one, delete its file in `~/reflashed-build/finished`.
 
 ## After a change
 
-| Changed                                              | Run                                                                                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `src/`, `site/`                                      | nothing: `npm test` bundles first; `npm run build:site` and `npm run build:extension` for the packages |
-| `extension/`                                         | `npm run build:extension`; `npm run build:userscript`                                                  |
-| `userscript/`                                        | `npm run build:userscript`                                                                             |
-| `native/apple`, `platform`, `runtime`, `codecs`      | `player.sh`, `release.sh`                                                                              |
-| `native/jit`                                         | `jit.sh`, `player.sh`, `release.sh`                                                                    |
-| `native/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh`                                   |
-| the LLVM passes, or the retargeting itself           | `all.sh`                                                                                               |
+| Changed                                              | Run                                                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `src/`, `site/`                                      | nothing for the tests; `npm run build:site` and `npm run build:extension` for the packages |
+| `extension/`                                         | `npm run build:extension`; `npm run build:userscript`                                      |
+| `userscript/`                                        | `npm run build:userscript`                                                                 |
+| `native/apple`, `platform`, `runtime`, `codecs`      | `player.sh`, `release.sh`                                                                  |
+| `native/jit`                                         | `jit.sh`, `player.sh`, `release.sh`                                                        |
+| `native/retarget/ir-patches.txt`, `weak-symbols.txt` | `retarget.sh` for the modules you changed, `player.sh`, `release.sh`                       |
+| the LLVM passes, or the retargeting itself           | `all.sh`                                                                                   |
 
 ```bash
 bash native/build/jit.sh $W
@@ -104,16 +104,20 @@ GitHub runs the same checks on each push (`.github/workflows/checks.yml`).
 ## Tests
 
 ```bash
+npm run test:unit                           # tests/unit alone: no browser, no native build, seconds
 npm test                                    # everything
 npm test -- corpus drag                     # files whose names contain these
 npm test -- -g "About window"               # tests whose names do
 ```
 
-The extension's tests take the packages in `build/extension`, so run `npm run build:extension` after a change. The tests
-run in Playwright's Chromium (`npx playwright install chromium`), or in `CHROME=<path>`.
+Each run builds what its tests take, from the sources as they are now, into a folder of its own,
+`build/runs/<process id>`: there is nothing to build by hand, and runs at the same time leave each other alone. The
+folder has the results of failed tests, and goes when a later run starts after this one has ended. The browser tests run
+in Playwright's Chromium (`npx playwright install chromium`), or in `CHROME=<path>`.
 
 | Folder             |                                                                                                                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tests/unit`       | pure logic of the page's side, the extension's rules and the scripts, without a browser                                                                                              |
 | `tests/player`     | the player: `corpus` (movies that each paint green when all is well, with the JIT and without), traces recorded from Adobe's players, drawing, keyboard, sound, files, links, camera |
 | `tests/element`    | `<reflashed-player>`, its options and the plug-in's methods                                                                                                                          |
 | `tests/windows`    | the context menu, About, Settings                                                                                                                                                    |
@@ -133,7 +137,8 @@ A test is skipped if what it needs is missing:
 | `RUFFLE`                                          | a clone of [Ruffle](https://github.com/ruffle-rs/ruffle), for its movies              |
 | `VP6_MOVIES`                                      | more movies with VP6 video, separated by `:`                                          |
 | `WORKERS`                                         | how many tests run at a time                                                          |
-| `BENCH=1`                                         | also measures how fast our drawing code is                                            |
+
+`npx tsx tests/tools/bench.ts` measures how fast our drawing code is, next to AIR's (with `W`).
 
 Old Firefoxes are at archive.mozilla.org (keep them from updating with `distribution/policies.json`:
 `{"policies": {"DisableAppUpdate": true}}`), old Chromes among Chromium's snapshots. Selenium fetches the drivers.

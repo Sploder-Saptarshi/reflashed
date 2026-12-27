@@ -2,9 +2,10 @@
 
 import esbuild from 'esbuild';
 import { BROWSERS } from '../../scripts/bundle';
-import { fromRoot } from '../../scripts/paths';
+import path from 'node:path';
+import { fromRoot, OUT } from '../../scripts/paths';
 
-export const TRACE_SCRIPT = fromRoot('build/tests/trace.js');
+export const TRACE_SCRIPT = path.join(OUT, 'tests/trace.js');
 
 export async function bundleTracePage(): Promise<void> {
   await esbuild.build({

@@ -5,7 +5,7 @@ import { cp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotli, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
-import { fromRoot, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, SITE } from './paths';
+import { fromRoot, OUT, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, SITE } from './paths';
 import { buildSettingsPage } from './settings-page';
 import { buildDownloads, buildPages } from './site-pages';
 import { buildUserscript } from './userscript';
@@ -67,7 +67,7 @@ export async function buildSite(): Promise<void> {
 
   await buildUserscript(path.join(SITE, 'reflashed.user.js'));
   await zipSelfHost();
-  await zipFolder(SITE, fromRoot('build/reflashed-site.zip'), 'reflashed-site/');
+  await zipFolder(SITE, path.join(OUT, 'reflashed-site.zip'), 'reflashed-site/');
 }
 
 /** What a website of one's own needs to serve: the player without this site's pages and movies. */

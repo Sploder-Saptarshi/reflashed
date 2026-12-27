@@ -75,7 +75,7 @@ function parseAddress(text: string): AllowedAddress {
   return { host: host.toLowerCase(), ports: ports.split(',') };
 }
 
-function isAllowed({ host, port }: Target, allowed: AllowedAddress[]): boolean {
+export function isAllowed({ host, port }: Target, allowed: AllowedAddress[]): boolean {
   const matchesHost = (pattern: string) =>
     pattern === '*' || pattern === host || (pattern.startsWith('*.') && host.endsWith(pattern.slice(1)));
 

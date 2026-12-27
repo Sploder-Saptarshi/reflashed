@@ -1,4 +1,4 @@
-// The site as people get it: build/site (`npm run build:site`), served by its own serve.py.
+// The site as people get it (`npm run build:site`), built for this run, served by its own serve.py.
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,8 +11,6 @@ import type { ReflashedPlayer } from '../../src/element/player-element';
 import { fromRoot, SITE } from '../../scripts/paths';
 import { expect, test } from '../lib/test';
 import { colorOnScreen } from '../lib/pixels';
-
-test.skip(!existsSync(path.join(SITE, 'viewer.js')), 'no build/site: npm run build:site');
 
 let server: ChildProcess;
 let address: string;

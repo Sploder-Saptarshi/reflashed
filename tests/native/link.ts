@@ -2,7 +2,7 @@
 // that the native build made (<W>/objects). AIR's version of a function that native/platform replaces is called air_orig_<name>
 // (native/retarget/ir-patches.txt), so both can run on the same data.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -23,8 +23,19 @@ const PAGE = 65536;
 
 export const nativeObject = (name: string) => path.join(WORK, 'objects', `${name}.o`);
 
+export const hasProgram = (name: string) => !spawnSync(name, ['--version']).error;
+
 /** Why the tests cannot run, or false. */
-export const isMissing = existsSync(path.join(WORK, 'objects')) ? false : `no native build in ${WORK}`;
+export const isMissing = findMissing();
+
+function findMissing(): string | false {
+  if (!existsSync(path.join(WORK, 'objects'))) {
+    return `no native build in ${WORK}`;
+  }
+
+  const program = ['clang', 'wasm-ld'].find((name) => !hasProgram(name));
+  return program ? `${program} is not installed` : false;
+}
 
 export interface Parts {
   /** Files of native/platform. */
@@ -139,22 +150,6 @@ export class NativeModule {
   reset(start = this.heapBase): void {
     this.heap = (start + 63) & ~63;
   }
-}
-
-/** With BENCH=1: prints the time of a call, the best of some. */
-export function bench(name: string, run: () => void, times = 8): void {
-  if (!process.env.BENCH) {
-    return;
-  }
-
-  let best = Infinity;
-  for (let i = 0; i < times; i++) {
-    const start = performance.now();
-    run();
-    best = Math.min(best, performance.now() - start);
-  }
-
-  console.log(`${name}: ${best.toFixed(3)} ms`);
 }
 
 /** Fails with the first byte that differs. */

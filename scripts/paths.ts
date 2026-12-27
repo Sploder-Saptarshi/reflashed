@@ -11,11 +11,14 @@ export const ROOT = path.resolve(
 
 export const fromRoot = (...parts: string[]) => path.join(ROOT, ...parts);
 
+/** Where builds go: build/, or the folder of its own that each test run has (playwright.config.ts). */
+export const OUT = process.env.REFLASHED_OUT ?? fromRoot('build');
+
 /** The scripts and data of the player as the tests serve them; the site is made from it. */
-export const WEB = fromRoot('build/web');
-export const SITE = fromRoot('build/site');
-export const EXTENSIONS = fromRoot('build/extension');
-export const USERSCRIPT = fromRoot('build/reflashed.user.js');
+export const WEB = path.join(OUT, 'web');
+export const SITE = path.join(OUT, 'site');
+export const EXTENSIONS = path.join(OUT, 'extension');
+export const USERSCRIPT = path.join(OUT, 'reflashed.user.js');
 
 /** The native build's folder (native/build/all.sh; docs/HOWTO.md). It holds Adobe's code and data: nothing of it is ever committed. */
 export const WORK = process.env.W ?? path.join(homedir(), 'reflashed-build/work');

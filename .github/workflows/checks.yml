@@ -1,4 +1,5 @@
-# What needs neither the player nor Adobe's files: types, lint and formatting. The tests need a build (docs/HOWTO.md).
+# What needs neither the player nor Adobe's files: types, lint, formatting and the unit tests. The other tests need the
+# native build (docs/HOWTO.md).
 name: Checks
 
 on:
@@ -23,3 +24,4 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run test:unit
