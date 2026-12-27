@@ -12,9 +12,7 @@ export interface Settings {
   opts: Record<string, unknown>;
 }
 
-const DEFAULTS: Settings = { enabled: true, takeover: true, off: {}, opts: {} };
-
-export const defaultSettings = (): Settings => structuredClone(DEFAULTS);
+export const defaultSettings = (): Settings => ({ enabled: true, takeover: true, off: {}, opts: {} });
 
 /** Where they are kept. */
 export interface SettingsStore {

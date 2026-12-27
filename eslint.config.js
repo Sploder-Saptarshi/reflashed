@@ -97,8 +97,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**', 'extension/src/**', 'userscript/**'],
+    files: ['src/**', 'extension/src/**', 'userscript/**', 'site/**'],
     rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'structuredClone', message: 'Chrome 95 to 97 do not have it.' },
+      ],
       'no-restricted-syntax': [
         'error',
         {
