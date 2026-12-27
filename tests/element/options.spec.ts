@@ -33,6 +33,19 @@ test('flashVars, urlRewrites and volume', async ({ page, server }) => {
   ]);
 });
 
+test('a redirected movie, and what it loads, have the addresses after the redirects', async ({
+  page,
+  server,
+}) => {
+  server.on(/^\/go\//, (request, response) => {
+    response.writeHead(302, { location: request.url!.replace('/go/', '/movies/') }).end();
+  });
+  await addPlayer(page, '/go/redirect.swf');
+  await expect
+    .poll(() => server.reports)
+    .toEqual(['/movies/redirect.swf /movies/pageapi.swf redirected=true']);
+});
+
 test('fetch: gets what the movie loads', async ({ page }) => {
   await page.evaluate(async (swf) => {
     const asked: string[] = [];

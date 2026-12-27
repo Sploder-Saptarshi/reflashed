@@ -57,6 +57,10 @@ runtime) and Security.sandboxType reads "application".
   opens. From another host it shows its own "Sitelock activated." screen, as Flash Player would.
 - New corpus test `sec_sandbox` (sandboxType "remote", allowDomain / allowInsecureDomain / loadPolicyFile don't throw,
   loaderInfo.url is http). SharedObject path unchanged (sharedobj with `&verbose=1`).
+- After a redirect, `loaderInfo.url` of a movie or a picture is the final address, for the main movie too, and
+  HTTPStatusEvent says `redirected=true` (Flash Player 32's projector, `redirect.swf`). So a main movie's SharedObjects
+  belong to the site it was redirected to. Before 2026-12-27 the address asked for was given wherever the player's
+  element was used. What the page's `urlRewrites` do stays hidden (`src/common/final-address.ts`).
 - no-tail-calls.sh also retargets the modules `ir-patches.txt` / `weak-symbols.txt` name when those lists changed.
 - site/serve.py: browsers offer `Content-Encoding: br` only over https or to localhost, so a plain-http host name got
   HTTP 406 for the player; serve.py now unpacks the .br itself when Python has the brotli module.

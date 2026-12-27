@@ -92,8 +92,6 @@ export interface ExtensionHost {
   /** Plays the movie in a frame of the extension's where the page forbids WebAssembly; false: not needed. */
   frame(player: ReflashedPlayer, url: string): Promise<boolean>;
   fetch: Fetch;
-  /** Whether the page has put its own fetch in the browser's place. */
-  hooked(): boolean;
   /** Opens the extension's options. A userscript has none: the player's Global Settings window opens. */
   settings?(): unknown;
   /** Adds Ruffle's methods to the element. */

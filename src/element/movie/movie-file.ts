@@ -1,5 +1,6 @@
 // The file of the movie in a player: the bytes that the page gave, or an address.
 
+import { finalAddress } from '../../common/final-address';
 import { extension } from '../options/config';
 import type { ReflashedPlayer } from '../player-element';
 import type { Download } from '../runtime';
@@ -17,8 +18,6 @@ const KEEP_BYTES = 1 << 20;
 
 export const isBytes = (source: string | MovieBytes): source is MovieBytes =>
   typeof source === 'object' && !!source.bytes;
-
-const withoutProtocol = (url: string) => url.replace(/^\w+:/, '');
 
 export class MovieFile {
   bytes: Uint8Array | null = null;
@@ -51,18 +50,9 @@ export class MovieFile {
     if (!this.bytes) {
       const address = rewriteAddress(this.player, this.url!);
       const response = await this.request(address);
-
-      // a page that serves its files itself says where they are from
-      if (
-        extension?.hooked() &&
-        /^https?:/.test(response.url) &&
-        withoutProtocol(response.url) !== withoutProtocol(address)
-      ) {
-        this.url = response.url;
-      }
-
+      this.url = finalAddress(this.url!, address, response.url);
       this.bytes = await readBody(response, progress, onProgress);
-      this.again = this.canLoadAgain() ? rewriteAddress(this.player, this.url!) : null;
+      this.again = this.canLoadAgain() ? rewriteAddress(this.player, this.url) : null;
     }
 
     progress.done = true;

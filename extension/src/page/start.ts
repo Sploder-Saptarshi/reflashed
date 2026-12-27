@@ -3,7 +3,7 @@
 
 import type { ExtensionHost } from '../../../src/element/options/config';
 import { ask, askNow } from './bridge-client';
-import { isHooked, pageFetch } from './fetch';
+import { pageFetch } from './fetch';
 import { defineReflashed, Reflashed } from './global';
 import { applyPageConfig } from './ruffle/config';
 import { replacementTag } from './ruffle/elements';
@@ -29,7 +29,6 @@ export function startPage(more: Partial<ExtensionHost> = {}): void {
     compile,
     frame: playInFrame,
     fetch: pageFetch,
-    hooked: isHooked,
     define: addRuffleMethods,
     tag: replacementTag,
     ...more,

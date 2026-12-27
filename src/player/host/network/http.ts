@@ -1,5 +1,6 @@
 // HTTP over fetch(). A request runs by itself; the player (apple/Foundation/URLLoad.m) asks for its state, headers and bytes.
 
+import { finalAddress } from '../../../common/final-address';
 import { errorMessage, type HostContext, type HostImports } from '../context';
 import { encodeText } from '../engine/memory';
 import { ByteQueue } from './byte-queue';
@@ -98,10 +99,7 @@ export function createHttp({ memory, options, logVerbose }: HostContext) {
     }
 
     exchange.status = response.status;
-    if (!options.rewriteUrl) {
-      exchange.url = response.url || exchange.url;
-    }
-
+    exchange.url = finalAddress(exchange.url, url, response.url);
     exchange.headers = [...response.headers].map(([name, value]) => `${name}: ${value}`).join('\n');
     exchange.length = Number(response.headers.get('content-length') ?? -1);
     exchange.state = State.HasHeaders;

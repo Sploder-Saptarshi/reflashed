@@ -7,7 +7,7 @@ const browserFetch = window.fetch;
 const nativeFetch = browserFetch.bind(window);
 
 /** Whether the page has put its own fetch in the browser's place. */
-export const isHooked = () => window.fetch !== browserFetch;
+const isHooked = () => window.fetch !== browserFetch;
 
 const isRead = (init: RequestInit) => !init.method || /^(GET|HEAD)$/i.test(init.method);
 
