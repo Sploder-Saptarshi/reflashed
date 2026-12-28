@@ -134,6 +134,19 @@ bmpfilters $a declare void @reflashed_blur_pass(ptr, i32, ptr, i32, i32, i32, do
 # ColorMatrixFilter in 16 bits as on Intel (native/platform/graphics/color_matrix.c)
 bmpfilters s/^define (.*)@_ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_PS3_\(/define \1@air_orig_ColorMatrixThread(/
 bmpfilters $a declare zeroext i1 @_ZN17ColorMatrixFilter19PerformFilterThreadEP6CanvasRK5SRECTS1_S4_S4_PdS1_PS3_(ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr, ptr)
+# the loops of shadows, glows and bevels four pixels at a time (native/platform/graphics/shadow_rows.c)
+bmpfilters /^define .*@_ZN16DropShadowFilter19PerformFilterThread/,/^}/ s/^  %439 = icmp sgt i32 %415, 0$/  %439 = call zeroext i1 @reflashed_shadow_outer_graded(ptr %0, ptr %396, ptr %405, i32 %410, i32 %218, i32 %232, i32 %217, i32 %420, i32 %415, ptr %10, i32 %425, i32 %427, i32 %422, i32 %423, i32 %433, i32 %438, i32 %393, i32 %386, i32 %387, i32 %388, i32 %163, i32 %168)/
+bmpfilters $a declare zeroext i1 @reflashed_shadow_outer_graded(ptr, ptr, ptr, i32, i32, i32, i32, i32, i32, ptr, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32)
+bmpfilters /^define .*@_ZN16DropShadowFilter19PerformFilterThread/,/^}/ s/^  %714 = icmp sgt i32 %415, 0$/  %714 = call zeroext i1 @reflashed_shadow_outer(ptr %0, ptr %396, ptr %405, i32 %410, i32 %218, i32 %420, i32 %415, i32 %393, i32 %386, i32 %387, i32 %388, i32 %163)/
+bmpfilters $a declare zeroext i1 @reflashed_shadow_outer(ptr, ptr, ptr, i32, i32, i32, i32, i32, i32, i32, i32, i32)
+bmpfilters /^define .*@_ZN16DropShadowFilter19PerformFilterThread/,/^}/ s/^  %841 = icmp sgt i32 %828, 0$/  %841 = call zeroext i1 @reflashed_shadow_inner_graded(ptr %0, ptr %396, ptr %797, ptr %818, i32 %803, i32 %823, i32 %218, i32 %232, i32 %217, i32 %833, i32 %828, ptr %10, i32 %838, i32 %840, i32 %835, i32 %836, i32 %811, i32 %816, i32 %393, i32 %386, i32 %387, i32 %388, i32 %163, i32 %168)/
+bmpfilters $a declare zeroext i1 @reflashed_shadow_inner_graded(ptr, ptr, ptr, ptr, i32, i32, i32, i32, i32, i32, i32, ptr, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32)
+bmpfilters /^define .*@_ZN16DropShadowFilter19PerformFilterThread/,/^}/ s/^  %1106 = icmp sgt i32 %828, 0$/  %1106 = call zeroext i1 @reflashed_shadow_inner(ptr %0, ptr %396, ptr %797, ptr %818, i32 %803, i32 %823, i32 %218, i32 %833, i32 %828, ptr %10, i32 %811, i32 %816, i32 %393, i32 %386, i32 %387, i32 %388, i32 %163)/
+bmpfilters $a declare zeroext i1 @reflashed_shadow_inner(ptr, ptr, ptr, ptr, i32, i32, i32, i32, i32, ptr, i32, i32, i32, i32, i32, i32, i32)
+bmpfilters /^define .*@_ZN16DropShadowFilter19PerformFilterThread/,/^}/ s/^  %1265 = icmp sgt i32 %1252, 0$/  %1265 = call zeroext i1 @reflashed_shadow_knockout_graded(ptr %0, ptr %396, ptr %1215, ptr %1243, i32 %1220, i32 %1247, i32 %218, i32 %232, i32 %217, i32 %1257, i32 %1252, ptr %10, i32 %1262, i32 %1264, i32 %1259, i32 %1260, i32 %1227, i32 %1236, i32 %393, i32 %386, i32 %387, i32 %388, i32 %163, i32 %168)/
+bmpfilters $a declare zeroext i1 @reflashed_shadow_knockout_graded(ptr, ptr, ptr, ptr, i32, i32, i32, i32, i32, i32, i32, ptr, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32)
+bmpfilters /^define .*@_ZN16DropShadowFilter19PerformFilterThread/,/^}/ s/^  %1573 = icmp sgt i32 %1252, 0$/  %1573 = call zeroext i1 @reflashed_shadow_knockout(ptr %0, ptr %396, ptr %1215, ptr %1243, i32 %1220, i32 %1247, i32 %218, i32 %1257, i32 %1252, ptr %10, i32 %1227, i32 %1236, i32 %393, i32 %386, i32 %387, i32 %388, i32 %163)/
+bmpfilters $a declare zeroext i1 @reflashed_shadow_knockout(ptr, ptr, ptr, ptr, i32, i32, i32, i32, i32, ptr, i32, i32, i32, i32, i32, i32, i32)
 # ColorTransform on a row of pixels as on Intel (native/platform/graphics/color_transform.c)
 raster s/^define (.*)@_Z13ApplyColorMapPK9RColorMapP4RGBIi\(/define \1@air_orig_ApplyColorMap(/
 raster $a declare void @_Z13ApplyColorMapPK9RColorMapP4RGBIi(ptr, ptr, i32)

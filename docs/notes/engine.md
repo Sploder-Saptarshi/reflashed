@@ -296,6 +296,13 @@ every frame.
 except where their size overflows: AIR makes them of 2e9 x 2e9 with hardly any memory (`as2stress/c14`). And
 `drawWithQuality` with 8x8 or 16x16 samples wrote past a run's counts, because `active_edges.c` copied four.
 
+**A third stopped the player.** A movie's stored bitmaps are unpacked for whoever paints them and dropped after the
+last, counted without a lock. Bands share them, so Super Mario 63 stopped with "unreachable" within a few minutes in
+about two runs of three: a band found the pixels gone and AIR's check of the pointer failed (`failHardeningChecksum`).
+`SBitmapCore::LockBits`, `UnlockBits` and `Restore` now take one lock while there are jobs (`helpers.c`). There is no
+test: a movie of many shapes that share stored bitmaps never made the old player fail. To check, leave the game running
+on an isolated page for several minutes, several times.
+
 ## Objective-C and Apple's frameworks
 
 AIR's iOS shell (controllers, views, text input, sound, camera) is 64 modules of Objective-C. They run as they are, on a

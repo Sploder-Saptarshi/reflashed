@@ -122,6 +122,14 @@ layers 20%. Flash can split filters over threads, and so do we where the page al
 **The one-channel blur** for the alpha of shadows, glows and bevels (`box_blur_alpha.c`) handles 16 rows at a time.
 300x200 takes 0.027 ms instead of 0.103. It gave AIR's bytes in 12,000 random cases.
 
+**The loops of shadows, glows and bevels** (`shadow_rows.c`) turn the blurred alpha into colours. AIR's look at one
+pixel at a time and ask the filter for its type at each change of value. Ours work on four pixels, and ir-patches.txt
+calls them in place of all six loop nests of `DropShadowFilter::PerformFilterThread`. Knockouts have loops of their own,
+and Super Mario 63's file select screen is made of them, so speeding up only the plain ones did nothing for it. With
+helper threads, knockout rows are shared among them unless the source bitmap overlaps the output.
+`movies/corpus/src/filt_shadow_exact.hx` compares a few hundred random filters with checksums of what AIR's own loops
+gave. With `count=6000` it agreed with them on one thread and with helpers.
+
 **Memory.** AIR turns a picture, blurs the rows and turns it back, which takes a second buffer of full size. Large
 pictures are now done in bands of columns (`box_blur_bands.c`), with the same pixels. WebAssembly memory never shrinks,
 so the peak is what counts: 626 MB instead of 701 in a game that blurs a 165 MB picture.

@@ -813,6 +813,8 @@
 #define SBitmapCore_LockBits _ZN11SBitmapCore8LockBitsEb
 // SBitmapCore::PICreate(EBitmapType, int, int, SColorTable*, bool, bool)
 #define SBitmapCore_PICreate _ZN11SBitmapCore8PICreateE11EBitmapTypeiiP11SColorTablebb
+// SBitmapCore::Restore()
+#define SBitmapCore_Restore _ZN11SBitmapCore7RestoreEv
 // SBitmapCore::UnlockBits()
 #define SBitmapCore_UnlockBits _ZN11SBitmapCore10UnlockBitsEv
 

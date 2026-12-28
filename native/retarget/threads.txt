@@ -30,6 +30,13 @@ bmpfilters /^define .*@_ZN21DisplacementMapFilter13PerformFilterE/,/^}/ s/@_ZN10
 bmpfilters $a declare zeroext i1 @reflashed_may_displace_in_bands(ptr, ptr, ptr)
 mcbmpcache /^define .*@_Z10PixelBlit2/,/^}/ s/@_ZN10CorePlayer30AllowThreadingForRasterizationEv\(ptr %[0-9]+\)/@reflashed_may_copy_in_bands(ptr %0, ptr %1, ptr %4)/
 mcbmpcache $a declare zeroext i1 @reflashed_may_copy_in_bands(ptr, ptr, ptr)
+# Bands share bitmaps, and AIR counts who uses one without a lock: helpers.c
+sbitmap s/^define (.*)@_ZN11SBitmapCore8LockBitsEb\(/define \1@air_orig_LockBits(/
+sbitmap s/^define (.*)@_ZN11SBitmapCore10UnlockBitsEv\(/define \1@air_orig_UnlockBits(/
+sbitmap s/^define (.*)@_ZN11SBitmapCore7RestoreEv\(/define \1@air_orig_Restore(/
+sbitmap $a declare void @_ZN11SBitmapCore7RestoreEv(ptr)
+sbitmap $a declare void @_ZN11SBitmapCore8LockBitsEb(ptr, i1 zeroext)
+sbitmap $a declare void @_ZN11SBitmapCore10UnlockBitsEv(ptr)
 # Bands of video begin at an even row: helpers.c
 videocodec s/^define (.*)@_Z14YUVtoRGBThreadPhiiPvjj\(/define \1@air_orig_YUVtoRGBThread(/
 videocodec $a declare void @_Z14YUVtoRGBThreadPhiiPvjj(ptr, i32, i32, ptr, i32, i32)

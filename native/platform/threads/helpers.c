@@ -261,6 +261,51 @@ int reflashed_processors(void) {
   return processors;
 }
 
+// ---- A bitmap's pixels, which AIR unpacks for whoever paints it and drops after the last
+//
+// It counts them without a lock, and bands of a picture share bitmaps: a lost count drops pixels that another
+// band is reading. A painter that finds them dropped unpacks them again, which can drop other bitmaps from
+// AIR's cache. Either way AIR then aborts on its check of a pointer
+
+void air_orig_LockBits(void *bitmap, _Bool all);
+void air_orig_UnlockBits(void *bitmap);
+void air_orig_Restore(void *bitmap);
+
+static volatile int32_t bits_lock;
+
+// Whether this call took the lock: one inside another leaves it to the outer
+static _Bool lock_bits(void) {
+  if (!jobs_in_flight || get(&bits_lock) == lock_owner()) {
+    return 0;
+  }
+  lock_word(&bits_lock);
+  return 1;
+}
+
+void SBitmapCore_LockBits(void *bitmap, _Bool all) {
+  _Bool is_ours = lock_bits();
+  air_orig_LockBits(bitmap, all);
+  if (is_ours) {
+    unlock_word(&bits_lock);
+  }
+}
+
+void SBitmapCore_UnlockBits(void *bitmap) {
+  _Bool is_ours = lock_bits();
+  air_orig_UnlockBits(bitmap);
+  if (is_ours) {
+    unlock_word(&bits_lock);
+  }
+}
+
+void SBitmapCore_Restore(void *bitmap) {
+  _Bool is_ours = lock_bits();
+  air_orig_Restore(bitmap);
+  if (is_ours) {
+    unlock_word(&bits_lock);
+  }
+}
+
 // Source and target may be the same bitmap (BitmapData.scroll, a filter on its own bitmap). One thread copies
 // in an order that is right for that, several overwrite what the others still have to read
 static _Bool share_pixels(Canvas *a, Canvas *b) {
