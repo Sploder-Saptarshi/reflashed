@@ -7,10 +7,9 @@ In the unzipped folder, run
 
     python3 serve.py 8080
 
-and open http://localhost:8080/viewer.html to play a .swf file: pick one,
-drop one on the page, or add ?swf=ADDRESS to load one from the web (the other
-site has to allow it with CORS). http://localhost:8080/embed.html shows Flash
-movies embedded in a page.
+and open http://localhost:8080/demo.html to play a .swf file of your own:
+pick one with the button, or drop it on the page.
+http://localhost:8080/embed.html shows Flash movies embedded in a page.
 
 Opening the .html files directly doesn't work: they need a web server.
 serve.py needs nothing but Python 3. Any other web server will do as well, if
@@ -52,7 +51,7 @@ What to know
 - Sockets and RTMP need a WebSocket proxy (option socketProxy).
 - ActionScript Workers need Chrome or Edge 137, or Firefox 153.
 - Video with DRM doesn't play.
-- Add ?jit=0 to the viewer's address to run ActionScript 3 without the
+- Add ?jit=0 to a page's address to run ActionScript 3 without the
   compiler, which helps to find bugs.
 
 Credits

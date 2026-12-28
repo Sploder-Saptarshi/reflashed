@@ -26,7 +26,7 @@ install extensions, or you use Safari, there is a [userscript](userscript/README
 It finds the Flash `<object>` and `<embed>` tags on the page and plays them in place. You can also host the files
 yourself; [docs/API.md](docs/API.md) covers that, the options, and how to control a movie from JavaScript.
 
-**To play a file from your computer**, open it in the [viewer](https://reflashed.pages.dev/viewer) or from the
+**To play a file from your computer**, open it on the [demo page](https://reflashed.pages.dev/demo) or from the
 extension's toolbar button.
 
 ### Browsers
@@ -75,7 +75,7 @@ the tests and how to debug a movie.
 | `native/`     | The player itself, in C, C++ and Objective-C ([native/README.md](native/README.md))                |
 | `extension/`  | The browser extension ([extension/README.md](extension/README.md))                                 |
 | `userscript/` | The userscript ([userscript/README.md](userscript/README.md))                                      |
-| `site/`       | reflashed.pages.dev, including the viewer                                                          |
+| `site/`       | reflashed.pages.dev                                                                                |
 | `scripts/`    | Build scripts for everything except `native/`, and the socket proxy                                |
 | `tests/`      | The tests and the movies they play                                                                 |
 | `docs/`       | The documentation                                                                                  |

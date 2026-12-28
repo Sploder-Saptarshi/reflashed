@@ -27,7 +27,7 @@ leaves some codecs to the phone. Each comes from somewhere else:
                                                     |
                     src/element/ (<reflashed-player>)      src/gl/ (OpenGL ES on WebGL 2)
                                                     |
-                              a page, the site's viewer, the extension
+                              a page, the extension
 ```
 
 ## From bitcode to WebAssembly (`native/retarget/`)

@@ -1,4 +1,4 @@
-// build/site: the player, the site's pages, the viewer and serve.py, to put on a web server; and the same as a zip.
+// build/site: the player, the site's pages and serve.py, to put on a web server; and the same as a zip.
 
 import { existsSync } from 'node:fs';
 import { cp, readFile, writeFile } from 'node:fs/promises';
@@ -31,7 +31,7 @@ export async function buildSite(): Promise<void> {
   await bundle({
     outDir: SITE,
     minify: true,
-    entries: { ...PLAYER_ENTRIES, viewer: fromRoot('site/viewer.ts'), site: fromRoot('site/site.ts') },
+    entries: { ...PLAYER_ENTRIES, site: fromRoot('site/site.ts') },
     wasm: { withTailCalls: PLAYER_WASM, withoutTailCalls, withThreads },
   });
   await copyAssets(SITE);

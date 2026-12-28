@@ -165,7 +165,7 @@ npm run fuzz:input -- --count 200 tests/movies/*.swf
 
 ## Playing and debugging a movie
 
-To try a movie by hand, build the site and serve it, then open the viewer:
+To try a movie by hand, build the site and serve it, then drop it on the demo page, `http://localhost:8080/demo.html`:
 
 ```bash
 npm run build:site && python3 build/site/serve.py

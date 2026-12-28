@@ -69,22 +69,6 @@ for (const name of ['downloads.html', 'settings.html']) {
   });
 }
 
-test('the viewer plays a file, then another, and a movie by its address', async ({ page }) => {
-  await page.goto(`${address}/viewer.html`);
-  const status = page.locator('#status');
-  for (const name of ['st3dtri60.swf', 'hover.swf']) {
-    await page.setInputFiles('#pick', fromRoot('tests/movies', name));
-    await expect(status).toHaveText(`Running ${name}`, { timeout: 30_000 });
-    await expect(page.locator('reflashed-player')).toHaveCount(1);
-  }
-
-  await page.goto(`${address}/viewer.html?swf=assets/hover.swf`);
-  await expect(status).toHaveText('Running hover.swf', { timeout: 30_000 });
-
-  await page.goto(`${address}/viewer.html?swf=assets/none.swf`);
-  await expect(status).toHaveText('Cannot fetch assets/none.swf: HTTP 404');
-});
-
 test('the page of markup has a player for each kind of markup', async ({ page }) => {
   await page.goto(`${address}/embed.html`);
   const players = page.locator('reflashed-player');

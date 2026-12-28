@@ -255,8 +255,8 @@ pointer cursor, so the whole movie flashed. The element and the player's windows
 ## The website
 
 **Pages** are made of `site/layout.html` around each file of `site/pages` (`scripts/site-pages.ts`). There is no site
-generator, so `npm run build:site` is the only step. `site/viewer.html` plays a visitor's own file, and
-`site/embed.html` has each kind of Flash markup.
+generator, so `npm run build:site` is the only step. The demo page plays a visitor's own file, and `site/embed.html` has
+each kind of Flash markup.
 
 **Downloads** are the extensions' zips, which `build:site` copies from `build/extension`. Build the extensions first.
 `downloads/reflashed-selfhost.zip` (`scripts/site.ts`) is for people who want the player on a website of their own. It
