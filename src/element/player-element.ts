@@ -4,6 +4,7 @@
 // start with "_", so that they do not meet a movie's.
 
 import { addStyles } from '../common/styles';
+import { addUiFonts } from '../common/ui-fonts';
 import type { SwfHeader } from '../common/swf-header';
 import { isTransparent } from '../common/wmode';
 import type { PageCall } from '../player/host/page/commands';
@@ -571,6 +572,7 @@ export class ReflashedPlayer extends FlashPluginElement {
 /** <reflashed-player> in the markup works too, on pages without any <object> or <embed>. */
 export function definePlayer(): void {
   if (!customElements.get(TAG)) {
+    addUiFonts();
     customElements.define(TAG, ReflashedPlayer);
     extension?.define(ReflashedPlayer);
   }

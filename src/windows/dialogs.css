@@ -11,7 +11,8 @@
   cursor: default;
   color: #000;
   font:
-    9pt 'Segoe UI',
+    9pt 'Reflashed UI',
+    'Segoe UI',
     SegoeUI,
     'Noto Sans',
     sans-serif;
@@ -133,7 +134,8 @@
 .about button.fs-ok {
   color: #000;
   font:
-    11px/13px 'Microsoft Sans Serif',
+    11px/13px 'Reflashed Dialog',
+    'Microsoft Sans Serif',
     'MS Sans Serif',
     Tahoma,
     Arial,
@@ -226,7 +228,8 @@
   overflow: hidden;
   color: #555;
   font:
-    9px/11px Arial,
+    9px/11px 'Reflashed Small',
+    Arial,
     'Liberation Sans',
     sans-serif;
   pointer-events: none;

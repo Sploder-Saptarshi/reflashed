@@ -234,6 +234,11 @@ filters, clipping and z-index around it. Browsers without popovers get `display:
   lists' arrow are drawn with gradients and clip paths (class `drawn`).
 - The movie's element, SetVariable, ExternalInterface and LocalConnection have nothing to do with these trees.
 
+**Fonts** are the exception to shadow trees: a page's `@font-face` applies inside them. frutigeraeroarchive.org declares
+a web font named "Segoe UI", which set our title bars in it. So our style sheets ask first for names of our own, which
+stand for the installed fonts by `local()` (`src/common/ui-fonts.ts`), and then for the installed names, for browsers
+that refuse `local()`.
+
 A test compares the menu and the windows on a bare page with pages that have hostile rules, inherited styles, a
 transformed and blurred body, and a strict policy.
 

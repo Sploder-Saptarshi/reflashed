@@ -1,3 +1,9 @@
+/* 7.css's own font, by our names (common/ui-fonts.ts) */
+.flash-window.win7,
+.flash-window .win7 {
+  --w7-font: 9pt 'Reflashed UI', 'Segoe UI', SegoeUI, 'Noto Sans', sans-serif;
+}
+
 /* Windows 7 (Aero, 96 DPI) context-menu metrics on top of the 7.css package. In the menu's and the windows' shadow
    trees after 7.css (layer.ts: the page's own styles do not get there); every rule is scoped to #flash-ctxmenu (the
    menu root, class win7), so it beats 7.css on specificity. Measured native values: Segoe UI 9pt = 12px, item 22px
@@ -7,7 +13,8 @@
 :is(#flash-ctxmenu, #flash-ctxmenu-picked).win7 {
   --w7-mn-left: 27px;
   font:
-    12px/20px 'Segoe UI',
+    12px/20px 'Reflashed UI',
+    'Segoe UI',
     SegoeUI,
     'Noto Sans',
     'DejaVu Sans',

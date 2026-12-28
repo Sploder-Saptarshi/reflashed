@@ -51,7 +51,8 @@ canvas {
   inset: 0;
   container-type: size;
   font:
-    13px/1.35 'Segoe UI',
+    13px/1.35 'Reflashed UI',
+    'Segoe UI',
     system-ui,
     sans-serif;
   color: #fff;

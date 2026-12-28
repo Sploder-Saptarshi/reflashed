@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
+import { fromRoot } from '../../scripts/paths';
 import type { MenuItem } from '../../src/windows/context-menu';
 import { Dialogs, settled } from '../lib/dialogs';
 import { expect, test } from '../lib/test';
@@ -53,6 +54,23 @@ body {
   transform: scale(.5) rotate(20deg); filter: blur(3px); opacity: .4; overflow: hidden; height: 50px; contain: strict;
   z-index: 0 }`;
 
+/** Web fonts that take the names of the installed ones, as sites have them for their own text. */
+const OWN_FONTS = [
+  'Segoe UI',
+  'SegoeUI',
+  'Noto Sans',
+  'DejaVu Sans',
+  'Microsoft Sans Serif',
+  'MS Sans Serif',
+  'Tahoma',
+  'Arial',
+  'Liberation Sans',
+]
+  .map(
+    (family) => `@font-face { font-family: '${family}'; src: url(/page-fonts/LiberationMono-Regular.ttf) }`,
+  )
+  .join('\n');
+
 const ITEMS: MenuItem[] = [
   { label: 'Zoom In' },
   { label: 'Zoom Out', enabled: false },
@@ -90,6 +108,8 @@ async function pictures(page: Page, styles: string): Promise<Record<string, PNG>
     (items) => window.FlashContextMenu!.show(20, 20, items).then((item) => item?.id),
     ITEMS,
   );
+  // until the page's fonts, if it has any, are there to be used
+  await page.evaluate(() => Promise.all([...document.fonts].map((face) => face.load().catch(() => {}))));
   await picture('menu', '#flash-ctxmenu-host [role=menu] >> nth=0');
   await page.mouse.move(60, 130);
   await picture('submenu', '#flash-ctxmenu-host [aria-haspopup] [role=menu]');
@@ -142,6 +162,7 @@ function differentPixels({ data: a }: PNG, { data: b }: PNG): number {
 
 for (const { name, styles = '', headers = {}, tolerated = 0 } of [
   { name: 'ordinary rules', styles: ORDINARY },
+  { name: 'web fonts named like installed ones', styles: OWN_FONTS },
   { name: 'inherited styles', styles: INHERITED },
   { name: 'everything with !important', styles: EVERYTHING_IMPORTANT },
   { name: 'effects around the player', styles: AROUND_THE_PLAYER },
@@ -153,6 +174,7 @@ for (const { name, styles = '', headers = {}, tolerated = 0 } of [
   },
 ]) {
   test(name, async ({ page, context, server }) => {
+    server.folder('/page-fonts/', fromRoot('src/assets/fonts'));
     await Dialogs.open(page, server, '', headers);
     const styled = await pictures(page, styles);
 
