@@ -19,6 +19,10 @@ function verdict([red, green, blue]: Pixel): string | null {
   return red === 204 && blue < 255 ? `check ${green} failed, error ${blue}` : null;
 }
 
+// How long each may take to say. filt_shadow_exact adds up some 8 million pixels in its own script, which in the
+// interpreter is 13 s on a desktop core and over 45 s on GitHub's runners.
+const PATIENCE: Record<string, number> = { filt_shadow_exact: 150_000 };
+
 for (const [compiler, options] of [
   ['JIT', {}],
   ['interpreter', { jit: 0 }],
@@ -26,6 +30,8 @@ for (const [compiler, options] of [
   test.describe(compiler, () => {
     for (const movie of movies) {
       test(movie, async ({ page, server }) => {
+        const patience = PATIENCE[movie] ?? 45_000;
+        test.setTimeout(patience + 45_000);
         await openMovie(page, server, `/movies/corpus/${movie}.swf`, options);
         await expect
           .poll(
@@ -33,7 +39,7 @@ for (const [compiler, options] of [
               const { error, pixel } = await stageState(page);
               return error ?? (pixel && verdict(pixel)) ?? 'no verdict yet';
             },
-            { timeout: 45_000, intervals: [400] },
+            { timeout: patience, intervals: [400] },
           )
           .toMatch(/^(?!no verdict yet)/);
 
