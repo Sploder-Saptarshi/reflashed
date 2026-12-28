@@ -227,6 +227,17 @@ This is from reading its source; we have not tried it in Safari.
 Its stand-in in the tests is a DevTools isolated world. An inline `<script>` added by a Chrome V3 content script would
 be under the extension's policy instead of the page's, and Chromium no longer loads V2 extensions.
 
+## Two or three of them at once
+
+The extension, the userscript and a site's own copy of the player may all reach one page. The first takes it and the
+others stand down (`isTaken` in `takeover/page/global.ts`): the site's own `reflashed.js` doesn't run where `Reflashed`
+is already there, and a later extension or userscript doesn't touch a page that another has. Before this, the extension
+threw "Cannot redefine property" where the userscript had run first.
+
+The page's `window.Reflashed.config = {...}` is joined to the defaults, never put in their place. A page written for its
+own copy does `window.Reflashed = window.Reflashed || {}` and then assigns the options, which used to wipe the defaults
+here and leave every movie waiting for a click.
+
 ## Newgrounds games that need the Newgrounds Player
 
 Games that Newgrounds doesn't run with Ruffle aren't in their page at all. On Windows the page links to

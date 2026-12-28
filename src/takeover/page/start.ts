@@ -4,7 +4,7 @@
 import type { ExtensionHost } from '../../element/options/config';
 import { ask, askNow } from './bridge-client';
 import { pageFetch } from './fetch';
-import { defineReflashed, Reflashed } from './global';
+import { defineReflashed, isTaken, Reflashed } from './global';
 import { applyPageConfig } from './ruffle/config';
 import { replacementTag } from './ruffle/elements';
 import { defineRufflePlayer } from './ruffle/global';
@@ -14,6 +14,10 @@ import { compile, compileAsset, makeFrame } from './wasm';
 
 /** `more`: what only one of the two has. */
 export function startPage(more: Partial<ExtensionHost> = {}): void {
+  if (isTaken()) {
+    return;
+  }
+
   const user: ExtensionHost['user'] = {};
 
   defineReflashed({

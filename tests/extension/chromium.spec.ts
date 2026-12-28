@@ -9,6 +9,7 @@ import type { Settings } from '../../src/options-page/settings';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { PLAYER_WASM_MT } from '../../scripts/paths';
 import { colorOnScreen } from '../lib/pixels';
+import { addStandIn, offerScript } from '../userscript/managers';
 import { Chromium, type MovieElement, movieState } from './browser';
 import { movieFile, type Sites, startSites } from './pages';
 
@@ -57,6 +58,31 @@ test('which elements it takes', async () => {
   );
   expect(names, 'Flash inside <video> and YouTube stay').toEqual(['ruffle-embed', 'embed', 'embed']);
   await page.close();
+});
+
+// ---- beside other copies of the player
+
+test('a page that sets its own options keeps the other defaults', async () => {
+  // without `autoplay`, the movie would wait for a click
+  await (await openMovie('/own-config')).close();
+});
+
+test('with the userscript too, one of them takes the page, without errors', async () => {
+  const both = await Chromium.start();
+  const script = await offerScript(sites.server);
+  try {
+    await addStandIn(both, script.file);
+    const page = await both.context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(sites.server.url('/plain'));
+    await page.waitForFunction(() => (document.getElementById('movie') as MovieElement).state === 'running');
+    expect(await page.locator('ruffle-embed').count()).toBe(1);
+    expect(errors).toEqual([]);
+  } finally {
+    await both.close();
+    await script.remove();
+  }
 });
 
 // ---- Ruffle's API

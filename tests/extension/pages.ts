@@ -178,6 +178,12 @@ export async function startSites(): Promise<Sites> {
     embed(PAGE_API) +
       '<script>window.plugin = (navigator.plugins["Shockwave Flash"] || {}).description;</script>',
   );
+  // sets its options as pages with their own copy of the player do
+  page(
+    '/own-config',
+    '<script>window.Reflashed = window.Reflashed || {}; window.Reflashed.config = { upgradeToHttps: false };</script>' +
+      embed(PAGE_API),
+  );
   // knows nothing of Ruffle, and has a fetch() of its own for its statistics
   page(
     '/flash-only',

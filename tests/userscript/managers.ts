@@ -83,6 +83,12 @@ const asManagersDo = (script: string) => `(() => {
 
 async function startStandIn(_server: TestServer, file: string): Promise<ExtensionBrowser> {
   const browser = await PlaywrightBrowser.start();
+  await addStandIn(browser, file);
+  return browser;
+}
+
+/** Puts the script into a browser, which may have the extension too. */
+export async function addStandIn(browser: PlaywrightBrowser, file: string): Promise<void> {
   await browser.context.exposeFunction('sendForManager', send);
   const values = new Map<string, string>();
   await browser.context.route('**/__manager__/*', async (route) => {
@@ -94,7 +100,6 @@ async function startStandIn(_server: TestServer, file: string): Promise<Extensio
     await route.fulfill({ body: values.get(key) ?? '' });
   });
   await browser.context.addInitScript(asManagersDo(await readFile(file, 'utf8')));
-  return browser;
 }
 
 // ---- the stand-in for Userscripts (Safari): the script in a world of its own, with that manager's GM functions
