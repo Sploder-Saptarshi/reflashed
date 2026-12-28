@@ -7,7 +7,7 @@ import flash.geom.*;
 // inner and outer, over a filled output and clipped by it. The expected checksums are those of AIR's own loops, which
 // native/platform/graphics/shadow_rows.c replaces. The last group is of knockouts only, on outputs with
 // opaque and empty areas, which shadow_rows.c steps over. With flashVars count=, more cases, each group's checksum
-// logged.
+// logged. A group a frame: all of them in one script would come near its 15 seconds with the interpreter.
 class Main {
   static inline var GROUP = 100;
   static var expected:Array<String> = ["9CFAD2BC", "D8D6823F", "1F05DACA", "D49994EC", "D2BCDBEF"];
@@ -98,12 +98,14 @@ class Main {
   static function main() {
     var vars = flash.Lib.current.loaderInfo.parameters;
     var count:Null<Int> = Std.parseInt(Reflect.field(vars, "count"));
+    var cases = count == null ? GROUP * expected.length : count;
+    var small = new BitmapData(90, 80, true, 0), large = new BitmapData(270, 240, true, 0);
+    var checksum = 0x811c9dc5;
+    var next = 0;
     T.start();
-    T.guard(function() {
-      var small = new BitmapData(90, 80, true, 0), large = new BitmapData(270, 240, true, 0);
-      var checksum = 0x811c9dc5;
-      var cases = count == null ? GROUP * expected.length : count;
-      for (i in 0...cases) {
+    flash.Lib.current.addEventListener(flash.events.Event.ENTER_FRAME, function step(_) T.guard(function() {
+      var end = next + GROUP < cases ? next + GROUP : cases;
+      for (i in next...end) {
         state = (i + 1) * 0x2545f491;
         var isKnockout = i >= 4 * GROUP;
         var scale = i % 10 == 3 || isKnockout && i % 4 == 0 ? 3 : 1;
@@ -145,8 +147,11 @@ class Main {
           checksum = 0x811c9dc5;
         }
       }
+      next = end;
+      if (next < cases) return;
+      flash.Lib.current.removeEventListener(flash.events.Event.ENTER_FRAME, step);
       if (count != null) T.log("end");
       T.pass();
-    });
+    }));
   }
 }
