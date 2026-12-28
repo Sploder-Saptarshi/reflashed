@@ -25,6 +25,26 @@ typedef struct { /* RDensityInfoSortr */
 #  define FILL_INFO 80 /* RColor: its RDensityInfo, RColorBMInfo or RColor3dInfo */
 #  define TEXT_COUNT 24
 #  define TEXT_BY_TOP 36
+#  define TEXT_SAFFRON 96 /* what makes the images of its glyphs */
+
+#  define GLYPH_IMAGE 20 /* RDensityInfoGlyph */
+#  define GLYPH_STATE 60
+#  define GLYPH_WITHOUT_IMAGE 1
+
+void saffron_make_image(void *saffron, const void *info, const Glyph *glyph) __asm__(
+    "_ZN7saffron7Saffron15GetDensityImageEP12RDensityInfoP17RDensityInfoGlyph");
+
+/* AIR makes a glyph's image, and with it the glyph's columns, when painting first comes to it: until then
+   left and right are 0. Made here as it would be there, so that they can be looked at. 0: nothing is drawn of
+   it */
+static int has_image(const char *info, const Glyph *glyph) {
+  void *saffron = FIELD(info, TEXT_SAFFRON, void *);
+  if (saffron && !FIELD(glyph, GLYPH_IMAGE, void *) &&
+      FIELD(glyph, GLYPH_STATE, uint8_t) != GLYPH_WITHOUT_IMAGE) {
+    saffron_make_image(saffron, info, glyph);
+  }
+  return FIELD(glyph, GLYPH_IMAGE, void *) != 0;
+}
 
 static inline int is_text(const Fill *fill) {
   return fill->type == FILL_OF_SURFACE || fill->type == FILL_OF_GLYPHS;
@@ -34,8 +54,10 @@ enum { SLOT_BITS = 8, SLOTS = 1 << SLOT_BITS, TRIES = 8 };
 
 /* Whether glyphs with the same columns meet in a row. AIR sorts the glyphs of a row by their columns, with a
    quicksort: which of two in the same place is drawn first depends on what else is in its list, and that on
-   the first row the list was for, so on where a band begins */
-static int has_glyphs_in_one_place(const Fill *text) {
+   the first row the list was for, so on where a band begins. Only the rows that are painted now matter */
+static int has_glyphs_in_one_place(const Raster *raster, const Fill *text) {
+  const int first_row = raster->first_y / raster->antialias;
+  const int last_row = (raster->end_y - 1) / raster->antialias;
   const char *info = FIELD(text, FILL_INFO, const char *);
   const int count = FIELD(info, TEXT_COUNT, int);
   const SortedGlyph *sorted = FIELD(info, TEXT_BY_TOP, const SortedGlyph *);
@@ -56,6 +78,12 @@ static int has_glyphs_in_one_place(const Fill *text) {
       return 1; /* not sorted yet: it cannot be said */
     }
     last_top = glyph->top;
+    if (glyph->top > last_row) {
+      break;
+    }
+    if (glyph->bottom < first_row || !has_image(info, glyph)) {
+      continue;
+    }
 
     const uint32_t columns = (uint32_t)glyph->left << 16 | (glyph->right & 0xffff);
     int place = -1;
@@ -101,7 +129,7 @@ static int reads_its_surface(const Raster *raster, const Fill *fill) {
 
 /* The order of the rows matters to it */
 static int needs_one_thread(const Raster *raster, const Fill *fill) {
-  return is_text(fill) ? has_glyphs_in_one_place(fill) : reads_its_surface(raster, fill);
+  return is_text(fill) ? has_glyphs_in_one_place(raster, fill) : reads_its_surface(raster, fill);
 }
 
 static int has_fill_for_one_thread(const Raster *raster) {

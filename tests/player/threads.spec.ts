@@ -42,6 +42,18 @@ test('the same video, in bands that begin at any row', async ({ page, server }) 
   expect(shown[1].equals(shown[0])).toBe(true);
 });
 
+test('lines of text are painted in bands, with the same pixels', async ({ page, server }) => {
+  const shown: Buffer[] = [];
+  for (const wasm of ['assets/reflashed.wasm', 'assets/reflashed_mt.wasm']) {
+    await openMovie(page, server, '/movies/textbands.swf', { wasm, width: 700, height: 600, astrace: true });
+    await page.waitForFunction(() => window.player?.log.some((line) => /\bshown\b/.test(line)));
+    shown.push(await page.locator('canvas').screenshot());
+  }
+  expect(shown[0].length).toBeGreaterThan(20_000); // the PNG of a page of text
+  expect(shown[1].equals(shown[0])).toBe(true);
+  expect(await page.evaluate(() => window.player!.exports!.reflashed_helper_jobs())).toBeGreaterThan(30);
+});
+
 test('the element loads it on a page that may share memory', async ({ page, server }) => {
   const loaded: string[] = [];
   page.on('request', (request) => loaded.push(...(/reflashed\w*\.wasm/.exec(request.url()) ?? [])));

@@ -284,6 +284,12 @@ AIR's own bands don't give the same pixels as one thread. To get them the same:
 - Some work stays in one band (`bands.c`, `threads.txt`): a filter that turns a bitmap into itself, a picture with Pixel
   Bender in it (its programs are modules that the workers don't have), and text with several glyphs in one place, where
   a quicksort decides which comes first.
+- That last check needs each glyph's columns, which AIR fills in only when it first paints the glyph. Read before that,
+  they are all 0, and every line of text looked like glyphs in one place: the frame was painted by one thread the first
+  time (every time, for changing text), and on every frame for a field that runs off the top or bottom of the stage,
+  whose outer glyphs are never painted. In Super Mario 63 that could leave three helper threads idle. `bands.c` now has
+  AIR make the images of the glyphs in the rows being painted before it looks. Glyphs that really share columns and
+  rows, such as the same letter on two tightly spaced lines, still keep the frame on one thread.
 - A band of video could begin at an odd row and then took its colours from the wrong one. It now begins a row earlier
   (`YUVtoRGBThread` in `helpers.c`). This showed from 480 rows on, with heights like 540.
 
