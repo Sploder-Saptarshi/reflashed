@@ -97,68 +97,130 @@ img-src 'self' data: blob:;</code></pre>
   <pre class="long"><code class="language-javascript">window.Reflashed = {
   config: {
     // ---- Taking over the page
-    polyfills: true, // replace &lt;object&gt; and &lt;embed&gt; movies
-    favorFlash: true, // stand aside if the real Flash Player is there
-    spoofPlugin: true, // scripts that look for Flash find one
-    publicPath: null, // of js/ and assets/; null: beside the script
+    // Play the page's &lt;object&gt; and &lt;embed&gt; movies with Reflashed.
+    polyfills: true,
+    // Do nothing if the real Flash Player is installed.
+    favorFlash: true,
+    // Tell scripts that check for Flash that it is installed.
+    spoofPlugin: true,
+    // Folder that has js/ and assets/. null: the folder of reflashed.js.
+    publicPath: null,
 
     // ---- Starting and appearance
-    autoplay: 'auto', // 'on', 'off' (play button) or 'auto'
-    showLoading: true, // the loading screen
-    volume: 1, // 0 to 1
-    contextMenu: true, // Flash's right-click menu
-    letterbox: 'off', // 'on': black bars outside the stage
-    forceScale: false, // keep your scale, whatever the movie sets
-    forceAlign: false, // keep your salign, whatever the movie sets
-    frameRate: null, // frames a second; null: the movie's
-    windowColor: null, // '#rrggbb' for the player's windows
-    siteWindowColor: true, // the visitor's own setting
-    fonts: null, // { 'Font name': '/file.ttf' }, or _sans, _serif
-    globalSettings: null, // your own function for Global Settings...
+    // 'on': start at once. 'off': wait for a click on the play button.
+    // 'auto': start at once if the browser allows sound, otherwise wait.
+    autoplay: 'auto',
+    // Show the loading screen.
+    showLoading: true,
+    // Loudness, from 0 (silent) to 1 (full).
+    volume: 1,
+    // Show Flash's right-click menu.
+    contextMenu: true,
+    // 'on': cover what lies outside the movie's stage with black bars.
+    letterbox: 'off',
+    // true: the movie cannot change the scale parameter you set.
+    forceScale: false,
+    // true: the movie cannot change the salign parameter you set.
+    forceAlign: false,
+    // Frames a second. null: the movie's own rate.
+    frameRate: null,
+    // Colour of the player's own windows, as '#rrggbb'. null: the default.
+    windowColor: null,
+    // A visitor's preference; setting it here has no effect.
+    siteWindowColor: true,
+    // Font files, such as { 'Arial': '/arial.ttf' }. null: none.
+    // The names _sans, _serif and _typewriter work too.
+    fonts: null,
+    // A function to run instead of opening the Global Settings window.
+    globalSettings: null,
 
     // ---- What a movie may do
-    storage: 'ask', // saved games: 'ask', 'allow', 'deny', bytes or a function
-    store: 'local', // kept in: 'local', 'session', 'none' or a Storage object
-    camera: 'ask', // camera and microphone: 'ask', 'allow', 'deny' or a function
-    openUrl: 'allow', // links: 'allow', 'confirm', 'deny' or a function
-    scriptStuck: 'ask', // stuck script: 'ask', 'stop', 'continue' or a function
+    // Saving data: 'ask' (over 100 KB, as Flash does), 'allow', 'deny',
+    // a limit in bytes, or a function that returns true or false.
+    storage: 'ask',
+    // Where saved data goes: 'local' (stays), 'session' (until the tab
+    // closes), 'none' (not kept) or your own Storage object.
+    store: 'local',
+    // Camera and microphone: 'ask', 'allow', 'deny' or a function.
+    camera: 'ask',
+    // Links a movie opens: 'allow', 'confirm' (ask first), 'deny'
+    // or a function that opens them itself.
+    openUrl: 'allow',
+    // A long-running ActionScript 1 or 2 script: 'ask' the visitor, 'stop' it,
+    // 'continue', or a function that returns true to stop it.
+    scriptStuck: 'ask',
+    // Stop such a script after this many seconds, without asking.
+    // null: scriptStuck decides, every 15 seconds.
+    scriptSeconds: null,
 
     // ---- Network
-    baseUrl: null, // what relative addresses start from; null: the page
-    urlRewrites: null, // [['http://old.example/', '/new/']] or a function
-    showRewrites: false, // the movie sees the new addresses too
-    upgradeToHttps: true, // http: becomes https: on an https: page
-    socketProxy: null, // 'wss://example.com/proxy', for sockets and RTMP
+    // Where the movie's relative addresses start. null: the page's address.
+    baseUrl: null,
+    // Change addresses, such as [['http://old.example/', '/new/']],
+    // or give a function that returns the new address. null: no changes.
+    urlRewrites: null,
+    // true: the movie sees the changed addresses, not the original ones.
+    showRewrites: false,
+    // On an https: page, load http: addresses over https:.
+    upgradeToHttps: true,
+    // WebSocket proxy for sockets and RTMP, such as 'wss://example.com/p'.
+    // null: none, so those connections do not work.
+    socketProxy: null,
 
     // ---- The player itself
-    playerVersion: null, // what the movie is told; null: 32
-    scriptSeconds: null, // when a script counts as stuck; null: 15
-    workers: true, // ActionScript Workers
-    hwVideo: true, // the browser's hardware H.264 decoder
-    jit: null, // null: on. false: interpret AS3, much slower
-    wheel: null, // 'page': the mouse wheel scrolls the page too
-    gamepad: null, // { south: 32, 'dpad-left': 37 }: buttons as keys
-    trace: false, // trace() as reflashed-trace events
-    verbose: false, // log to the console
+    // Flash Player version that movies are told. null: 32.
+    playerVersion: null,
+    // ActionScript Workers (background threads in a movie).
+    workers: true,
+    // Decode H.264 video with the graphics hardware when possible.
+    hwVideo: true,
+    // Compile ActionScript 3, which is fast. null or true: on.
+    // false: off, and much slower.
+    jit: null,
+    // 'page': the mouse wheel also scrolls the page. null: it does not.
+    wheel: null,
+    // Gamepad buttons that press keys, as key codes, such as
+    // { south: 32, 'dpad-left': 37 }. null: none.
+    gamepad: null,
+    // Send the movie's trace() output as reflashed-trace events.
+    trace: false,
+    // Log what the player does to the browser console.
+    verbose: false,
 
-    // ---- Only if you need them
-    // fetch: (url, init) =&gt; fetch(url, init), // every request of a movie
-    // pageUrl: 'https://example.com/game.html', // where the movie thinks it is
+    // ---- Off unless you uncomment them
+    // A function that makes every request of a movie:
+    // fetch: (url, init) =&gt; fetch(url, init),
+    // The address the movie believes it is on, for Flash's security rules:
+    // pageUrl: 'https://example.com/game.html',
 
-    // ---- The plug-in's parameters, for movies whose tags don't set them
+    // ---- HTML parameters, used where a movie's tags do not give them
+    // Variables handed to the movie:
     // flashVars: { level: 3 },
-    // allowScriptAccess: 'sameDomain', // or 'always', 'never'
-    // allowNetworking: 'all', // or 'internal', 'none'
+    // Calls into the page: 'sameDomain', 'always' or 'never'.
+    // allowScriptAccess: 'sameDomain',
+    // Network use: 'all', 'internal' (no links) or 'none'.
+    // allowNetworking: 'all',
+    // Let the movie go full screen:
     // allowFullScreen: 'false',
+    // Let it take typing while full screen:
     // allowFullScreenInteractive: 'false',
-    // scale: 'showAll', // or 'noBorder', 'exactFit', 'noScale'
-    // salign: '', // 'T', 'B', 'L', 'R', 'TL' and so on
-    // wmode: 'window', // or 'transparent', 'opaque'
-    // quality: 'high', // or 'low', 'medium', 'best'
+    // Sizing: 'showAll', 'noBorder', 'exactFit' or 'noScale'.
+    // scale: 'showAll',
+    // Which edge to align to, such as 'T', 'L' or 'TL'. '': the middle.
+    // salign: '',
+    // 'window', 'opaque' or 'transparent' (the page shows through).
+    // wmode: 'window',
+    // Drawing quality: 'low', 'medium', 'high' or 'best'.
+    // quality: 'high',
+    // Background colour, instead of the movie's:
     // bgcolor: '#000000',
-    // base: '.', // relative addresses start from the movie
+    // '.': relative addresses start at the movie, not the page.
+    // base: '.',
+    // 'false': shorten Flash's right-click menu.
     // menu: 'true',
+    // 'false': do not start the movie's animation by itself.
     // play: 'true',
+    // 'false': stop at the last frame instead of starting over.
     // loop: 'true',
   },
 };</code></pre>

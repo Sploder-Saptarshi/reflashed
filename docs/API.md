@@ -158,7 +158,7 @@ websockify.
 | Option          | Default     |                                                                                        |
 | --------------- | ----------- | -------------------------------------------------------------------------------------- |
 | `playerVersion` | `32`        | The version a movie sees in `Capabilities.version` and `$version`                      |
-| `scriptSeconds` | `15`        | How long a script may run before it counts as stuck                                    |
+| `scriptSeconds` | none        | End an ActionScript 1 or 2 script after this long, unasked                             |
 | `workers`       | `true`      | ActionScript Workers, in browsers that can run them (Chrome and Edge 137, Firefox 153) |
 | `hwVideo`       | `true`      | Use the browser's hardware decoder for H.264 if it has one                             |
 | `jit`           | `true`      | Compile ActionScript 3. With `false` it is interpreted, which is much slower           |
