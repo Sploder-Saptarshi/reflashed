@@ -297,3 +297,48 @@ test('a page that covers the movie until it has loaded', async ({ page, server }
   await page.locator('#clip').click();
   await variable(page, 'score').toBe('5');
 });
+
+/** What the content script of Ruffle's extension sends the page when it is about to load. */
+const RUFFLE_ARRIVES = `window.postMessage({ to: 'ruffle_page', data: { type: 'load', publicPath: '' } }, '*')`;
+
+test("when Ruffle's extension loads, the page has its own elements again", async ({ page, server }) => {
+  await open(
+    page,
+    server,
+    `<object id="outer" name="outer" data="/movies/pageapi.swf" type="application/x-shockwave-flash" width="200"
+      height="100"><param name="allowscriptaccess" value="always"><embed id="inner" src="/movies/pageapi.swf"></object>
+    ${EMBED}`,
+  );
+  await variable(page, 'score').toBe('5');
+  const before = await page.content();
+  expect(before).toContain('<reflashed-player');
+
+  await page.evaluate(RUFFLE_ARRIVES);
+  await expect(page.locator('reflashed-player')).toHaveCount(0);
+  await expect(page.locator('#outer > param + embed#inner')).toHaveCount(1);
+  // by name and by collection, the page's scripts find what they wrote
+  expect(await page.evaluate(`window.clip === document.embeds.namedItem('clip') && clip.localName`)).toBe(
+    'embed',
+  );
+  // a Ruffle looks for more in these: its own elements are not among them
+  const theirs = `document.body.append(document.createElement('ruffle-object')),
+    Object.defineProperty(document.querySelector('ruffle-object'), 'nodeName', { value: 'OBJECT' }),
+    [...document.getElementsByTagName('object')].map((el) => el.localName)`;
+  expect(await page.evaluate(theirs)).not.toContain('ruffle-object');
+  // the page still finds Flash, and Ruffle does not take it for the real one
+  expect(await page.evaluate(`navigator.plugins.namedItem('Shockwave Flash').filename`)).toBe('ruffle.js');
+
+  await page.evaluate(
+    `document.body.insertAdjacentHTML('beforeend', '<embed id="later" src="/movies/pageapi.swf">')`,
+  );
+  await page.waitForTimeout(500);
+  await expect(page.locator('reflashed-player')).toHaveCount(0);
+});
+
+test("where Ruffle's extension is there first, the page is left alone", async ({ page, server }) => {
+  const ruffle = '<script>window.RufflePlayer = { sources: { extension: {} } };</script>';
+  await open(page, server, EMBED, HEAD + ruffle + SCRIPT);
+  await page.waitForTimeout(500);
+  await expect(page.locator('reflashed-player')).toHaveCount(0);
+  await expect(page.locator('embed#clip')).toHaveCount(1);
+});

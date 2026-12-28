@@ -112,6 +112,17 @@ Other things that are missing there:
 If you keep a Firefox 115 for testing, turn its updates off (`DisableAppUpdate` in `distribution/policies.json`), or it
 will be the latest version before long. Its automation sends no pointer events, so the menu's test uses xdotool.
 
+**The visitor's Ruffle extension wins.** Our player (a site's own, the extension or the userscript) stands aside for it
+(`page/ruffle-extension.ts`). Its content script runs at `document_start` but loads `ruffle.js` only after reading its
+options, so we usually start first: the sign is the `ruffle_page` `load` message that the content script posts, or
+`RufflePlayer.sources.extension` where that was earlier. Then our players stop, the page gets its own `<object>` and
+`<embed>` back, and `RufflePlayer` is Ruffle's to set. Ruffle also registers `ruffle.js` to run at `document_start`, and
+then it can hear the message before we do and register with our stand-in, which says it has started: that object is
+handed back to it as not started. Our stand-in plug-in takes Ruffle's file name: Ruffle takes any other for real Flash
+and leaves the page alone, and it adds its own only where there is none, so pages always find Flash. Players that a
+page's script made with `createPlayer` stay. A site whose scripts look for `<reflashed-player>` finds none then. A
+Ruffle that is turned off, or off for the page, sends no message.
+
 ## Ruffle's API
 
 Many sites are written for Ruffle, so the extension offers the whole API of Ruffle 0.8 (`load` settles once the movie is

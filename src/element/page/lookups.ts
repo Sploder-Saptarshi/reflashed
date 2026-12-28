@@ -5,11 +5,16 @@ import { FlashPluginElement } from '../flash-api';
 import { TAG } from '../options/config';
 import type { ReflashedPlayer } from '../player-element';
 
-/** Ours, and those of a Ruffle: their nodeName says what they stand for. */
+/** The names that our players have; a Ruffle's elements have them too. */
 const PLAYERS = `${TAG},ruffle-embed,ruffle-object`;
 
-const playersIn = (root: ParentNode, nodeName: string) =>
-  [...root.querySelectorAll(PLAYERS)].filter((player) => player.nodeName === nodeName);
+/** Ours only: a Ruffle looks for <object>s this way, and would take its own for more of them, without end. */
+const playersIn = (root: ParentNode, nodeName: string) => {
+  const Player = customElements.get(TAG)!;
+  return [...root.querySelectorAll(PLAYERS)].filter(
+    (player) => player instanceof Player && player.nodeName === nodeName,
+  );
+};
 
 /** An index as a property name. */
 const asIndex = (key: string | symbol) => (typeof key === 'string' && /^\d+$/.test(key) ? +key : null);
@@ -113,10 +118,14 @@ export function patchCollections(): void {
 }
 
 /** The first player with the name, which is what the browser would find for it. */
-const playerNamed = (name: string) =>
-  [...document.querySelectorAll(PLAYERS)].find(
-    (player) => player.getAttribute('name') === name || (player.nodeName === 'OBJECT' && player.id === name),
-  );
+const playerNamed = (name: string) => {
+  const find = (selector: string) =>
+    [...document.querySelectorAll(selector)].find(
+      (el) => el.getAttribute('name') === name || (el.nodeName === 'OBJECT' && el.id === name),
+    );
+  // the page's own again, where we have stood aside
+  return find(PLAYERS) ?? find('object,embed');
+};
 
 /**
  * document.name and window.name: browsers have such properties for an <embed> or <object>, but not for our element. As
@@ -153,9 +162,11 @@ const PLUGIN_MEMBERS = Object.getOwnPropertyNames(FlashPluginElement.prototype).
  * An <object> for Internet Explorer around the <embed> that we replaced stays in the page, often with the id. A script
  * that finds it gets the methods of the movie.
  */
-export function answerFor(outer: HTMLElement, player: ReflashedPlayer): void {
+export function answerFor(outer: HTMLElement, player: ReflashedPlayer): () => void {
   const members = player as unknown as Record<string, unknown>;
-  const forward = (name: string) =>
+  const answered = new Set<string>();
+  const forward = (name: string) => {
+    answered.add(name);
     Object.defineProperty(outer, name, {
       configurable: true,
       get() {
@@ -166,9 +177,11 @@ export function answerFor(outer: HTMLElement, player: ReflashedPlayer): void {
         members[name] = value;
       },
     });
+  };
 
   PLUGIN_MEMBERS.forEach(forward);
   player.addEventListener('reflashed-callback', (e) => {
     forward((e as CustomEvent<{ name: string }>).detail.name);
   });
+  return () => answered.forEach((name) => delete (outer as unknown as Record<string, unknown>)[name]);
 }
