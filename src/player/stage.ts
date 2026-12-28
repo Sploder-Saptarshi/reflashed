@@ -4,8 +4,9 @@
 import type { PlayerOptions } from './options';
 
 export function createStage(canvas: HTMLCanvasElement, options: PlayerOptions) {
-  // the visitor zooms the page, or moves it to another screen
-  const currentScale = () => options.dpr || window.devicePixelRatio || 1;
+  // the visitor zooms the page, or moves it to another screen. Zoomed out below one device pixel to a CSS pixel, the
+  // stage keeps its CSS pixels and the browser scales the picture down
+  const currentScale = () => options.dpr || Math.max(1, window.devicePixelRatio || 1);
   let scale = currentScale();
   let isCanvasFullScreen = false;
 

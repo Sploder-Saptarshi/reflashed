@@ -242,3 +242,40 @@ test.describe('a dense display', () => {
     await expect.poll(() => reports).toContain('DOWN 100,50');
   });
 });
+
+// the player starts on an ordinary display: what it learns then must not stay
+test('zoomed in or out after the start on an ordinary display, the stage keeps its size', async ({
+  page,
+  server,
+}) => {
+  const reports: string[] = [];
+  server.on('/site/report', (request, response) => {
+    reports.push(new URL(request.url!, server.url('/')).searchParams.get('m')!);
+    response.end();
+  });
+  await addPlayer(page, '/movies/resize.swf', { width: 400, height: 300 });
+  await expect.poll(() => reports).toContain('RESIZE 400x300');
+
+  const session = await page.context().newCDPSession(page);
+  for (const deviceScaleFactor of [2, 0.5, 1.5]) {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      deviceScaleFactor,
+      width: 1000,
+      height: 700,
+      mobile: false,
+    });
+    // magenta: the movie's bottom right corner, in that of the canvas, which has one pixel to a CSS pixel at the least
+    const corner = [395, 295].map((x) => Math.floor(x * Math.max(1, deviceScaleFactor)));
+    await expect
+      .poll(() => colorAt(page, corner[0], corner[1]), `at ${deviceScaleFactor}`)
+      .toEqual([255, 0, 255, 255]);
+    await page.mouse.click(100, 50);
+    await expect.poll(() => reports.at(-1)).toBe('DOWN 100,50');
+    // a new size is told in the page's pixels
+    await page.evaluate(() => Object.assign(window.movie.style, { width: '300px' }));
+    await expect.poll(() => reports).toContain('RESIZE 300x300');
+    await page.evaluate(() => Object.assign(window.movie.style, { width: '400px' }));
+    await expect.poll(() => reports.at(-1)).toBe('RESIZE 400x300');
+    reports.length = 0;
+  }
+});

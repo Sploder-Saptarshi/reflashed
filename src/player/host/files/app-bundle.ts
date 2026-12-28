@@ -18,7 +18,7 @@ const SAVE = 1;
 
 const FileChange = { Write: 1, Remove: 2, Complete: 3 } as const;
 
-function applicationXml(movie: string, resolution: string): string {
+function applicationXml(movie: string): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <application xmlns="http://ns.adobe.com/air/application/32.0">
   <id>com.example.reflashed</id>
@@ -34,12 +34,12 @@ function applicationXml(movie: string, resolution: string): string {
     <aspectRatio>landscape</aspectRatio>
   </initialWindow>
   <iPhone>
-    <requestedDisplayResolution>${resolution}</requestedDisplayResolution>
+    <requestedDisplayResolution>high</requestedDisplayResolution>
   </iPhone>
 </application>`;
 }
 
-function infoPlist(movie: string, resolution: string, swfVersion: number): string {
+function infoPlist(movie: string, swfVersion: number): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
@@ -55,7 +55,7 @@ function infoPlist(movie: string, resolution: string, swfVersion: number): strin
   <key>CTAutoOrients</key><false/>
   <key>CTAspectRatio</key><string>landscape</string>
   <key>renderMode</key><string>direct</string>
-  <key>CTRequestedDisplayResolution</key><string>${resolution}</string>
+  <key>CTRequestedDisplayResolution</key><string>high</string>
   <key>UIStatusBarHidden</key><false/>
   <key>UILaunchStoryboardName</key><string>LaunchScreen</string>
   <key>UIDeviceFamily</key><array><integer>2</integer></array>
@@ -122,7 +122,7 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
 
   /** The app bundle around the movie. */
   const addBundle = (movie: string, swf: Uint8Array) => {
-    const resolution = options.screen[2] > 1 ? 'high' : 'standard';
+    // "high" also on a 1:1 display: with "standard", AIR keeps a scale of 1 whatever the page's zoom becomes
     if (swf.length > HELD_MOVIE_SIZE) {
       movieId = addHeld(`${BUNDLE}/${movie}`, swf);
     } else {
@@ -130,8 +130,8 @@ export function createFiles({ memory, options, log, logVerbose }: HostContext) {
     }
 
     const swfVersion = Math.max(swf[3] || 0, NEWEST_SWF_VERSION);
-    add(`${BUNDLE}/META-INF/AIR/application.xml`, encodeText(applicationXml(movie, resolution)));
-    add(`${BUNDLE}/Info.plist`, encodeText(infoPlist(movie, resolution, swfVersion)));
+    add(`${BUNDLE}/META-INF/AIR/application.xml`, encodeText(applicationXml(movie)));
+    add(`${BUNDLE}/Info.plist`, encodeText(infoPlist(movie, swfVersion)));
     add(`${BUNDLE}/mimetype`, encodeText('application/vnd.adobe.air-application-installer-package+zip'));
   };
 
