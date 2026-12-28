@@ -188,3 +188,14 @@ for (const { name, styles = '', headers = {}, tolerated = 0 } of [
     }
   });
 }
+
+test('where the glass is only a tint, the page cannot colour it', async ({ page, server }) => {
+  const dialogs = await Dialogs.open(page, server);
+  await dialogs.openAbout();
+  // as in a browser without the filter that draws the glass
+  await dialogs.window.evaluate((window) => window.classList.remove('aero'));
+  const before = PNG.sync.read(await page.screenshot());
+
+  await page.addStyleTag({ content: 'html { --accent: red; --accent-inactive: red }' });
+  expect(differentPixels(before, PNG.sync.read(await page.screenshot()))).toBe(0);
+});

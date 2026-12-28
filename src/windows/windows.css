@@ -1,3 +1,14 @@
+/* Custom properties come in from the page's root, through everything: what a script sets on a window of ours starts
+   from nothing */
+.flash-window.win7 {
+  --accent: initial;
+  --accent-inactive: initial;
+  --glass-active: initial;
+  --glass-inactive: initial;
+  --shine-x: initial;
+  --shine-y: initial;
+}
+
 /* 7.css's own font, by our names (common/ui-fonts.ts) */
 .flash-window.win7,
 .flash-window .win7 {

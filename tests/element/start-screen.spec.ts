@@ -297,3 +297,21 @@ async function colorOfPage(page: Page): Promise<string> {
   const { data } = decode(image);
   return [...data.slice(0, 3)].join();
 }
+
+/** Everything a page's element hands down to what is inside it. */
+const HANDED_DOWN = `reflashed-player {
+  color: red; font: italic small-caps bold 30px/60px serif; letter-spacing: 3px; word-spacing: 9px; text-indent: 30px;
+  text-transform: uppercase; text-align: right; text-shadow: 3px 3px red; white-space: pre; direction: rtl;
+  cursor: wait; -webkit-text-fill-color: lime; -webkit-text-stroke: 1px blue; writing-mode: vertical-rl;
+  caret-color: red; font-kerning: none; word-break: break-all; tab-size: 20; fill: lime; stroke: red }`;
+
+test('what a page hands down to the player does not reach its screens', async ({ page }) => {
+  await addPlayer(page, MOVIE, { autoplay: 'off' });
+  await waitForState(page, 'ready');
+  await settled(page);
+  const player = page.locator('reflashed-player');
+  const plain = await player.screenshot({ animations: 'disabled' });
+
+  await page.addStyleTag({ content: HANDED_DOWN });
+  expect((await player.screenshot({ animations: 'disabled' })).equals(plain)).toBe(true);
+});

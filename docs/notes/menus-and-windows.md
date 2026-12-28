@@ -239,6 +239,10 @@ a web font named "Segoe UI", which set our title bars in it. So our style sheets
 stand for the installed fonts by `local()` (`src/common/ui-fonts.ts`), and then for the installed names, for browsers
 that refuse `local()`.
 
+Custom properties come through too, from the page's root, so the ones that only a script sets on a window are first set
+to nothing. The start and loading screens are in the element's own tree, where `.ov { all: initial }` stops what the
+page's element would hand down.
+
 A test compares the menu and the windows on a bare page with pages that have hostile rules, inherited styles, a
 transformed and blurred body, and a strict policy.
 

@@ -2,6 +2,14 @@
    from the player's own (container queries): the text needs room under or beside the button, and a tiny movie has the
    button alone, whole. While loading, the pulses grow and the spinner turns: transforms of i-elements, which go on
    while the player's start keeps the page busy. */
+/* Nothing that a page's styles hand down reaches the screens. First, so that the rules below it win; a page that hides
+   the player still hides them. */
+.ov {
+  all: initial;
+  direction: ltr;
+  visibility: inherit;
+  pointer-events: inherit;
+}
 :host {
   display: inline-block;
   position: relative;
@@ -34,19 +42,15 @@ canvas,
   cursor: text;
 }
 canvas {
+  /* the plug-in's picture took none of the page's */
+  image-rendering: auto;
   display: block;
   outline: none;
   width: 100%;
   height: 100%;
 }
 .ov {
-  direction: ltr;
-  letter-spacing: normal;
-  word-spacing: normal;
-  text-transform: none;
-  text-indent: 0;
-  text-shadow: none;
-  white-space: normal;
+  display: block;
   position: absolute;
   inset: 0;
   container-type: size;
