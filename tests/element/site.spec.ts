@@ -80,7 +80,7 @@ test('the page of markup has a player for each kind of markup', async ({ page })
     .toEqual(Array(4).fill('running'));
 });
 
-test('the self-hosting page lists every option with its real value', async ({ page }) => {
+test('the self-hosting page lists every option a site can set, with its default', async ({ page }) => {
   await page.goto(`${address}/selfhost.html`);
   const written = await page.locator('pre.long code').textContent();
   await page.addScriptTag({ url: '/reflashed.js' });
@@ -89,7 +89,11 @@ test('the self-hosting page lists every option with its real value', async ({ pa
   await page.evaluate(() => delete window.Reflashed);
   await page.addScriptTag({ content: written! });
   const listed = await page.evaluate(() => window.Reflashed!.config);
+  // the visitor's alone: a site's value is never read
+  delete (real as Partial<typeof real>).siteWindowColor;
+  delete (listed as Partial<typeof listed>).siteWindowColor;
   expect(listed).toEqual(real);
+  expect(written).not.toContain('siteWindowColor');
   await expect(page.locator('pre.long .hljs-comment').first()).toBeVisible();
 });
 
