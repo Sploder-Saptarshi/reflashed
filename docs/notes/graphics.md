@@ -147,11 +147,14 @@ Super Mario 63 at 2560x1440, median frame of the player's own work (no upload to
 
 | Screen           | Before   | One thread | Helper threads |
 | ---------------- | -------- | ---------- | -------------- |
-| File select      | 47-54 ms | 38-40 ms   | 26-30 ms       |
+| File select      | 44-54 ms | 30-33 ms   | 26-30 ms       |
 | Opening cutscene | 17-20 ms | 15 ms      | 9 ms           |
 
-File select is still over on one thread. What is left there is spread over the knockout loops, the blur, the colour
-matrix and bitmap painting, all of them SIMD already.
+On one thread File select is at the limit: most runs draw all 32 frames a second, some a median frame just over. The
+helper threads' column was measured before the knockouts' skips and the eight-pixel sampling.
+
+Also tried: looking for runs of flat columns in the box blur, whose output then repeats. Flat shapes blurred 20 to 35%
+faster, but noisy colour images 6% slower, and File select gained only about 0.3 ms.
 
 **Memory.** AIR turns a picture, blurs the rows and turns it back, which takes a second buffer of full size. Large
 pictures are now done in bands of columns (`box_blur_bands.c`), with the same pixels. WebAssembly memory never shrinks,
