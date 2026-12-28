@@ -474,6 +474,10 @@ raster s/^define (.*)@_ZN7CRaster7Blt8toIERK7BltInfoR6SPOINTiP4RGBI\(/define \1@
 raster $a declare void @_ZN7CRaster7Blt8toIERK7BltInfoR6SPOINTiP4RGBI(ptr, ptr, i32, ptr)
 raster s/^define (.*)@_ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI\(/define \1@air_orig_Blt32toI(/
 raster $a declare void @_ZN7CRaster8Blt32toIERK7BltInfoR6SPOINTiP4RGBI(ptr, ptr, i32, ptr)
+# a 32-bit bitmap drawn pixel for pixel, four pixels at a time (platform/graphics/row_copies.c): AIR's loop is left
+# unreached, which its phi nodes allow and the optimiser removes
+raster /^define .*@_ZN7CRaster23CompositeFastBitmapSlabEPK6RColoriiP4RGBI\(/,/^}/s/^  br label %105$/  call void @reflashed_fast_bitmap_row(ptr %104, ptr %3, i32 %50)\n  br i1 true, label %150, label %105/
+raster $a declare void @reflashed_fast_bitmap_row(ptr, ptr, i32)
 # radial gradients the way Flash Player for Windows computes them (platform/graphics/radial_gradient.c)
 raster s/^define (.*)@_ZN7CRaster23BuildRadialGradientSlabEPK6RColoriiP4RGBI\(/define \1@air_orig_RadialGradient(/
 raster $a declare void @_ZN7CRaster23BuildRadialGradientSlabEPK6RColoriiP4RGBI(ptr, i32, i32, ptr)

@@ -287,6 +287,12 @@ static inline void store_knockout(uint32_t *output, const Knockout *row, int x, 
   }
 }
 
+// Which of four output pixels are opaque, if the others are all zero: those stay zero whatever goes over them
+static inline _Bool is_opaque_or_empty(v128_t pixels, v128_t *is_opaque) {
+  *is_opaque = wasm_u32x4_ge(pixels, wasm_i32x4_splat((int)0xff000000));
+  return wasm_i32x4_all_true(wasm_v128_or(*is_opaque, wasm_i32x4_eq(pixels, wasm_i32x4_splat(0))));
+}
+
 static inline void store_knockout4(uint32_t *output, const Knockout *row, int x, v128_t colors) {
   int column = row->left + x;
   if (row->is_by_four && column >= 0 && column <= row->width - 4) {
@@ -295,9 +301,9 @@ static inline void store_knockout4(uint32_t *output, const Knockout *row, int x,
       wasm_v128_store(output + x, premultiply4(colors, alpha));
       return;
     }
-    v128_t below = wasm_v128_load(output + x);
-    if (wasm_i32x4_all_true(wasm_u32x4_ge(below, wasm_i32x4_splat((int)0xff000000)))) {
-      wasm_v128_store(output + x, over4(colors, below));
+    v128_t below = wasm_v128_load(output + x), is_opaque;
+    if (is_opaque_or_empty(below, &is_opaque)) {
+      wasm_v128_store(output + x, wasm_v128_and(over4(colors, below), is_opaque));
       return;
     }
   }
@@ -306,6 +312,67 @@ static inline void store_knockout4(uint32_t *output, const Knockout *row, int x,
   for (int i = 0; i < 4; i++) {
     store_knockout(output, row, x + i, each[i]);
   }
+}
+
+// Sixteen pixels of a knockout whose colour is none at once: true where that leaves the output as it is, or
+// has been done to it. Not pixels that are partly transparent: AIR's way there and back rounds them.
+static inline _Bool knock_out_nothing16(uint32_t *output, const Knockout *row, int x) {
+  int column = row->left + x;
+  if (!row->is_by_four || column < 0 || column > row->width - 16) {
+    return 0;
+  }
+  if (row->is_cut) {
+    __builtin_memset(output + x, 0, 16 * sizeof *output);
+    return 1;
+  }
+  v128_t is_opaque;
+  for (int i = 0; i < 16; i += 4) {
+    if (!is_opaque_or_empty(wasm_v128_load(output + x + i), &is_opaque)) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+// The one value the sixteen pixels from here sample, or -1. Reads what blend4 of them reads.
+static inline int flat_alpha16(const uint8_t *alpha, int width) {
+  v128_t first = wasm_i8x16_splat((int8_t)alpha[0]);
+  v128_t is_flat = wasm_v128_and(wasm_i8x16_eq(wasm_v128_load(alpha), first),
+                                 wasm_i8x16_eq(wasm_v128_load(alpha + 1), first));
+  is_flat = wasm_v128_and(is_flat, wasm_i8x16_eq(wasm_v128_load(alpha + width), first));
+  is_flat = wasm_v128_and(is_flat, wasm_i8x16_eq(wasm_v128_load(alpha + width + 1), first));
+  return wasm_i8x16_all_true(is_flat) ? alpha[0] : -1;
+}
+
+// The same for one of a bevel's samples: outside the alpha it is 0
+static inline int flat_sample16(const Bevel *bevel, Span span, int column) {
+  if (column + 16 <= span.first || column >= span.end) {
+    return 0;
+  }
+  if (column < span.first || column + 16 > span.end) {
+    return -1;
+  }
+  return flat_alpha16(bevel->alpha + span.at + column, bevel->alpha_width);
+}
+
+// Whether the values of sixteen pixels are all one value, and that one's colour is none. A bevel's two
+// samples have the same four weights, so equal flat ones differ by 0.
+static inline _Bool is_blank16(Palette *palette, const Bevel *bevel, const uint8_t *row, int column,
+                               _Bool is_bevel) {
+  int value;
+  if (is_bevel) {
+    int one = flat_sample16(bevel, bevel->one, column);
+    if (one < 0 || one != flat_sample16(bevel, bevel->two, column)) {
+      return 0;
+    }
+    value = 0;
+  } else {
+    value = flat_alpha16(row + column, bevel->alpha_width);
+    if (value < 0) {
+      return 0;
+    }
+  }
+  return !palette_color(palette, value);
 }
 
 // ---- The loop nests
@@ -507,6 +574,11 @@ static void graded_knockout_rows(void *context, uint32_t first, uint32_t end) {
       }
       int x = 0;
       for (; x + 4 <= width; x += 4) {
+        if (x % 16 == 0 && x + 16 <= width && is_blank16(&palette, &bevel, row, x, is_bevel) &&
+            knock_out_nothing16(output, &knockout, x)) {
+          x += 12;
+          continue;
+        }
         v128_t colors = palette_colors(&palette, values4(&bevel, row, x, is_bevel));
         store_knockout4(output, &knockout, x, colors);
       }
@@ -573,8 +645,14 @@ static void knockout_rows(void *context, uint32_t first, uint32_t end) {
       __builtin_memset(output, 0, (width > 0 ? width : 0) * sizeof *output);
       continue;
     }
+    Bevel single = {.alpha_width = alpha_width};
     int x = 0;
     for (; x + 4 <= width; x += 4) {
+      if (x % 16 == 0 && x + 16 <= width && is_blank16(&palette, &single, alpha, x, 0) &&
+          knock_out_nothing16(output, &knockout, x)) {
+        x += 12;
+        continue;
+      }
       v128_t values = blend_or_flat4(load_samples(alpha + x, alpha_width), weights);
       v128_t colors = palette_colors(&palette, wasm_v128_and(values, wasm_i32x4_splat(255)));
       store_knockout4(output, &knockout, x, colors);

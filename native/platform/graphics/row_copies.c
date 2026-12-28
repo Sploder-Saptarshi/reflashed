@@ -68,6 +68,47 @@ void CRaster_GetBackground32(char *raster, int left, int right, RGBI *output) {
         becomes_opaque ? wasm_i16x8_const(0, 0, 0, 255, 0, 0, 0, 255) : wasm_i16x8_const_splat(0));
 }
 
+// ---- A 32-bit bitmap drawn pixel for pixel over the row (CompositeFastBitmapSlab): each premultiplied pixel
+// over two pixels' worth of 16-bit channels. AIR's loop, four at a time; ir-patches.txt calls this before it
+// and leaves it unreached.
+
+// Two pixels of the row. `pixels` is theirs, widened; `alpha` is theirs, one per 32-bit lane of the row
+static inline v128_t over_two(v128_t below, v128_t pixels, v128_t alpha) {
+  v128_t rest = wasm_i32x4_sub(wasm_i32x4_splat(256), alpha);
+  v128_t over = wasm_u32x4_shr(wasm_i32x4_mul(below, rest), 8);
+  over = wasm_v128_and(wasm_i32x4_add(over, pixels), wasm_i32x4_splat(0x00ff00ff));
+  // an opaque pixel replaces what is there, an empty one leaves it
+  over = wasm_v128_bitselect(pixels, over, wasm_i32x4_eq(alpha, wasm_i32x4_splat(255)));
+  return wasm_v128_bitselect(below, over, wasm_i32x4_eq(alpha, wasm_i32x4_splat(0)));
+}
+
+static inline void composite_one(const uint32_t *source, RGBI *output) {
+  v128_t pixel = wasm_v128_load32_zero(source);
+  v128_t alpha = wasm_i32x4_splat((int)(*source >> 24));
+  v128_t result = over_two(wasm_v128_load64_zero(output), wasm_u16x8_extend_low_u8x16(pixel), alpha);
+  wasm_v128_store64_lane(output, result, 0);
+}
+
+void reflashed_fast_bitmap_row(const uint32_t *source, RGBI *output, int count) {
+  for (; count >= 4; count -= 4, source += 4, output += 4) {
+    v128_t pixels = wasm_v128_load(source);
+    v128_t alpha = wasm_u32x4_shr(pixels, 24);
+    if (!wasm_v128_any_true(alpha)) {
+      continue;
+    }
+    v128_t first = wasm_u16x8_extend_low_u8x16(pixels), second = wasm_u16x8_extend_high_u8x16(pixels);
+    if (!wasm_i32x4_all_true(wasm_i32x4_eq(alpha, wasm_i32x4_splat(255)))) {
+      first = over_two(wasm_v128_load(output), first, wasm_i32x4_shuffle(alpha, alpha, 0, 0, 1, 1));
+      second = over_two(wasm_v128_load(output + 2), second, wasm_i32x4_shuffle(alpha, alpha, 2, 2, 3, 3));
+    }
+    wasm_v128_store(output, first);
+    wasm_v128_store(output + 2, second);
+  }
+  for (; count > 0; count--, source++, output++) {
+    composite_one(source, output);
+  }
+}
+
 // ---- A row of a 32-bit bitmap: here only where it is copied pixel for pixel, the rest (scaled, rotated)
 // stays AIR's
 

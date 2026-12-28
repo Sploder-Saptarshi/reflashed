@@ -5,10 +5,12 @@ import flash.geom.*;
 
 // Every pixel of a few hundred shadows, glows, bevels and their gradient forms, of all sizes, strengths and offsets,
 // inner and outer, over a filled output and clipped by it. The expected checksums are those of AIR's own loops, which
-// native/platform/graphics/shadow_rows.c replaces. With flashVars count=, more of them, each group's checksum logged.
+// native/platform/graphics/shadow_rows.c replaces. The last group is of knockouts only, on outputs with
+// opaque and empty areas, which shadow_rows.c steps over. With flashVars count=, more cases, each group's checksum
+// logged.
 class Main {
   static inline var GROUP = 100;
-  static var expected:Array<String> = ["9CFAD2BC", "D8D6823F", "1F05DACA", "D49994EC"];
+  static var expected:Array<String> = ["9CFAD2BC", "D8D6823F", "1F05DACA", "D49994EC", "D2BCDBEF"];
   static var state = 1;
 
   static function random(n:Int):Int {
@@ -59,8 +61,8 @@ class Main {
     return {colors: colors, alphas: [alpha(), alpha(), alpha()], ratios: [0, 64 + random(128), 255]};
   }
 
-  static function filter(kind:Int):BitmapFilter {
-    var knockout = random(5) == 0;
+  static function filter(kind:Int, isKnockout:Bool):BitmapFilter {
+    var knockout = random(5) == 0 || isKnockout;
     switch (kind) {
       case 0:
         return new DropShadowFilter(distance(), angle(), colour(), alpha(), blur(), blur(), strength(), quality(),
@@ -103,10 +105,18 @@ class Main {
       var cases = count == null ? GROUP * expected.length : count;
       for (i in 0...cases) {
         state = (i + 1) * 0x2545f491;
-        var scale = i % 10 == 3 ? 3 : 1;
+        var isKnockout = i >= 4 * GROUP;
+        var scale = i % 10 == 3 || isKnockout && i % 4 == 0 ? 3 : 1;
         var drawn = source(scale);
         var output = scale == 3 ? large : small;
         output.fillRect(output.rect, random(256) << 24 | colour());
+        if (isKnockout) {
+          output.fillRect(output.rect, yes() ? 0xff000000 | colour() : 0);
+          for (j in 0...4) {
+            var area = new Rectangle(random(output.width), random(output.height), 1 + random(80), 1 + random(60));
+            output.fillRect(area, [0, 0xff000000 | colour(), random(256) << 24 | colour()][random(3)]);
+          }
+        }
         // some are filtered onto themselves, a few pixels along
         var is_self = i % 7 == 0;
         if (is_self) output.copyPixels(drawn, drawn.rect, new Point(random(20), random(20)));
@@ -115,7 +125,7 @@ class Main {
           1 + random(from.height));
         var to = is_self && yes() ? new Point(area.x + random(7) - 3, area.y + random(3) - 1) : new Point(random(70)
           - 20, random(60) - 20);
-        var applied = filter(i % 5);
+        var applied = filter(i % 5, isKnockout);
         try {
           output.applyFilter(from, area, to, applied);
         } catch (e:Dynamic) {

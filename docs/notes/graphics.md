@@ -130,6 +130,14 @@ helper threads, knockout rows are shared among them unless the source bitmap ove
 `movies/corpus/src/filt_shadow_exact.hx` compares a few hundred random filters with checksums of what AIR's own loops
 gave. With `count=6000` it agreed with them on one thread and with helpers.
 
+Most of a knockout bevel changes nothing. On File select, 37% of its groups of four pixels land where the output is
+already empty, and in 46% of blocks of sixteen both samples see the same flat alpha, so their colour is none. Both are
+stepped over. A partly transparent output pixel is not: AIR unpremultiplies and premultiplies it again, which we leave
+to the one-pixel path rather than assume it gives the pixel back.
+
+**Bitmaps drawn pixel for pixel** (`CompositeFastBitmapSlab`, in `row_copies.c`) are composited four pixels at a time.
+`movies/corpus/src/bmp_fill_exact.hx` checks them against AIR's loop.
+
 Super Mario 63 at 2560x1440, median frame of the player's own work (no upload to the GPU), on a 4-core virtual machine;
 32 frames a second allow 31 ms. A figure moves by a few milliseconds from run to run.
 
