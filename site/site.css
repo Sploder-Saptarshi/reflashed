@@ -112,6 +112,50 @@
 .fine {
   font-size: 15px;
 }
+/* the colours of scripts/highlight.ts */
+.site pre {
+  --comment: #5d6f63;
+  --tag: #0b5a2b;
+  --name: #1d4e9e;
+  --string: #9a3412;
+  --value: #7a2a8c;
+}
+:root[data-theme='dark'] .site pre {
+  --comment: #8fa597;
+  --tag: #7ee8a2;
+  --name: #9cc4ff;
+  --string: #ffc28a;
+  --value: #e3a8f5;
+}
+.hljs-comment {
+  color: var(--comment);
+}
+.hljs-tag,
+.hljs-name,
+.hljs-keyword {
+  color: var(--tag);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-title,
+.hljs-variable {
+  color: var(--name);
+}
+.hljs-string {
+  color: var(--string);
+}
+.hljs-literal,
+.hljs-number {
+  color: var(--value);
+}
+/* a whole file: its lines stay as written */
+.site pre.long {
+  white-space: pre;
+  overflow-x: auto;
+  font-size: 13px;
+}
+
 .site code {
   font-size: 0.85em;
   overflow-wrap: anywhere;

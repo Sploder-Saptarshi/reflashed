@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readyAtFirstPaint } from './first-paint';
+import { highlightCode } from './highlight';
 import { EXTENSION_PACKAGES, EXTENSIONS, fromRoot } from './paths';
 
 export async function buildPages(outDir: string): Promise<void> {
@@ -26,7 +27,7 @@ export async function buildPages(outDir: string): Promise<void> {
       const html = layout
         .replace('{title}', () => title[1])
         .replace(`<a href="${address}"`, `$& aria-current="page"`)
-        .replace('{content}', () => content);
+        .replace('{content}', () => highlightCode(content));
       await writeFile(path.join(outDir, name), html);
     }),
   );

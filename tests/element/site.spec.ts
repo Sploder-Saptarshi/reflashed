@@ -80,6 +80,19 @@ test('the page of markup has a player for each kind of markup', async ({ page })
     .toEqual(Array(4).fill('running'));
 });
 
+test('the self-hosting page lists every option with its real value', async ({ page }) => {
+  await page.goto(`${address}/selfhost.html`);
+  const written = await page.locator('pre.long code').textContent();
+  await page.addScriptTag({ url: '/reflashed.js' });
+  const real = await page.evaluate(() => window.Reflashed!.config);
+  // run as the page's own script, over an empty page
+  await page.evaluate(() => delete window.Reflashed);
+  await page.addScriptTag({ content: written! });
+  const listed = await page.evaluate(() => window.Reflashed!.config);
+  expect(listed).toEqual(real);
+  await expect(page.locator('pre.long .hljs-comment').first()).toBeVisible();
+});
+
 /** The demo's movie stays off the network. */
 const keepOffTheNetwork = (page: Page) =>
   page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());

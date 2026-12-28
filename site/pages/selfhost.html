@@ -13,7 +13,7 @@
     </li>
     <li>Add the script to every page that has Flash content.</li>
   </ol>
-  <pre><code>&lt;script src="/reflashed/reflashed.js"&gt;&lt;/script&gt;</code></pre>
+  <pre><code class="language-html">&lt;script src="/reflashed/reflashed.js"&gt;&lt;/script&gt;</code></pre>
   <p>
     Your <code>&lt;object&gt;</code> and <code>&lt;embed&gt;</code> tags can stay as they are, and so can
     scripts such as SWFObject. Frames of your own site get the player too. Visitors who still have the real
@@ -45,13 +45,13 @@
     The player can draw with several processors if the page <em>showing</em> the movie is sent with these two
     headers:
   </p>
-  <pre><code>Cross-Origin-Opener-Policy: same-origin
+  <pre><code class="language-headers">Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp</code></pre>
   <p>In nginx:</p>
-  <pre><code>add_header Cross-Origin-Opener-Policy same-origin;
+  <pre><code class="language-nginx">add_header Cross-Origin-Opener-Policy same-origin;
 add_header Cross-Origin-Embedder-Policy require-corp;</code></pre>
   <p>On Cloudflare Pages or Netlify, a file named <code>_headers</code> at the top of the site:</p>
-  <pre><code>/*
+  <pre><code class="language-headers">/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp</code></pre>
   <p>
@@ -65,7 +65,7 @@ add_header Cross-Origin-Embedder-Policy require-corp;</code></pre>
 
   <h2>Files on another domain</h2>
   <p>If the player's folder is on a different domain from your pages, that server has to send:</p>
-  <pre><code>Access-Control-Allow-Origin: *
+  <pre><code class="language-headers">Access-Control-Allow-Origin: *
 Cross-Origin-Resource-Policy: cross-origin</code></pre>
   <p>
     The first is always needed, the second for pages that use the two headers above. Movies, and the files
@@ -74,7 +74,7 @@ Cross-Origin-Resource-Policy: cross-origin</code></pre>
 
   <h2>Content-Security-Policy</h2>
   <p>If your pages send one, it needs at least:</p>
-  <pre><code>script-src 'self' 'wasm-unsafe-eval';
+  <pre><code class="language-headers">script-src 'self' 'wasm-unsafe-eval';
 worker-src 'self' blob:;
 img-src 'self' data: blob:;</code></pre>
   <p>
@@ -83,63 +83,89 @@ img-src 'self' data: blob:;</code></pre>
   </p>
 
   <h2>Options</h2>
-  <p>Set them before the script tag:</p>
-  <pre><code>&lt;script&gt;
-  window.Reflashed = { config: { autoplay: 'on', volume: 0.5 } };
-&lt;/script&gt;
+  <p>
+    Set them before the script tag, or in a file of your own if your Content-Security-Policy forbids inline
+    scripts:
+  </p>
+  <pre><code class="language-html">&lt;script src="/reflashed-config.js"&gt;&lt;/script&gt;
 &lt;script src="/reflashed/reflashed.js"&gt;&lt;/script&gt;</code></pre>
   <p>
-    If your Content-Security-Policy forbids inline scripts, put the first script in a file of your own. What a
-    visitor chooses in Global Settings (in the right-click menu) wins over these.
+    This <code>reflashed-config.js</code> has every option, set to what it is anyway. Keep the lines you want
+    to change and delete the rest. What a visitor chooses in Global Settings (in the right-click menu) wins
+    over these.
   </p>
-  <dl>
-    <dt><code>autoplay</code></dt>
-    <dd>
-      <code>'auto'</code> (default) starts at once if the browser will let the movie play sound, and otherwise
-      waits for a click. <code>'on'</code> starts it, <code>'off'</code> shows a play button.
-    </dd>
-    <dt><code>showLoading</code></dt>
-    <dd><code>false</code> hides the loading screen.</dd>
-    <dt><code>volume</code></dt>
-    <dd>From 0 to 1.</dd>
-    <dt><code>contextMenu</code></dt>
-    <dd><code>false</code> turns off the right-click menu.</dd>
-    <dt><code>letterbox</code></dt>
-    <dd><code>'on'</code> puts black bars over what lies outside the movie's stage.</dd>
-    <dt><code>storage</code></dt>
-    <dd>
-      Saved games: <code>'ask'</code> (default, as Flash did), <code>'allow'</code> or <code>'deny'</code>.
-    </dd>
-    <dt><code>camera</code></dt>
-    <dd>Camera and microphone: <code>'ask'</code> (default), <code>'allow'</code> or <code>'deny'</code>.</dd>
-    <dt><code>openUrl</code></dt>
-    <dd>
-      Links a movie opens: <code>'allow'</code> (default), <code>'confirm'</code> or <code>'deny'</code>.
-    </dd>
-    <dt><code>socketProxy</code></dt>
-    <dd>The address of a WebSocket proxy. Sockets and RTMP need one.</dd>
-    <dt><code>urlRewrites</code></dt>
-    <dd>
-      New addresses for old ones a movie asks for:
-      <code>[['http://old.example/', '/files/']]</code>.
-    </dd>
-    <dt><code>publicPath</code></dt>
-    <dd>
-      Where the <code>js</code> and <code>assets</code> folders are, if not beside <code>reflashed.js</code>.
-    </dd>
-    <dt><code>polyfills</code></dt>
-    <dd>
-      <code>false</code> leaves your <code>&lt;object&gt;</code> and <code>&lt;embed&gt;</code> tags alone.
-    </dd>
-    <dt><code>favorFlash</code></dt>
-    <dd><code>false</code> uses Reflashed even where the real Flash Player is installed.</dd>
-    <dt><code>verbose</code></dt>
-    <dd><code>true</code> logs what the player does to the browser's console.</dd>
-  </dl>
+  <pre class="long"><code class="language-javascript">window.Reflashed = {
+  config: {
+    // ---- Taking over the page
+    polyfills: true, // replace &lt;object&gt; and &lt;embed&gt; movies
+    favorFlash: true, // stand aside if the real Flash Player is there
+    spoofPlugin: true, // scripts that look for Flash find one
+    publicPath: null, // of js/ and assets/; null: beside the script
+
+    // ---- Starting and appearance
+    autoplay: 'auto', // 'on', 'off' (play button) or 'auto'
+    showLoading: true, // the loading screen
+    volume: 1, // 0 to 1
+    contextMenu: true, // Flash's right-click menu
+    letterbox: 'off', // 'on': black bars outside the stage
+    forceScale: false, // keep your scale, whatever the movie sets
+    forceAlign: false, // keep your salign, whatever the movie sets
+    frameRate: null, // frames a second; null: the movie's
+    windowColor: null, // '#rrggbb' for the player's windows
+    siteWindowColor: true, // the visitor's own setting
+    fonts: null, // { 'Font name': '/file.ttf' }, or _sans, _serif
+    globalSettings: null, // your own function for Global Settings...
+
+    // ---- What a movie may do
+    storage: 'ask', // saved games: 'ask', 'allow', 'deny', bytes or a function
+    store: 'local', // kept in: 'local', 'session', 'none' or a Storage object
+    camera: 'ask', // camera and microphone: 'ask', 'allow', 'deny' or a function
+    openUrl: 'allow', // links: 'allow', 'confirm', 'deny' or a function
+    scriptStuck: 'ask', // stuck script: 'ask', 'stop', 'continue' or a function
+
+    // ---- Network
+    baseUrl: null, // what relative addresses start from; null: the page
+    urlRewrites: null, // [['http://old.example/', '/new/']] or a function
+    showRewrites: false, // the movie sees the new addresses too
+    upgradeToHttps: true, // http: becomes https: on an https: page
+    socketProxy: null, // 'wss://example.com/proxy', for sockets and RTMP
+
+    // ---- The player itself
+    playerVersion: null, // what the movie is told; null: 32
+    scriptSeconds: null, // when a script counts as stuck; null: 15
+    workers: true, // ActionScript Workers
+    hwVideo: true, // the browser's hardware H.264 decoder
+    jit: null, // false: interpret ActionScript 3, much slower
+    wheel: null, // 'page': the mouse wheel scrolls the page too
+    gamepad: null, // { south: 32, 'dpad-left': 37 }: buttons as keys
+    trace: false, // trace() as reflashed-trace events
+    verbose: false, // log to the console
+
+    // ---- Only if you need them
+    // fetch: (url, init) =&gt; fetch(url, init), // every request of a movie
+    // pageUrl: 'https://example.com/game.html', // where the movie thinks it is
+
+    // ---- The plug-in's parameters, for movies whose tags don't set them
+    // flashVars: { level: 3 },
+    // allowScriptAccess: 'sameDomain', // or 'always', 'never'
+    // allowNetworking: 'all', // or 'internal', 'none'
+    // allowFullScreen: 'false',
+    // allowFullScreenInteractive: 'false',
+    // scale: 'showAll', // or 'noBorder', 'exactFit', 'noScale'
+    // salign: '', // 'T', 'B', 'L', 'R', 'TL' and so on
+    // wmode: 'window', // or 'transparent', 'opaque'
+    // quality: 'high', // or 'low', 'medium', 'best'
+    // bgcolor: '#000000',
+    // base: '.', // relative addresses start from the movie
+    // menu: 'true',
+    // play: 'true',
+    // loop: 'true',
+  },
+};</code></pre>
 
   <h2>From JavaScript</h2>
   <p>You can also make a player yourself:</p>
-  <pre><code>const player = Reflashed.createPlayer({ autoplay: 'on' });
+  <pre><code class="language-javascript">const player = Reflashed.createPlayer({ autoplay: 'on' });
 document.body.append(player);
 player.load('game.swf');</code></pre>
   <p>
