@@ -159,6 +159,9 @@ drops to 15 frames a second.
 
 Compiling with `-O3` gained nothing, neither our graphics code nor AIR's raster, text and filter modules.
 
+Not done: caching filter results. 37% of File select's passes of the one-channel box blur repeat an earlier input, but
+every movie whose pictures do not repeat would pay for the comparison.
+
 Also tried: looking for runs of flat columns in the box blur, whose output then repeats. Flat shapes blurred 20 to 35%
 faster, but noisy colour images 6% slower, and File select gained only about 0.3 ms.
 
