@@ -130,6 +130,17 @@ helper threads, knockout rows are shared among them unless the source bitmap ove
 `movies/corpus/src/filt_shadow_exact.hx` compares a few hundred random filters with checksums of what AIR's own loops
 gave. With `count=6000` it agreed with them on one thread and with helpers.
 
+Super Mario 63 at 2560x1440, median frame of the player's own work (no upload to the GPU), on a 4-core virtual machine;
+32 frames a second allow 31 ms. A figure moves by a few milliseconds from run to run.
+
+| Screen           | Before   | One thread | Helper threads |
+| ---------------- | -------- | ---------- | -------------- |
+| File select      | 47-54 ms | 38-40 ms   | 26-30 ms       |
+| Opening cutscene | 17-20 ms | 15 ms      | 9 ms           |
+
+File select is still over on one thread. What is left there is spread over the knockout loops, the blur, the colour
+matrix and bitmap painting, all of them SIMD already.
+
 **Memory.** AIR turns a picture, blurs the rows and turns it back, which takes a second buffer of full size. Large
 pictures are now done in bands of columns (`box_blur_bands.c`), with the same pixels. WebAssembly memory never shrinks,
 so the peak is what counts: 626 MB instead of 701 in a game that blurs a 165 MB picture.
