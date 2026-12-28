@@ -2,6 +2,7 @@
 
 import type { ReflashedPlayer } from '../../../element/player-element';
 import { Reflashed } from '../global';
+import { page } from './config';
 import { load, type RufflePlayer } from './player';
 
 type RuffleTag = 'ruffle-player' | 'ruffle-embed' | 'ruffle-object';
@@ -48,11 +49,18 @@ function makeElement(nodeName?: string): CustomElementConstructor {
   };
 }
 
+/** A web page's own reflashed.js; not the one of the extension's that legacy.ts may add as an element. */
+const OWN_COPY = /^(https?|file):.*\/reflashed\.js($|[?#])/;
+
 /**
- * The tag of the element that takes the place of a page's <object> or <embed>. Always Ruffle's: a page may only show
- * later that it was made for Ruffle.
+ * The tag of the element that takes the place of a page's <object> or <embed>. Ruffle's, because a page may only show
+ * later that it was made for Ruffle. But where the page has our player itself and has not asked for Ruffle, its
+ * scripts look for ours, which is what they find without the extension.
  */
-export const replacementTag = (localName: string) => tagName(`ruffle-${localName}` as RuffleTag);
+export function replacementTag(localName: string): string {
+  const own = [...document.scripts].some(({ src }) => OWN_COPY.test(src));
+  return own && !page.usesRuffle ? Reflashed.TAG : tagName(`ruffle-${localName}` as RuffleTag);
+}
 
 /** A player for a page's script, with Ruffle's load(). */
 export function createRufflePlayer(): HTMLElement {

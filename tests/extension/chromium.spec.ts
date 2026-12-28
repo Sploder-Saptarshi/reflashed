@@ -67,6 +67,17 @@ test('a page that sets its own options keeps the other defaults', async () => {
   await (await openMovie('/own-config')).close();
 });
 
+test('on a page with its own copy of the player, the element has the name that the page knows', async () => {
+  for (const [address, name] of [
+    ['/own-player', 'reflashed-player'],
+    ['/own-player-ruffle', 'ruffle-embed'],
+  ]) {
+    const page = await openMovie(address);
+    expect(await page.evaluate(() => document.getElementById('movie')!.localName), address).toBe(name);
+    await page.close();
+  }
+});
+
 test('with the userscript too, one of them takes the page, without errors', async () => {
   const both = await Chromium.start();
   const script = await offerScript(sites.server);

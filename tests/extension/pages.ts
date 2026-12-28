@@ -1,7 +1,7 @@
 // Web pages with Flash as sites have it, for the extension. The movie a test looks at has the id "movie".
 
 import path from 'node:path';
-import { fromRoot } from '../../scripts/paths';
+import { EXTENSIONS, fromRoot } from '../../scripts/paths';
 import { TestServer } from '../lib/server';
 
 const PAGE_API = '/movies/pageapi.swf';
@@ -182,6 +182,15 @@ export async function startSites(): Promise<Sites> {
   page(
     '/own-config',
     '<script>window.Reflashed = window.Reflashed || {}; window.Reflashed.config = { upgradeToHttps: false };</script>' +
+      embed(PAGE_API),
+  );
+  // has the player itself, and looks for its element by name, for instance to send the movie keys
+  server.folder('/own-player/', path.join(EXTENSIONS, 'chrome', 'player'));
+  page('/own-player', '<script src="/own-player/reflashed.js"></script>' + embed(PAGE_API));
+  // the same, but written for Ruffle too
+  page(
+    '/own-player-ruffle',
+    '<script>window.RufflePlayer = { config: {} };</script><script src="/own-player/reflashed.js"></script>' +
       embed(PAGE_API),
   );
   // knows nothing of Ruffle, and has a fetch() of its own for its statistics

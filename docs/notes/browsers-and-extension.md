@@ -131,6 +131,11 @@ the page's own `fetch`, keys and focus from events that a script made (emulators
 that Ruffle's element has and the plug-in's hadn't, like `reload` or `suspended`. The element's names (`ruffle-embed`)
 and `window.RufflePlayer` are always there, because a page may look for them before it uses anything.
 
+**Pages with their own copy of the player** that have not asked for Ruffle get `<reflashed-player>`, as without the
+extension: their scripts find the movie by that name, for instance to pass it a controller's keys. The sign is a
+`<script>` whose address ends in `reflashed.js` (`replacementTag`), which copies that sites already have carry too. A
+movie above that tag is replaced before the tag is read, and keeps Ruffle's name.
+
 **Ruffle's own tests.** Its `web/packages/selfhosted/test` drives real pages with WebdriverIO. It runs against our
 extension when its Chrome starts with `--load-extension`, and most of it passes. What doesn't is about Ruffle itself:
 its context menu, its device fonts, its translations, a `#container` in its shadow root, and whether the page scrolls
