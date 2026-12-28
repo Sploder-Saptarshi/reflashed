@@ -27,6 +27,7 @@ type FromPlayer = Pick<
   | 'eiTarget'
   | 'eiWindow'
   | 'flashVars'
+  | 'helperScript'
   | 'hwVideo'
   | 'jit'
   | 'jitTrace'

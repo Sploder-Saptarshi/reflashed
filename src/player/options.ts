@@ -83,6 +83,8 @@ export interface PlayerOptions {
   sigs: GLSignatures;
   /** The folder with fonts/ and settings.swf. */
   assets?: string;
+  /** A helper thread's script, where the page's policy forbids making one from text: the extension's. */
+  helperScript?: string;
   /** In place of `assets`: the browser extension's files. */
   asset?: (name: string) => Promise<ArrayBuffer>;
   assetSync?: (name: string) => Uint8Array | null;

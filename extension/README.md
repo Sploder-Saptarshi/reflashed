@@ -71,6 +71,9 @@ page itself couldn't, following Flash's rules (`src/takeover/policy.ts`):
 
 A movie opened in `player.html` has the rights of the site it came from, not those of the extension.
 
+In the `chrome` package `player.html` paints with several processors, which helps large windows. Movies inside web pages,
+and the Firefox packages, paint with one.
+
 ### Pages that forbid WebAssembly
 
 A page's Content-Security-Policy can forbid compiling WebAssembly. In Chrome the content script does it for the page.

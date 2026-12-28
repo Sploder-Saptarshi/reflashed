@@ -26,6 +26,10 @@ function publicPath(): string {
 
 export const assetUrl = (name: string) => publicPath() + 'assets/' + name;
 
+/** The extension's own pages make their helper threads from a file (player/host/engine/helper-thread.ts). */
+export const helperScript = () =>
+  /^[a-z-]*extension:$/.test(location.protocol) ? publicPath() + 'js/helper.js' : undefined;
+
 /** Whether the player's own files are on disk, in an extension, so only the movie is downloaded. */
 export const isPlayerLocal = () => (extension ? !extension.remote : /^[a-z-]*extension:/.test(assetUrl('')));
 

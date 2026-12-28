@@ -27,7 +27,7 @@ import { cssSize, HTML_PARAMS, type HtmlParams } from './options/html-params';
 import { playerOptions } from './options/player-options';
 import { describe } from './page/flash-markup';
 import css from './player-element.css';
-import { assetUrl, loadGlSignatures, loadPlayerScript, loadWasm } from './runtime';
+import { assetUrl, helperScript, loadGlSignatures, loadPlayerScript, loadWasm } from './runtime';
 import { Overlay } from './screen/overlay';
 import { ElementSize, PLACEHOLDER, type View } from './size/element-size';
 import { Letterbox } from './size/letterbox';
@@ -486,6 +486,7 @@ export class ReflashedPlayer extends FlashPluginElement {
         wasm,
         sigs,
         assets: assetUrl(''),
+        helperScript: helperScript(),
         size: () => [this._size.view!.w, this._size.view!.h],
         fullscreenElement: this,
         ...playerOptions(this),

@@ -2,6 +2,7 @@
 // the same memory, and paint a band of the picture each. The other builds have a memory of their own, and none of this.
 
 import { errorMessage, type HostContext } from '../context';
+import { helper, type Start } from './helper-thread';
 
 /** What the module asks for at least, 128 MB (native/build/player.sh). */
 const FIRST_PAGES = 2048;
@@ -11,53 +12,6 @@ const MOST_PAGES = 32768;
 const HELPER_STACK = 1 << 20;
 /** With the page's own. More were not measured to help: a picture is soon too small to share out. */
 const MOST_THREADS = 4;
-
-interface Start {
-  module: WebAssembly.Module;
-  memory: WebAssembly.Memory;
-  /** The end of its stack, which grows down. */
-  stack: number;
-  /** Functions the module imports. */
-  names: string[];
-}
-
-/** A worker's script, as text: it may use nothing from outside itself. */
-function helper() {
-  const run = async ({ module, memory, stack, names }: Start) => {
-    const missing = (name: string) => () => {
-      throw new Error(name + ' in a helper thread');
-    };
-
-    const env: Record<string, unknown> = { memory };
-    for (const name of names) {
-      env[name] = /^m_/.test(name)
-        ? (Math as unknown as Record<string, unknown>)[name.slice(2)]
-        : missing(name);
-    }
-
-    env.m_fmod = (a: number, b: number) => a % b;
-
-    const { exports } = await WebAssembly.instantiate(module, { env } as WebAssembly.Imports);
-    const { __stack_pointer, reflashed_helper_main, reflashed_helper_failed } = exports as unknown as {
-      __stack_pointer: WebAssembly.Global;
-      reflashed_helper_main(): void;
-      reflashed_helper_failed(): void;
-    };
-
-    __stack_pointer.value = stack;
-    try {
-      reflashed_helper_main();
-    } catch (e) {
-      __stack_pointer.value = stack;
-      reflashed_helper_failed();
-      throw e;
-    }
-  };
-
-  onmessage = ({ data }: MessageEvent<Start>) => {
-    run(data).catch((e: Error) => postMessage(e.stack ?? String(e)));
-  };
-}
 
 const importsOf = (module: WebAssembly.Module, kind: WebAssembly.ImportExportKind) =>
   WebAssembly.Module.imports(module).filter((wanted) => wanted.kind === kind);
@@ -79,7 +33,7 @@ export function createSharedMemory(module: WebAssembly.Module): WebAssembly.Memo
   }
 }
 
-export function createHelpers({ memory, log }: HostContext) {
+export function createHelpers({ memory, log, options }: HostContext) {
   let workers: Worker[] = [];
 
   /** Before main(), which counts them. The player does not wait for them: it does itself what no helper has begun. */
@@ -89,7 +43,9 @@ export function createHelpers({ memory, log }: HostContext) {
       return;
     }
 
-    const url = URL.createObjectURL(new Blob([`(${helper})()`], { type: 'text/javascript' }));
+    // a worker made from text, or from the file that does the same where a policy forbids that
+    const url =
+      options.helperScript ?? URL.createObjectURL(new Blob([`(${helper})()`], { type: 'text/javascript' }));
     try {
       for (let i = 0; i < count; i++) {
         const worker = new Worker(url, { name: 'reflashed-helper' });
@@ -101,7 +57,9 @@ export function createHelpers({ memory, log }: HostContext) {
     } catch (e) {
       log('no helper threads: ' + errorMessage(e));
     } finally {
-      URL.revokeObjectURL(url);
+      if (!options.helperScript) {
+        URL.revokeObjectURL(url);
+      }
     }
 
     const stacks: number = memory.exports.reflashed_expect_helpers(workers.length);

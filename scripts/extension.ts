@@ -12,7 +12,14 @@ import path from 'node:path';
 import { LEAVE_ALONE } from '../extension/src/sites';
 import { zipFolder } from './archive';
 import { bundle, copyAssets } from './bundle';
-import { EXTENSION_PACKAGES, EXTENSIONS, fromRoot, PLAYER_WASM, PLAYER_WASM_NT } from './paths';
+import {
+  EXTENSION_PACKAGES,
+  EXTENSIONS,
+  fromRoot,
+  PLAYER_WASM,
+  PLAYER_WASM_MT,
+  PLAYER_WASM_NT,
+} from './paths';
 
 /** What the packages' manifests change in extension/manifest.json. */
 interface Manifest {
@@ -28,6 +35,8 @@ interface Manifest {
 interface Package {
   name: (typeof EXTENSION_PACKAGES)[number];
   tailCalls: boolean;
+  /** The player with helper threads too, for its own player page. */
+  threads?: boolean;
   /** Scripts of extension/src it does not need. */
   without: string[];
   manifest(manifest: Manifest): object;
@@ -54,6 +63,16 @@ const firefoxManifest =
       },
     },
   });
+
+/**
+ * Its pages are cut off from other sites' (crossOriginIsolated), so that the player page may share memory with helper
+ * threads. Firefox has no way to (bugzilla.mozilla.org 1673477).
+ */
+const isolatedManifest = (manifest: Manifest) => ({
+  ...manifest,
+  cross_origin_embedder_policy: { value: 'require-corp' },
+  cross_origin_opener_policy: { value: 'same-origin' },
+});
 
 /** Manifest version 2: extension/src/oldchrome.ts says why. */
 const chrome95Manifest = ({ action, host_permissions, ...manifest }: Manifest) => ({
@@ -90,7 +109,13 @@ const chrome95Manifest = ({ action, host_permissions, ...manifest }: Manifest) =
 });
 
 const PACKAGES: Package[] = [
-  { name: 'chrome', tailCalls: true, without: ['oldchrome', 'legacy'], manifest: (m) => m },
+  {
+    name: 'chrome',
+    tailCalls: true,
+    threads: true,
+    without: ['oldchrome', 'legacy'],
+    manifest: isolatedManifest,
+  },
   { name: 'firefox', tailCalls: true, without: ['oldchrome'], manifest: firefoxManifest('121.0') },
   { name: 'chrome95', tailCalls: false, without: [], manifest: chrome95Manifest },
   { name: 'firefox115', tailCalls: false, without: ['oldchrome'], manifest: firefoxManifest('115.0') },
@@ -116,6 +141,10 @@ async function buildPackage(pack: Package, wasm: string, manifest: Manifest): Pr
   const out = path.join(EXTENSIONS, pack.name);
   const player = path.join(out, 'player');
   const entries = ENTRIES.filter((name) => !pack.without.includes(name));
+  const withThreads = pack.threads && existsSync(PLAYER_WASM_MT) ? PLAYER_WASM_MT : undefined;
+  if (pack.threads && !withThreads) {
+    console.log(`note: no ${PLAYER_WASM_MT}: ${pack.name} paints with one thread`);
+  }
 
   await bundle({
     outDir: out,
@@ -123,11 +152,15 @@ async function buildPackage(pack: Package, wasm: string, manifest: Manifest): Pr
       ...Object.fromEntries(entries.map((name) => [name, fromRoot(`extension/src/${name}.ts`)])),
       'player/reflashed': fromRoot('src/element/index.ts'),
       'player/js/player': fromRoot('src/engine.ts'),
+      ...(withThreads ? { 'player/js/helper': fromRoot('src/player/host/engine/helper-entry.ts') } : {}),
     },
-    wasm: pack.tailCalls ? { withTailCalls: wasm } : { withoutTailCalls: wasm },
+    wasm: pack.tailCalls ? { withTailCalls: wasm, withThreads } : { withoutTailCalls: wasm },
   });
   await copyAssets(player);
   await cp(wasm, path.join(player, 'assets', pack.tailCalls ? 'reflashed.wasm' : 'reflashed_nt.wasm'));
+  if (withThreads) {
+    await cp(withThreads, path.join(player, 'assets', 'reflashed_mt.wasm'));
+  }
   await cp(fromRoot('extension/icons'), path.join(out, 'icons'), { recursive: true });
   await cp(fromRoot('extension/ui'), path.join(out, 'ui'), { recursive: true });
 

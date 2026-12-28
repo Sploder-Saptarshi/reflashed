@@ -1,11 +1,13 @@
 // The extension in Chromium: what need not be tested in every browser (browsers.spec.ts).
 
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import { WebSocketServer } from 'ws';
 import type { Settings } from '../../src/options-page/settings';
 import type { ReflashedPlayer } from '../../src/element/player-element';
+import { PLAYER_WASM_MT } from '../../scripts/paths';
 import { colorOnScreen } from '../lib/pixels';
 import { Chromium, type MovieElement, movieState } from './browser';
 import { movieFile, type Sites, startSites } from './pages';
@@ -354,6 +356,21 @@ test('a file from the computer is trusted', async () => {
   await expect
     .poll(() => colorOnScreen(page.locator('reflashed-player')), { timeout: 45_000 })
     .toEqual([0, 255, 255]);
+  await page.close();
+});
+
+test('its player page paints with helper threads', async () => {
+  test.skip(!existsSync(PLAYER_WASM_MT), `no ${PLAYER_WASM_MT}`);
+  const { page } = await browser.open(browser.page('player.html'));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#pick')]);
+  // draws many large pictures, which are shared out
+  await chooser.setFiles(movieFile('threads.swf'));
+  const jobsDone = () =>
+    page.evaluate(() => {
+      const movie = document.querySelector<ReflashedPlayer>('reflashed-player');
+      return movie?.instance?.player.exports?.reflashed_helper_jobs?.() ?? 0;
+    });
+  await expect.poll(jobsDone, { timeout: 45_000 }).toBeGreaterThan(100);
   await page.close();
 });
 

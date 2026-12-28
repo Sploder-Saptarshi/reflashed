@@ -76,6 +76,13 @@ visitor's cookies. So movies in it load through `src/takeover/policy.ts` with th
 Options therefore only count if they come from the takeover's own frame (`src/takeover/frame-request.ts`). Otherwise a
 page could write `camera: 'allow'` and skip the player's question.
 
+**Helper threads in `player.html`.** The `chrome` package's manifest isolates the extension's pages
+(`cross_origin_embedder_policy`, `cross_origin_opener_policy`), and carries `reflashed_mt.wasm`. The extension's policy
+forbids a worker made from text, so the helpers come from `player/js/helper.js`. Movies that play in the web page stay
+on one thread: only the page's server can isolate it. Firefox has no way to isolate an extension's pages
+([bug 1673477](https://bugzilla.mozilla.org/show_bug.cgi?id=1673477), still open in December 2026), and the Chrome 95
+package is Manifest V2 with a player that has no threads.
+
 **A page with its own Ruffle.** `RufflePlayer` is a fixed accessor whose `invoked` is true, so a copy of Ruffle that
 loads later leaves the page's movies alone. We tested this with Ruffle 0.8.0 on the page, in Chromium and Firefox.
 

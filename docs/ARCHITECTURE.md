@@ -136,8 +136,9 @@ what it needs from a panel (`player/settings-panel.ts`), and `engine.ts` hands i
   one thread, and the pixels are the same.
 
 Browsers only let a page share memory with workers if it is "cross-origin isolated", which its server decides by sending
-two headers ([HOWTO.md](HOWTO.md#using-several-processors)). All other pages get `reflashed.wasm`, as do the extension
-and computers with a single processor.
+two headers ([HOWTO.md](HOWTO.md#using-several-processors)). The `chrome` package of the extension isolates its own
+pages in its manifest, so movies in its player page use the threads too. All other pages get `reflashed.wasm`, as do
+computers with a single processor.
 
 ## The extension and the userscript
 
