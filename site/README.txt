@@ -31,7 +31,7 @@ before that line:
       window.Reflashed = { config: { autoplay: 'on', storage: 'ask' } };
     </script>
 
-docs/API.md in the project's repository has all options and methods.
+https://reflashed.pages.dev/selfhost explains the server's side and the options.
 
 Browsers
 --------

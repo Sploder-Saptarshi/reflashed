@@ -1,0 +1,172 @@
+<!-- title: Self-hosting - Reflashed -->
+<h1>Self-hosting</h1>
+<p>Serve Reflashed from your own website, so that it doesn't depend on this one.</p>
+<div class="actions"><a href="downloads/reflashed-selfhost.zip">Download the self-hosting .zip</a></div>
+
+<div class="doc">
+  <h2>Setting up</h2>
+  <ol>
+    <li>Unzip the download. It holds one folder, <code>reflashed</code>.</li>
+    <li>
+      Copy the whole folder to your web server. Keep its files together: <code>reflashed.js</code> loads the
+      rest from the <code>js</code> and <code>assets</code> folders beside it.
+    </li>
+    <li>Add the script to every page that has Flash content.</li>
+  </ol>
+  <pre><code>&lt;script src="/reflashed/reflashed.js"&gt;&lt;/script&gt;</code></pre>
+  <p>
+    Your <code>&lt;object&gt;</code> and <code>&lt;embed&gt;</code> tags can stay as they are, and so can
+    scripts such as SWFObject. Frames of your own site get the player too. Visitors who still have the real
+    Flash Player keep using it.
+  </p>
+  <p>The pages have to come from a web server. Opening them as files from your disk doesn't work.</p>
+
+  <h2>Your server</h2>
+  <p>Any server that serves static files will do. Three things help:</p>
+  <ul>
+    <li>
+      Send <code>.wasm</code> files as <code>application/wasm</code>, so the browser can compile while it
+      downloads.
+    </li>
+    <li>
+      Send the <code>.wasm.br</code> files in place of the <code>.wasm</code> ones, with
+      <code>Content-Encoding: br</code>. The player is then about 3 MB to download instead of 14. In nginx
+      that is <code>brotli_static on;</code> from the ngx_brotli module.
+    </li>
+    <li>
+      After an update, replace all the files at once and have browsers check them again (<code
+        >Cache-Control: no-cache</code
+      >). An old script with a new player can break.
+    </li>
+  </ul>
+
+  <h2>Using several processors</h2>
+  <p>
+    The player can draw with several processors if the page <em>showing</em> the movie is sent with these two
+    headers:
+  </p>
+  <pre><code>Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp</code></pre>
+  <p>In nginx:</p>
+  <pre><code>add_header Cross-Origin-Opener-Policy same-origin;
+add_header Cross-Origin-Embedder-Policy require-corp;</code></pre>
+  <p>On Cloudflare Pages or Netlify, a file named <code>_headers</code> at the top of the site:</p>
+  <pre><code>/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp</code></pre>
+  <p>
+    They have a price. Images, frames and other things such a page takes from other sites must allow it with
+    CORS or
+    <code>Cross-Origin-Resource-Policy</code> headers, and the page loses its link to windows of other sites.
+    Without the headers everything still plays, on one processor. To check, type
+    <code>crossOriginIsolated</code> in the browser's console: it should say <code>true</code>. Safari always
+    uses one processor.
+  </p>
+
+  <h2>Files on another domain</h2>
+  <p>If the player's folder is on a different domain from your pages, that server has to send:</p>
+  <pre><code>Access-Control-Allow-Origin: *
+Cross-Origin-Resource-Policy: cross-origin</code></pre>
+  <p>
+    The first is always needed, the second for pages that use the two headers above. Movies, and the files
+    they load, need the first one too when they are on another domain.
+  </p>
+
+  <h2>Content-Security-Policy</h2>
+  <p>If your pages send one, it needs at least:</p>
+  <pre><code>script-src 'self' 'wasm-unsafe-eval';
+worker-src 'self' blob:;
+img-src 'self' data: blob:;</code></pre>
+  <p>
+    Add the player's domain to <code>script-src</code> and <code>connect-src</code> if it isn't your own, and
+    the domains your movies load from to <code>connect-src</code>.
+  </p>
+
+  <h2>Options</h2>
+  <p>Set them before the script tag:</p>
+  <pre><code>&lt;script&gt;
+  window.Reflashed = { config: { autoplay: 'on', volume: 0.5 } };
+&lt;/script&gt;
+&lt;script src="/reflashed/reflashed.js"&gt;&lt;/script&gt;</code></pre>
+  <p>
+    If your Content-Security-Policy forbids inline scripts, put the first script in a file of your own. What a
+    visitor chooses in Global Settings (in the right-click menu) wins over these.
+  </p>
+  <dl>
+    <dt><code>autoplay</code></dt>
+    <dd>
+      <code>'auto'</code> (default) starts at once if the browser will let the movie play sound, and otherwise
+      waits for a click. <code>'on'</code> starts it, <code>'off'</code> shows a play button.
+    </dd>
+    <dt><code>showLoading</code></dt>
+    <dd><code>false</code> hides the loading screen.</dd>
+    <dt><code>volume</code></dt>
+    <dd>From 0 to 1.</dd>
+    <dt><code>contextMenu</code></dt>
+    <dd><code>false</code> turns off the right-click menu.</dd>
+    <dt><code>letterbox</code></dt>
+    <dd><code>'on'</code> puts black bars over what lies outside the movie's stage.</dd>
+    <dt><code>storage</code></dt>
+    <dd>
+      Saved games: <code>'ask'</code> (default, as Flash did), <code>'allow'</code> or <code>'deny'</code>.
+    </dd>
+    <dt><code>camera</code></dt>
+    <dd>Camera and microphone: <code>'ask'</code> (default), <code>'allow'</code> or <code>'deny'</code>.</dd>
+    <dt><code>openUrl</code></dt>
+    <dd>
+      Links a movie opens: <code>'allow'</code> (default), <code>'confirm'</code> or <code>'deny'</code>.
+    </dd>
+    <dt><code>socketProxy</code></dt>
+    <dd>The address of a WebSocket proxy. Sockets and RTMP need one.</dd>
+    <dt><code>urlRewrites</code></dt>
+    <dd>
+      New addresses for old ones a movie asks for:
+      <code>[['http://old.example/', '/files/']]</code>.
+    </dd>
+    <dt><code>publicPath</code></dt>
+    <dd>
+      Where the <code>js</code> and <code>assets</code> folders are, if not beside <code>reflashed.js</code>.
+    </dd>
+    <dt><code>polyfills</code></dt>
+    <dd>
+      <code>false</code> leaves your <code>&lt;object&gt;</code> and <code>&lt;embed&gt;</code> tags alone.
+    </dd>
+    <dt><code>favorFlash</code></dt>
+    <dd><code>false</code> uses Reflashed even where the real Flash Player is installed.</dd>
+    <dt><code>verbose</code></dt>
+    <dd><code>true</code> logs what the player does to the browser's console.</dd>
+  </dl>
+
+  <h2>From JavaScript</h2>
+  <p>You can also make a player yourself:</p>
+  <pre><code>const player = Reflashed.createPlayer({ autoplay: 'on' });
+document.body.append(player);
+player.load('game.swf');</code></pre>
+  <p>
+    It has <code>play()</code>, <code>pause()</code>, <code>resume()</code>, <code>destroy()</code> and
+    <code>volume</code>. Scripts written for the Flash plug-in keep working: the replaced tags keep their
+    <code>id</code> and <code>name</code>, and have methods such as <code>SetVariable</code>,
+    <code>GetVariable</code> and <code>GotoFrame</code>. <code>ExternalInterface</code> works as it did.
+  </p>
+
+  <h2>If a movie doesn't play</h2>
+  <ul>
+    <li>Open the browser's console, and set <code>verbose: true</code> for more detail.</li>
+    <li>
+      A movie that can't call your page probably needs <code>allowScriptAccess="always"</code>, as it did with
+      the plug-in, if it comes from another domain.
+    </li>
+    <li>
+      Relative addresses in a movie start from the <em>page</em>, not the movie. <code>base="."</code> changes
+      that.
+    </li>
+    <li>The camera and microphone need <code>https</code> or <code>localhost</code>.</li>
+    <li>Video with DRM doesn't play.</li>
+  </ul>
+
+  <h2>Browsers</h2>
+  <p>
+    Chrome and Edge 95, Firefox 100, Safari 16.4, or newer. ActionScript Workers need Chrome or Edge 137, or
+    Firefox 153.
+  </p>
+</div>

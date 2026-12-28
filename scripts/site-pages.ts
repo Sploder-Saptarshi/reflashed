@@ -20,7 +20,9 @@ export async function buildPages(outDir: string): Promise<void> {
 
       const content = source.slice(title[0].length).trimEnd();
       // the page's own name is lit in the bar
-      const address = name === 'index.html' ? './' : name;
+      // self-hosting is reached from the downloads
+      const inBar = name === 'selfhost.html' ? 'downloads.html' : name;
+      const address = name === 'index.html' ? './' : inBar;
       const html = layout
         .replace('{title}', () => title[1])
         .replace(`<a href="${address}"`, `$& aria-current="page"`)

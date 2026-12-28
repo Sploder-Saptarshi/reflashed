@@ -91,6 +91,7 @@ test('each page is marked in the bar, and has the theme switch', async ({ page }
     ['downloads.html', 'Downloads'],
     ['branding.html', 'Branding'],
     ['demo.html', 'Demo'],
+    ['selfhost.html', 'Downloads'],
   ]) {
     await page.goto(`${address}/${name}`);
     await expect(page.locator('nav a[aria-current]')).toHaveText(link);

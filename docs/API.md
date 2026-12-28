@@ -22,7 +22,8 @@ the script too, with the same options. A page in a frame that should be left alo
 `<html data-reflashed-optout>`.
 
 To host it yourself, unzip [reflashed-selfhost.zip](https://reflashed.pages.dev/downloads/reflashed-selfhost.zip) on
-your server (or build the site with `npm run build:site`) and point the tag at its `reflashed.js`:
+your server (or build the site with `npm run build:site`) and point the tag at its `reflashed.js`
+([reflashed.pages.dev/selfhost](https://reflashed.pages.dev/selfhost) says the same for website owners):
 
 ```html
 <script src="/flash/reflashed.js"></script>
