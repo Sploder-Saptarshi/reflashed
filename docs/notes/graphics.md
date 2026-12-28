@@ -157,7 +157,7 @@ by itself, and sending the picture takes about 2 ms more of the page's thread.
 When measuring with the GPU's calls stubbed out, keep something on the page repainting: headless Chromium otherwise
 drops to 15 frames a second.
 
-Compiling the graphics code with `-O3` gained nothing.
+Compiling with `-O3` gained nothing, neither our graphics code nor AIR's raster, text and filter modules.
 
 Also tried: looking for runs of flat columns in the box blur, whose output then repeats. Flat shapes blurred 20 to 35%
 faster, but noisy colour images 6% slower, and File select gained only about 0.3 ms.
