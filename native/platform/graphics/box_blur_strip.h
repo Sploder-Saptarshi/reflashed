@@ -77,6 +77,23 @@ ALWAYS_INLINE void store_column(uint8_t *output, v128_t column, int bytes) {
   }
 }
 
+enum { RUN = 16 };
+
+// Whether the columns that enter and leave the window in the next RUN steps are all one and the same. Inside
+// a flat area and outside everything they are: the sum then stays, and every step's output is the first one's
+ALWAYS_INLINE _Bool is_flat_run(const v128_t *entering, const v128_t *leaving) {
+  const v128_t first = leaving[0];
+  if (wasm_v128_any_true(wasm_v128_xor(entering[0], first))) {
+    return 0;
+  }
+  v128_t change = wasm_i8x16_splat(0);
+  for (int i = 0; i < RUN; i++) {
+    change = wasm_v128_or(change, wasm_v128_xor(entering[i], first));
+    change = wasm_v128_or(change, wasm_v128_xor(leaving[i], first));
+  }
+  return !wasm_v128_any_true(change);
+}
+
 // `shift` and `kind` are parameters of their own, so that the compiler makes a loop for each case
 ALWAYS_INLINE void blur_strip_as(const v128_t *source, uint8_t *output, int step, int bytes, uint32_t width,
                                  const BlurParams *params, uint32_t shift, StripKind kind) {
@@ -91,18 +108,37 @@ ALWAYS_INLINE void blur_strip_as(const v128_t *source, uint8_t *output, int step
     sum = add(sum, shift_left(subtract(widen(source[i]), first), sum_shift));
   }
 
+  v128_t result;
 #define STEP(incoming, outgoing)                                                            \
   do {                                                                                      \
     Wide in = widen(incoming), out = widen(outgoing);                                       \
     Wide weighted = subtract(add(sum, multiply(in, weight_in)), multiply(out, weight_out)); \
-    store_column(output, divide(weighted, reciprocal, shift, kind), bytes);                 \
+    result = divide(weighted, reciprocal, shift, kind);                                     \
+    store_column(output, result, bytes);                                                    \
     sum = add(sum, shift_left(subtract(in, out), sum_shift));                               \
     output += step;                                                                         \
   } while (0)
   for (uint32_t i = 0; i < radius; i++) {
     STEP(source[i + radius], source[0]);
   }
-  for (uint32_t i = 0; i < params->middle; i++) {
+  // the middle of a one-channel picture in runs, so that flat ones are looked for once each. Colour pictures,
+  // flat less often, got slower from looking
+  uint32_t i = 0;
+  if (kind == ONE_CHANNEL) {
+    for (; i + RUN <= params->middle; i += RUN) {
+      if (is_flat_run(source + i + params->span, source + i)) {
+        STEP(source[i + params->span], source[i]);
+        for (int again = 1; again < RUN; again++, output += step) {
+          store_column(output, result, bytes);
+        }
+        continue;
+      }
+      for (int k = 0; k < RUN; k++) {
+        STEP(source[i + k + params->span], source[i + k]);
+      }
+    }
+  }
+  for (; i < params->middle; i++) {
     STEP(source[i + params->span], source[i]);
   }
   for (uint32_t i = width - 2 * radius; i < width - radius; i++) {

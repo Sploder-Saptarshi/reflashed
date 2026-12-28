@@ -162,8 +162,9 @@ Compiling with `-O3` gained nothing, neither our graphics code nor AIR's raster,
 Not done: caching filter results. 37% of File select's passes of the one-channel box blur repeat an earlier input, but
 every movie whose pictures do not repeat would pay for the comparison.
 
-Also tried: looking for runs of flat columns in the box blur, whose output then repeats. Flat shapes blurred 20 to 35%
-faster, but noisy colour images 6% slower, and File select gained only about 0.3 ms.
+The one-channel box blur, which bevels and glows use, looks for runs of 16 flat columns, whose output repeats: flat
+shapes blur 20% faster and the worst case (noise) about 2% slower. The colour blur does not look: noisy colour pictures
+got 6% slower from it.
 
 **Memory.** AIR turns a picture, blurs the rows and turns it back, which takes a second buffer of full size. Large
 pictures are now done in bands of columns (`box_blur_bands.c`), with the same pixels. WebAssembly memory never shrinks,
