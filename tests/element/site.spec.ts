@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import type { ReflashedPlayer } from '../../src/element/player-element';
 import { fromRoot, SITE } from '../../scripts/paths';
 import { expect, test } from '../lib/test';
@@ -95,6 +96,11 @@ test('the self-hosting page lists every option a site can set, with its default'
   expect(listed).toEqual(real);
   expect(written).not.toContain('siteWindowColor');
   await expect(page.locator('pre.long .hljs-comment').first()).toBeVisible();
+
+  // the download brings it as a file
+  const zip = unzipSync(await readFile(path.join(SITE, 'downloads/reflashed-selfhost.zip')));
+  const file = strFromU8(zip['reflashed-config.js']);
+  expect(written).toBe(file.trimEnd());
 });
 
 /** The demo's movie stays off the network. */

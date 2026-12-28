@@ -70,17 +70,25 @@ export async function listFiles(dir: string): Promise<string[]> {
     .sort();
 }
 
-/** Zips a folder's files, under `prefix`: all, or those `keep` takes. What is compressed already is stored. */
+/**
+ * Zips a folder's files, under `prefix`: all, or those `keep` takes. What is compressed already is stored.
+ * `beside`: further files by name, with their text, outside `prefix`.
+ */
 export async function zipFolder(
   dir: string,
   zip: string,
   prefix = '',
   keep: (file: string) => boolean = () => true,
+  beside: Record<string, string> = {},
 ): Promise<void> {
   const files: Zippable = {};
   for (const file of (await listFiles(dir)).filter(keep)) {
     const name = prefix + file.split(path.sep).join('/');
     files[name] = [await readFile(path.join(dir, file)), { level: file.endsWith('.br') ? 0 : 9 }];
+  }
+
+  for (const [name, text] of Object.entries(beside)) {
+    files[name] = Buffer.from(text);
   }
 
   const bytes = zipSync(files);

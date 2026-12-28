@@ -132,5 +132,6 @@ export default tseslint.config(
   },
   ...layers,
   { files: ['tests/**', 'scripts/**', '*.js'], languageOptions: { globals: globals.node } },
+  { files: ['site/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
 );

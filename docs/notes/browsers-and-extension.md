@@ -280,6 +280,8 @@ each kind of Flash markup.
 `downloads/reflashed-selfhost.zip` (`scripts/site.ts`) is for people who want the player on a website of their own. It
 leaves out the site's pages and movies, and of the brotli copies it only has the players', to stay under Cloudflare
 Pages' limit of 25 MiB a file.
+Beside its folder is `reflashed-config.js`, with every option at its default, so that replacing the folder for an update
+keeps a site's choices. The self-hosting page lists that file (`site/reflashed-config.js`).
 
 **Source maps** aren't published, because a map contains the sources. The site's scripts are minified. The extensions
 and the userscript stay readable, as their stores ask.

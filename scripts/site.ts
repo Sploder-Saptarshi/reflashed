@@ -76,12 +76,15 @@ async function zipSelfHost(): Promise<void> {
   // of the brotli copies the players' only, which saves most: a host takes files of 25 MiB at most
   const extra = /\.map$|(?<!\.wasm)\.br$/;
   const movies = ['algorithmcrew.swf', ...DEMO_MOVIES].map((movie) => path.join('assets', movie));
+  const config = await readFile(fromRoot('site/reflashed-config.js'), 'utf8');
   const zip = path.join(SITE, 'downloads/reflashed-selfhost.zip');
   await zipFolder(
     SITE,
     zip,
     'reflashed/',
     (file) => wanted.test(file) && !extra.test(file) && !movies.includes(file),
+    // beside the folder, so that replacing it for an update keeps a site's choices
+    { 'reflashed-config.js': config },
   );
 }
 

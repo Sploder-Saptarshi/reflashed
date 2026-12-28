@@ -11,6 +11,9 @@ import { EXTENSION_PACKAGES, EXTENSIONS, fromRoot } from './paths';
 export async function buildPages(outDir: string): Promise<void> {
   const layout = await readyAtFirstPaint(await readFile(fromRoot('site/layout.html'), 'utf8'));
   const pages = await readdir(fromRoot('site/pages'));
+  // the self-hosting page lists the file that its download brings
+  const config = (await readFile(fromRoot('site/reflashed-config.js'), 'utf8')).trimEnd();
+  const listed = config.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   await Promise.all(
     pages.map(async (name) => {
       const source = await readFile(fromRoot('site/pages', name), 'utf8');
@@ -19,7 +22,10 @@ export async function buildPages(outDir: string): Promise<void> {
         throw new Error(`site/pages/${name} has no title line`);
       }
 
-      const content = source.slice(title[0].length).trimEnd();
+      const content = source
+        .slice(title[0].length)
+        .trimEnd()
+        .replace('{config}', () => listed);
       // the page's own name is lit in the bar
       // self-hosting is reached from the downloads
       const inBar = name === 'selfhost.html' ? 'downloads.html' : name;
