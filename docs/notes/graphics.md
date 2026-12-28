@@ -153,6 +153,9 @@ Super Mario 63 at 2560x1440, median frame of the player's own work (no upload to
 On one thread File select is at the limit: most runs draw all 32 frames a second, some a median frame just over. The
 helper threads' column was measured before the knockouts' skips and the eight-pixel sampling.
 
+Later on the same screen a frame took 9 ms. When measuring with the GPU's calls stubbed out, keep something on the page
+repainting: headless Chromium otherwise drops to 15 frames a second, which looks like the player being too slow.
+
 Also tried: looking for runs of flat columns in the box blur, whose output then repeats. Flat shapes blurred 20 to 35%
 faster, but noisy colour images 6% slower, and File select gained only about 0.3 ms.
 
