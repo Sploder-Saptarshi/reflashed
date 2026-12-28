@@ -166,14 +166,23 @@ _Bool ColorMatrixFilter_PerformFilterThread(const ColorMatrixFilter *filter, Can
   const int width = output_rect.right - output_rect.left, height = output_rect.bottom - output_rect.top;
   for (int y = 0; y < height; y++, source += source_stride, output += output_stride) {
     int x = 0;
+    // flat areas repeat four pixels for long stretches: the last four and what they became
+    v128_t before = wasm_i32x4_splat(0);
+    v128_t became = wasm_i32x4_splat((int)transparent);
     for (; x + 4 <= width; x += 4) {
       v128_t pixels = wasm_v128_load(source + x);
+      if (!wasm_v128_any_true(wasm_v128_xor(pixels, before))) {
+        wasm_v128_store(output + x, became);
+        continue;
+      }
+      before = pixels;
       v128_t first = wasm_u16x8_extend_low_u8x16(pixels), second = wasm_u16x8_extend_high_u8x16(pixels);
       first = wasm_v128_any_true(first) ? transform(first, &by, is_premultiplied, premultiplies)
                                         : two_transparent;
       second = wasm_v128_any_true(second) ? transform(second, &by, is_premultiplied, premultiplies)
                                           : two_transparent;
-      wasm_v128_store(output + x, wasm_u8x16_narrow_i16x8(first, second));
+      became = wasm_u8x16_narrow_i16x8(first, second);
+      wasm_v128_store(output + x, became);
     }
     for (; x < width; x++) {
       if (!source[x]) {

@@ -135,6 +135,10 @@ already empty, and in 46% of blocks of sixteen both samples see the same flat al
 stepped over. A partly transparent output pixel is not: AIR unpremultiplies and premultiplies it again, which we leave
 to the one-pixel path rather than assume it gives the pixel back.
 
+Where the weights add up to 257 or less, as they do, eight pixels are sampled at once in 16 bits. A colour matrix reuses
+the last four results where four pixels repeat, as flat areas do. Dividing the blur's sums with 16-bit multiplies
+instead of 32-bit ones was tried and measured no faster.
+
 **Bitmaps drawn pixel for pixel** (`CompositeFastBitmapSlab`, in `row_copies.c`) are composited four pixels at a time.
 `movies/corpus/src/bmp_fill_exact.hx` checks them against AIR's loop.
 

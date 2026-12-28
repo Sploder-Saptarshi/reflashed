@@ -214,6 +214,61 @@ static inline int value_of(const Bevel *bevel, const uint8_t *row, int column, _
   return (int)blend_or_flat(row + column, bevel->alpha_width, bevel->weights);
 }
 
+// ---- Eight pixels in 16 bits, where the weights add up to little enough that no sum wraps
+
+static inline _Bool fits_16_bits(Weights weights) {
+  return (uint64_t)weights.here + weights.right + weights.below + weights.below_right <= 257;
+}
+
+// blend4 of eight pixels
+static inline v128_t blend8(const uint8_t *alpha, int width, Weights weights) {
+  v128_t sum = wasm_i16x8_mul(wasm_u16x8_load8x8(alpha), wasm_i16x8_splat((int16_t)weights.here));
+  sum = wasm_i16x8_add(
+      sum, wasm_i16x8_mul(wasm_u16x8_load8x8(alpha + 1), wasm_i16x8_splat((int16_t)weights.right)));
+  sum = wasm_i16x8_add(
+      sum, wasm_i16x8_mul(wasm_u16x8_load8x8(alpha + width), wasm_i16x8_splat((int16_t)weights.below)));
+  sum = wasm_i16x8_add(sum, wasm_i16x8_mul(wasm_u16x8_load8x8(alpha + width + 1),
+                                           wasm_i16x8_splat((int16_t)weights.below_right)));
+  return wasm_u16x8_shr(sum, 8);
+}
+
+static inline v128_t blend_or_flat8(const uint8_t *alpha, int width, Weights weights) {
+  v128_t here = wasm_u16x8_load8x8(alpha);
+  v128_t is_flat = wasm_v128_and(wasm_i16x8_eq(here, wasm_u16x8_load8x8(alpha + 1)),
+                                 wasm_i16x8_eq(here, wasm_u16x8_load8x8(alpha + width)));
+  is_flat = wasm_v128_and(is_flat, wasm_i16x8_eq(here, wasm_u16x8_load8x8(alpha + width + 1)));
+  return wasm_v128_bitselect(here, blend8(alpha, width, weights), is_flat);
+}
+
+// False: the eight columns are partly inside the alpha
+static inline _Bool sample8(const Bevel *bevel, Span span, int column, Weights weights, v128_t *values) {
+  if (column >= span.first && column + 8 <= span.end) {
+    *values = blend8(bevel->alpha + span.at + column, bevel->alpha_width, weights);
+    return 1;
+  }
+  *values = wasm_i16x8_splat(0);
+  return column + 8 <= span.first || column >= span.end;
+}
+
+// values4 of eight pixels, in two vectors. False: take them four at a time
+static inline _Bool values8(const Bevel *bevel, const uint8_t *row, int column, _Bool is_bevel,
+                            v128_t values[2]) {
+  v128_t all;
+  if (is_bevel) {
+    v128_t one, two;
+    if (!sample8(bevel, bevel->one, column, bevel->first, &one) ||
+        !sample8(bevel, bevel->two, column, bevel->weights, &two)) {
+      return 0;
+    }
+    all = wasm_i16x8_sub(one, two);
+  } else {
+    all = blend_or_flat8(row + column, bevel->alpha_width, bevel->weights);
+  }
+  values[0] = wasm_i32x4_extend_low_i16x8(all);
+  values[1] = wasm_i32x4_extend_high_i16x8(all);
+  return 1;
+}
+
 // The setup of a bevel's row
 static inline void spans_of(Bevel *bevel, int row, int x1, int y1, int x2, int y2, int alpha_height,
                             int limit_x, int width) {
@@ -558,6 +613,7 @@ static void graded_knockout_rows(void *context, uint32_t first, uint32_t end) {
   Bevel bevel = {rows->alpha, rows->alpha_width, rows->weights, rows->first_weights};
   _Bool is_bevel = rows->filter->is_bevel;
   int width = rows->width;
+  _Bool is_narrow = fits_16_bits(rows->weights);
   const uint8_t *row = rows->alpha + (is_bevel ? 0 : (int)first * rows->alpha_width);
   uint32_t *output = rows->output + (int)first * rows->output_stride;
   const uint32_t *source = rows->source + (int)first * rows->source_stride;
@@ -577,6 +633,13 @@ static void graded_knockout_rows(void *context, uint32_t first, uint32_t end) {
         if (x % 16 == 0 && x + 16 <= width && is_blank16(&palette, &bevel, row, x, is_bevel) &&
             knock_out_nothing16(output, &knockout, x)) {
           x += 12;
+          continue;
+        }
+        v128_t eight[2];
+        if (is_narrow && x + 8 <= width && values8(&bevel, row, x, is_bevel, eight)) {
+          store_knockout4(output, &knockout, x, palette_colors(&palette, eight[0]));
+          store_knockout4(output, &knockout, x + 4, palette_colors(&palette, eight[1]));
+          x += 4;
           continue;
         }
         v128_t colors = palette_colors(&palette, values4(&bevel, row, x, is_bevel));
@@ -634,6 +697,8 @@ static void knockout_rows(void *context, uint32_t first, uint32_t end) {
   palette.is_known[255] = 1;
   Weights weights = rows->weights;
   int width = rows->width, alpha_width = rows->alpha_width;
+  _Bool is_narrow = fits_16_bits(weights);
+  Bevel single = {.alpha_width = alpha_width, .weights = weights};
   const uint8_t *alpha = rows->alpha + (int)first * alpha_width;
   uint32_t *output = rows->output + (int)first * rows->output_stride;
   const uint32_t *source = rows->source + (int)first * rows->source_stride;
@@ -645,12 +710,18 @@ static void knockout_rows(void *context, uint32_t first, uint32_t end) {
       __builtin_memset(output, 0, (width > 0 ? width : 0) * sizeof *output);
       continue;
     }
-    Bevel single = {.alpha_width = alpha_width};
     int x = 0;
     for (; x + 4 <= width; x += 4) {
       if (x % 16 == 0 && x + 16 <= width && is_blank16(&palette, &single, alpha, x, 0) &&
           knock_out_nothing16(output, &knockout, x)) {
         x += 12;
+        continue;
+      }
+      v128_t eight[2];
+      if (is_narrow && x + 8 <= width && values8(&single, alpha, x, 0, eight)) {
+        store_knockout4(output, &knockout, x, palette_colors(&palette, eight[0]));
+        store_knockout4(output, &knockout, x + 4, palette_colors(&palette, eight[1]));
+        x += 4;
         continue;
       }
       v128_t values = blend_or_flat4(load_samples(alpha + x, alpha_width), weights);
