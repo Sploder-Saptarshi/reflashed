@@ -118,14 +118,10 @@ export function patchCollections(): void {
 }
 
 /** The first player with the name, which is what the browser would find for it. */
-const playerNamed = (name: string) => {
-  const find = (selector: string) =>
-    [...document.querySelectorAll(selector)].find(
-      (el) => el.getAttribute('name') === name || (el.nodeName === 'OBJECT' && el.id === name),
-    );
-  // the page's own again, where we have stood aside
-  return find(PLAYERS) ?? find('object,embed');
-};
+const playerNamed = (name: string) =>
+  [...document.querySelectorAll(PLAYERS)].find(
+    (player) => player.getAttribute('name') === name || (player.nodeName === 'OBJECT' && player.id === name),
+  );
 
 /**
  * document.name and window.name: browsers have such properties for an <embed> or <object>, but not for our element. As
@@ -162,11 +158,9 @@ const PLUGIN_MEMBERS = Object.getOwnPropertyNames(FlashPluginElement.prototype).
  * An <object> for Internet Explorer around the <embed> that we replaced stays in the page, often with the id. A script
  * that finds it gets the methods of the movie.
  */
-export function answerFor(outer: HTMLElement, player: ReflashedPlayer): () => void {
+export function answerFor(outer: HTMLElement, player: ReflashedPlayer): void {
   const members = player as unknown as Record<string, unknown>;
-  const answered = new Set<string>();
-  const forward = (name: string) => {
-    answered.add(name);
+  const forward = (name: string) =>
     Object.defineProperty(outer, name, {
       configurable: true,
       get() {
@@ -177,11 +171,9 @@ export function answerFor(outer: HTMLElement, player: ReflashedPlayer): () => vo
         members[name] = value;
       },
     });
-  };
 
   PLUGIN_MEMBERS.forEach(forward);
   player.addEventListener('reflashed-callback', (e) => {
     forward((e as CustomEvent<{ name: string }>).detail.name);
   });
-  return () => answered.forEach((name) => delete (outer as unknown as Record<string, unknown>)[name]);
 }

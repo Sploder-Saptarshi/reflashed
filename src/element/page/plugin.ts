@@ -51,17 +51,6 @@ function fill<T extends object>(list: object, entries: T[], nameOf: (entry: T) =
   });
 }
 
-/**
- * Our stand-in says that it is Ruffle's from here on. Ruffle takes any other plug-in for the real one and leaves the
- * page alone, and its own goes in only where there is none, so pages keep this one.
- */
-export function handPluginToRuffle(): void {
-  const plugin = navigator.plugins.namedItem(NAME) as Marked | null;
-  if (plugin?.__reflashed) {
-    Object.defineProperty(plugin, 'filename', { value: 'ruffle.js' });
-  }
-}
-
 /** Lets scripts that look for the plug-in (swfobject) find Flash 32, so that they embed the movie instead of a hint. */
 export function spoofPlugin(): void {
   try {

@@ -78,38 +78,28 @@ test('on a page with its own copy of the player, the element has the name that t
   }
 });
 
-test("when Ruffle's extension loads, the page and window.RufflePlayer are its to take", async () => {
+test("Ruffle's extension loading changes nothing: not the names, the configuration or the API", async () => {
   const page = await browser.context.newPage();
   await page.goto(sites.server.url('/own-player'));
   await expect(page.locator('reflashed-player')).toHaveCount(1);
-  await page.evaluate(`window.postMessage({ to: 'ruffle_page', data: { type: 'load' } }, '*')`);
-  await expect(page.locator('reflashed-player')).toHaveCount(0);
-  await expect(page.locator('embed')).toHaveCount(1);
-
-  // what Ruffle does next
-  const kept = await page.evaluate(`
-    const before = window.RufflePlayer;
-    window.RufflePlayer = { theirs: true };
-    [before === undefined, window.RufflePlayer.theirs]`);
-  expect(kept).toEqual([true, true]);
-  await page.close();
-});
-
-test("where Ruffle's extension heard of its loading first, it starts after all", async () => {
-  const page = await browser.context.newPage();
-  await page.goto(sites.server.url('/own-player'));
-  await expect(page.locator('reflashed-player')).toHaveCount(1);
-  // what Ruffle does with the RufflePlayer that it finds, and then we hear the message
-  const got = await page.evaluate(`(async () => {
-    const found = window.RufflePlayer;
-    const theirs = { sources: found.sources, config: found.config, invoked: found.invoked };
-    window.RufflePlayer = theirs;
-    theirs.sources.extension = {};
-    window.postMessage({ to: 'ruffle_page', data: { type: 'load' } }, '*');
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    return [window.RufflePlayer === theirs, theirs.invoked];
-  })()`);
-  expect(got).toEqual([true, false]);
+  const got = await page.evaluate(`new Promise((resolve) => {
+    addEventListener('message', ({ data }) => {
+      if (data.to !== 'ruffle_page') return;
+      // what Ruffle's extension does with the RufflePlayer that it finds
+      const found = window.RufflePlayer;
+      found.config = { polyfills: false, ...found.config };
+      window.RufflePlayer = { sources: found.sources, config: found.config, invoked: found.invoked };
+      window.RufflePlayer.sources.extension = { version: '0.8.0' };
+      document.body.insertAdjacentHTML('beforeend', '<embed id="later" src="x.swf" width="10" height="10">');
+      setTimeout(() => resolve([
+        document.getElementById('later').localName,
+        window.RufflePlayer.sources.extension.version.startsWith('1.'),
+        window.Reflashed.config.polyfills,
+      ]), 100);
+    });
+    postMessage({ to: 'ruffle_page', data: { type: 'load' } }, '*');
+  })`);
+  expect(got).toEqual(['reflashed-player', true, true]);
   await page.close();
 });
 

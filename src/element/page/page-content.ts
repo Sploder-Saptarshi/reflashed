@@ -64,16 +64,13 @@ function followStyle(from: Element, to: Element): void {
   });
 }
 
-/** What undoes each replacement. */
-const undo = new Map<ReflashedPlayer, () => void>();
-
 function replace(el: HTMLElement): void {
   definePlayer();
 
   // one inside another: the outer one stands for both
-  const inners = el.localName === 'object' ? [...innerFlash(el)] : [];
-  const removed = inners.map((inner) => ({ inner, parent: inner.parentNode! }));
-  inners.forEach((inner) => inner.remove());
+  if (el.localName === 'object') {
+    innerFlash(el).forEach((inner) => inner.remove());
+  }
 
   const player = document.createElement(extension ? extension.tag(el.localName) : TAG) as ReflashedPlayer;
   for (const { name, value } of el.attributes) {
@@ -101,19 +98,9 @@ function replace(el: HTMLElement): void {
   el.replaceWith(player);
   followStyle(el, player);
   answerToName(player);
-  const unanswer = outer && answerFor(outer, player);
-  undo.set(player, () => {
-    unanswer?.();
-    el.append(...player.children);
-    removed.forEach(({ inner, parent }) => parent.appendChild(inner));
-    // as the page's scripts have styled it since
-    const style = player.getAttribute('style');
-    if (style !== null) {
-      el.setAttribute('style', style);
-    }
-
-    player.replaceWith(el);
-  });
+  if (outer) {
+    answerFor(outer, player);
+  }
 
   // compiled while the page loads: a script may soon call its movies, or the visitor click one
   if (isPlayerLocal()) {
@@ -162,13 +149,6 @@ function takeBack(root: ParentNode): void {
 
 /** Something of the page's was not complete at the last look. */
 let isUnfinished = false;
-
-/** Stops our players, and the page has its own elements again. */
-export function giveBack(): void {
-  // the outer ones last: what was put into one comes out with it
-  [...undo].reverse().forEach(([player, restore]) => player.isConnected && restore());
-  undo.clear();
-}
 
 /** Replaces the Flash content that is in the page now. */
 export function scan(root: ParentNode = document): void {
