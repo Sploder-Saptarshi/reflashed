@@ -292,6 +292,14 @@ AIR's own bands don't give the same pixels as one thread. To get them the same:
   rows, such as the same letter on two tightly spaced lines, still keep the frame on one thread.
 - A band of video could begin at an odd row and then took its colours from the wrong one. It now begins a row earlier
   (`YUVtoRGBThread` in `helpers.c`). This showed from 480 rows on, with heights like 540.
+- AIR calls `SBitmapCore::Restore` for each pixel it samples from a smoothed bitmap, to unpack the pixels if they were
+  dropped. Behind the bitmaps' lock that made the threads queue: in the Dance Contest with its lights, which paints a
+  stage-sized bitmap every frame, sampling cost ten times what it does on one thread. The lock is now taken once for a
+  bitmap and a job, and after that only when `Restore` would change something. Most of those sampled bitmaps have no
+  unpacked pixels and no cache item, so a test for "pixels are there" alone missed all of them. The frame got about 10%
+  shorter at 1500×945 on four cores.
+- More, smaller bands than threads (to even out bands of unequal work, which they are) made the same frame 1.5 to 2
+  times longer. Why was not looked into.
 
 `NumberOfCPUs` stays 1 everywhere else, because bitmap caches, video decoders and ShaderJobs behave differently with
 more. `tests/movies/src/threads.as` has the cases. To compare whole movies, play them with both players and compare

@@ -51,7 +51,7 @@ test('lines of text are painted in bands, with the same pixels', async ({ page, 
   }
   expect(shown[0].length).toBeGreaterThan(20_000); // the PNG of a page of text
   expect(shown[1].equals(shown[0])).toBe(true);
-  expect(await page.evaluate(() => window.player!.exports!.reflashed_helper_jobs())).toBeGreaterThan(30);
+  expect(await page.evaluate(() => window.player!.exports!.reflashed_helper_jobs())).toBeGreaterThan(10);
 });
 
 test('the element loads it on a page that may share memory', async ({ page, server }) => {

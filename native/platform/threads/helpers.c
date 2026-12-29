@@ -298,12 +298,50 @@ void SBitmapCore_UnlockBits(void *bitmap) {
   }
 }
 
+// AIR calls Restore for every pixel that it samples from a smoothed bitmap: with the lock taken each time,
+// the bands painted such a picture hardly faster than one thread. A thread takes it once for a bitmap and a
+// job, which also shows it what the thread that unpacked the pixels wrote; after that it goes without while
+// Restore would change nothing
+#  define PIXELS 12  // SBitmapCore: the pixels as unpacked, then as the painters read them, each with a check
+#  define READABLE_PIXELS 20
+#  define LOCK_COUNT 64
+#  define CACHE_ITEM 72  // that can unpack the pixels again
+#  define KEEPS_READABLE_PIXELS 121
+
+enum { KNOWN_BITMAPS = 8 };
+
+typedef struct {
+  const void *bitmap;
+  int32_t job;
+} Known;
+
+static Known known[THREAD_COUNT][KNOWN_BITMAPS];
+
+// As Restore does: it unpacks only pixels that are gone and that a cache item still has, and otherwise only
+// copies where they are for the painters of a locked bitmap. (Many sampled bitmaps have neither)
+static _Bool is_restored(const void *bitmap) {
+  const uint32_t pixels = FIELD(bitmap, PIXELS, uint32_t);
+  return (pixels || !FIELD(bitmap, CACHE_ITEM, uint32_t)) &&
+         (FIELD(bitmap, KEEPS_READABLE_PIXELS, uint8_t) || !FIELD(bitmap, LOCK_COUNT, int32_t) ||
+          FIELD(bitmap, READABLE_PIXELS, uint32_t) == pixels);
+}
+
 void SBitmapCore_Restore(void *bitmap) {
+  if (!jobs_in_flight) {
+    air_orig_Restore(bitmap);
+    return;
+  }
+  Known *seen = &known[helper_index()][(uintptr_t)bitmap >> 4 & (KNOWN_BITMAPS - 1)];
+  const int32_t job = get(&news);
+  if (seen->bitmap == bitmap && seen->job == job && is_restored(bitmap)) {
+    return;
+  }
   _Bool is_ours = lock_bits();
   air_orig_Restore(bitmap);
   if (is_ours) {
     unlock_word(&bits_lock);
   }
+  *seen = (Known){bitmap, job};
 }
 
 // Source and target may be the same bitmap (BitmapData.scroll, a filter on its own bitmap). One thread copies
