@@ -300,6 +300,9 @@ AIR's own bands don't give the same pixels as one thread. To get them the same:
   shorter at 1500×945 on four cores.
 - More, smaller bands than threads (to even out bands of unequal work, which they are) made the same frame 1.5 to 2
   times longer. Why was not looked into.
+- Neither did cutting AIR's bands where each had taken as long at the last paint of the same picture (a patch of
+  `PaintBits`, each band timing itself): the slowest band was still 1.25 times the average, against 1.3, and the frame
+  took no less time. Measured on four cores that the software GPU shares.
 
 `NumberOfCPUs` stays 1 everywhere else, because bitmap caches, video decoders and ShaderJobs behave differently with
 more. `tests/movies/src/threads.as` has the cases. To compare whole movies, play them with both players and compare
