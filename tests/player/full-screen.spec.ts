@@ -54,7 +54,7 @@ test('not without allowFullScreen', async ({ page, server }) => {
 
 const LEFT = 'resize 300x200; PAGE';
 
-for (const { name, attributes, flashvars, entered, left = '' } of [
+for (const { name, attributes, flashvars, entered, left = '', clicked = '' } of [
   {
     name: 'full screen',
     attributes: 'allowfullscreen=true',
@@ -73,6 +73,8 @@ for (const { name, attributes, flashvars, entered, left = '' } of [
     flashvars: 'rect=1',
     entered: 'resize 200x100; event true false fullScreen; asked fullScreen; SCREEN',
     left: `resize ${SCREEN}; `,
+    // the rect (100, 50, 200x100) fills the screen 6.4 times its size, so the screen's centre is its own
+    clicked: 'at 200,100; ',
   },
 ]) {
   test(name, async ({ page, server }) => {
@@ -83,8 +85,8 @@ for (const { name, attributes, flashvars, entered, left = '' } of [
     await expectSaid(page, entered);
     await page.keyboard.press('a');
     await expectSaid(page, 'key 65; SCREEN');
-    await page.mouse.click(100, 100);
-    await expectSaid(page, `${left}event false false normal; asked normal; ${LEFT}`);
+    await page.mouse.click(640, 360);
+    await expectSaid(page, `${clicked}${left}event false false normal; asked normal; ${LEFT}`);
 
     await page.mouse.click(100, 100);
     await expectSaid(page, entered);

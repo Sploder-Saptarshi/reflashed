@@ -165,6 +165,7 @@ static void handle(void *view, void *arg) {
   }
 
   int type = mouse->type, x = mouse->x, y = mouse->y;
+  reflashed_source_pixels(view, &x, &y);
   _Bool moved = x != last_x || y != last_y;
   last_x = x;
   last_y = y;

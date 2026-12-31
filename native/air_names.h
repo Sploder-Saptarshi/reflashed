@@ -221,6 +221,8 @@
 #define CorePlayer_PushScriptAtom _ZN10CorePlayer14PushScriptAtomERK10ScriptAtom
 // CorePlayer::ResolveBrowserURL(const char*, SecurityContext ref)
 #define CorePlayer_ResolveBrowserURL _ZN10CorePlayer17ResolveBrowserURLEPKcN4MMgc5GCAPI5GCRefI15SecurityContextEE
+// CorePlayer::SetFullScreenRect(SRECT)
+#define CorePlayer_SetFullScreenRect _ZN10CorePlayer17SetFullScreenRectE5SRECT
 // CorePlayer::ResolveURL2(const char*, SecurityContext ref, bool)
 #define CorePlayer_ResolveURL2 _ZN10CorePlayer11ResolveURL2EPKcN4MMgc5GCAPI5GCRefI15SecurityContextEEb
 // CorePlayer::SetAllowFullScreen(const char*)
@@ -1086,6 +1088,8 @@
 // VideoObject::set_smoothing(bool)
 #define VideoObject_set_smoothing _ZN7avmplus11VideoObject13set_smoothingEb
 
+// View::GetFullScreen() const
+#define View_GetFullScreen _ZNK10coreplayer4View13GetFullScreenEv
 // View::CalculateCursor()
 #define View_CalculateCursor _ZN10coreplayer4View15CalculateCursorEv
 // View::CancelCapture(bool)

@@ -199,8 +199,12 @@ and the movie never hears back. That happened about once in 60 dialogs.
 ## Full screen
 
 `platform/page/full_screen.c` handles `allowFullScreen` and `allowFullScreenInteractive`, `fullScreenSourceRect` and
-Escape. It needs a click or key within the time Flash allows. Clipboard writes and pop-ups have the same rule. fscommand
-goes to the page (`onFSCommand`, `<name>_DoFSCommand`, `<id>_DoFSCommand`).
+Escape. It needs a click or key within the time Flash allows.
+
+With `fullScreenSourceRect` (YouTube's players) Flash Player draws the rect at its own size and the display scales it,
+so the View takes the mouse in the rect's pixels. AIR draws it scaled, but still takes the mouse that way, so buttons
+reacted only where they would be unscaled; `full_screen.c` undoes the scale and the centring first. Clipboard writes and
+pop-ups have the same rule. fscommand goes to the page (`onFSCommand`, `<name>_DoFSCommand`, `<id>_DoFSCommand`).
 
 ## Sockets
 

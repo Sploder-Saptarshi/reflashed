@@ -15,6 +15,9 @@ AvmCore $a declare void @_ZN7avmplus7AvmCore11throwErrorVEPNS_12ClassClosureEiPN
 # (always true)
 splayer s/^define (.*)@_ZNK10CorePlayer19IsValidDepthStencilEb\(/define \1@air_orig_IsValidDepthStencil(/
 splayer $a declare zeroext i1 @_ZNK10CorePlayer19IsValidDepthStencilEb(ptr, i1 zeroext)
+# splayer: the rect of Stage.fullScreenSourceRect is noted, for the mouse (native/platform/page/full_screen.c)
+splayer s/^define (.*)@_ZN10CorePlayer17SetFullScreenRectE5SRECT\(/define \1@air_orig_SetFullScreenRect(/
+splayer $a declare void @_ZN10CorePlayer17SetFullScreenRectE5SRECT(ptr, [4 x i32])
 # ExternalInterface (native/platform/page/external_interface.c): AIR for iOS compiles the platform side out; ours talks
 # to the page
 ExternalInterfaceObject s/^define (.*)@_ZN17ExternalInterface9availableEP10CorePlayer\(/define \1@air_orig_ei_available(/

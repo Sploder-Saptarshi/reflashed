@@ -16,6 +16,9 @@ int reflashed_enter(void (*fn)(void *view, void *arg), void *arg);
 /* The same for what needs the CorePlayer only; not run without a stage */
 int reflashed_enter_with(void (*fn)(void *player, void *arg), void *arg);
 
+/* a mouse position on the screen, as the View wants it (full_screen.c) */
+void reflashed_source_pixels(const void *view, int *x, int *y);
+
 void *reflashed_focused_object(void *display_list); /* the SObject that has the focus */
 char *reflashed_rich_edit(void *object); /* a text field's RichEdit; NULL for other objects */
 char *reflashed_selectable_text(void *object); /* the same, if its text can be selected */

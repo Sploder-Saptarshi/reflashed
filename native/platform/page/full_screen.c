@@ -9,6 +9,7 @@
  * few commands itself.
  */
 #include "../../air_names.h"
+#include "player_view.h"
 
 int strncasecmp(const char *, const char *, __SIZE_TYPE__);
 void View_SetFullScreen(void *view, _Bool on, _Bool interactive);
@@ -17,6 +18,35 @@ void View_DispatchFullScreenInteractiveAcceptedEvent(void *view);
 _Bool CTPlayer_PlatformFSCommand(void *player, const char *cmd, const char *args, _Bool fromScript);
 void host_fscommand(const char *name, const char *args, int projector);
 extern int reflashed_projector; /* page_parameters.c */
+extern float fw_screen_size[3]; /* apple/UIKit: points, and the pixels in each */
+_Bool View_GetFullScreen(const void *view);
+void air_orig_SetFullScreenRect(void *player, int left, int right, int top, int bottom);
+
+#define MAX_SOURCE 2880 /* CorePlayer's limit on each side */
+
+static struct {
+  int width, height; /* of fullScreenSourceRect; 0: none */
+} source;
+
+void CorePlayer_SetFullScreenRect(void *player, int left, int right, int top, int bottom) {
+  source.width = right - left < MAX_SOURCE ? right - left : MAX_SOURCE;
+  source.height = bottom - top < MAX_SOURCE ? bottom - top : MAX_SOURCE;
+  air_orig_SetFullScreenRect(player, left, right, top, bottom);
+}
+
+/* In full screen a source rect is scaled up to fill the screen, centred. Flash Player draws it at its own
+ * size and has the display scale that, so the View gets the mouse in the rect's pixels and adds its corner.
+ * AIR draws it scaled, and the View has to be given the same */
+void reflashed_source_pixels(const void *view, int *x, int *y) {
+  if (source.width <= 0 || source.height <= 0 || !View_GetFullScreen(view)) {
+    return;
+  }
+  float width = fw_screen_size[0] * fw_screen_size[2], height = fw_screen_size[1] * fw_screen_size[2];
+  float across = width / source.width, down = height / source.height;
+  float scale = across < down ? across : down;
+  *x = (int)__builtin_floorf((*x - (width - source.width * scale) / 2) / scale);
+  *y = (int)__builtin_floorf((*y - (height - source.height * scale) / 2) / scale);
+}
 
 void CTPlayer_SetFullScreen(void *player, _Bool on, void *view) {
   (void)player;
