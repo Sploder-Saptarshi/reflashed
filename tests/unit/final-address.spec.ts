@@ -26,3 +26,11 @@ test('neither spaces nor a fragment are a redirect', () => {
   const asked = 'http://a.com/a b.swf#top';
   expect(finalAddress(asked, asked, 'http://a.com/a%20b.swf')).toBe(asked);
 });
+
+test('the address has no "." or ".." folders, as the browser gave it to the plug-in', () => {
+  const resolved = 'http://a.com/x.swf?up=/../';
+  for (const asked of ['http://a.com/com/../x.swf?up=/../', 'http://a.com/./b/%2E%2e/x.swf?up=/../']) {
+    expect(finalAddress(asked, asked, resolved)).toBe(resolved);
+    expect(finalAddress(asked, 'https://proxy.com/x', 'https://proxy.com/x')).toBe(resolved);
+  }
+});

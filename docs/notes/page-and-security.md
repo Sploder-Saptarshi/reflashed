@@ -82,6 +82,10 @@ redirected to. What the page's `urlRewrites` do stays hidden from the movie (`sr
 `showRewrites` is on, as it is for Ruffle's `urlRewriteRules`. Those also apply to links, and a query that they add
 becomes the loaded movie's parameters.
 
+**An address with `.` or `..` folders** (`com/../playlist.php`, as animyspace's music player asks) is given back
+resolved, as the browser asked the server for it. The player takes the headers of an answer whose address still has
+them, and then fails the load (`XML.onLoad(false)`). The plug-in only ever saw the browser's addresses.
+
 **A file that the visitor opens** has the address `file:///<name>` and the sandbox `localTrusted`, as in Adobe's
 projector. Some games, such as SonicSpindrift.swf, stop when they are neither on their own site nor a local file. The
 extension still refuses such a movie the computer's files and the local network (`src/takeover/policy.ts`).
