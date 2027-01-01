@@ -39,6 +39,15 @@ class Main {
     latin.setTextFormat(latin.defaultTextFormat);
     if (latin.textWidth != 237 || latin.textHeight != 14)
       wrong.push("layout " + latin.textWidth + "x" + latin.textHeight);
+    // Hebrew reads from the right: of two words, the second one is drawn at the left
+    var second = picture("ב", "_sans"), both = picture("א ב", "_sans");
+    var part = new flash.geom.Rectangle(0, 0, field("ב", "_sans").textWidth, SIZE * 2);
+    var left = new flash.display.BitmapData(Std.int(part.width), SIZE * 2);
+    var expected = new flash.display.BitmapData(Std.int(part.width), SIZE * 2);
+    left.copyPixels(both, part, new flash.geom.Point());
+    expected.copyPixels(second, part, new flash.geom.Point());
+    if (left.compare(expected) != cast 0)
+      wrong.push("Hebrew order");
     trace(wrong);
     var stage = flash.Lib.current;
     stage.graphics.beginFill(wrong.length == 0 ? 0x00ff00 : 0xff0000);

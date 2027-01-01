@@ -160,8 +160,13 @@ advances and rounds them only for spaces; `native/platform/script/device_advance
 also has a table of iOS family names, and loses bold and italic for any other family: `font_style.c` adds them to the
 name.
 
-Letters of Indic, Hebrew, Arabic, Myanmar and Khmer text are shaped together by drawing neighbours in one `fillText`
-call. Their positions still come from one advance per character, so such a line can be wider than its ink.
+Letters of Indic, Hebrew, Arabic, Myanmar and Khmer text are shaped and ordered by the system, as on Windows. What Flash
+hands to `ExtTextOut` there (logged with `WINEDEBUG=+relay`), and `glyphs.ts` to `fillText`: a line with a right-to-left
+or a Latin letter whole, another one with such letters word by word, split after spaces and hyphens. Flash passes no
+advances: the text is as wide as the system makes it, while the field is as wide as the sum of the single characters. So
+it can be wider than its ink. Where our Liberation outlines stand in for Arial, such text goes to the system too.
+
+Flash's advances are hinted ones, which canvas does not give: a letter can be a pixel narrower here.
 
 Three traps, if you work on this:
 

@@ -9,6 +9,8 @@ export interface SystemText {
   font: (size: number) => string;
   /** null: not a character; the outline in the tables then. */
   charOf: (glyph: number) => string | null;
+  /** The glyphs are drawn from the font's outlines, but for shaped text. */
+  isShapedOnly?: boolean;
 }
 
 export interface Style {

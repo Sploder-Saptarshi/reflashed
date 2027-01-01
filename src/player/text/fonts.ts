@@ -134,12 +134,17 @@ export function createFontTables({ assets, readAsset, own = {}, log, logFonts }:
 
     if (measured) {
       const ours = loadOurs(name.toLowerCase());
-      if (!ours.size || !isInstalled(measured)) {
+      if (!ours.size) {
         return null;
       }
 
-      // a copy, as other names may have the same file without it
-      return keep({ tables: new Map(ours), text: systemOutlines(measured, style, readChars(ours)) });
+      // Without the real font, ours are drawn: but for letters that have to be shaped and ordered, which only the
+      // system does. A copy of the tables, as other names may have the same file without that.
+      const text = systemOutlines(measured, style, readChars(ours));
+      return keep({
+        tables: new Map(ours),
+        text: isInstalled(measured) ? text : { ...text, isShapedOnly: true },
+      });
     }
 
     const system = isInstalled(family) ? systemFont(family, style) : null;

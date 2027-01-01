@@ -82,31 +82,42 @@ interface Font {
 }
 
 /** Scripts whose letters change with their neighbours: Hebrew to Sinhala (but Thai and Lao), Myanmar and Khmer. */
-const SHAPED = /[\u0590-\u0dff\u1000-\u109f\u1780-\u17ff]/;
+const SHAPED = /[\u0590-\u0dff\u1000-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+/** Right-to-left letters, and Latin ones: with either, Flash Player on Windows hands a line to the system whole. */
+const WHOLE = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefcA-Za-z]/;
 
 interface Piece {
   id: number;
-  /** In place of the glyph: letters that the system shapes together. */
+  /** In place of the glyph: letters that the system shapes and orders together. */
   word?: string;
   x: number;
   y: number;
 }
 
-/** The run's glyphs; those of shaped scripts that follow each other as one piece, at the first one's place. */
+/**
+ * The run's glyphs. Text with shaped letters goes in the pieces that Flash Player on Windows gives to `ExtTextOut`, each
+ * at its first glyph's place: the whole of it, or else word by word (after a space or a hyphen).
+ */
 function piecesOf({ text }: Font, { ids, positions }: GlyphRun): Piece[] {
-  const pieces: Piece[] = [];
-  ids.forEach((id, i) => {
-    const char = text?.charOf(id);
-    const word = char && SHAPED.test(char) ? char : undefined;
-    const last = pieces.at(-1);
-    if (word && last?.word && last.y === positions[2 * i + 1]) {
-      last.word += word;
+  const pieces: Piece[] = [...ids].map((id, i) => ({ id, x: positions[2 * i], y: positions[2 * i + 1] }));
+  const chars = text ? pieces.map(({ id }) => text.charOf(id) ?? '') : [];
+  const all = chars.join('');
+  if (!SHAPED.test(all) || chars.includes('')) {
+    return pieces;
+  }
+
+  const isWhole = WHOLE.test(all);
+  const words: Piece[] = [];
+  pieces.forEach((piece, i) => {
+    const last = words.at(-1);
+    if (last && last.y === piece.y && (isWhole || !/[ -]$/.test(last.word!))) {
+      last.word += chars[i];
     } else {
-      pieces.push({ id, word, x: positions[2 * i], y: positions[2 * i + 1] });
+      words.push({ ...piece, word: chars[i] });
     }
   });
 
-  return pieces;
+  return words;
 }
 
 export function createGlyphs(fontTables: FontTables) {
@@ -147,7 +158,7 @@ export function createGlyphs(fontTables: FontTables) {
     word?: string,
   ) => {
     const [a, b, c, d] = run.matrix;
-    const char = word ?? text?.charOf(id);
+    const char = word ?? (text?.isShapedOnly ? null : text?.charOf(id));
     if (char) {
       // at its own size, for the system's hinting
       canvas.setTransform(a, -b, -c, d, x, y);
