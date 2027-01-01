@@ -62,7 +62,7 @@ This installs the tools it needs, downloads the AIR SDK from Adobe and Flash Pla
 everything. On four cores that takes 10 to 20 minutes. The result is `build/reflashed-site.zip`: unzip it, run
 `python3 serve.py` inside, and open http://localhost:8080.
 
-Adobe's code is not in this repository, and neither is anything made from it. The build fetches it on your machine.
+Adobe's SDK and Flash Player are not in this repository. The build fetches them on your machine.
 
 To work on Reflashed, read [docs/HOWTO.md](docs/HOWTO.md) next. It says what to rebuild after which change, how to run
 the tests and how to debug a movie.
@@ -86,3 +86,10 @@ the tests and how to debug a movie.
 - [Building, testing and debugging](docs/HOWTO.md)
 - [How it works](docs/ARCHITECTURE.md)
 - [Notes](docs/notes/README.md): what we learned about Flash along the way, and the reasons behind odd-looking code
+
+## License
+
+Reflashed's code and artwork are under the [Mozilla Public License 2.0](LICENSE). Third-party parts, and what a built
+player contains of Adobe's and Microsoft's, are not: see [NOTICE.md](NOTICE.md).
+
+Reflashed is not affiliated with Adobe.

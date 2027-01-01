@@ -29,6 +29,7 @@ function header(site: string, version: string, icon: string): string {
     ['description', 'Plays Flash movies and games on web pages, in place of Flash Player and Ruffle.'],
     ['icon', icon],
     ['homepageURL', site],
+    ['license', 'MPL-2.0'],
     ['updateURL', site + 'reflashed.user.js'],
     ['downloadURL', site + 'reflashed.user.js'],
     ['match', 'http://*/*'],

@@ -5,6 +5,7 @@ import { cp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotli, brotliKept, listFiles, zipFolder } from './archive';
 import { bundle, copyAssets, PLAYER_ENTRIES } from './bundle';
+import { copyNotices } from './notices';
 import { fromRoot, OUT, PLAYER_WASM, PLAYER_WASM_MT, PLAYER_WASM_NT, SITE } from './paths';
 import { buildSettingsPage } from './settings-page';
 import { buildDownloads, buildPages } from './site-pages';
@@ -46,6 +47,7 @@ export async function buildSite(): Promise<void> {
   // the loading screen's smoke (src/element/screen)
   await cp(fromRoot('src/element/screen/art/tint.webp'), path.join(SITE, 'img/tint.webp'));
   await buildDownloads(SITE);
+  await copyNotices(SITE);
   await cp(fromRoot('extension/icons/reflashed.svg'), path.join(SITE, 'reflashed.svg'));
   for (const movie of DEMO_MOVIES) {
     await cp(fromRoot('tests/movies', movie), path.join(SITE, 'assets', movie));
@@ -72,7 +74,7 @@ export async function buildSite(): Promise<void> {
 
 /** What a website of one's own needs to serve: the player without this site's pages and movies. */
 async function zipSelfHost(): Promise<void> {
-  const wanted = /^(reflashed\.js|settings\.(html|js)|ui\.css|(js|ui|icons|assets)[\\/])/;
+  const wanted = /^(reflashed\.js|settings\.(html|js)|ui\.css|[\w.-]+\.txt$|(js|ui|icons|assets)[\\/])/;
   // of the brotli copies the players' only, which saves most: a host takes files of 25 MiB at most
   const extra = /\.map$|(?<!\.wasm)\.br$/;
   const movies = ['algorithmcrew.swf', ...DEMO_MOVIES].map((movie) => path.join('assets', movie));

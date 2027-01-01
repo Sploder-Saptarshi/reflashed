@@ -12,6 +12,7 @@ import path from 'node:path';
 import { LEAVE_ALONE } from '../extension/src/sites';
 import { zipFolder } from './archive';
 import { bundle, copyAssets } from './bundle';
+import { copyNotices } from './notices';
 import {
   EXTENSION_PACKAGES,
   EXTENSIONS,
@@ -157,6 +158,7 @@ async function buildPackage(pack: Package, wasm: string, manifest: Manifest): Pr
     wasm: pack.tailCalls ? { withTailCalls: wasm, withThreads } : { withoutTailCalls: wasm },
   });
   await copyAssets(player);
+  await copyNotices(out);
   await cp(wasm, path.join(player, 'assets', pack.tailCalls ? 'reflashed.wasm' : 'reflashed_nt.wasm'));
   if (withThreads) {
     await cp(withThreads, path.join(player, 'assets', 'reflashed_mt.wasm'));
