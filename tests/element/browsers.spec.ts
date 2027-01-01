@@ -152,6 +152,21 @@ for (const [name, variable, path, start] of BROWSERS) {
       });
     }
 
+    // from a worker: the page's own timer, twice a second, would make 6 frames of these
+    test('a silent movie goes on while the page is hidden', async () => {
+      await load('click');
+      await expect.poll(async () => (await played()).frames).toBeGreaterThan(10);
+      await evaluate(driver, () => {
+        window.requestAnimationFrame = () => 0;
+        Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      const before = (await played()).frames;
+      await driver.sleep(3000);
+      expect((await played()).frames - before).toBeGreaterThan(15);
+    });
+
     test('the About window', async () => {
       await load('pageapi');
       await evaluate(driver, () => {

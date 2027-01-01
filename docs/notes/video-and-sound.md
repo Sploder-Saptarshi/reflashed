@@ -165,10 +165,15 @@ frame, it is tried again every 250 ms.
 
 A hidden tab gets no animation frames, and those drove the movie and its sound: 3.3 of 8 seconds went missing. After 60
 ms without a frame, the sound's own `onended` events now run the timers and the sound, and after 100 ms a whole frame,
-about 10 a second. For silent movies an interval of 500 ms does it.
+about 10 a second. For silent movies an interval of 500 ms did it.
 
-`tests/player/sound.spec.ts` checks this in Chromium and in a real Firefox, which needs a sound device (a null sink will
-do).
+That interval was not enough: a browser lets a hidden page's timers run once a second, and Chrome once a minute after 5
+minutes. A silent movie then stood nearly still while its `setInterval` calls went on, and on kamtape.com the rows of
+thumbnails that one added piled up, unanimated, until the page crawled. So while the page is hidden, a worker's timer,
+which is not slowed, drives the frames too. A page whose policy forbids blob workers keeps the slow interval.
+
+`tests/player/hidden.spec.ts` checks the silent case, and `tests/player/sound.spec.ts` the sound in Chromium and in a
+real Firefox, which needs a sound device (a null sink will do).
 
 ## Camera and microphone
 
