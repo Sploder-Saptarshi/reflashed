@@ -1,6 +1,7 @@
 // Device fonts and their glyphs, for the text the player draws with CoreGraphics.
 
 import { createGlyphs } from '../../text/glyphs';
+import { lineMetrics } from '../../text/truetype';
 import type { HostContext, HostImports } from '../context';
 
 export function createText({ memory, options }: HostContext) {
@@ -10,9 +11,14 @@ export function createText({ memory, options }: HostContext) {
   const imports: HostImports = {
     host_text_width: (font: number, size: number, text: number) =>
       textWidth(memory.string(font), size, memory.string(text)),
-    // ascent, descent and line height
-    host_font_metrics: (_font: number, size: number, out: number) =>
-      memory.float32(out, 3).set([size * 0.93, size * 0.24, size * 1.17]),
+    // ascent, descent and line height; the player cuts off what is after the point
+    host_font_metrics: (font: number, size: number, out: number) => {
+      const [ascent, descent] = lineMetrics(fontTables(memory.string(font)), size) ?? [
+        size * 0.93,
+        size * 0.24,
+      ];
+      memory.float32(out, 3).set([ascent, descent, ascent + descent]);
+    },
 
     // the font's TrueType tables
     host_font_tags: (font: number, out: number, max: number) => {

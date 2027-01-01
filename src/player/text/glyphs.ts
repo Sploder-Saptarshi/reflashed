@@ -1,10 +1,11 @@
 // Draws glyphs into a CoreGraphics bitmap context (CGContextShowGlyphs, apple/CoreGraphics/CGContext.m). AIR's classic
 // text engine lays device text out itself, from the font's tables, and hands Quartz glyph ids and positions. A 2D
-// canvas fills the outlines, and the result is blended into the context's pixels.
+// canvas fills the outlines, or writes the characters with an installed font, and the result is blended into the context's pixels.
 //
 // "Coverage" is how much of each pixel the glyphs cover, 0 to 255.
 
 import type { FontTables } from './fonts';
+import type { SystemText } from './system-fonts';
 import { type TableMap, TrueTypeFont } from './truetype';
 
 /** Glyphs of a font, and where they go. */
@@ -75,14 +76,48 @@ function createContext(width: number, height: number): CanvasRenderingContext2D 
   return canvas.getContext('2d', { willReadFrequently: true })!;
 }
 
-export function createGlyphs(fontTables: FontTables) {
-  const fonts = new WeakMap<TableMap, TrueTypeFont | null>();
+interface Font {
+  outlines: TrueTypeFont;
+  text?: SystemText;
+}
 
-  const getFont = (name: string): TrueTypeFont | null => {
+/** Scripts whose letters change with their neighbours: Hebrew to Sinhala (but Thai and Lao), Myanmar and Khmer. */
+const SHAPED = /[\u0590-\u0dff\u1000-\u109f\u1780-\u17ff]/;
+
+interface Piece {
+  id: number;
+  /** In place of the glyph: letters that the system shapes together. */
+  word?: string;
+  x: number;
+  y: number;
+}
+
+/** The run's glyphs; those of shaped scripts that follow each other as one piece, at the first one's place. */
+function piecesOf({ text }: Font, { ids, positions }: GlyphRun): Piece[] {
+  const pieces: Piece[] = [];
+  ids.forEach((id, i) => {
+    const char = text?.charOf(id);
+    const word = char && SHAPED.test(char) ? char : undefined;
+    const last = pieces.at(-1);
+    if (word && last?.word && last.y === positions[2 * i + 1]) {
+      last.word += word;
+    } else {
+      pieces.push({ id, word, x: positions[2 * i], y: positions[2 * i + 1] });
+    }
+  });
+
+  return pieces;
+}
+
+export function createGlyphs(fontTables: FontTables) {
+  const fonts = new WeakMap<TableMap, Font | null>();
+
+  const getFont = (name: string): Font | null => {
     const tables = fontTables(name);
     let font = fonts.get(tables);
     if (font === undefined) {
-      font = TrueTypeFont.from(tables);
+      const outlines = TrueTypeFont.from(tables);
+      font = outlines && { outlines, text: fontTables.textOf(tables) };
       fonts.set(tables, font);
     }
 
@@ -103,11 +138,29 @@ export function createGlyphs(fontTables: FontTables) {
     canvas.fillStyle = '#fff';
   };
 
-  const fillGlyph = (font: TrueTypeFont, run: GlyphRun, id: number, x: number, y: number) => {
-    const path = font.getPath(id);
+  const fillGlyph = (
+    { outlines, text }: Font,
+    run: GlyphRun,
+    id: number,
+    x: number,
+    y: number,
+    word?: string,
+  ) => {
+    const [a, b, c, d] = run.matrix;
+    const char = word ?? text?.charOf(id);
+    if (char) {
+      // at its own size, for the system's hinting
+      canvas.setTransform(a, -b, -c, d, x, y);
+      canvas.font = text!.font(run.size);
+      // a mark goes on a space, not on a dotted circle
+      const base = /^\p{M}$/u.test(char) ? '\u00a0' : '';
+      canvas.fillText(base + char, base ? -canvas.measureText(base).width : 0, 0);
+      return;
+    }
+
+    const path = outlines.getPath(id);
     if (path) {
-      const [a, b, c, d] = run.matrix;
-      const scale = run.size / font.unitsPerEm;
+      const scale = run.size / outlines.unitsPerEm;
       canvas.setTransform(a * scale, -b * scale, c * scale, -d * scale, x, y);
       canvas.fill(path, 'nonzero');
     }
@@ -170,7 +223,7 @@ export function createGlyphs(fontTables: FontTables) {
   };
 
   /** Draws glyphs in cells of a sheet, their origins in the middle. */
-  const drawImages = (font: TrueTypeFont, run: GlyphRun, missing: MissingGlyph[], reach: number) => {
+  const drawImages = (font: Font, run: GlyphRun, missing: MissingGlyph[], reach: number) => {
     const half = Math.ceil(reach) + 1;
     const cell = 2 * half;
     const columns = Math.max(1, Math.floor(SHEET_WIDTH / cell));
@@ -196,7 +249,7 @@ export function createGlyphs(fontTables: FontTables) {
     }
   };
 
-  const getImages = (font: TrueTypeFont, run: GlyphRun, reach: number): GlyphImage[] => {
+  const getImages = (font: Font, run: GlyphRun, reach: number): GlyphImage[] => {
     const images = getKept(run);
     const missing: MissingGlyph[] = [];
     const found = [...run.ids].map((id, i) => {
@@ -242,7 +295,7 @@ export function createGlyphs(fontTables: FontTables) {
   let total = new Uint8Array(0);
 
   /** The glyphs can overlap: first the coverage of them all, and the color once. */
-  const drawSmall = (font: TrueTypeFont, run: GlyphRun, color: Color, target: Target, reach: number) => {
+  const drawSmall = (font: Font, run: GlyphRun, color: Color, target: Target, reach: number) => {
     const placed = getImages(font, run, reach)
       .map((image, i) => ({
         image,
@@ -275,7 +328,7 @@ export function createGlyphs(fontTables: FontTables) {
 
   // ---- big ones
 
-  const drawBig = (font: TrueTypeFont, run: GlyphRun, color: Color, target: Target, reach: number) => {
+  const drawBig = (font: Font, run: GlyphRun, color: Color, target: Target, reach: number) => {
     const xs = run.positions.filter((_, i) => i % 2 === 0);
     const ys = run.positions.filter((_, i) => i % 2 === 1);
     const box = clip(
@@ -290,7 +343,7 @@ export function createGlyphs(fontTables: FontTables) {
     }
 
     clearCanvas(box.width, box.height);
-    run.ids.forEach((id, i) => fillGlyph(font, run, id, xs[i] - box.x, ys[i] - box.y));
+    piecesOf(font, run).forEach(({ id, word, x, y }) => fillGlyph(font, run, id, x - box.x, y - box.y, word));
 
     const { data } = canvas.getImageData(0, 0, box.width, box.height);
     const coverage = new Uint8Array(box.width * box.height);
@@ -310,7 +363,9 @@ export function createGlyphs(fontTables: FontTables) {
 
       const [a, b, c, d] = run.matrix;
       const reach = REACH * run.size * Math.max(Math.hypot(a, b), Math.hypot(c, d));
-      const draw = reach <= MAX_KEPT_REACH ? drawSmall : drawBig;
+      // shaped letters are not kept one by one
+      const isShaped = !!font.text && piecesOf(font, run).some(({ word }) => word);
+      const draw = reach <= MAX_KEPT_REACH && !isShaped ? drawSmall : drawBig;
       draw(font, run, color, target, reach);
     },
   };

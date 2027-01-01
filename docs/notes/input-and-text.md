@@ -140,8 +140,28 @@ this menu.
 
 ## Drawing device text
 
-Device text goes through `CGContextShowGlyphsWithAdvances`. `glyphs.ts` draws TrueType outlines from the Liberation
-fonts (`src/assets/fonts`, SIL OFL) into WebAssembly memory. They have the same metrics as Arial, Times and Courier.
+Device text goes through `CGContextShowGlyphsWithAdvances`. AIR asks for fonts by name and reads their TrueType tables;
+`src/player/text/fonts.ts` answers, in this order:
+
+1. The page's own fonts.
+2. AIR's fallback names (what it tries for a character that a font lacks): one system font for the page's language.
+3. Arial, Times New Roman and Courier New: the tables of the Liberation fonts (`src/assets/fonts`, SIL OFL), which have
+   the same metrics. Where the real font is installed, its glyphs are drawn.
+4. Any other installed family: `system-fonts.ts` makes tables with the widths that canvas measures, and `glyphs.ts`
+   draws its text with `fillText`. A page cannot read a font's file without asking for permission.
+5. Else the Liberation font that fits the name best.
+
+Installed fonts differ from machine to machine, as they do under Flash Player.
+
+Layout is that of Flash Player on Windows, measured with its projector under Wine (Latin, Chinese, Japanese and Korean;
+Wine has no fallback fonts for other scripts): every advance is a whole number of pixels at the font's size, ascent and
+descent are the `OS/2` table's Windows metrics rounded to pixels, and the leading is 0. AIR for iOS keeps fractions in
+advances and rounds them only for spaces; `native/platform/script/device_advance.c` answers yes for every character. AIR
+also has a table of iOS family names, and loses bold and italic for any other family: `font_style.c` adds them to the
+name.
+
+Letters of Indic, Hebrew, Arabic, Myanmar and Khmer text are shaped together by drawing neighbours in one `fillText`
+call. Their positions still come from one advance per character, so such a line can be wider than its ink.
 
 Three traps, if you work on this:
 

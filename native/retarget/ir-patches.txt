@@ -613,3 +613,9 @@ AbcData $a declare i32 @reflashed_get_prototype(ptr)
 # platform/mmgc/empty_pages.c
 GC /^define .*@_ZN4MMgc2GC5SweepEv\(/,/^}/s/@_ZN4MMgc7GCAlloc9SweepGutsEPNS0_7GCBlockE\(/@reflashed_sweep_empty_page(/
 GC $a declare void @reflashed_sweep_empty_page(ptr, ptr)
+# device text (native/platform/script/device_advance.c): advances in whole pixels, as on Windows
+CTEDevice s/call zeroext i1 @_ZN9CTEDevice17_IsSpaceCharacterEt\(/call zeroext i1 @reflashed_rounds_advance(/
+CTEDevice $a declare zeroext i1 @reflashed_rounds_advance(ptr, i16 zeroext)
+# device fonts (native/platform/script/font_style.c): bold and italic stay with a family that AIR has no name for
+CTS_FM_FontSet_CocoaTouch s/^define (.*)@CTS_FM_mapFontDesc\(/define \1@air_orig_mapFontDesc(/
+CTS_FM_FontSet_CocoaTouch $a declare void @CTS_FM_mapFontDesc(ptr, ptr, ptr, ptr)

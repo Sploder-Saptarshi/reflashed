@@ -38,7 +38,7 @@ const HAS_XY_SCALE = 0x40;
 const HAS_2X2 = 0x80;
 
 /** A table's tag: its four letters. */
-const tag = (name: string) => sum([...name].map((letter, i) => letter.charCodeAt(0) * 256 ** (3 - i)));
+export const tag = (name: string) => sum([...name].map((letter, i) => letter.charCodeAt(0) * 256 ** (3 - i)));
 
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
@@ -89,6 +89,54 @@ export function readTables(file: Uint8Array): TableMap {
   }
 
   return tables;
+}
+
+/**
+ * A font's ascent and descent at a size, in whole pixels as Flash Player on Windows has them: those of the `OS/2` table,
+ * else of `hhea`.
+ */
+export function lineMetrics(tables: TableMap, size: number): [ascent: number, descent: number] | null {
+  const [head, hhea, os2] = ['head', 'hhea', 'OS/2'].map((name) => tables.get(tag(name)));
+  if (!head || !hhea) {
+    return null;
+  }
+
+  const [ascent, descent] = os2
+    ? [viewOf(os2).getUint16(74), viewOf(os2).getUint16(76)]
+    : [viewOf(hhea).getInt16(4), -viewOf(hhea).getInt16(6)];
+  const scale = size / viewOf(head).getUint16(18);
+  return [Math.round(ascent * scale), Math.round(descent * scale)];
+}
+
+/** The character of each glyph, from the Unicode subtable (format 4). */
+export function readChars(tables: TableMap): Map<number, string> {
+  const chars = new Map<number, string>();
+  const cmap = viewOf(tables.get(tag('cmap'))!);
+  for (let i = 0; i < cmap.getUint16(2); i++) {
+    const at = cmap.getUint32(4 + i * 8 + 4);
+    if (cmap.getUint16(4 + i * 8) !== 3 || cmap.getUint16(at) !== 4) {
+      continue;
+    }
+
+    const size = cmap.getUint16(at + 6);
+    for (let segment = 0; segment < size; segment += 2) {
+      const last = cmap.getUint16(at + 14 + segment);
+      const first = cmap.getUint16(at + 16 + size + segment);
+      const delta = cmap.getInt16(at + 16 + 2 * size + segment);
+      const rangeAt = at + 16 + 3 * size + segment;
+      const range = cmap.getUint16(rangeAt);
+
+      for (let code = first; code <= last && code < 0xffff; code++) {
+        const found = range ? cmap.getUint16(rangeAt + range + 2 * (code - first)) : code;
+        const glyph = found ? (found + delta) & 0xffff : 0;
+        if (glyph && !chars.has(glyph)) {
+          chars.set(glyph, String.fromCharCode(code));
+        }
+      }
+    }
+  }
+
+  return chars;
 }
 
 function readFlags(reader: Reader, count: number): number[] {

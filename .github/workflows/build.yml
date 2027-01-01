@@ -256,6 +256,8 @@ jobs:
           key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
       # Without --with-deps, which takes half a minute: the runner's image has Chrome, and with it the libraries
       - run: npx playwright install chromium
+      # a font for Chinese, Japanese and Korean device text, which the drawing tests show
+      - run: sudo apt-get update && sudo apt-get install -y fonts-wqy-zenhei
 
       # a worker for each processor: Playwright's share of two is one
       - name: Test
