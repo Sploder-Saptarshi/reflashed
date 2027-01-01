@@ -393,9 +393,10 @@ there, and the page loses its connection to windows of other sites (`window.open
 ## Building and deploying on GitHub
 
 A commit with `[build]` in its message makes GitHub build everything from the sources, run the tests, and put the site,
-the extensions and the userscript on the run's page under Artifacts (`.github/workflows/build.yml`). You can also start
-it with "Run workflow" on the Actions page. If the native sources haven't changed since an earlier run, that run's
-player is used. The tests are split into two shards; `npm test -- --shard=1/2` runs the first of them on your machine.
+the extensions and the userscript on the run's page under Artifacts (`.github/workflows/build.yml`), where they stay for
+a week. You can also start it with "Run workflow" on the Actions page. If the native sources haven't changed since an
+earlier run, that run's player is used. The tests are split into two shards; `npm test -- --shard=1/2` runs the first of
+them on your machine.
 
 If you tick "deploy" when you start it by hand, the site is published to reflashed.pages.dev once the tests pass. The
 userscript takes its player from that address. For this you need:
