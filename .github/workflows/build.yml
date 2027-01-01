@@ -125,6 +125,7 @@ jobs:
         with:
           name: logs
           path: ${{ env.BUILD }}/logs
+          retention-days: 7
       - if: steps.player.outputs.cache-hit != 'true' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -187,17 +188,41 @@ jobs:
 
       # each file as it is, under its own name
       - uses: actions/upload-artifact@v7
-        with: { path: build/reflashed-site.zip, archive: false, if-no-files-found: error }
+        with: { path: build/reflashed-site.zip, archive: false, retention-days: 7, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
-        with: { path: build/extension/reflashed-chrome.zip, archive: false, if-no-files-found: error }
+        with:
+          {
+            path: build/extension/reflashed-chrome.zip,
+            archive: false,
+            retention-days: 7,
+            if-no-files-found: error,
+          }
       - uses: actions/upload-artifact@v7
-        with: { path: build/extension/reflashed-chrome95.zip, archive: false, if-no-files-found: error }
+        with:
+          {
+            path: build/extension/reflashed-chrome95.zip,
+            archive: false,
+            retention-days: 7,
+            if-no-files-found: error,
+          }
       - uses: actions/upload-artifact@v7
-        with: { path: build/extension/reflashed-firefox.zip, archive: false, if-no-files-found: error }
+        with:
+          {
+            path: build/extension/reflashed-firefox.zip,
+            archive: false,
+            retention-days: 7,
+            if-no-files-found: error,
+          }
       - uses: actions/upload-artifact@v7
-        with: { path: build/extension/reflashed-firefox115.zip, archive: false, if-no-files-found: error }
+        with:
+          {
+            path: build/extension/reflashed-firefox115.zip,
+            archive: false,
+            retention-days: 7,
+            if-no-files-found: error,
+          }
       - uses: actions/upload-artifact@v7
-        with: { path: build/reflashed.user.js, archive: false, if-no-files-found: error }
+        with: { path: build/reflashed.user.js, archive: false, retention-days: 7, if-no-files-found: error }
 
   # In two shards: more would save little beside what every job takes to set up.
   test:
