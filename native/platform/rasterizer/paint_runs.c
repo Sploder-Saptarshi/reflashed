@@ -27,7 +27,7 @@ static inline Color add_halves(Color a, Color b) {
 }
 
 static inline Color surface_color(Raster *raster, int pixel) {
-  uint32_t *address = surface_pixels(raster, pixel, pixel + 1);
+  uint32_t *address = surface_pixels(raster, pixel);
   if (address) {
     return load_pixel(raster, address);
   }
@@ -141,7 +141,7 @@ static inline void draw_edge_pixel(EdgePixel *edge) {
     return;
   }
   if (alpha_of(color) != 255 && raster->shows_surface) {
-    uint32_t *address = surface_pixels(raster, edge->pixel, edge->pixel + 1);
+    uint32_t *address = surface_pixels(raster, edge->pixel);
     if (address) {
       store_pixel(address, over(load_pixel(raster, address), color));
       return;
@@ -215,7 +215,7 @@ static inline int are_plain(Fill **fills, int count) {
 }
 
 void CRaster_CompositeSlab(Raster *raster, int first, int end, Fill **fills, int count) {
-  uint32_t *pixels = end > first && are_plain(fills, count) ? surface_pixels(raster, first, end) : 0;
+  uint32_t *pixels = end > first && are_plain(fills, count) ? surface_pixels(raster, first) : 0;
   if (!pixels) {
     air_orig_CompositeSlab(raster, first, end, fills, count);
     return;

@@ -1,6 +1,7 @@
 // The rasteriser's row copies, eight or four pixels at a time: 32-bit surface <-> the 16-bit rows it
-// composites in. AIR's own (air_orig_*) take one pixel at a time on this build; same results.
-// tests/native/blend.spec.ts compares them. native/retarget/ir-patches.txt renames AIR's.
+// composites in. AIR's own (air_orig_*) take one pixel at a time on this build; same results, but for the
+// rows of a part of the stage (CRaster_GetBackground32). tests/native/blend.spec.ts compares them.
+// native/retarget/ir-patches.txt renames AIR's.
 #include "../../air_names.h"
 #include "../fields.h"
 #include "pixels.h"
@@ -50,18 +51,18 @@ static inline void widen(const uint32_t *source, RGBI *output, int count, v128_t
   }
 }
 
+// A part of the stage that is redrawn has a surface of its own, only as wide as the part, and addressed with
+// the stage's x and y. AIR stops reading at the pixel address where a surface of the stage's height would
+// end, which such rows pass near the bottom: the edges drawn there were blended with whatever was in memory.
+// The row's beginning says whether it is one of the surface's
 void CRaster_GetBackground32(char *raster, int left, int right, RGBI *output) {
-  const uint32_t *source = surface_at(raster, left);
-  const uint32_t *end = (const uint32_t *)(FIELD(raster, RASTER_BITS, char *) +
-                                           FIELD(raster, RASTER_HEIGHT, int) *
-                                               FIELD(raster, RASTER_STRIDE, int));
-  if (source >= end) {
+  const char *end = FIELD(raster, RASTER_BITS, char *) +
+                    FIELD(raster, RASTER_HEIGHT, int) * FIELD(raster, RASTER_STRIDE, int);
+  if (FIELD(raster, RASTER_SURFACE, char *) >= end) {
     return;
   }
-  int count = right - left, in_surface = end - source;
-  if (count < 0 || count > in_surface) {
-    count = in_surface;
-  }
+  const uint32_t *source = surface_at(raster, left);
+  int count = right - left;
   _Bool becomes_opaque = FIELD(raster, RASTER_HAS_ALPHA, uint8_t) &&
                          FIELD(raster, RASTER_ALPHA_KIND, int) != 2;
   widen(source, output, count,

@@ -115,9 +115,9 @@ test.describe('copies of rows', () => {
       setFields({
         60: source,
         228: source,
-        236: 1,
+        236: 4 * WIDTH,
         240: random(3),
-        244: 4 * random(40),
+        244: random(2), // without a row or with one
         248: random(4),
       });
       native.call(BACKGROUND[isOurs])(context, 1, 1 + length, target);

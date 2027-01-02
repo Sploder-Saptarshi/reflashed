@@ -203,16 +203,15 @@ static inline Color over(Color below, Color color) {
 }
 
 /* The surface, if it has 32 bits for a pixel and AIR's plain functions draw on it: the address of the first
-   pixel, or 0 if it is not such a surface or the row does not have these pixels */
-static inline uint32_t *surface_pixels(Raster *raster, int first_pixel, int end_pixel) {
+   pixel, or 0 if it is not such a surface or does not have the row (see CRaster_GetBackground32) */
+static inline uint32_t *surface_pixels(Raster *raster, int first_pixel) {
   int has_32_bits = raster->format == 1 || raster->format == 2;
   if (!has_32_bits || !raster->row || raster->get_surface != CRaster_GetBackground32 ||
       raster->draw_colors != CRaster_DrawRGBSlab32) {
     return 0;
   }
-  uint32_t *row = raster->row + raster->row_offset;
   char *end = raster->surface + raster->bytes_per_row * raster->height;
-  return (char *)(row + end_pixel) <= end ? row + first_pixel : 0;
+  return (char *)raster->row < end ? raster->row + raster->row_offset + first_pixel : 0;
 }
 
 /* What to add to the pixels of a surface whose alpha does not count */

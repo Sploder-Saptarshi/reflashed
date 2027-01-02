@@ -193,6 +193,14 @@ random vector scenes, and none differed.
 Ordinary art (`rastertiles`) went from 9.33 to 9.17 ms. We also tried keeping edges in arrays from one arena. It was
 faster on stacked shapes but slower in a real game, so we dropped it.
 
+## Parts of the stage drawn again
+
+AIR redraws a changed part in a surface only as wide as the part, addressed with the stage's x and y.
+`CRaster::GetBackground32` stops at the pixel address where a surface of the stage's height would end, which such rows
+pass near the bottom. Soft edges there were then blended with whatever was in memory: black, white or coloured specks on
+the buttons of video players. Flash Player shows none. `row_copies.c` now asks only whether the row is one of the
+surface's.
+
 ## Sploder's platformers
 
 These games redraw the backdrop, tiles and filtered characters with `BitmapData.draw` in every frame, and have hundreds
