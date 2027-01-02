@@ -206,6 +206,10 @@ so the View takes the mouse in the rect's pixels. AIR draws it scaled, but still
 reacted only where they would be unscaled; `full_screen.c` undoes the scale and the centring first. Clipboard writes and
 pop-ups have the same rule. fscommand goes to the page (`onFSCommand`, `<name>_DoFSCommand`, `<id>_DoFSCommand`).
 
+The display scales that picture smoothly: both projectors give exact bilinear steps (0, 64, 191, 255 at twice the size).
+So the movie's controls look soft in full screen, not blocky. AIR's canvas took the nearest pixel; it now smooths, and
+its texture has the stage's own size, so that nothing past its edges is sampled (`ir-patches.txt`).
+
 ## Sockets
 
 Socket, SecureSocket, XMLSocket and RTMP(S) go through a WebSocket proxy (`scripts/socket-proxy.ts` or websockify). The

@@ -5,7 +5,8 @@ import flash.geom.Rectangle;
 
 // full screen and fscommand (tests/player/links.spec.ts): a click asks for full
 // screen, a second one leaves; everything that happens goes to the page as fscommand("fs", text). FlashVars:
-// mode=interactive, rect=1 (fullScreenSourceRect; a click in full screen also says where on the stage it was)
+// mode=interactive, rect=1 (fullScreenSourceRect, with a white right half; a click in full screen also says where
+// on the stage it was)
 class Full extends Sprite {
   static function main() {
     flash.Lib.current.addChild(new Full());
@@ -24,6 +25,11 @@ class Full extends Sprite {
     st.align = StageAlign.TOP_LEFT;
     graphics.beginFill(0x336699);
     graphics.drawRect(0, 0, 4000, 4000);
+    if (v.rect == "1") {
+      // an edge inside the source rect, to see how it is scaled up
+      graphics.beginFill(0xFFFFFF);
+      graphics.drawRect(200, 0, 4000, 4000);
+    }
     say("start "
       + st.displayState
       + " "

@@ -2,6 +2,7 @@
 // about events and errors with fscommand("fs", ...). #2152: the page does not allow it, or no click.
 
 import type { Page } from '@playwright/test';
+import { PNG } from 'pngjs';
 import type { TestServer } from '../lib/server';
 import { waitForTurns } from '../lib/stage';
 import { expect, test } from '../lib/test';
@@ -95,3 +96,20 @@ for (const { name, attributes, flashvars, entered, left = '', clicked = '' } of 
     await expectSaid(page, `${left}event false false normal; ${LEFT}`);
   });
 }
+
+// Flash Player draws a source rect at its own size, and the display scales that smoothly (its projectors give
+// exact bilinear steps), so an edge is soft. At 6.4 times, screen pixel 638 is 0.27 of the way from the blue
+// texel to the white one
+test('fullScreenSourceRect is scaled up smoothly', async ({ page, server }) => {
+  await open(page, server, 'allowfullscreen=true', 'rect=1');
+  await page.mouse.click(100, 100);
+  await expect.poll(() => page.evaluate(() => window.said.includes('asked fullScreen'))).toBe(true);
+  await waitForTurns(page);
+
+  const red = async (x: number, y: number) =>
+    PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).data[0];
+  expect(Math.abs((await red(638, 360)) - 106)).toBeLessThan(5);
+  // and nothing from past the rect shows at the screen's edges
+  expect(await red(1279, 360)).toBe(255);
+  expect(await red(1000, 679)).toBe(255);
+});
